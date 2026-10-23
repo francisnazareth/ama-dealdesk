@@ -821,7 +821,6 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
           <div className="login-form-heading">
             <span className="login-lock"><LockKeyhole /></span>
             <h2>{t("Sign in to Atlas")}</h2>
-            <p>{t("Use any @atlas.ch email address with any password.")}</p>
           </div>
           <label className="login-field">
             <span>{t("Email address")}</span>
