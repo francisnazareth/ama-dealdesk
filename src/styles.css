@@ -485,7 +485,6 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .login-brand strong { font-family: Manrope, sans-serif; font-size: 17px; letter-spacing: .15em; }
 .login-brand small { margin-top: 3px; color: #7390aa; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
 .login-message { max-width: 590px; margin: auto 0 30px; z-index: 1; }
-.login-kicker { width: fit-content; display: flex; align-items: center; gap: 6px; margin-bottom: 18px; padding: 6px 9px; border: 1px solid rgba(102, 170, 255, .25); border-radius: 16px; background: rgba(50, 123, 211, .12); color: #8cc2ff; font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .login-message h1 { max-width: 560px; margin-bottom: 16px; font-family: Manrope, sans-serif; font-size: clamp(32px, 4vw, 53px); line-height: 1.1; letter-spacing: -.045em; }
 .login-message p { max-width: 520px; color: #9bafc2; font-size: 13px; line-height: 1.7; }
 .login-control-list { display: flex; flex-wrap: wrap; gap: 17px; z-index: 1; }

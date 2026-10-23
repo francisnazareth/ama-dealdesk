@@ -804,10 +804,9 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
       <section className="login-brand-panel">
         <div className="login-brand">
           <span className="brand-mark"><TrendingUp /></span>
-          <div><strong>ATLAS</strong><small>{t("Underwriting")}</small></div>
+          <div><strong>ATLAS</strong></div>
         </div>
         <div className="login-message">
-          <span className="login-kicker"><Sparkles size={14} /> {t("Synthetic prototype")}</span>
           <h1>{t("Supervised treaty decisions, with every step in view.")}</h1>
           <p>{t("Review submission facts, pricing recommendations, approved wording, exceptions, and the complete decision trail in one workbench.")}</p>
         </div>
@@ -821,7 +820,6 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
         <form className="login-card" onSubmit={submit}>
           <div className="login-form-heading">
             <span className="login-lock"><LockKeyhole /></span>
-            <div className="eyebrow">{t("Demo access")}</div>
             <h2>{t("Sign in to Atlas")}</h2>
             <p>{t("Use any @atlas.ch email address with any password.")}</p>
           </div>
