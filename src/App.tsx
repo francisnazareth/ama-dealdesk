@@ -206,7 +206,7 @@ function QueueView({
         <div className="mountain mountain-front" aria-hidden="true" />
         <div className="home-hero-copy">
           <div className="home-kicker">{t("Faster insights. Stronger decisions.")}</div>
-          <h1>Atlas Underwriting Deal Desk</h1>
+          <h1>Atlas</h1>
           <p>{t("Upload broker slips, exposure schedules, loss triangles and model outputs.")}<br />{t("Our AI agents will process, analyse and prepare a draft for your review.")}</p>
           <label className="home-cta">
             <input
