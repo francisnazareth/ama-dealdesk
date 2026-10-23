@@ -834,7 +834,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
           <div className="demo-password-note">{t("Demo access accepts any password.")}</div>
           {error && <div className="login-error" role="alert"><AlertTriangle size={15} /> {error}</div>}
           <button className="button primary login-submit" type="submit"><LogIn size={16} /> {t("Sign in")}</button>
-          <div className="account-divider"><span>{t("Demo accounts")}</span></div>
+          <div className="account-divider"><span>{t("Accounts")}</span></div>
           <div className="demo-account-list">
             {demoUsers.map((user) => (
               <button
@@ -849,7 +849,6 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
               </button>
             ))}
           </div>
-          <p className="login-disclaimer">{t("Prototype authentication only. Do not use real credentials or sensitive information.")}</p>
         </form>
       </section>
     </main>
