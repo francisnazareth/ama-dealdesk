@@ -105,10 +105,10 @@ main { min-width: 0; }
 .button.full { width: 100%; }
 .bind-button { background: #eaf2ff; color: #0f5ed6; border-color: #cfe0ff; }
 .content { padding: 28px 30px 50px; max-width: 1660px; margin: auto; }
-.content.home-content { max-width: none; padding: 0 24px 42px; overflow: hidden; background: #f4f6f8; }
+.content.home-content { max-width: none; padding: 0 24px 42px; overflow: hidden; background: #fff1e5; }
 .home-page { max-width: 1510px; margin: 0 auto; }
-.home-hero { position: relative; min-height: 430px; margin: 0 -24px; padding: 55px 32px 20px; overflow: hidden; background: linear-gradient(180deg, #f6f9fd 0%, #eef3f7 68%, #f4f6f8 100%); }
-.home-hero::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(245,249,252,.28), rgba(255,255,255,.72) 36%, rgba(255,255,255,.62) 67%, rgba(245,249,252,.15)); pointer-events: none; }
+.home-hero { position: relative; min-height: 430px; margin: 0 -24px; padding: 55px 32px 20px; overflow: hidden; background: linear-gradient(180deg, #fff8f1 0%, #fff1e5 68%, #fff1e5 100%); }
+.home-hero::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(255,241,229,.28), rgba(255,250,245,.72) 36%, rgba(255,248,241,.62) 67%, rgba(255,241,229,.15)); pointer-events: none; }
 .mountain { position: absolute; left: 0; right: 0; bottom: 44px; pointer-events: none; }
 .mountain-back { height: 250px; opacity: .58; background: linear-gradient(145deg, #c6d6e3, #e7eef3 65%); clip-path: polygon(0 79%, 7% 59%, 12% 67%, 20% 37%, 27% 66%, 35% 52%, 43% 76%, 53% 55%, 61% 70%, 68% 43%, 74% 62%, 83% 32%, 91% 65%, 100% 45%, 100% 100%, 0 100%); }
 .mountain-front { height: 205px; opacity: .62; background: linear-gradient(150deg, #afc4d5 0%, #dae5ec 56%, #c1d2df 100%); clip-path: polygon(0 69%, 10% 23%, 17% 59%, 25% 38%, 32% 73%, 43% 47%, 51% 77%, 61% 50%, 69% 68%, 77% 35%, 84% 59%, 91% 39%, 100% 66%, 100% 100%, 0 100%); }
