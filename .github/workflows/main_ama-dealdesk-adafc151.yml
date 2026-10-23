@@ -7,16 +7,20 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: Production
+      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
     permissions:
       contents: read
+      id-token: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -30,33 +34,10 @@ jobs:
           npm test
           npm run build
 
-      - name: Upload deployment package
-        uses: actions/upload-artifact@v4
-        with:
-          name: node-app
-          path: |
-            dist
-            server.mjs
-            package.json
-          if-no-files-found: error
-          retention-days: 1
-
-  deploy:
-    runs-on: ubuntu-latest
-    needs: build
-    environment:
-      name: Production
-      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
-    permissions:
-      id-token: write
-      contents: read
-
-    steps:
-      - name: Download deployment package
-        uses: actions/download-artifact@v4
-        with:
-          name: node-app
-          path: deploy
+      - name: Create deployment package
+        run: |
+          mkdir deploy
+          cp -r dist server.mjs package.json deploy/
 
       - name: Login to Azure
         uses: azure/login@v2
