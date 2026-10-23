@@ -831,7 +831,6 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
             <span>{t("Password")}</span>
             <div><LockKeyhole size={16} /><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></div>
           </label>
-          <div className="demo-password-note">{t("Demo access accepts any password.")}</div>
           {error && <div className="login-error" role="alert"><AlertTriangle size={15} /> {error}</div>}
           <button className="button primary login-submit" type="submit"><LogIn size={16} /> {t("Sign in")}</button>
           <div className="account-divider"><span>{t("Accounts")}</span></div>
