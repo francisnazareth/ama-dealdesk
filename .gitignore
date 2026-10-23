@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.playwright-mcp/
+
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+Thumbs.db
