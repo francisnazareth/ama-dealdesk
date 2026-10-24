@@ -1,6 +1,6 @@
 # Azure Deployment Plan
 
-> **Status:** Deployed
+> **Status:** Validated
 
 Generated: 2026-10-23
 
@@ -167,7 +167,7 @@ The template declares the existing resources using their current names. Therefor
 
 ## 7. Validation Proof
 
-**Latest validation:** 2026-10-24T12:40:00+03:00
+**Latest validation:** 2026-10-24T18:24:00+03:00
 
 | Check | Command | Result |
 |-------|---------|--------|
@@ -178,12 +178,26 @@ The template declares the existing resources using their current names. Therefor
 | What-if | Azure validation workflow `validate-deployment.ps1` | Pass |
 | Resource deletion check | Structured what-if query for `changeType == 'Delete'` | Pass; returned `[]` |
 | Application build | `npm run build` | Pass |
+| Orchestrator tests | `uv run --frozen python -m unittest discover -s tests -v` | Pass; 6 tests |
 | Static RBAC review | Review of all ARM and Cosmos data-plane assignments | Pass |
-| Policy assignment review | Azure CLI policy assignment and compliance-state queries | Pass with planned remediation |
+| Policy assignment review | `az policy assignment list` at subscription scope | Pass; 3 Defender-managed assignments and no blocking policy |
 
-The core validation script reported `OVERALL: PASS`. Its text summary counted deletion
-markers within property-level diffs, so a structured resource-level what-if was also run and
-confirmed that the deployment would delete no resources.
+The current Container Apps and Foundry update passed the core validation script with
+`OVERALL: PASS`. The script's text summary counted property-level deletion markers, so a
+structured resource-level what-if was also run. It reported `Create: 4`, `Deploy: 40`,
+`Ignore: 8`, and no resource-level deletions.
+
+Validation confirms that the template can create the Container Apps subnet, pull identity,
+registry role assignment, and orchestrator Container App while managing the existing Foundry
+account, project, model deployment, registry, and supporting services. Azure validation cannot
+apply the approved destructive prerequisite: the current empty
+`cae-ama-dealdesk-fn-swe-01` environment must be deleted immediately before deployment so it
+can be recreated with VNet injection.
+
+Validation was rerun after adding Application Insights instrumentation. The existing
+Application Insights connection string is injected as a Container Apps secret, the
+telemetry-enabled image exists in ACR, ARM validation passed, and structured what-if again
+reported no resource-level deletions.
 
 Validation was rerun after adding the existing Log Analytics workspace and Application
 Insights component. ARM validation accepted the workspace linkage and dual App Service
@@ -243,12 +257,15 @@ deployment.
 ### Role Assignment Verification
 
 - **Status:** Verified
-- **Identity checked:** App Service system-assigned managed identity
+- **Identities checked:** App Service system-assigned managed identity, orchestrator
+  system-assigned managed identity, and orchestrator registry-pull user-assigned identity
 - **Roles confirmed:**
   - Storage Blob Data Contributor on the Storage account
   - Cosmos DB Built-in Data Contributor at the Cosmos DB account data-plane scope
   - Cognitive Services User on the Document Intelligence account
   - Foundry User on the Foundry account
+  - Foundry User for the orchestrator system identity on the Foundry account
+  - AcrPull for the orchestrator pull identity on `acrdealdeskswe`
 - **Scope:** Every assignment targets its individual service resource; no application role is assigned at resource-group or subscription scope.
 - **Other identities:** Foundry account and project identities have no declared cross-service operations or connections, so no additional role is required.
 - **Local development:** No local Azure data-service integration is included in this task, so no developer identity assignment is created.
@@ -306,3 +323,180 @@ The first deployment attempt succeeded for 38 operations and failed only while c
 App Service diagnostic setting because Azure no longer supports inline retention on new
 diagnostic settings. Retention was moved to a Storage lifecycle policy, the template was fully
 revalidated, and the same deployment was resumed successfully.
+
+---
+
+## 12. Container Registry Update
+
+**Goal:** Add the existing Azure Container Registry to the same Bicep template without
+renaming or duplicating it.
+
+**Planned posture:**
+
+- Preserve the registry's exact existing name, location, and SKU.
+- Keep public network access enabled for GitHub-hosted Actions runners.
+- Keep the registry admin account disabled.
+- Do not create a private endpoint for the registry.
+- Do not deploy or modify a Container App in this update.
+
+**Status:** Generated and ready for validation.
+
+**Inventory result:**
+
+- Name: `acrdealdeskswe`
+- Location: Sweden Central
+- SKU: Standard
+- Public network access: Enabled
+- Admin account: Disabled
+- Anonymous pull: Disabled
+- Private endpoint: Not planned
+
+**Implementation:**
+
+- Use Azure Verified Module `avm/res/container-registry/registry:0.13.1`.
+- Disable AVM usage telemetry to avoid introducing an unrelated telemetry deployment.
+- Preserve legacy registry permissions mode and the current Microsoft Entra ARM-token policy.
+- Output only the registry resource ID and login server; no credentials are emitted.
+
+**Approval:** Approved by user on 2026-10-24.
+
+**Validation proof:**
+
+- AVM module restored successfully.
+- Bicep formatting and linting passed.
+- Bicep template and parameter compilation passed.
+- ARM resource-group validation passed.
+- What-if completed successfully.
+- Structured resource-level what-if returned no resource deletions.
+- Existing application production build passed.
+- No ACR role assignment was added because the GitHub Actions deployment identity
+  has not yet been identified in this update.
+- Infrastructure was not deployed.
+
+---
+
+## 13. Container Apps Orchestrator Update
+
+**Goal:** Add the existing Container Apps managed environment and the treaty orchestrator
+Container App to the same Bicep deployment, then grant the Container App's system-assigned
+managed identity least-privilege pull access to the existing registry.
+
+**Inventory result (2026-10-24):**
+
+- Managed environment: `cae-ama-dealdesk-fn-swe-01`
+- Location: Sweden Central
+- Workload profile: Consumption
+- Zone redundancy: Disabled
+- Log destination: Existing Log Analytics workspace
+- VNet configuration: None
+- Environment public static IP: Present
+- Container App in `rg-ama-2027`: Not found
+- Container App elsewhere in the subscription for this workload: Not found
+- ACR role assignments on `acrdealdeskswe`: None
+- Published image: `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-1820`
+- Published image digest:
+  `sha256:ebf4d777257d4a0f88037409c16367109e1ac22b059d59447a9e705dc4b79a49`
+
+**Planned implementation:**
+
+- Preserve the exact existing managed-environment name and Consumption configuration.
+- Link the environment to `law-ama-dealdesk-fn-01`.
+- Create one Container App with a system-assigned managed identity.
+- Configure the existing ACR as the image registry using that managed identity.
+- Assign `AcrPull` to the Container App identity at registry scope.
+- Deploy immutable orchestrator image tag `20261024-1820` rather than relying on `latest`.
+- Set target port `8088`, HTTPS-only ingress, single revision mode, and conservative
+  development CPU, memory, and scaling values.
+- Pass the non-secret Foundry project endpoint and model deployment name as environment
+  variables.
+- Emit the Container App FQDN and principal ID as deployment outputs.
+- Do not create registry credentials, enable the registry admin account, or widen ACR scope.
+
+**Open decisions:**
+
+- Container Apps environment replacement strategy. The existing environment cannot reach the
+  VNet-private Foundry endpoint, and VNet injection cannot be added after environment creation.
+
+**Approved application settings:**
+
+- Container App name: `aca-ama-dealdesk-fn-swe-01`
+- Initial ingress selection: External HTTPS
+- Foundry model deployment: `gpt-6.1-sol` (verified provisioned successfully)
+
+**Blocking network finding:**
+
+- `ama-foundry-resource` has public network access disabled and is reachable through its
+  private endpoint in `vnet-ama-fn-swe-01`.
+- `cae-ama-dealdesk-fn-swe-01` has no VNet configuration.
+- Azure does not support adding VNet injection to an existing Container Apps environment.
+- Deploying the orchestrator into the current environment would therefore produce a running
+  container that cannot invoke its configured Foundry model.
+- A VNet-integrated replacement environment requires a dedicated Container Apps subnet. The
+  next available planned range is `10.0.0.64/27`.
+- Once the environment is VNet-integrated, the Container App can use internal ingress and
+  remain reachable from the VNet-integrated App Service without exposing the agent endpoint
+  publicly.
+
+**Approved replacement strategy:**
+
+- Delete and recreate `cae-ama-dealdesk-fn-swe-01` with VNet injection.
+- Add dedicated subnet `snet-container-apps` using `10.0.0.64/27`.
+- Use internal Container App ingress on port `8088`.
+- The existing environment is empty, so its deletion does not remove a Container App.
+- Environment deletion remains a separate destructive deployment prerequisite and must not
+  occur during infrastructure preparation or validation.
+
+**Foundry resources included in Bicep:**
+
+- Foundry account: `ama-foundry-resource`
+- Foundry project: `ama-foundry`
+- Model deployment name/model: `gpt-6.1-sol`
+- Model version: `2026-09-29`
+- SKU: `GlobalStandard`
+- Capacity: `125`
+- RAI policy: `Microsoft.DefaultV2`
+- Version upgrade: `OnceNewDefaultVersionAvailable`
+
+**Identity design:**
+
+- Keep a system-assigned identity on the Container App for runtime Foundry access.
+- Assign that identity `Foundry User` at the Foundry account scope.
+- Create a dedicated user-assigned identity for registry pulls, assign it `AcrPull` at the
+  registry scope before Container App creation, and reference it in the registry
+  configuration. This removes the first-deployment circular dependency that occurs when a
+  new Container App must pull a private image before its system identity can receive
+  `AcrPull`.
+
+**Approval:** Revised topology approved by user on 2026-10-24.
+
+**Generation result:**
+
+- Added the existing Foundry account and project as managed Bicep resources.
+- Added the existing `gpt-6.1-sol` model deployment with its live version, SKU, capacity,
+  RAI policy, and upgrade behavior.
+- Added the Container Apps infrastructure subnet and NSG.
+- Added the VNet-integrated Container Apps environment with Log Analytics integration.
+- Added the internal-ingress orchestrator Container App using immutable image tag
+  `20261024-1820`.
+- Added a dedicated registry-pull identity and registry-scoped `AcrPull`.
+- Added system-assigned runtime identity and Foundry-scoped `Foundry User`.
+- Bicep and parameter compilation completed successfully.
+
+**Deployment prerequisite:** Delete the current empty
+`cae-ama-dealdesk-fn-swe-01` environment immediately before deployment because Azure cannot
+apply VNet injection to an existing managed environment. This is an explicitly approved
+destructive replacement, but no deletion is performed during preparation or validation.
+
+**Application Insights update:**
+
+- The Container Apps environment sends platform and console logs to the existing
+  `law-ama-dealdesk-fn-01` workspace.
+- The Container App receives the existing
+  `appi-ama-dealdesk-swe-01` connection string through a Container Apps secret.
+- The Python service initializes Azure Monitor OpenTelemetry only when that connection string
+  is present.
+- Telemetry-enabled image `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-1820`
+  was built and pushed successfully.
+- Six orchestrator unit tests pass.
+
+**Status:** Validated.

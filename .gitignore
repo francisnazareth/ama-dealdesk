@@ -9,6 +9,9 @@ vite.config.d.ts
 .env
 .env.*
 !.env.example
+.venv/
+__pycache__/
+.pytest_cache/
 
 *.log
 .DS_Store
