@@ -14,6 +14,20 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import yauzl from "yauzl";
+import {
+  buildExposureReconstructionRequest,
+  expectedIdempotencyKey,
+  intakeStateFromSubmission,
+  orchestrationStartedEvent,
+  assertCanStartUnderwriting,
+  StartUnderwritingConflict,
+} from "./intake-workflow.mjs";
+import { createIntakeResult } from "./intake-status.mjs";
+import {
+  blockingIssueCategories,
+  contractVersions,
+  validateContract,
+} from "./contract-validator.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -119,6 +133,9 @@ function getBackend() {
     sender: serviceBus.createSender(
       process.env.SERVICE_BUS_INPUT_QUEUE_NAME ?? "submission-intake",
     ),
+    orchestrationSender: serviceBus.createSender(
+      process.env.SERVICE_BUS_ORCHESTRATION_QUEUE_NAME ?? "agent-results",
+    ),
   };
   return backend;
 }
@@ -155,6 +172,18 @@ function draftBlobName(submissionId) {
 
 function fileMetadataBlobName(submissionId, fileId) {
   return `${submissionId}/files/${fileId}.json`;
+}
+
+function intakeResultBlobName(submissionId, version) {
+  return `${submissionId}/intake-results/v${String(version).padStart(6, "0")}.json`;
+}
+
+function latestIntakeResultBlobName(submissionId) {
+  return `${submissionId}/intake-results/latest.json`;
+}
+
+function auditEventBlobName(submissionId, event) {
+  return `${submissionId}/audit/${event.occurredAt}-${event.eventId}.json`;
 }
 
 export function safeFileName(value) {
@@ -672,6 +701,102 @@ async function listSubmissionFiles(submissions, submissionId) {
   return files;
 }
 
+async function readLatestIntakeResult(results, submissionId) {
+  try {
+    const pointer = await downloadJson(
+      results,
+      latestIntakeResultBlobName(submissionId),
+    );
+    return downloadJson(results, pointer.blobName);
+  } catch (error) {
+    if (error?.statusCode === 404) return null;
+    throw error;
+  }
+}
+
+async function appendAuditEvent(
+  results,
+  submissionId,
+  eventType,
+  actor,
+  details = {},
+) {
+  const event = {
+    eventId: randomUUID(),
+    submissionId,
+    eventType,
+    occurredAt: new Date().toISOString(),
+    actor: actor
+      ? { userId: actor.userId, email: actor.email }
+      : { userId: "system", email: null },
+    details,
+  };
+  await uploadJson(
+    results,
+    auditEventBlobName(submissionId, event),
+    event,
+    { conditions: { ifNoneMatch: "*" } },
+  );
+  return event;
+}
+
+async function persistNextIntakeResult({
+  submissions,
+  results,
+  draft,
+  files,
+  actor,
+  trigger,
+}) {
+  const previous = await readLatestIntakeResult(
+    results,
+    draft.submissionId,
+  );
+  const version = (previous?.version ?? 0) + 1;
+  const intakeResult = createIntakeResult({
+    submissionId: draft.submissionId,
+    version,
+    state: intakeStateFromSubmission({ draft, files }),
+    previousIntakeResultId: previous?.intakeResultId,
+    blockingIssueCategories: blockingIssueCategories(),
+  });
+  validateContract("intake-result", intakeResult);
+  const blobName = intakeResultBlobName(draft.submissionId, version);
+  await uploadJson(results, blobName, intakeResult, {
+    conditions: { ifNoneMatch: "*" },
+  });
+  await uploadJson(results, latestIntakeResultBlobName(draft.submissionId), {
+    intakeResultId: intakeResult.intakeResultId,
+    version,
+    blobName,
+    sha256: intakeResult.sha256,
+  });
+  draft.intakeResultId = intakeResult.intakeResultId;
+  draft.intakeResultVersion = version;
+  draft.intakeStatus = intakeResult.status;
+  draft.intakeStatusReasons = intakeResult.statusReasons;
+  draft.updatedAt = intakeResult.createdAt;
+  await uploadJson(
+    submissions,
+    draftBlobName(draft.submissionId),
+    draft,
+  );
+  await appendAuditEvent(
+    results,
+    draft.submissionId,
+    "intake_result_created",
+    actor,
+    {
+      trigger,
+      intakeResultId: intakeResult.intakeResultId,
+      version,
+      status: intakeResult.status,
+      sha256: intakeResult.sha256,
+    },
+  );
+  return intakeResult;
+}
+
 export function assertDraftAccess(draft, actor) {
   if (
     draft.status !== "draft" ||
@@ -751,7 +876,7 @@ async function handleListDrafts(request, response) {
 async function handleGetDraft(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
-  const { submissions } = getBackend();
+  const { submissions, results } = getBackend();
   let draft;
   try {
     draft = await downloadJson(submissions, draftBlobName(submissionId));
@@ -761,6 +886,7 @@ async function handleGetDraft(request, response, submissionId) {
   }
   assertDraftAccess(draft, actor);
   const files = await listSubmissionFiles(submissions, submissionId);
+  const intakeResult = await readLatestIntakeResult(results, submissionId);
   sendJson(response, 200, {
     submissionId,
     status: "draft",
@@ -771,34 +897,47 @@ async function handleGetDraft(request, response, submissionId) {
     files: files.map(toSavedFile),
     missingDocuments: draft.missingDocuments ?? [],
     fieldExtractions: draft.fieldExtractions ?? {},
+    treatyDetailsConfirmed: Boolean(draft.treatyDetailsConfirmed),
+    intakeResult,
+    exposureReconstructionRequest: draft.exposureReconstructionRequest ?? null,
   });
 }
 
 async function handleCreate(request, response) {
   const actor = parseActor(request);
-  const { submissions } = getBackend();
+  const { submissions, results } = getBackend();
   const submissionId = createSubmissionId();
   const now = new Date().toISOString();
+  const draft = {
+    submissionId,
+    status: "draft",
+    createdBy: actor,
+    createdAt: now,
+    updatedAt: now,
+    treatyDetails: {},
+    treatyDetailsConfirmed: false,
+  };
   await uploadJson(
     submissions,
     draftBlobName(submissionId),
-    {
-      submissionId,
-      status: "draft",
-      createdBy: actor,
-      createdAt: now,
-      updatedAt: now,
-      treatyDetails: {},
-    },
+    draft,
     { conditions: { ifNoneMatch: "*" } },
   );
-  sendJson(response, 201, { submissionId });
+  const intakeResult = await persistNextIntakeResult({
+    submissions,
+    results,
+    draft,
+    files: [],
+    actor,
+    trigger: "submission_created",
+  });
+  sendJson(response, 201, { submissionId, intakeResult });
 }
 
 async function handleUpload(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
-  const { submissions } = getBackend();
+  const { submissions, results } = getBackend();
   let draft;
   try {
     draft = await downloadJson(submissions, draftBlobName(submissionId));
@@ -920,6 +1059,19 @@ async function handleUpload(request, response, submissionId) {
     createdBy: actor,
     createdAt: new Date().toISOString(),
   });
+  draft.treatyDetailsConfirmed = false;
+  draft.normalizedArtifacts = {};
+  draft.normalizedArtifactSummaries = {};
+  draft.schemaValidationErrors = [];
+  draft.exposureReconstructionRequest = null;
+  await persistNextIntakeResult({
+    submissions,
+    results,
+    draft,
+    files: await listSubmissionFiles(submissions, submissionId),
+    actor,
+    trigger: "file_added",
+  });
   sendJson(response, 201, {
     fileId,
     extractedFiles:
@@ -1017,7 +1169,7 @@ async function handleClassifyBundle(
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   validateId(archiveFileId, "Archive file ID");
-  const { submissions } = getBackend();
+  const { submissions, results: resultArtifacts } = getBackend();
   const archiveMetadata = await getFileMetadata(
     submissions,
     submissionId,
@@ -1137,10 +1289,33 @@ async function handleClassifyBundle(
     (values, file) => ({ ...values, ...file.fieldExtractions }),
     draft.fieldExtractions ?? {},
   );
+  draft.normalizedArtifacts =
+    analysis.normalized_artifacts ?? analysis.normalizedArtifacts ?? {};
+  draft.normalizedArtifactSummaries =
+    analysis.normalized_artifact_summaries ??
+    analysis.normalizedArtifactSummaries ??
+    {};
+  draft.schemaValidationErrors =
+    analysis.schema_validation_errors ??
+    analysis.schemaValidationErrors ??
+    [];
+  draft.intakeProvenance = {
+    agentName: analysis.agent_name,
+    agentVersion: analysis.agent_version,
+    modelDeployment: analysis.model_deployment,
+  };
+  draft.exposureReconstructionRequest = null;
   draft.updatedAt = new Date().toISOString();
-  await uploadJson(submissions, draftBlobName(submissionId), draft);
   archiveMetadata.state = "bundle_classified";
   await saveFileMetadata(submissions, archiveMetadata);
+  const intakeResult = await persistNextIntakeResult({
+    submissions,
+    results: resultArtifacts,
+    draft,
+    files: await listSubmissionFiles(submissions, submissionId),
+    actor,
+    trigger: "bundle_analysis_completed",
+  });
   publishSubmissionEvent(submissionId, {
     stage: "reconciling_bundle",
     status: "complete",
@@ -1152,6 +1327,7 @@ async function handleClassifyBundle(
   sendJson(response, 200, {
     files: results,
     missingDocuments: draft.missingDocuments,
+    intakeResult,
   });
 }
 
@@ -1195,11 +1371,16 @@ async function handleDelete(request, response, submissionId, fileId) {
   const { submissions, results } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
   assertFileAccess(metadata, actor);
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
   await Promise.all([
     submissions.deleteBlob(metadata.blobName, { deleteSnapshots: "include" }),
     submissions.deleteBlob(fileMetadataBlobName(submissionId, fileId)),
     ...(metadata.processingFiles ?? []).map((file) =>
       submissions.deleteBlob(file.blobName, { deleteSnapshots: "include" }),
+    ),
+    ...(metadata.processingFiles ?? []).map((file) =>
+      submissions.deleteBlob(fileMetadataBlobName(submissionId, file.fileId)),
     ),
   ]);
   for await (const blob of results.listBlobsFlat({
@@ -1207,6 +1388,19 @@ async function handleDelete(request, response, submissionId, fileId) {
   })) {
     await results.deleteBlob(blob.name, { deleteSnapshots: "include" });
   }
+  draft.treatyDetailsConfirmed = false;
+  draft.normalizedArtifacts = {};
+  draft.normalizedArtifactSummaries = {};
+  draft.schemaValidationErrors = [];
+  draft.exposureReconstructionRequest = null;
+  await persistNextIntakeResult({
+    submissions,
+    results,
+    draft,
+    files: await listSubmissionFiles(submissions, submissionId),
+    actor,
+    trigger: "file_removed",
+  });
 
   response.writeHead(204);
   response.end();
@@ -1217,7 +1411,7 @@ async function handleFilePatch(request, response, submissionId, fileId) {
   validateId(submissionId, "Submission ID");
   validateId(fileId, "File ID");
   const changes = await readJsonBody(request);
-  const { submissions } = getBackend();
+  const { submissions, results } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
   assertFileAccess(metadata, actor);
   assertManualAssignmentAllowed(metadata.confidence, changes.documentType);
@@ -1227,6 +1421,18 @@ async function handleFilePatch(request, response, submissionId, fileId) {
     assignedAt: new Date().toISOString(),
   };
   await saveFileMetadata(submissions, metadata);
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
+  draft.treatyDetailsConfirmed = false;
+  draft.exposureReconstructionRequest = null;
+  await persistNextIntakeResult({
+    submissions,
+    results,
+    draft,
+    files: await listSubmissionFiles(submissions, submissionId),
+    actor,
+    trigger: "document_classification_changed",
+  });
   publishSubmissionEvent(submissionId, {
     stage: "classified",
     status: "complete",
@@ -1248,7 +1454,7 @@ async function handlePatch(request, response, submissionId) {
     changes.treatyDetails && typeof changes.treatyDetails === "object"
       ? changes.treatyDetails
       : changes;
-  const { submissions } = getBackend();
+  const { submissions, results } = getBackend();
   let draft;
   try {
     draft = await downloadJson(submissions, draftBlobName(submissionId));
@@ -1257,7 +1463,10 @@ async function handlePatch(request, response, submissionId) {
     throw error;
   }
   assertDraftAccess(draft, actor);
+  const previousTreatyDetails = JSON.stringify(draft.treatyDetails ?? {});
   draft.treatyDetails = { ...draft.treatyDetails, ...treatyDetails };
+  const treatyDetailsChanged =
+    JSON.stringify(draft.treatyDetails) !== previousTreatyDetails;
   if (
     changes.fieldExtractions &&
     typeof changes.fieldExtractions === "object"
@@ -1269,77 +1478,240 @@ async function handlePatch(request, response, submissionId) {
   if (request.headers["x-atlas-save-draft"] === "true") {
     draft.savedAt = draft.updatedAt;
   }
-  await uploadJson(submissions, draftBlobName(submissionId), draft);
-  response.writeHead(204);
-  response.end();
+  if (treatyDetailsChanged) {
+    draft.treatyDetailsConfirmed = false;
+    draft.exposureReconstructionRequest = null;
+    const intakeResult = await persistNextIntakeResult({
+      submissions,
+      results,
+      draft,
+      files: await listSubmissionFiles(submissions, submissionId),
+      actor,
+      trigger: "treaty_details_edited",
+    });
+    sendJson(response, 200, { intakeResult });
+  } else {
+    await uploadJson(submissions, draftBlobName(submissionId), draft);
+    response.writeHead(204);
+    response.end();
+  }
 }
 
-async function handleSubmit(request, response, submissionId) {
+async function handleConfirmTreatyDetails(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
-  const { submissions, sender } = getBackend();
+  const { submissions, results } = getBackend();
   const draft = await downloadJson(submissions, draftBlobName(submissionId));
   assertDraftAccess(draft, actor);
   const files = await listSubmissionFiles(submissions, submissionId);
-  if (files.length === 0) throw new ApiError(400, "The submission has no files.");
-  const now = new Date().toISOString();
-  const manifest = {
+  const requiredTreatyFields = [
+    "cedent",
+    "broker",
+    "umr",
+    "lineOfBusiness",
+    "inceptionDate",
+    "quoteDeadline",
+    "assignedUnderwriter",
+  ];
+  const missingFields = requiredTreatyFields.filter(
+    (field) =>
+      typeof draft.treatyDetails?.[field] !== "string" ||
+      draft.treatyDetails[field].trim().length === 0,
+  );
+  if (missingFields.length > 0) {
+    throw new ApiError(
+      409,
+      `Complete treaty details before confirming: ${missingFields.join(", ")}.`,
+    );
+  }
+  const latest = await readLatestIntakeResult(results, submissionId);
+  if (!latest || latest.status !== "INTAKE_COMPLETE") {
+    throw new IntakeConflict(
+      "Intake must be complete before treaty details can be confirmed.",
+      latest,
+    );
+  }
+  draft.treatyDetailsConfirmed = true;
+  const intakeResult = await persistNextIntakeResult({
+    submissions,
+    results,
+    draft,
+    files,
+    actor,
+    trigger: "treaty_details_confirmed",
+  });
+  sendJson(response, 200, { intakeResult });
+}
+
+async function handleStartUnderwriting(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const {
+    submissions,
+    results,
+    orchestrationSender,
+  } = getBackend();
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
+  const requested = await readJsonBody(request);
+  const idempotencyKey = request.headers["idempotency-key"];
+  if (typeof idempotencyKey !== "string") {
+    throw new ApiError(400, "A valid Idempotency-Key header is required.");
+  }
+  const expectedKey = expectedIdempotencyKey(
     submissionId,
-    status: "intake",
-    submittedBy: actor,
-    submittedAt: now,
-    treatyDetails: draft.treatyDetails,
-    fieldExtractions: draft.fieldExtractions ?? {},
-    files: files.map((file) => ({
-      fileId: file.fileId,
-      fileName: file.fileName,
-      documentType: file.documentType,
-      contentType: file.contentType,
-      size: file.size,
-      sha256: file.sha256,
-      blobName: file.blobName,
-      blobUrl: file.blobUrl,
-      processingFiles: file.processingFiles,
-    })),
-  };
-  await uploadJson(submissions, `${submissionId}/manifest.json`, manifest);
-  const body = {
-    message_type: "submission.intake.request",
-    contract_version: "1.0",
-    batch_id: submissionId,
-    treaty_id: submissionId,
-    correlation_id: `${submissionId}:bundle`,
-    files: manifest.files.flatMap((file) =>
-      (file.processingFiles ?? [file]).map((processingFile) => ({
-        blob_url: processingFile.blobUrl,
-        file_name: processingFile.fileName,
-        content_type: processingFile.contentType,
-        sha256: processingFile.sha256,
-      })),
-    ),
-  };
-  await sender.sendMessages({
-    body: Buffer.from(JSON.stringify(body), "utf8"),
+    requested.intakeResultVersion,
+  );
+  const existingOperation = draft.startOperations?.[idempotencyKey];
+  if (existingOperation?.state === "published") {
+    sendJson(response, 200, existingOperation.response);
+    return;
+  }
+
+  const latest = await readLatestIntakeResult(results, submissionId);
+  if (!latest) {
+    throw new IntakeConflict("No intake result exists for this submission.", null);
+  }
+  const operationHash = createHash("sha256")
+    .update(idempotencyKey)
+    .digest("hex")
+    .slice(0, 24);
+  let handoff;
+  let handoffBlobName;
+  let event;
+  let createdAt;
+  if (existingOperation?.state === "publishing") {
+    handoffBlobName = existingOperation.handoffBlobName;
+    handoff = await downloadJson(results, handoffBlobName);
+    event = existingOperation.event;
+    createdAt = existingOperation.createdAt;
+    validateContract("exposure-reconstruction-request", handoff);
+    validateContract("agent-message-envelope", event);
+  } else {
+    try {
+      assertCanStartUnderwriting({
+        requestedIntakeResultId: requested.intakeResultId,
+        requestedVersion: requested.intakeResultVersion,
+        latestIntakeResult: latest,
+        idempotencyKey,
+        expectedIdempotencyKey: expectedKey,
+      });
+    } catch (error) {
+      if (error instanceof StartUnderwritingConflict) {
+        if (error.statusCode === 400) {
+          throw new ApiError(error.statusCode, error.message);
+        }
+        throw new IntakeConflict(error.message, error.latestIntakeResult);
+      }
+      throw error;
+    }
+
+    createdAt = new Date().toISOString();
+    handoff = buildExposureReconstructionRequest({
+      submissionId,
+      intakeResult: latest,
+      draft,
+      createdAt,
+      requestId: `EXPOSURE-REQUEST-${operationHash}`,
+    });
+    validateContract("exposure-reconstruction-request", handoff);
+    handoffBlobName =
+      `${submissionId}/handoffs/exposure-reconstruction/${handoff.requestId}.json`;
+    const handoffBlob = results.getBlockBlobClient(handoffBlobName);
+    await uploadJson(results, handoffBlobName, handoff, {
+      conditions: { ifNoneMatch: "*" },
+    });
+    event = orchestrationStartedEvent({
+      request: handoff,
+      requestBlobUrl: handoffBlob.url,
+      requestBlobSha256: createHash("sha256")
+        .update(JSON.stringify(handoff))
+        .digest("hex"),
+      createdAt,
+      eventId: `ORCHESTRATION-${operationHash}`,
+    });
+    validateContract("agent-message-envelope", event);
+    draft.startOperations = {
+      ...(draft.startOperations ?? {}),
+      [idempotencyKey]: {
+        state: "publishing",
+        event,
+        handoffBlobName,
+        createdAt,
+      },
+    };
+    await uploadJson(submissions, draftBlobName(submissionId), draft);
+    await appendAuditEvent(results, submissionId, "handoff_built", actor, {
+      requestId: handoff.requestId,
+      intakeResultId: latest.intakeResultId,
+      intakeResultVersion: latest.version,
+      blobName: handoffBlobName,
+      sha256: handoff.sha256,
+    });
+  }
+  await orchestrationSender.sendMessages({
+    body: Buffer.from(JSON.stringify(event), "utf8"),
     contentType: "application/json",
-    correlationId: body.correlation_id,
-    messageId: `${submissionId}:bundle:intake`,
+    correlationId: event.correlationId,
+    messageId: event.messageId,
     sessionId: submissionId,
-    subject: body.message_type,
+    subject: event.messageType,
   });
-  publishSubmissionEvent(submissionId, {
-    stage: "bundle_submitted",
-    status: "complete",
-    message: `Submitted ${manifest.files.length} documents to the intake workflow`,
+  await appendAuditEvent(results, submissionId, "handoff_published", actor, {
+    requestId: handoff.requestId,
+    eventId: event.messageId,
+    queue:
+      process.env.SERVICE_BUS_ORCHESTRATION_QUEUE_NAME ?? "agent-results",
   });
-  draft.status = "intake";
-  draft.submittedAt = now;
-  draft.submittedBy = actor;
-  draft.updatedAt = now;
+  await appendAuditEvent(
+    results,
+    submissionId,
+    "orchestration_started",
+    actor,
+    {
+      eventId: event.messageId,
+      nextAgent: event.payload.nextAgent,
+    },
+  );
+  draft.exposureReconstructionRequest = {
+    requestId: handoff.requestId,
+    state: "pending_implementation",
+    blobName: handoffBlobName,
+    blobUrl: event.payload.request.uri,
+    sha256: handoff.sha256,
+    startedAt: createdAt,
+  };
+  const readyResult =
+    latest.status === "READY_FOR_EXPOSURE_RECONSTRUCTION"
+      ? latest
+      : await persistNextIntakeResult({
+          submissions,
+          results,
+          draft,
+          files: await listSubmissionFiles(submissions, submissionId),
+          actor,
+          trigger: "handoff_published",
+        });
+  const responseBody = {
+    status: "exposure_reconstruction",
+    orchestrationId: event.messageId,
+    request: draft.exposureReconstructionRequest,
+    intakeResult: readyResult,
+  };
+  draft.startOperations[idempotencyKey] = {
+    ...draft.startOperations[idempotencyKey],
+    state: "published",
+    response: responseBody,
+    publishedAt: new Date().toISOString(),
+  };
   await uploadJson(submissions, draftBlobName(submissionId), draft);
-  const hasIssues = files.some((file) => file.state === "needs_review");
-  sendJson(response, 200, {
-    status: hasIssues ? "intake_exception" : "intake",
+  publishSubmissionEvent(submissionId, {
+    stage: "orchestration_started",
+    status: "complete",
+    message: "Exposure reconstruction handoff published",
+    orchestrationId: event.messageId,
   });
+  sendJson(response, 202, responseBody);
 }
 
 export class ApiError extends Error {
@@ -1349,8 +1721,29 @@ export class ApiError extends Error {
   }
 }
 
+class IntakeConflict extends ApiError {
+  constructor(message, intakeResult) {
+    super(409, message);
+    this.intakeResult = intakeResult;
+  }
+}
+
 export async function handleSubmissionApi(request, response, pathname) {
   try {
+    if (request.method === "GET" && pathname === "/api/health") {
+      sendJson(response, 200, {
+        status: "healthy",
+        contractRegistryVersion: contractVersions().registryVersion,
+      });
+      return true;
+    }
+    if (
+      request.method === "GET" &&
+      pathname === "/api/contracts/versions"
+    ) {
+      sendJson(response, 200, contractVersions());
+      return true;
+    }
     if (request.method === "GET" && pathname === "/api/submissions") {
       await handleListDrafts(request, response);
       return true;
@@ -1398,9 +1791,14 @@ export async function handleSubmissionApi(request, response, pathname) {
       await handlePatch(request, response, match[1]);
       return true;
     }
-    match = /^\/api\/submissions\/([^/]+)\/submit$/.exec(pathname);
+    match = /^\/api\/submissions\/([^/]+)\/confirm-treaty-details$/.exec(pathname);
     if (request.method === "POST" && match) {
-      await handleSubmit(request, response, match[1]);
+      await handleConfirmTreatyDetails(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/start-underwriting$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleStartUnderwriting(request, response, match[1]);
       return true;
     }
     return false;
@@ -1411,7 +1809,12 @@ export async function handleSubmissionApi(request, response, pathname) {
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);
-    sendJson(response, status, { error: message });
+    sendJson(response, status, {
+      error: message,
+      ...(error instanceof IntakeConflict
+        ? { intakeResult: error.intakeResult }
+        : {}),
+    });
     return true;
   }
 }

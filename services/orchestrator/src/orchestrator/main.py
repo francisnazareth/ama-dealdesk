@@ -1,3 +1,5 @@
+import threading
+
 from agent_framework import Agent
 from agent_framework.foundry import FoundryChatClient
 from agent_framework_foundry_hosting import ResponsesHostServer
@@ -7,6 +9,7 @@ from dotenv import load_dotenv
 from health import create_model_health_handler, live
 from settings import Settings
 from telemetry import configure_telemetry
+from reconstruction_consumer import ReconstructionConsumer
 
 load_dotenv()
 logger = configure_telemetry()
@@ -72,7 +75,32 @@ def main() -> None:
     settings = Settings.from_environment()
     logger.info("Starting Atlas treaty orchestrator")
     agent = create_agent(settings)
-    create_server(agent, settings).run()
+    stop_event = threading.Event()
+    credential = DefaultAzureCredential()
+    consumer = None
+    consumer_thread = None
+    if settings.reconstruction_consumer_enabled:
+        consumer = ReconstructionConsumer(
+            settings,
+            credential,
+            stop_event,
+            logger,
+        )
+        consumer_thread = threading.Thread(
+            target=consumer.run,
+            name="exposure-reconstruction-consumer",
+            daemon=True,
+        )
+        consumer_thread.start()
+    try:
+        create_server(agent, settings).run()
+    finally:
+        stop_event.set()
+        if consumer_thread:
+            consumer_thread.join(timeout=10)
+        if consumer:
+            consumer.close()
+        credential.close()
 
 
 if __name__ == "__main__":

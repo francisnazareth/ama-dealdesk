@@ -329,6 +329,10 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'SERVICE_BUS_INPUT_QUEUE_NAME'
           value: submissionIntakeQueue.name
         }
+        {
+          name: 'SERVICE_BUS_ORCHESTRATION_QUEUE_NAME'
+          value: agentResultsQueue.name
+        }
       ]
       alwaysOn: true
       ftpsState: 'Disabled'
@@ -741,6 +745,18 @@ resource orchestratorContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
               name: 'SERVICE_BUS_NAMESPACE_FQDN'
               value: '${serviceBusNamespace.name}.servicebus.windows.net'
             }
+            {
+              name: 'SERVICE_BUS_INPUT_QUEUE_NAME'
+              value: agentResultsQueue.name
+            }
+            {
+              name: 'STORAGE_BLOB_ENDPOINT'
+              value: storageAccount.properties.primaryEndpoints.blob
+            }
+            {
+              name: 'INTAKE_RESULTS_CONTAINER_NAME'
+              value: intakeResultsContainerName
+            }
           ]
           resources: {
             cpu: json('0.5')
@@ -778,6 +794,22 @@ resource orchestratorContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
       scale: {
         minReplicas: 0
         maxReplicas: 1
+        pollingInterval: 15
+        cooldownPeriod: 300
+        rules: [
+          {
+            name: 'orchestration-service-bus'
+            custom: {
+              type: 'azure-servicebus'
+              identity: 'system'
+              metadata: {
+                namespace: serviceBusNamespace.name
+                queueName: agentResultsQueue.name
+                messageCount: '1'
+              }
+            }
+          }
+        ]
       }
     }
     workloadProfileName: 'Consumption'
@@ -932,6 +964,23 @@ resource githubDeploymentIntakeContributorAssignment 'Microsoft.Authorization/ro
     containerAppsContributorRoleDefinitionId
   )
   scope: submissionIntakeContainerApp
+  properties: {
+    principalId: githubDeploymentIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      containerAppsContributorRoleDefinitionId
+    )
+  }
+}
+
+resource githubDeploymentOrchestratorContributorAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(
+    orchestratorContainerApp.id,
+    githubDeploymentIdentity.id,
+    containerAppsContributorRoleDefinitionId
+  )
+  scope: orchestratorContainerApp
   properties: {
     principalId: githubDeploymentIdentity.properties.principalId
     principalType: 'ServicePrincipal'
@@ -1298,6 +1347,19 @@ resource webAppSubmissionIntakeSenderAssignment 'Microsoft.Authorization/roleAss
   }
 }
 
+resource webAppOrchestrationSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(agentResultsQueue.id, webApp.id, serviceBusDataSenderRoleDefinitionId)
+  scope: agentResultsQueue
+  properties: {
+    principalId: webApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataSenderRoleDefinitionId
+    )
+  }
+}
+
 resource documentIntelligenceUserAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(documentIntelligence.id, webApp.id, cognitiveServicesUserRoleDefinitionId)
   scope: documentIntelligence
@@ -1353,6 +1415,19 @@ resource orchestratorAgentResultsReceiverAssignment 'Microsoft.Authorization/rol
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
       serviceBusDataReceiverRoleDefinitionId
+    )
+  }
+}
+
+resource orchestratorIntakeResultsContributorAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(intakeResultsContainer.id, orchestratorContainerApp.id, storageBlobDataContributorRoleDefinitionId)
+  scope: intakeResultsContainer
+  properties: {
+    principalId: orchestratorContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      storageBlobDataContributorRoleDefinitionId
     )
   }
 }

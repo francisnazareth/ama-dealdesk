@@ -7,6 +7,10 @@ from urllib.parse import urlparse
 class Settings:
     project_endpoint: str
     model_deployment_name: str
+    service_bus_namespace_fqdn: str | None = None
+    orchestration_queue_name: str = "agent-results"
+    storage_blob_endpoint: str | None = None
+    intake_results_container_name: str = "intake-results"
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -18,6 +22,25 @@ class Settings:
         return cls(
             project_endpoint=project_endpoint.rstrip("/"),
             model_deployment_name=model_deployment_name,
+            service_bus_namespace_fqdn=os.getenv(
+                "SERVICE_BUS_NAMESPACE_FQDN"
+            ),
+            orchestration_queue_name=os.getenv(
+                "SERVICE_BUS_INPUT_QUEUE_NAME",
+                "agent-results",
+            ),
+            storage_blob_endpoint=os.getenv("STORAGE_BLOB_ENDPOINT"),
+            intake_results_container_name=os.getenv(
+                "INTAKE_RESULTS_CONTAINER_NAME",
+                "intake-results",
+            ),
+        )
+
+    @property
+    def reconstruction_consumer_enabled(self) -> bool:
+        return bool(
+            self.service_bus_namespace_fqdn
+            and self.storage_blob_endpoint
         )
 
 

@@ -6,10 +6,12 @@ ENV PYTHONNOUSERSITE=1
 COPY --from=uv /uv /uvx /bin/
 
 WORKDIR /app/user_agent
-COPY pyproject.toml uv.lock uv.toml ./
+COPY services/orchestrator/src/orchestrator/pyproject.toml services/orchestrator/src/orchestrator/uv.lock services/orchestrator/src/orchestrator/uv.toml ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY . .
+COPY services/orchestrator/src/orchestrator/ ./
+COPY contracts/ /app/contracts/
+ENV ATLAS_CONTRACTS_DIR=/app/contracts
 
 EXPOSE 8088
 

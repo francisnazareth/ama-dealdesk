@@ -3,28 +3,33 @@
   "contractVersion": "1.0.0",
   "rules": [
     {
-      "code": "MISSING_REQUIRED_DOCUMENT",
+      "code": "SCHEMA_VALIDATION",
+      "category": "schema_validation",
       "blocking": true,
       "minimumSeverity": "critical"
     },
     {
-      "code": "UNSUPPORTED_CURRENCY",
+      "code": "SOURCE_TOTAL_RECONCILIATION",
+      "category": "source_total_reconciliation",
       "blocking": true,
       "minimumSeverity": "critical"
     },
     {
       "code": "CONFLICTING_LAYER_TERMS",
+      "category": "layer_terms_mismatch",
       "blocking": true,
       "minimumSeverity": "critical"
     },
     {
       "code": "LOW_AGGREGATE_CONFIDENCE",
+      "category": "confidence",
       "blocking": true,
       "minimumSeverity": "warning",
       "threshold": 0.7
     },
     {
       "code": "MATERIAL_EXPOSURE_DELTA",
+      "category": "threshold",
       "blocking": false,
       "minimumSeverity": "warning",
       "threshold": 0.1

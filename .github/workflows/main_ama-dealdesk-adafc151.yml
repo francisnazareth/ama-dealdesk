@@ -14,6 +14,7 @@ jobs:
       id-token: write
     env:
       INTAKE_IMAGE: acrdealdeskswe.azurecr.io/submission-intake:${{ github.sha }}
+      ORCHESTRATOR_IMAGE: acrdealdeskswe.azurecr.io/treaty-orchestrator:${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v5
@@ -49,13 +50,22 @@ jobs:
           uv sync --frozen
           uv run pytest tests
 
+      - name: Validate treaty orchestrator
+        working-directory: services/orchestrator/src/orchestrator
+        env:
+          PYTHONPATH: .
+        run: |
+          uv sync --frozen
+          uv run pytest tests
+
       - name: Create deployment package
         run: |
           mkdir deploy
-          cp -r dist server server.mjs package.json package-lock.json deploy/
+          cp -r contracts dist server server.mjs package.json package-lock.json deploy/
           npm ci --omit=dev --prefix deploy
           test -f deploy/server/submission-api.mjs
           test -f deploy/server/submission-websocket.mjs
+          test -f deploy/contracts/versions.json
           node --check deploy/server.mjs
           node --check deploy/server/submission-api.mjs
           node --check deploy/server/submission-websocket.mjs
@@ -67,7 +77,7 @@ jobs:
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_A7CA8CEDE2E14CA7AE0DBD0F3CB79BE1 }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_566C0F270B9947248538D99795B99E20 }}
 
-      - name: Build immutable submission intake image
+      - name: Build immutable agent images
         run: |
           az acr login --name acrdealdeskswe
           docker build \
@@ -75,6 +85,11 @@ jobs:
             --file services/submission-intake/src/submission_intake/Dockerfile \
             .
           docker push "${INTAKE_IMAGE}"
+          docker build \
+            --tag "${ORCHESTRATOR_IMAGE}" \
+            --file services/orchestrator/src/orchestrator/Dockerfile \
+            .
+          docker push "${ORCHESTRATOR_IMAGE}"
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
@@ -90,6 +105,14 @@ jobs:
             --resource-group rg-ama-2027 \
             --name aca-ama-dealdesk-intake-01 \
             --image "${INTAKE_IMAGE}" \
+            --output none
+
+      - name: Deploy treaty orchestrator
+        run: |
+          az containerapp update \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-orchestrator-01 \
+            --image "${ORCHESTRATOR_IMAGE}" \
             --output none
 
       - name: Verify submission intake revision
@@ -119,3 +142,35 @@ jobs:
             --name aca-ama-dealdesk-intake-01 \
             --query "[?properties.active].{name:name,health:properties.healthState,running:properties.runningState,image:properties.template.containers[0].image}" \
             --output table
+
+      - name: Verify treaty orchestrator revision
+        run: |
+          deployed_image="$(az containerapp show \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-orchestrator-01 \
+            --query "properties.template.containers[0].image" \
+            --output tsv)"
+          if [ "${deployed_image}" != "${ORCHESTRATOR_IMAGE}" ]; then
+            echo "Expected ${ORCHESTRATOR_IMAGE}, but Container Apps reports ${deployed_image}."
+            exit 1
+          fi
+
+          active_revision="$(az containerapp revision list \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-orchestrator-01 \
+            --query "[?properties.active && properties.template.containers[0].image=='${ORCHESTRATOR_IMAGE}'] | [0].name" \
+            --output tsv)"
+          if [ -z "${active_revision}" ]; then
+            echo "No active revision uses ${ORCHESTRATOR_IMAGE}."
+            exit 1
+          fi
+
+      - name: Smoke test deployed contracts and health
+        run: |
+          base_url="https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net"
+          curl --fail --retry 6 --retry-delay 10 --retry-all-errors \
+            "${base_url}/api/health" |
+            grep -q '"status":"healthy"'
+          curl --fail --retry 3 --retry-delay 5 --retry-all-errors \
+            "${base_url}/api/contracts/versions" |
+            grep -q '"registryVersion":"1.0.0"'
