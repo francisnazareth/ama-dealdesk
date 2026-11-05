@@ -6,10 +6,12 @@ ENV PYTHONNOUSERSITE=1
 COPY --from=uv /uv /uvx /bin/
 
 WORKDIR /app/submission_intake
-COPY pyproject.toml uv.lock uv.toml ./
+COPY services/submission-intake/src/submission_intake/pyproject.toml services/submission-intake/src/submission_intake/uv.lock services/submission-intake/src/submission_intake/uv.toml ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY . .
+COPY services/submission-intake/src/submission_intake/ ./
+COPY contracts/ /app/contracts/
+ENV ATLAS_CONTRACTS_DIR=/app/contracts
 
 EXPOSE 8089
 

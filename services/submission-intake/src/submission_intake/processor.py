@@ -17,7 +17,9 @@ from contracts import (
     SubmissionIntakeRequest,
     SubmissionIntakeResult,
 )
+from contract_validation import validate_normalized_artifacts
 from document_intelligence import DocumentExtractor
+from normalization import normalize_documents
 from settings import Settings
 from storage import BlobArtifactStore
 
@@ -38,6 +40,59 @@ class SubmissionProcessor:
             f"submission-intake/{_path_component(request.treaty_id)}/"
             f"{_path_component(request.batch_id)}"
         )
+        normalized = normalize_documents(
+            documents,
+            submission_id=request.treaty_id,
+        )
+        schema_validation_errors = validate_normalized_artifacts(normalized)
+        if schema_validation_errors:
+            analysis = _blocked_schema_analysis(
+                request,
+                documents,
+                schema_validation_errors,
+                self.settings.model_deployment_name,
+            )
+            analysis_blob_url = self.store.upload_json(
+                f"{artifact_prefix}/analysis.json",
+                analysis,
+            )
+            return SubmissionIntakeResult(
+                batch_id=request.batch_id,
+                treaty_id=request.treaty_id,
+                correlation_id=request.correlation_id,
+                status="blocked",
+                documents=[],
+                analysis_blob_url=analysis_blob_url,
+                schema_validation_errors=schema_validation_errors,
+                needs_human_review=True,
+                confidence=0,
+            )
+
+        normalized_references: dict[str, dict[str, object]] = {}
+        normalized_summaries: dict[str, dict[str, object]] = {}
+        for artifact_name, value in normalized.items():
+            schema_name = str(value["schemaName"])
+            schema_version = str(value["schemaVersion"])
+            blob_url, content_hash = self.store.upload_json_artifact(
+                (
+                    f"{artifact_prefix}/normalized/"
+                    f"{_path_component(schema_name)}.v{schema_version}.json"
+                ),
+                value,
+            )
+            normalized_references[artifact_name] = {
+                "artifactId": _artifact_id(
+                    request.treaty_id,
+                    request.batch_id,
+                    artifact_name,
+                    content_hash,
+                ),
+                "schemaName": schema_name,
+                "schemaVersion": schema_version,
+                "uri": blob_url,
+                "sha256": content_hash,
+            }
+            normalized_summaries[artifact_name] = _artifact_summary(value)
 
         for index, document in enumerate(documents):
             extraction = self.extractor.extract(document)
@@ -83,9 +138,13 @@ class SubmissionProcessor:
                 model_deployment=self.settings.model_deployment_name,
             )
         )
+        analysis_payload = analysis.model_dump(mode="json")
+        analysis_payload["normalized_artifacts"] = normalized_references
+        analysis_payload["normalized_artifact_summaries"] = normalized_summaries
+        analysis_payload["schema_validation_errors"] = []
         analysis_blob_url = self.store.upload_json(
             f"{artifact_prefix}/analysis.json",
-            analysis.model_dump(mode="json"),
+            analysis_payload,
         )
         return SubmissionIntakeResult(
             batch_id=request.batch_id,
@@ -94,6 +153,7 @@ class SubmissionProcessor:
             status="completed",
             documents=extracted_artifacts,
             analysis_blob_url=analysis_blob_url,
+            normalized_artifacts=normalized_references,
             needs_human_review=analysis.needs_human_review,
             confidence=analysis.confidence,
         )
@@ -142,3 +202,104 @@ def _path_component(value: str) -> str:
     if not normalized:
         raise RejectedSubmissionError("Identifier cannot be normalized for artifact storage.")
     return normalized[:128]
+
+
+def _artifact_id(
+    treaty_id: str,
+    batch_id: str,
+    artifact_name: str,
+    content_hash: str,
+) -> str:
+    return (
+        f"{_path_component(artifact_name)}-"
+        f"{sha256(f'{treaty_id}:{batch_id}:{content_hash}'.encode()).hexdigest()[:20]}"
+    )
+
+
+def _artifact_summary(value: dict[str, object]) -> dict[str, object]:
+    schema_name = value["schemaName"]
+    if schema_name == "canonical-exposure":
+        data_quality = value.get("dataQuality", {})
+        return {
+            "confidence": (
+                data_quality.get("completenessScore", 0)
+                if isinstance(data_quality, dict)
+                else 0
+            ),
+            "totals": value.get("totals", {}),
+            "issues": (
+                data_quality.get("issues", [])
+                if isinstance(data_quality, dict)
+                else []
+            ),
+        }
+    return {
+        "confidence": value.get("confidence", 0),
+        "issues": value.get("issues", []),
+    }
+
+
+def _blocked_schema_analysis(
+    request: SubmissionIntakeRequest,
+    documents: list[InMemoryDocument],
+    errors: list[dict[str, object]],
+    model_deployment: str,
+) -> dict[str, object]:
+    message = (
+        f"{len(errors)} normalized artifact schema validation error(s) "
+        "require human review"
+    )
+    return {
+        "batch_id": request.batch_id,
+        "treaty_id": request.treaty_id,
+        "documents": [
+            {
+                "file_name": document.file_name,
+                "document_type": _document_type(document.file_name),
+                "summary": "Deterministic normalization failed schema validation.",
+                "confidence": 0,
+                "facts": [],
+                "issues": [
+                    {
+                        "severity": "critical",
+                        "message": message,
+                        "category": "data_quality",
+                        "evidence_refs": [
+                            f"{error['artifact']}:{error['path']}"
+                            for error in errors
+                        ],
+                    }
+                ],
+                "missing_fields": [],
+                "evidence_refs": [],
+            }
+            for document in documents
+        ],
+        "cross_document_checks": [],
+        "bundle_complete": False,
+        "missing_documents": [],
+        "contradictions": [],
+        "needs_human_review": True,
+        "review_reasons": [message],
+        "confidence": 0,
+        "agent_name": "Atlas Submission Intake Agent",
+        "agent_version": "intake-3.0",
+        "model_deployment": model_deployment,
+        "contract_version": "1.0",
+        "normalized_artifacts": {},
+        "normalized_artifact_summaries": {},
+        "schema_validation_errors": errors,
+    }
+
+
+def _document_type(file_name: str) -> str:
+    normalized = file_name.casefold()
+    if "slip" in normalized:
+        return "broker_slip"
+    if "exposure" in normalized:
+        return "exposure_schedule"
+    if "loss" in normalized:
+        return "loss_triangles"
+    if "model" in normalized:
+        return "cat_model_outputs"
+    return "supporting"

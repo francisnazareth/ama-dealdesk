@@ -133,14 +133,28 @@ class ExtractedDocumentArtifact(StrictModel):
     model_deployment: str
 
 
+class NormalizedArtifactReference(StrictModel):
+    artifactId: str
+    schemaName: str
+    schemaVersion: Literal["1.0.0"]
+    uri: HttpUrl
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class SubmissionIntakeResult(StrictModel):
     message_type: Literal["submission.intake.result"] = "submission.intake.result"
     contract_version: Literal["1.0"] = "1.0"
     batch_id: str
     treaty_id: str
     correlation_id: str
-    status: Literal["completed"]
+    status: Literal["completed", "blocked"]
     documents: list[ExtractedDocumentArtifact]
     analysis_blob_url: HttpUrl
+    normalized_artifacts: dict[str, NormalizedArtifactReference] = Field(
+        default_factory=dict
+    )
+    schema_validation_errors: list[dict[str, object]] = Field(
+        default_factory=list
+    )
     needs_human_review: bool
     confidence: float = Field(ge=0, le=1)

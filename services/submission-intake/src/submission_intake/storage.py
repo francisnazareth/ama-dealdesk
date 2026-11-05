@@ -52,10 +52,24 @@ class BlobArtifactStore:
         return content
 
     def upload_json(self, blob_name: str, value: object) -> str:
+        blob_url, _ = self.upload_json_artifact(blob_name, value)
+        return blob_url
+
+    def upload_json_artifact(
+        self,
+        blob_name: str,
+        value: object,
+    ) -> tuple[str, str]:
+        content = json.dumps(
+            value,
+            ensure_ascii=True,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
         blob = self._output_container.get_blob_client(blob_name)
         blob.upload_blob(
-            json.dumps(value, ensure_ascii=True, separators=(",", ":")),
+            content,
             overwrite=True,
             content_settings=ContentSettings(content_type="application/json"),
         )
-        return blob.url
+        return blob.url, hashlib.sha256(content).hexdigest()

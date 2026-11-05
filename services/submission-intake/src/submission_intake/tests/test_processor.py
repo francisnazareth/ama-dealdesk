@@ -1,0 +1,196 @@
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+
+import processor as processor_module
+from contracts import (
+    BlobReference,
+    IntakeAgentAnalysis,
+    SubmissionIntakeRequest,
+)
+from processor import SubmissionProcessor
+from settings import Settings
+
+
+ARCHIVE = (
+    Path(__file__).resolve().parents[5]
+    / "sample-documents"
+    / "Rheinland Mutual 2027 - Broker Bundle.zip"
+)
+
+
+class FakeStore:
+    def __init__(self, content_by_name: dict[str, bytes]) -> None:
+        self.content_by_name = content_by_name
+        self.uploads: dict[str, object] = {}
+
+    def download(self, reference: BlobReference, _max_bytes: int) -> bytes:
+        return self.content_by_name[reference.file_name]
+
+    def upload_json(self, blob_name: str, value: object) -> str:
+        self.uploads[blob_name] = value
+        return f"https://storage.example/results/{blob_name}"
+
+    def upload_json_artifact(
+        self,
+        blob_name: str,
+        value: object,
+    ) -> tuple[str, str]:
+        self.uploads[blob_name] = value
+        content = json.dumps(
+            value,
+            ensure_ascii=True,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode()
+        return (
+            f"https://storage.example/results/{blob_name}",
+            hashlib.sha256(content).hexdigest(),
+        )
+
+
+class FakeExtractor:
+    def extract(self, document: object) -> dict[str, object]:
+        return {
+            "content": "synthetic extraction",
+            "page_count": 1,
+            "extraction_method": (
+                "spreadsheet_cached_values"
+                if str(document.file_name).endswith(".xlsx")
+                else "azure_document_intelligence"
+            ),
+        }
+
+
+def settings() -> Settings:
+    return Settings(
+        project_endpoint="https://foundry.example/api/projects/atlas",
+        model_deployment_name="test-model",
+        service_bus_namespace_fqdn="test.servicebus.windows.net",
+        input_queue_name="submission-intake",
+        output_queue_name="agent-results",
+        storage_blob_endpoint="https://storage.example",
+        output_container_name="results",
+        document_intelligence_endpoint="https://documents.example",
+        max_compressed_bytes=100_000_000,
+        max_expanded_bytes=200_000_000,
+        max_files=10,
+        model_max_characters=150_000,
+        port=8089,
+    )
+
+
+def demo_request() -> tuple[SubmissionIntakeRequest, dict[str, bytes]]:
+    with zipfile.ZipFile(ARCHIVE) as archive:
+        content_by_name = {
+            file_name: archive.read(file_name)
+            for file_name in archive.namelist()
+        }
+    request = SubmissionIntakeRequest(
+        message_type="submission.intake.request",
+        contract_version="1.0",
+        batch_id="BATCH-1",
+        treaty_id="SUB-RHEINLAND",
+        correlation_id="SUB-RHEINLAND:BATCH-1",
+        files=[
+            {
+                "blob_url": f"https://storage.example/{index}",
+                "file_name": file_name,
+            }
+            for index, file_name in enumerate(content_by_name)
+        ],
+    )
+    return request, content_by_name
+
+
+async def fake_analysis(*_args: object, **_kwargs: object) -> IntakeAgentAnalysis:
+    return IntakeAgentAnalysis(
+        batch_id="BATCH-1",
+        treaty_id="SUB-RHEINLAND",
+        documents=[],
+        cross_document_checks=[],
+        bundle_complete=True,
+        missing_documents=[],
+        contradictions=[],
+        needs_human_review=False,
+        review_reasons=[],
+        confidence=0.98,
+        agent_name="Atlas Submission Intake Agent",
+        agent_version="intake-3.0",
+        model_deployment="test-model",
+        contract_version="1.0",
+    )
+
+
+def test_processor_persists_validated_normalized_artifacts(
+    monkeypatch: object,
+) -> None:
+    request, content_by_name = demo_request()
+    store = FakeStore(content_by_name)
+    monkeypatch.setattr(processor_module, "analyze_submission", fake_analysis)
+    processor = SubmissionProcessor(
+        settings=settings(),
+        store=store,
+        extractor=FakeExtractor(),
+        agent=object(),
+    )
+
+    result = processor.process(request)
+
+    assert result.status == "completed"
+    assert set(result.normalized_artifacts) == {
+        "exposure",
+        "treatyTerms",
+        "lossHistory",
+        "catModelResults",
+    }
+    assert all(
+        reference.schemaVersion == "1.0.0"
+        for reference in result.normalized_artifacts.values()
+    )
+    analysis = store.uploads[
+        "submission-intake/SUB-RHEINLAND/BATCH-1/analysis.json"
+    ]
+    assert set(analysis["normalized_artifacts"]) == set(
+        result.normalized_artifacts
+    )
+    assert analysis["normalized_artifact_summaries"]["exposure"]["totals"][
+        "tivTotal"
+    ] == 434_000_000_000
+
+
+def test_schema_failure_stops_before_extraction_and_model(
+    monkeypatch: object,
+) -> None:
+    request, content_by_name = demo_request()
+    store = FakeStore(content_by_name)
+    monkeypatch.setattr(
+        processor_module,
+        "validate_normalized_artifacts",
+        lambda _artifacts: [
+            {
+                "artifact": "exposure",
+                "path": "$.records[0]",
+                "message": "invalid",
+            }
+        ],
+    )
+
+    class FailingExtractor:
+        def extract(self, _document: object) -> dict[str, object]:
+            raise AssertionError("extraction must not continue")
+
+    processor = SubmissionProcessor(
+        settings=settings(),
+        store=store,
+        extractor=FailingExtractor(),
+        agent=object(),
+    )
+
+    result = processor.process(request)
+
+    assert result.status == "blocked"
+    assert result.needs_human_review
+    assert result.schema_validation_errors[0]["artifact"] == "exposure"
+    assert result.documents == []

@@ -73,7 +73,7 @@ jobs:
           docker build \
             --tag "${INTAKE_IMAGE}" \
             --file services/submission-intake/src/submission_intake/Dockerfile \
-            services/submission-intake/src/submission_intake
+            .
           docker push "${INTAKE_IMAGE}"
 
       - name: Deploy to Azure Web App
