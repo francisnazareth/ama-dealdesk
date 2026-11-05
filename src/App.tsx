@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -75,6 +75,8 @@ import type {
 } from "./domain";
 import { LanguageSwitcher, useI18n } from "./i18n";
 import { recordBindDecision } from "./orchestration";
+import { NewSubmissionPage } from "./submission/NewSubmissionPage";
+import type { SubmissionResult } from "./submission/types";
 
 type View =
   | "queue"
@@ -92,7 +94,7 @@ const nav: Array<{ id: View; label: string; icon: typeof LayoutDashboard; badge?
   { id: "reconciliation", label: "Reconciliation", icon: Boxes },
   { id: "pricing", label: "Technical pricing", icon: CircleDollarSign },
   { id: "terms", label: "Terms & wording", icon: FileText },
-  { id: "inbox", label: "Exceptions & approvals", icon: ClipboardCheck, badge: 4 },
+  { id: "inbox", label: "Exceptions & approvals", icon: ClipboardCheck },
   { id: "audit", label: "Decision timeline", icon: History },
   { id: "governance", label: "Model governance", icon: ShieldCheck },
 ];
@@ -185,15 +187,18 @@ function Confidence({ value }: { value: number }) {
 
 function QueueView({
   onOpen,
+  onNewSubmission,
+  submissions,
 }: {
   onOpen: (treaty: TreatySubmission) => void;
+  onNewSubmission: () => void;
+  submissions: TreatySubmission[];
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All statuses");
   const [queueOpen, setQueueOpen] = useState(true);
-  const [uploadSummary, setUploadSummary] = useState("");
-  const rows = treaties.filter(
+  const rows = submissions.filter(
     (treaty) =>
       (status === "All statuses" || treaty.status === status) &&
       `${treaty.id} ${treaty.insured} ${treaty.broker}`.toLowerCase().includes(query.toLowerCase()),
@@ -208,21 +213,12 @@ function QueueView({
           <div className="home-kicker">{t("Faster insights. Stronger decisions.")}</div>
           <h1>Atlas</h1>
           <p>{t("Upload broker slips, exposure schedules, loss triangles and model outputs.")}<br />{t("Our AI agents will process, analyse and prepare a draft for your review.")}</p>
-          <label className="home-cta">
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.xls,.xlsx,.csv,.zip"
-              onChange={(event) => {
-                const count = event.target.files?.length ?? 0;
-                setUploadSummary(count ? `${count} ${count === 1 ? "file" : "files"} ready for submission` : "");
-              }}
-            />
+          <button className="home-cta" onClick={onNewSubmission}>
             <Upload size={21} />
             <strong>{t("New Submission")}</strong>
             <ArrowRight size={18} />
-          </label>
-          <small>{uploadSummary || t("Supported formats: PDF, Excel, CSV, ZIP")} <i /> {t("All data is processed securely")}</small>
+          </button>
+          <small>{t("Supported formats: PDF, Word, Excel, CSV, ZIP")} <i /> {t("All data is processed securely")}</small>
         </div>
         <div className="workflow-assurances">
           <div><span><FileText /></span><p><strong>{t("Ingest & normalise")}</strong><small>{t("Multiple formats, one view")}</small></p></div>
@@ -282,12 +278,12 @@ function QueueView({
                         </button>
                       </td>
                       <td><strong>{treaty.peril}</strong><span>{treaty.territory} · {treaty.structure}</span></td>
-                      <td><strong>{formatMoney(treaty.premium, treaty.currency)}</strong><span>100% order</span></td>
+                      <td><strong>{treaty.premiumDisplay ?? formatMoney(treaty.premium, treaty.currency)}</strong><span>100% order</span></td>
                       <td><Confidence value={treaty.confidence} /></td>
                       <td><div className="owner"><span>{treaty.owner.split(" ").map((name) => name[0]).join("")}</span>{treaty.owner}</div></td>
                       <td>
                         <StatusPill tone={
-                          treaty.status === "Intake exception" ? "danger" :
+                          treaty.status === "Intake exception" ? "warning" :
                           treaty.status === "Authority review" ? "warning" :
                           treaty.status === "Ready for bind" ? "success" : "info"
                         }>
@@ -621,7 +617,7 @@ function SeverityIcon({ severity }: { severity: Severity }) {
   return severity === "critical" ? <XCircle /> : severity === "warning" ? <AlertTriangle /> : <HelpCircle />;
 }
 
-function InboxView({ onOpen }: { onOpen: (treaty: TreatySubmission) => void }) {
+function InboxView({ onOpen, badgeCount }: { onOpen: (treaty: TreatySubmission) => void; badgeCount: number }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<ExceptionCase>(exceptions[0]);
   const treaty = treaties.find((item) => item.id === selected.treatyId)!;
@@ -635,7 +631,7 @@ function InboxView({ onOpen }: { onOpen: (treaty: TreatySubmission) => void }) {
       />
       <div className="inbox-layout">
         <section className="panel inbox-list">
-          <div className="inbox-tabs"><button className="active">{t("Assigned to me")} <span>4</span></button><button>{t("Team")} <span>9</span></button><button>{t("Resolved")}</button></div>
+          <div className="inbox-tabs"><button className="active">{t("Assigned to me")} <span>{badgeCount}</span></button><button>{t("Team")} <span>9</span></button><button>{t("Resolved")}</button></div>
           {exceptions.map((item) => (
             <button className={`exception-item ${selected.id === item.id ? "active" : ""}`} onClick={() => setSelected(item)} key={item.id}>
               <span className={`severity-icon severity-${item.severity}`}><SeverityIcon severity={item.severity} /></span>
@@ -680,10 +676,10 @@ function InboxView({ onOpen }: { onOpen: (treaty: TreatySubmission) => void }) {
   );
 }
 
-function AuditView({ treaty }: { treaty: TreatySubmission }) {
+function AuditView({ treaty, events }: { treaty: TreatySubmission; events: AuditEvent[] }) {
   const { t } = useI18n();
   const exportAudit = () => {
-    const payload = JSON.stringify({ contractVersion: "1.0", treaty, events: auditEvents }, null, 2);
+    const payload = JSON.stringify({ contractVersion: "1.0", treaty, events }, null, 2);
     const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -703,13 +699,13 @@ function AuditView({ treaty }: { treaty: TreatySubmission }) {
         <section className="panel timeline-panel">
           <div className="panel-heading"><div><span className="eyebrow">28 September 2026</span><h2>{t("Workflow activity")}</h2></div><StatusPill tone="success"><ShieldCheck size={12} /> {t("Chain verified")}</StatusPill></div>
           <div className="timeline">
-            {auditEvents.map((event: AuditEvent) => (
+            {events.map((event: AuditEvent) => (
               <div className="timeline-event" key={event.id}>
                 <span className={`timeline-icon actor-${event.actorType.toLowerCase()}`}>{event.actorType === "Human" ? <UserCheck /> : event.actorType === "Agent" ? <Bot /> : <Boxes />}</span>
                 <div className="timeline-content">
                   <div><strong>{event.action}</strong><time>{event.timestamp}</time></div>
                   <p>{event.detail}</p>
-                  <div className="event-meta"><span>{event.actor}</span>{event.modelVersion && <span>{event.modelVersion}</span>}{event.confidence && <span>{event.confidence}% confidence</span>}<span>{event.id}</span></div>
+                  <div className="event-meta"><span>{event.actor}</span>{event.modelVersion && <span>{event.modelVersion}</span>}{event.fileHash && <span>SHA-256 {event.fileHash.slice(0, 12)}…</span>}{event.confidence && <span>{event.confidence}% confidence</span>}<span>{event.id}</span></div>
                 </div>
               </div>
             ))}
@@ -900,12 +896,58 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<DemoUser | null>(() =>
     restoreDemoSession(localStorage.getItem(SESSION_STORAGE_KEY)),
   );
+  const [path, setPath] = useState(() => window.location.pathname);
   const [view, setView] = useState<View>("queue");
   const [selectedTreaty, setSelectedTreaty] = useState<TreatySubmission>(treaties[0]);
+  const [submissionRows, setSubmissionRows] = useState<TreatySubmission[]>(treaties);
+  const [auditLog, setAuditLog] = useState<AuditEvent[]>(auditEvents);
+  const [exceptionBadgeCount, setExceptionBadgeCount] = useState(4);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [bindOpen, setBindOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const title = useMemo(() => t(nav.find((item) => item.id === view)?.label ?? "Workbench"), [t, view]);
+  const submissionDirtyRef = useRef(false);
+  const isNewSubmission = path === "/submissions/new";
+  const title = useMemo(
+    () =>
+      isNewSubmission
+        ? "New submission"
+        : t(nav.find((item) => item.id === view)?.label ?? "Workbench"),
+    [isNewSubmission, t, view],
+  );
+
+  const navigate = useCallback((nextPath: string, nextView: View = "queue", force = false) => {
+    if (
+      !force &&
+      isNewSubmission &&
+      submissionDirtyRef.current &&
+      !window.confirm("Files have been added. Leave this submission and discard your changes?")
+    ) {
+      return;
+    }
+    window.history.pushState({}, "", nextPath);
+    setPath(nextPath);
+    setView(nextView);
+    setSidebarOpen(false);
+  }, [isNewSubmission]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextPath = window.location.pathname;
+      if (
+        isNewSubmission &&
+        submissionDirtyRef.current &&
+        nextPath !== "/submissions/new" &&
+        !window.confirm("Files have been added. Leave this submission and discard your changes?")
+      ) {
+        window.history.pushState({}, "", "/submissions/new");
+        return;
+      }
+      setPath(nextPath);
+      if (nextPath === "/") setView("queue");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [isNewSubmission]);
 
   const login = (user: DemoUser) => {
     localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(user));
@@ -924,7 +966,63 @@ export default function App() {
 
   const openTreaty = (treaty: TreatySubmission) => {
     setSelectedTreaty(treaty);
-    setView("deal");
+    navigate("/", "deal");
+  };
+
+  const completeSubmission = (result: SubmissionResult) => {
+    const newTreaty: TreatySubmission = {
+      id: "TR-2027-0001",
+      insured: "Rheinland Mutual",
+      broker: "Meridian Re Brokers",
+      territory: "Germany",
+      peril: "Property Cat",
+      structure: "EUR 550m xs 50m",
+      owner: result.details.assignedUnderwriter || currentUser.name,
+      status: result.needsReviewCount > 0 ? "Intake exception" : "Pricing review",
+      premium: 32_500_000,
+      premiumDisplay: "€32.50m",
+      currency: "EUR",
+      confidence: 98,
+      exceptions: result.needsReviewCount,
+      renewalDate: "01 Jan 2027",
+      updatedAt: "just now",
+      fields: [
+        {
+          label: "Cedant",
+          value: result.details.cedent,
+          confidence: 99,
+          source: {
+            artifact: "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx",
+            locator: "Extracted by intake agent",
+            capturedAt: new Date().toISOString(),
+          },
+        },
+      ],
+    };
+    const newAuditEvents: AuditEvent[] = result.auditRecords.map((record, index) => ({
+      id: `AE-2027-${String(index + 1).padStart(3, "0")}`,
+      treatyId: newTreaty.id,
+      actor: record.agentName,
+      actorType: record.agentName === "Atlas Workbench" ? "Human" : "Agent",
+      action: record.what,
+      detail: `Performed by ${record.who}.`,
+      timestamp: new Date(record.when).toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      modelVersion: record.agentVersion,
+      fileHash: record.fileHash,
+      agentName: record.agentName,
+      agentVersion: record.agentVersion,
+    }));
+    setSubmissionRows((current) => [newTreaty, ...current.filter((row) => row.id !== newTreaty.id)]);
+    setSelectedTreaty(newTreaty);
+    setExceptionBadgeCount((current) => current + result.needsReviewCount);
+    setAuditLog((current) => [...newAuditEvents, ...current]);
+    submissionDirtyRef.current = false;
+    navigate("/", "queue", true);
   };
 
   return (
@@ -933,14 +1031,14 @@ export default function App() {
         <button className="sidebar-close sidebar-close-standalone" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")}><PanelLeftClose /></button>
         <nav aria-label={t("Primary navigation")}>
           <span className="nav-label">{t("WORKBENCH")}</span>
-          {nav.slice(0, 6).map(({ id, label, icon: Icon, badge }) => (
-            <button className={view === id ? "active" : ""} onClick={() => { setView(id); setSidebarOpen(false); }} key={id}>
-              <Icon /><span>{t(label)}</span>{badge && <em>{badge}</em>}
+          {nav.slice(0, 6).map(({ id, label, icon: Icon }) => (
+            <button className={(view === id && !isNewSubmission) || (id === "queue" && isNewSubmission) ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
+              <Icon /><span>{t(label)}</span>{id === "inbox" && <em>{exceptionBadgeCount}</em>}
             </button>
           ))}
           <span className="nav-label">{t("OVERSIGHT")}</span>
           {nav.slice(6).map(({ id, label, icon: Icon }) => (
-            <button className={view === id ? "active" : ""} onClick={() => { setView(id); setSidebarOpen(false); }} key={id}>
+            <button className={view === id && !isNewSubmission ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
               <Icon /><span>{t(label)}</span>
             </button>
           ))}
@@ -953,7 +1051,11 @@ export default function App() {
       <main>
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label={t("Primary navigation")}><Menu /></button>
-          <div className="breadcrumbs"><span>Atlas</span><ChevronRight /><strong>{title}</strong></div>
+          <div className="breadcrumbs">
+            <span>Atlas</span><ChevronRight />
+            {isNewSubmission && <><span>Home</span><ChevronRight /></>}
+            <strong>{title}</strong>
+          </div>
           <div className="topbar-actions">
             <LanguageSwitcher />
             <button className="icon-button" aria-label={t("Search")}><Search /></button>
@@ -970,15 +1072,26 @@ export default function App() {
             </div>
           </div>
         </header>
-        <div className={`content ${view === "queue" ? "home-content" : ""}`}>
-          {view === "queue" && <QueueView onOpen={openTreaty} />}
-          {view === "deal" && <WorkspaceView treaty={selectedTreaty} />}
-          {view === "reconciliation" && <ReconciliationView treaty={selectedTreaty} />}
-          {view === "pricing" && <PricingView treaty={selectedTreaty} />}
-          {view === "terms" && <TermsView treaty={selectedTreaty} />}
-          {view === "inbox" && <InboxView onOpen={openTreaty} />}
-          {view === "audit" && <AuditView treaty={selectedTreaty} />}
-          {view === "governance" && <GovernanceView />}
+        <div className={`content ${view === "queue" && !isNewSubmission ? "home-content" : ""} ${isNewSubmission ? "submission-content" : ""}`}>
+          {isNewSubmission ? (
+            <NewSubmissionPage
+              currentUser={currentUser}
+              onCancel={() => navigate("/", "queue", true)}
+              onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
+              onSubmitted={completeSubmission}
+            />
+          ) : (
+            <>
+              {view === "queue" && <QueueView onOpen={openTreaty} onNewSubmission={() => navigate("/submissions/new")} submissions={submissionRows} />}
+              {view === "deal" && <WorkspaceView treaty={selectedTreaty} />}
+              {view === "reconciliation" && <ReconciliationView treaty={selectedTreaty} />}
+              {view === "pricing" && <PricingView treaty={selectedTreaty} />}
+              {view === "terms" && <TermsView treaty={selectedTreaty} />}
+              {view === "inbox" && <InboxView onOpen={openTreaty} badgeCount={exceptionBadgeCount} />}
+              {view === "audit" && <AuditView treaty={selectedTreaty} events={auditLog} />}
+              {view === "governance" && <GovernanceView />}
+            </>
+          )}
         </div>
       </main>
       {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")} />}

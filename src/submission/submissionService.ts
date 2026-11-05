@@ -1,0 +1,301 @@
+import { SESSION_STORAGE_KEY } from "../auth";
+import type {
+  DocumentType,
+  FileStatusResponse,
+  TreatyDetails,
+} from "./types";
+
+export interface SubmissionService {
+  createSubmission(): Promise<{ submissionId: string }>;
+  uploadFile(
+    submissionId: string,
+    file: File,
+    documentType: DocumentType | undefined,
+    onProgress: (progress: number) => void,
+  ): Promise<{ fileId: string }>;
+  classifyFile(
+    submissionId: string,
+    fileId: string,
+  ): Promise<{ documentType: DocumentType; confidence: number }>;
+  getFileStatus(submissionId: string, fileId: string): Promise<FileStatusResponse>;
+  deleteFile(submissionId: string, fileId: string): Promise<void>;
+  patchSubmission(
+    submissionId: string,
+    details: Partial<TreatyDetails>,
+  ): Promise<void>;
+  submitSubmission(
+    submissionId: string,
+  ): Promise<{ status: "intake" | "intake_exception" }>;
+}
+
+interface MockFileRecord {
+  file: File;
+  documentType?: DocumentType;
+  readyAt: number;
+}
+
+const demoResults: Record<
+  string,
+  {
+    documentType: DocumentType;
+    state: "ready" | "needs_review";
+    facts: string[];
+    issues?: string[];
+    extracted?: Partial<TreatyDetails>;
+  }
+> = {
+  "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx": {
+    documentType: "broker_slip",
+    state: "ready",
+    facts: [
+      "4 layers, EUR 550m xs 50m",
+      "Deposit premium EUR 32.5m",
+      "Inception 1 Jan 2027",
+      "12 clause references",
+    ],
+    extracted: {
+      cedent: "Rheinland Mutual Versicherung AG",
+      broker: "Meridian Re Brokers Ltd",
+      umr: "B9999MRB2701234",
+      lineOfBusiness: "Property Cat",
+      inceptionDate: "2027-01-01",
+      quoteDeadline: "2026-12-01",
+    },
+  },
+  "Rheinland Mutual 2027 - Exposure Schedule.xlsx": {
+    documentType: "exposure_schedule",
+    state: "needs_review",
+    facts: ["TIV EUR 434,000m (+6.0%)", "7 regions, 4 lines of business"],
+    issues: [
+      "Bavaria TIV +14.3%, above 10% escalation threshold",
+      "Acquired Bavarian agricultural book (EUR 9,200m) has no LoB split or flood-zone data",
+      "Rhineland-Palatinate agricultural: 8% of locations geocoded to postcode centroid",
+    ],
+  },
+  "Rheinland Mutual 2027 - Cat Loss Triangles.xlsx": {
+    documentType: "loss_triangles",
+    state: "needs_review",
+    facts: [
+      "Accident years 2016-2025",
+      "Incurred and paid triangles",
+      "8 events above EUR 25m",
+    ],
+    issues: [
+      "Accident year 2019 missing",
+      "AY 2021 (Flood Bernd) shows late adverse incurred development",
+    ],
+  },
+  "Rheinland Mutual 2027 - Cat Model Outputs.xlsx": {
+    documentType: "cat_model_outputs",
+    state: "needs_review",
+    facts: [
+      "2 vendor models + blended view",
+      "1-in-100 OEP EUR 365m (blended)",
+      "AAL EUR 44m (blended)",
+    ],
+    issues: [
+      "Vendor model B does not model flood (12% broker load used)",
+      "Vendor model B dropped 24,300 locations (EUR 2,200m TIV)",
+    ],
+  },
+};
+
+const isTest = import.meta.env.MODE === "test";
+const wait = (milliseconds: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds));
+
+function inferDocumentType(name: string): {
+  documentType: DocumentType;
+  confidence: number;
+} {
+  const demo = demoResults[name];
+  if (demo) return { documentType: demo.documentType, confidence: 0.98 };
+  const normalized = name.toLowerCase();
+  if (normalized.includes("slip")) return { documentType: "broker_slip", confidence: 0.91 };
+  if (normalized.includes("exposure")) return { documentType: "exposure_schedule", confidence: 0.88 };
+  if (normalized.includes("triangle") || normalized.includes("loss")) {
+    return { documentType: "loss_triangles", confidence: 0.84 };
+  }
+  if (normalized.includes("model") || normalized.includes("ep curve")) {
+    return { documentType: "cat_model_outputs", confidence: 0.86 };
+  }
+  return { documentType: "unassigned", confidence: 0.55 };
+}
+
+export function createMockSubmissionService(): SubmissionService {
+  const records = new Map<string, MockFileRecord>();
+  return {
+    async createSubmission() {
+      await wait(isTest ? 1 : 120);
+      return { submissionId: `SUB-${crypto.randomUUID()}` };
+    },
+    async uploadFile(_submissionId, file, documentType, onProgress) {
+      const duration = isTest ? 8 : 1000 + Math.random() * 1000;
+      const steps = 8;
+      for (let step = 1; step <= steps; step += 1) {
+        await wait(duration / steps);
+        onProgress(Math.round((step / steps) * 100));
+      }
+      const fileId = crypto.randomUUID();
+      records.set(fileId, {
+        file,
+        documentType,
+        readyAt: Date.now() + (isTest ? 15 : 2000 + Math.random() * 2000),
+      });
+      return { fileId };
+    },
+    async classifyFile(_submissionId, fileId) {
+      const record = records.get(fileId);
+      if (!record) throw new Error("Uploaded file was not found.");
+      return inferDocumentType(record.file.name);
+    },
+    async getFileStatus(_submissionId, fileId) {
+      const record = records.get(fileId);
+      if (!record) throw new Error("Uploaded file was not found.");
+      if (Date.now() < record.readyAt) {
+        return { state: "processing", facts: [], issues: [] };
+      }
+      const demo = demoResults[record.file.name];
+      if (!demo) {
+        return {
+          state: "ready",
+          facts: ["Document indexed", "Text extraction complete"],
+          issues: [],
+        };
+      }
+      return {
+        state: demo.state,
+        facts: demo.facts,
+        issues: (demo.issues ?? []).map((message) => ({
+          severity: "warning",
+          message,
+        })),
+        extracted: demo.extracted,
+      };
+    },
+    async deleteFile(_submissionId, fileId) {
+      records.delete(fileId);
+    },
+    async patchSubmission() {
+      await wait(isTest ? 1 : 80);
+    },
+    async submitSubmission() {
+      return { status: "intake_exception" };
+    },
+  };
+}
+
+function requestHeaders(): HeadersInit {
+  const session = localStorage.getItem(SESSION_STORAGE_KEY);
+  return session ? { "X-Atlas-Demo-Session": session } : {};
+}
+
+async function assertOk(response: Response): Promise<Response> {
+  if (!response.ok) {
+    const message = await response.text();
+    throw new Error(message || `Request failed with status ${response.status}.`);
+  }
+  return response;
+}
+
+export function createRealSubmissionService(): SubmissionService {
+  return {
+    async createSubmission() {
+      const response = await assertOk(
+        await fetch("/api/submissions", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+      return response.json() as Promise<{ submissionId: string }>;
+    },
+    uploadFile(submissionId, file, documentType, onProgress) {
+      return new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open("POST", `/api/submissions/${submissionId}/files`);
+        request.withCredentials = true;
+        const session = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (session) request.setRequestHeader("X-Atlas-Demo-Session", session);
+        request.upload.addEventListener("progress", (event) => {
+          if (event.lengthComputable) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        });
+        request.addEventListener("load", () => {
+          if (request.status >= 200 && request.status < 300) {
+            resolve(JSON.parse(request.responseText) as { fileId: string });
+          } else {
+            reject(new Error(request.responseText || `Upload failed with status ${request.status}.`));
+          }
+        });
+        request.addEventListener("error", () => reject(new Error("Upload failed.")));
+        const body = new FormData();
+        body.append("file", file);
+        if (documentType) body.append("documentType", documentType);
+        request.send(body);
+      });
+    },
+    async classifyFile(submissionId, fileId) {
+      const response = await assertOk(
+        await fetch(`/api/submissions/${submissionId}/files/${fileId}/classify`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+      return response.json() as Promise<{
+        documentType: DocumentType;
+        confidence: number;
+      }>;
+    },
+    async getFileStatus(submissionId, fileId) {
+      const response = await assertOk(
+        await fetch(`/api/submissions/${submissionId}/files/${fileId}/status`, {
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+      return response.json() as Promise<FileStatusResponse>;
+    },
+    async deleteFile(submissionId, fileId) {
+      await assertOk(
+        await fetch(`/api/submissions/${submissionId}/files/${fileId}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+    },
+    async patchSubmission(submissionId, details) {
+      await assertOk(
+        await fetch(`/api/submissions/${submissionId}`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", ...requestHeaders() },
+          body: JSON.stringify(details),
+        }),
+      );
+    },
+    async submitSubmission(submissionId) {
+      const response = await assertOk(
+        await fetch(`/api/submissions/${submissionId}/submit`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+      return response.json() as Promise<{
+        status: "intake" | "intake_exception";
+      }>;
+    },
+  };
+}
+
+const mockSetting =
+  import.meta.env.VITE_MOCK_API ?? import.meta.env.MOCK_API ?? "true";
+
+export const submissionService =
+  mockSetting === "true"
+    ? createMockSubmissionService()
+    : createRealSubmissionService();

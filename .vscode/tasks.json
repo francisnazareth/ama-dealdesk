@@ -75,6 +75,44 @@
       }
     },
     {
+      "label": "Validate Submission Intake prerequisites",
+      "type": "aitk",
+      "command": "debug-check-prerequisites",
+      "args": {
+        "portOccupancy": [
+          5680,
+          8089
+        ]
+      }
+    },
+    {
+      "label": "Run Submission Intake Worker",
+      "type": "shell",
+      "command": "\"${workspaceFolder}\\services\\submission-intake\\src\\submission_intake\\.venv\\Scripts\\python.exe\" -m debugpy --listen 127.0.0.1:5680 \"${workspaceFolder}\\services\\submission-intake\\src\\submission_intake\\main.py\"",
+      "isBackground": true,
+      "options": {
+        "cwd": "${workspaceFolder}\\services\\submission-intake\\src\\submission_intake"
+      },
+      "dependsOn": [
+        "Validate Submission Intake prerequisites"
+      ],
+      "problemMatcher": {
+        "pattern": [
+          {
+            "regexp": "^.*$",
+            "file": 0,
+            "location": 1,
+            "message": 2
+          }
+        ],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "Application startup complete|[Rr]unning on|Started server process"
+        }
+      }
+    },
+    {
       "label": "Terminate All Tasks",
       "command": "echo ${input:terminate}",
       "type": "shell",

@@ -1,0 +1,61 @@
+import hashlib
+import json
+from urllib.parse import urlparse
+
+from azure.identity import DefaultAzureCredential
+from azure.storage.blob import BlobClient, BlobServiceClient, ContentSettings
+
+from archive import RejectedSubmissionError
+from contracts import BlobReference
+
+
+class BlobArtifactStore:
+    def __init__(
+        self,
+        *,
+        storage_blob_endpoint: str,
+        output_container_name: str,
+        credential: DefaultAzureCredential,
+    ) -> None:
+        self._storage_blob_endpoint = storage_blob_endpoint.rstrip("/")
+        self._storage_host = urlparse(self._storage_blob_endpoint).netloc.lower()
+        self._credential = credential
+        self._output_container = BlobServiceClient(
+            account_url=self._storage_blob_endpoint,
+            credential=credential,
+        ).get_container_client(output_container_name)
+
+    def download(self, reference: BlobReference, max_bytes: int) -> bytes:
+        blob_url = str(reference.blob_url)
+        if urlparse(blob_url).netloc.lower() != self._storage_host:
+            raise RejectedSubmissionError(
+                "Blob reference must use the configured Atlas storage account."
+            )
+
+        blob = BlobClient.from_blob_url(blob_url, credential=self._credential)
+        properties = blob.get_blob_properties()
+        if properties.size > max_bytes:
+            raise RejectedSubmissionError(
+                f"{reference.file_name} exceeds the configured size limit."
+            )
+        content = blob.download_blob(max_concurrency=1).readall()
+        if len(content) > max_bytes:
+            raise RejectedSubmissionError(
+                f"{reference.file_name} exceeds the configured size limit."
+            )
+        if reference.sha256:
+            actual_hash = hashlib.sha256(content).hexdigest()
+            if actual_hash.casefold() != reference.sha256.casefold():
+                raise RejectedSubmissionError(
+                    f"{reference.file_name} failed SHA-256 verification."
+                )
+        return content
+
+    def upload_json(self, blob_name: str, value: object) -> str:
+        blob = self._output_container.get_blob_client(blob_name)
+        blob.upload_blob(
+            json.dumps(value, ensure_ascii=True, separators=(",", ":")),
+            overwrite=True,
+            content_settings=ContentSettings(content_type="application/json"),
+        )
+        return blob.url

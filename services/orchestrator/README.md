@@ -39,6 +39,18 @@ azd ai agent run --no-client
 
 The agent host will start on `http://localhost:8088`.
 
+### Health endpoints
+
+- `GET /live` verifies that the HTTP process is running. It does not invoke Foundry and is
+  used by the Container Apps liveness and readiness probes.
+- `GET /health` invokes the configured Foundry model with a synthetic `HEALTH-CHECK` treaty
+  and returns the model response. A successful response has HTTP status `200` and
+  `status: "healthy"`; timeouts, invocation failures, and empty model responses return
+  HTTP status `503`.
+
+Calling `/health` consumes model tokens. Use `/live` for frequent automated probes and
+reserve `/health` for dependency readiness checks and diagnostics.
+
 ### Invoke the local agent
 
 In a separate terminal, from the project directory:

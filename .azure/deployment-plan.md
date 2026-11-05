@@ -1,6 +1,6 @@
 # Azure Deployment Plan
 
-> **Status:** Validated
+> **Status:** Deployed
 
 Generated: 2026-10-23
 
@@ -159,7 +159,7 @@ The template declares the existing resources using their current names. Therefor
 | Microsoft.Network/virtualNetworks | 1 | 0 | 1 in Sweden Central | 1,000 | Azure Quota CLI: usage 1, available 999 |
 | Microsoft.Network/privateEndpoints | 4 | 4 | 4 in Sweden Central | 65,536 | Azure Quota CLI: usage 0, available 65,536 |
 | Microsoft.Network/privateDnsZones | 5 | 5 | 5 subscription-wide | 1,000 | Official Azure Private DNS service limit |
-| Microsoft.Authorization/roleAssignments | 3 ARM + 1 Cosmos data-plane | 4 | 4 application assignments | 4,000 Azure role assignments per subscription; Cosmos data-plane limit not approached | Deterministic, narrow scopes |
+| Microsoft.Authorization/roleAssignments | 8 ARM + 1 Cosmos data-plane | 9 | 9 application assignments | 4,000 Azure role assignments per subscription; Cosmos data-plane limit not approached | Deterministic, narrow scopes |
 
 **Status:** ✅ All planned resources are within available limits.
 
@@ -202,6 +202,26 @@ reported no resource-level deletions.
 Validation was rerun after adding the existing Log Analytics workspace and Application
 Insights component. ARM validation accepted the workspace linkage and dual App Service
 diagnostic destinations, and the structured what-if again returned no resource deletions.
+
+### Service Bus Update Validation Proof
+
+**Validated:** 2026-10-24
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Bicep compile | Bicep MCP build for `infra/main.bicep` and `infra/main.bicepparam` | Pass |
+| Official core validation | `validate-deployment.ps1` against `rg-ama-2027` | `OVERALL: PASS` |
+| Bicep lint | `az bicep lint --file .\infra\main.bicep` | Pass with no diagnostics |
+| ARM validation | `az deployment group validate` | `Succeeded` |
+| Structured what-if | `az deployment group what-if --result-format ResourceIdOnly` | Seven Service Bus child resources to create; no Service Bus resource deletion |
+| Application build | `npm run build` | Pass |
+| Static RBAC review | Review against Azure Service Bus data-plane roles | Pass; Sender/Receiver roles are scoped to individual queues |
+| Policy assignment review | Subscription and resource-group `az policy assignment list` | Pass; only three unrelated Defender-managed assignments apply |
+
+The existing namespace is updated only with the standard application tags. The planned
+creates are the three queues, three queue-scoped role assignments, and one diagnostic setting.
+The template preserves Standard SKU, public network access, disabled local authentication,
+TLS 1.2, and zone redundancy.
 
 The initial deployment attempt created or updated 38 resources but Azure rejected the new
 diagnostic setting because retention policies are no longer supported directly on new
@@ -266,6 +286,9 @@ deployment.
   - Foundry User on the Foundry account
   - Foundry User for the orchestrator system identity on the Foundry account
   - AcrPull for the orchestrator pull identity on `acrdealdeskswe`
+  - Azure Service Bus Data Sender for the orchestrator on `submission-intake`
+  - Azure Service Bus Data Receiver for the orchestrator on `agent-results`
+  - Azure Service Bus Data Sender for the orchestrator on `human-review`
 - **Scope:** Every assignment targets its individual service resource; no application role is assigned at resource-group or subscription scope.
 - **Other identities:** Foundry account and project identities have no declared cross-service operations or connections, so no additional role is required.
 - **Local development:** No local Azure data-service integration is included in this task, so no developer identity assignment is created.
@@ -500,3 +523,466 @@ destructive replacement, but no deletion is performed during preparation or vali
 - Six orchestrator unit tests pass.
 
 **Status:** Validated.
+
+---
+
+## 14. Container Apps Deployment Verification
+
+**Deployment:** `ama-dealdesk-containerapps-20261024`
+
+**Final result:** Succeeded  
+**Completed:** 2026-10-24T18:58:14.230626+00:00
+
+### Provisioned Runtime
+
+- Container Apps environment `cae-ama-dealdesk-fn-swe-01` is provisioned successfully.
+- Environment is internal and VNet-injected into `snet-container-apps`.
+- Internal environment static IP is `10.0.0.69`.
+- Container App `aca-ama-dealdesk-fn-swe-01` is provisioned successfully.
+- Active revision `aca-ama-dealdesk-fn-swe-01--s80kkjk` is healthy and provisioned.
+- Internal HTTPS endpoint:
+  `https://aca-ama-dealdesk-fn-swe-01.internal.thankfulwave-6c87d6e1.swedencentral.azurecontainerapps.io`
+- Target port: `8088`.
+- Image:
+  `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-1820`.
+
+### Networking and DNS
+
+- Private DNS zone:
+  `thankfulwave-6c87d6e1.swedencentral.azurecontainerapps.io`.
+- Wildcard A record resolves to the environment static IP `10.0.0.69`.
+- DNS zone is linked to `vnet-ama-fn-swe-01`.
+- App Service and Container Apps use separate delegated subnets in the same VNet.
+
+### Monitoring
+
+- Container Apps platform and console logs target `law-ama-dealdesk-fn-01`.
+- The environment Log Analytics customer ID matches the workspace customer ID.
+- `APPLICATIONINSIGHTS_CONNECTION_STRING` is configured through a Container Apps secret.
+- Application telemetry targets `appi-ama-dealdesk-swe-01`.
+- Unused workspace `workspacergama202780f1` was deleted after confirming it had no resource
+  references.
+
+### Live Role Verification
+
+- Pull identity `9a132467-5570-43b5-b1cf-2fd93ae2bac7` has `AcrPull` on
+  `acrdealdeskswe`.
+- Container App system identity `506483d6-a0df-4fda-aaed-f10c91f4a902` has `Foundry User`
+  on `ama-foundry-resource`.
+
+### Deployment Recovery
+
+The first attempt exposed provider-specific constraints:
+
+- A public VNet-injected Container Apps environment required the unregistered
+  `Microsoft.Network/AllowBringYourOwnPublicIpAddress` feature.
+- The ACR AVM emitted Premium-only network rules against the existing Standard registry.
+- The model deployment raced the Foundry account's transient `Accepted` state.
+
+The environment was changed to fully private, the ACR declaration was replaced with an exact
+direct Standard resource, and the model deployment was made dependent on Foundry project
+readiness. The failed empty environment was removed and the same deployment resumed
+successfully. A later idempotent run confirmed the corrected deployment completes cleanly.
+
+---
+
+## 15. Model-backed Health Endpoint
+
+**Deployment:** `ama-dealdesk-health-20261024`  
+**Result:** Succeeded  
+**Completed:** 2026-10-24T20:17:20.040157+00:00
+
+### Endpoint Behavior
+
+- `GET /live` returns `{"status":"live"}` without invoking Foundry.
+- `GET /health` invokes `gpt-6.1-sol` through the Foundry project using the Container App's
+  system-assigned identity.
+- Successful model calls return HTTP `200`, `status: healthy`, the deployment name, and the
+  model's treaty orchestration response.
+- Timeouts, Foundry invocation failures, and empty responses return HTTP `503` with a stable
+  error code.
+- Model invocation is bounded to 30 seconds.
+- Container Apps liveness and readiness probes use `/live`, avoiding continuous model token
+  consumption.
+
+### Published Runtime
+
+- Image: `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-2210`.
+- Final active revision: `aca-ama-dealdesk-fn-swe-01--0000003`.
+- Scaling restored after verification: minimum `0`, maximum `1`.
+- Ten focused tests passed during route registration validation; the final focused suite
+  contains nine tests after removing a host-construction test that triggered unrelated local
+  Azure metadata detection.
+
+### End-to-end Proof
+
+A temporary manual Container Apps Job in the same private environment invoked `/health`.
+The execution `orchestrator-health-verification-6ix5fen` succeeded. Log Analytics captured:
+
+- `status`: `healthy`
+- `model`: `gpt-6.1-sol`
+- `treaty_id`: `HEALTH-CHECK`
+- `current_stage`: `governance_review`
+- `next_action`: `invoke_governance_review`
+- `specialist_agent`: `model-governance`
+- `confidence`: `1.0`
+- `evidence_refs`: `["health-check"]`
+
+The temporary verification job was deleted after the response was confirmed.
+
+---
+
+## 16. Service Bus Standard Update
+
+**Goal:** Add the existing public Service Bus Standard namespace to Bicep and create the
+minimum durable messaging entities needed for the submission-intake vertical slice.
+
+**Inventory result (2026-10-24):**
+
+- Namespace: `dealdesk-routing-swe-fn-01`
+- Location: Sweden Central
+- SKU: Standard
+- Provisioning state: Succeeded
+- Public network access: Enabled
+- Local/SAS authentication: Disabled
+- Minimum TLS: 1.2
+- Existing queues: None
+- Existing topics: None
+- Private endpoint: Not supported by the selected Standard tier
+
+**Proposed initial queues:**
+
+- `submission-intake` — orchestrator/API commands for document intake.
+- `agent-results` — typed specialist-agent handoff results returned to the orchestrator.
+- `human-review` — exceptions and approvals requiring underwriter attention.
+
+Each queue will enable treaty sessions, duplicate detection, expiration dead-lettering, a
+five-minute message lock, bounded delivery attempts, and finite message retention. Messages
+will contain Blob references and identifiers rather than document bodies.
+
+**Security and observability:**
+
+- Preserve public network access temporarily.
+- Preserve disabled local authentication; managed identities and Entra RBAC only.
+- Assign the orchestrator identity queue-scoped sender/receiver permissions required for
+  routing.
+- Send namespace logs and metrics to `law-ama-dealdesk-fn-01`.
+- Do not create authorization rules, SAS keys, connection strings, or a private endpoint.
+
+**Submission Intake Agent recommendation:**
+
+- Create a separate `services/submission-intake` Python service and Container App.
+- Use a deterministic queue consumer to retrieve Blob references, call Document Intelligence,
+  validate the canonical schema, persist state, and control retries.
+- Use a Foundry-backed specialist agent only for cognitive classification, normalization,
+  missing-data analysis, confidence scoring, and escalation recommendations.
+- Do not send binary documents to the model or through Service Bus.
+
+**Approved scope:**
+
+- Minimal three-queue topology.
+- `SessionId = treaty_id` ordering.
+- Queue-scoped orchestrator RBAC.
+- A separate Container App plus Foundry specialist for future Document Intake implementation.
+
+**Status:** Approved; Bicep generated and awaiting validation.
+
+### Service Bus Update Validation
+
+- [x] All validation checks pass
+  - [x] Core validation (Azure CLI, authentication, Bicep build, ARM validation, and what-if)
+  - [x] Bicep linting
+  - [x] Azure Policy validation
+
+---
+
+## 17. Service Bus Deployment Verification
+
+**Deployment:** `ama-dealdesk-servicebus-20261025`  
+**Completed:** 2026-10-25T00:10:17+03:00  
+**Result:** Succeeded in 1 minute 45 seconds
+
+### Provisioned Messaging
+
+- Namespace `dealdesk-routing-swe-fn-01` remains Standard, zone-redundant, TLS 1.2,
+  public-network enabled, and local-auth disabled.
+- Queue `submission-intake` is active with treaty sessions, duplicate detection,
+  expiration dead-lettering, seven-day TTL, five-minute lock, and five deliveries.
+- Queue `agent-results` is active with treaty sessions, duplicate detection,
+  expiration dead-lettering, seven-day TTL, five-minute lock, and five deliveries.
+- Queue `human-review` is active with treaty sessions, duplicate detection,
+  expiration dead-lettering, fourteen-day TTL, five-minute lock, and ten deliveries.
+- Diagnostic setting `service-bus-resource-logs` sends all logs and metrics to
+  `law-ama-dealdesk-fn-01`.
+
+### Live Role Verification
+
+- Orchestrator principal `506483d6-a0df-4fda-aaed-f10c91f4a902` has Azure Service Bus
+  Data Sender on `submission-intake`.
+- The same principal has Azure Service Bus Data Receiver on `agent-results`.
+- The same principal has Azure Service Bus Data Sender on `human-review`.
+- All three assignments are scoped to their individual queues.
+
+### Runtime Verification
+
+- Container App provisioning state: Succeeded.
+- Active and ready revision: `aca-ama-dealdesk-fn-swe-01--0000004`.
+- Running status: Running.
+- Image: `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-2210`.
+- `SERVICE_BUS_NAMESPACE_FQDN` is
+  `dealdesk-routing-swe-fn-01.servicebus.windows.net`.
+- Deployment operation failure query returned no failures.
+- Public Atlas application endpoint returned HTTP 200.
+
+---
+
+## 18. Submission Intake Agent Update
+
+**Approved architecture:**
+
+- Deploy a separate private Container App in `cae-ama-dealdesk-fn-swe-01`.
+- Reuse the private `ama-foundry` project and `gpt-6.1-sol` deployment.
+- Trigger from the session-enabled `submission-intake` queue using managed-identity KEDA
+  scaling.
+- Accept either one to ten individual Blob references or one ZIP Blob reference.
+- Limit ZIPs to 100 MB compressed, 200 MB expanded, and ten files.
+- Reject encrypted archives, nested archives, path traversal, symbolic links, duplicate
+  names, unsupported types, and suspicious compression ratios.
+- Use Document Intelligence for deterministic extraction, then Foundry for classification,
+  missing-data analysis, contradiction detection, confidence scoring, and review decisions.
+- Store extraction and analysis artifacts in Blob Storage and publish compact references to
+  `agent-results`.
+
+**Infrastructure scope:**
+
+- Container App `aca-ama-dealdesk-intake-fn-swe-01` with no ingress.
+- Dedicated ACR pull identity and registry-scoped `AcrPull`.
+- Runtime identity with queue-scoped Receiver/Sender, container-scoped Blob Reader/Contributor,
+  Document Intelligence User, and Foundry User roles.
+- Private `submissions` and `intake-results` Blob containers.
+- Scale range zero to three replicas, one queued message per replica target.
+
+**Preparation evidence:**
+
+- Twelve focused Python tests pass.
+- Python compilation and workspace diagnostics report no errors.
+- Bicep and Bicep parameter compilation pass.
+- ACR Tasks build `dt4` completed successfully.
+- Immutable image
+  `acrdealdeskswe.azurecr.io/submission-intake:20261025-0025` is available.
+- VS Code includes a dedicated submission-intake worker debug configuration.
+
+**Status:** Ready for Validation.
+
+### Container App Replacement Validation
+
+- [x] All validation checks pass
+  - [x] Core validation for the main template
+  - [x] Core validation for the one-time deletion template
+  - [x] Bicep linting
+  - [x] Static RBAC and Azure Policy validation
+
+### Container App Replacement Validation Proof
+
+**Validated:** 2026-10-25
+
+| Check | Result |
+|-------|--------|
+| Main template official validation workflow | `OVERALL: PASS` |
+| One-time migration official validation workflow | `OVERALL: PASS` |
+| Main template structured what-if | Creates both requested apps; no resource deletion operations |
+| Migration structured what-if | Creates one legacy-app-scoped role and one deployment script |
+| Bicep lint | Both templates pass with no diagnostics |
+| Atlas application build | Pass |
+| Submission intake tests | 12 passed |
+| Static ACR RBAC review | Both apps use distinct pull identities with registry-scoped `AcrPull` |
+| Static migration RBAC review | Temporary Container Apps Contributor is scoped only to the legacy app |
+
+The legacy deletion is intentionally opaque to ARM what-if because it occurs inside the
+approved deployment script. The script runs only after the replacement deployment is
+verified, retries during RBAC propagation, deletes exactly the legacy app resource ID, and
+waits for deletion completion.
+
+### ACR Pull Bootstrap
+
+The deployment checklist requires the new submission intake pull identity and `AcrPull`
+assignment to propagate before its Container App attempts the first private image pull. A
+phase-one Bicep template will create both pull identities and both registry-scoped assignments.
+After live RBAC verification, the validated main template will create the applications.
+
+**Preparation evidence:**
+
+- Bootstrap Bicep and parameters compile.
+- Bicep lint passes with no diagnostics.
+- ARM resource-group validation succeeds.
+- Both role assignments use the ACR resource scope and the built-in `AcrPull` role.
+
+**Status:** Ready for Validation.
+
+#### ACR Pull Bootstrap Validation
+
+- [x] All validation checks pass
+  - [x] Core validation
+  - [x] Bicep linting
+  - [x] Static RBAC and policy validation
+
+**Validation proof:**
+
+- Official validation workflow: `OVERALL: PASS`.
+- Bicep and parameter compilation: Pass.
+- ARM resource-group validation: Pass.
+- Bicep lint: Pass with no diagnostics.
+- Static review: Both assignments use built-in `AcrPull` at the ACR resource scope.
+
+### Replacement Deployment Attempt
+
+**Deployment:** `ama-dealdesk-containerapps-rename-20261025`  
+**Result:** Failed before the deletion migration.
+
+Azure rejected `aca-ama-dealdesk-submission-intake-01` because Container App names cannot
+exceed 32 characters. The requested orchestrator name is valid at exactly 32 characters.
+The legacy deletion template was not executed, so `aca-ama-dealdesk-fn-swe-01` has not been
+deleted.
+
+**Approved replacement intake name:** `aca-ama-dealdesk-intake-01`
+
+The corrected parameters compile and pass ARM validation. The first deployment attempt
+successfully created `aca-ama-dealdesk-orchestrator-01`, which is currently Running. The
+legacy app remains Running, and the corrected intake app does not yet exist.
+
+#### Corrected Name Validation
+
+- [x] All validation checks pass
+  - [x] Core validation
+  - [x] Bicep linting
+  - [x] Static RBAC and policy validation
+
+**Validation proof:**
+
+- Official validation workflow: `OVERALL: PASS`.
+- Corrected Bicep parameters compile.
+- ARM resource-group validation: Pass.
+- Bicep lint and static RBAC review remain valid because only the app-name parameter changed.
+
+### Submission Intake Update Validation
+
+- [x] All validation checks pass
+  - [x] Core validation (Azure CLI, authentication, Bicep build, ARM validation, and what-if)
+  - [x] Bicep linting
+  - [x] Azure Policy validation
+
+### Submission Intake Validation Proof
+
+**Validated:** 2026-10-25
+
+| Check | Result |
+|-------|--------|
+| Official core validation workflow | `OVERALL: PASS` |
+| Bicep and parameter compilation | Pass |
+| Bicep lint | Pass with no diagnostics |
+| ARM resource-group validation | Pass |
+| Structured resource-level what-if | 11 creates, no resource deletions |
+| Submission intake tests | 12 passed |
+| Python workspace diagnostics | No errors |
+| Atlas application build | Pass |
+| ACR image build | Run `dt4` succeeded |
+| Static RBAC review | Pass; all data-plane roles use service or entity scope |
+| Policy review | No applicable blocking policy |
+
+The 11 planned creates are the Container App, pull identity, two Blob containers, one ACR
+role, two Service Bus roles, two Blob roles, one Document Intelligence role, and one Foundry
+role. Existing resources are updated incrementally. The validation helper's textual
+property-diff counts are not resource deletion counts; the structured resource-level preview
+contains no delete operations.
+
+---
+
+## 19. Container App Naming Replacement
+
+**Requested outcome:**
+
+- Replace the existing orchestrator Container App with
+  `aca-ama-dealdesk-orchestrator-01`.
+- Provision the submission intake Container App as
+  `aca-ama-dealdesk-intake-01`.
+- Manage both applications and their ACR pull permissions through Bicep.
+
+**Destructive impact:** The existing orchestrator Container App must be deleted after the
+replacement app is healthy because Azure resources cannot be renamed in place. The old
+system-assigned identity and its role assignments will also be replaced.
+
+**Live inventory:**
+
+- Existing app: `aca-ama-dealdesk-fn-swe-01`
+- State: Succeeded and Running
+- Image: `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-2210`
+- System principal: `506483d6-a0df-4fda-aaed-f10c91f4a902`
+- ACR pull identity: `id-ama-dealdesk-orchestrator-pull-fn-swe-01`
+- Existing runtime roles: Foundry User and the three queue-scoped Service Bus roles.
+- No submission intake Container App exists yet.
+
+**Safe Bicep migration plan:**
+
+1. Update the main Bicep parameters to create
+   `aca-ama-dealdesk-orchestrator-01` and
+   `aca-ama-dealdesk-intake-01`.
+2. Preserve separate user-assigned ACR pull identities and registry-scoped `AcrPull` for both.
+3. Deploy the main Bicep template incrementally, creating both new apps before removing the
+   current orchestrator.
+4. Verify the new orchestrator is ready and running.
+5. Run a one-time Bicep migration containing an Azure CLI deployment script. The script uses
+   a dedicated user-assigned identity with Container Apps Contributor scoped only to the
+   legacy app, then deletes `aca-ama-dealdesk-fn-swe-01`.
+6. Verify the old app and its old system-identity role assignments are gone.
+
+This two-deployment approach avoids complete-mode resource-group deletion and avoids giving
+the migration identity resource-group-wide permissions.
+
+**Approval:**
+
+- Delete legacy app: Approved.
+- Migration method: Scoped one-time Bicep deployment script.
+- Subscription: `FNazaret-1-hybrid-1`
+  (`58de9d50-47ba-4144-be0e-43aefbfd7a78`).
+- Region: Sweden Central.
+
+**Preparation evidence:**
+
+- Main Bicep creates both requested Container App names.
+- Existing orchestrator pull identity retains registry-scoped `AcrPull`.
+- Submission intake gets its own pull identity and registry-scoped `AcrPull`.
+- Main Bicep and parameters compile and pass ARM validation.
+- One-time deletion Bicep and parameters compile and pass ARM validation.
+- Main structured what-if contains 16 creates and no resource deletions.
+- Migration what-if contains only the legacy-app-scoped role assignment and deployment script;
+  the script performs the approved deletion at runtime.
+
+### Deployment result
+
+**Deployed:** 2026-10-25
+
+- Main deployment `ama-dealdesk-containerapps-corrected-20261025` succeeded.
+- Replacement orchestrator `aca-ama-dealdesk-orchestrator-01` is Running with ready revision
+  `aca-ama-dealdesk-orchestrator-01--a3ek7sx` and immutable image
+  `acrdealdeskswe.azurecr.io/treaty-orchestrator:20261024-2210`.
+- Submission intake `aca-ama-dealdesk-intake-01` is Running with ready revision
+  `aca-ama-dealdesk-intake-01--ecd7l77` and immutable image
+  `acrdealdeskswe.azurecr.io/submission-intake:20261025-0025`.
+- Intake `/live` returned `{"status":"live"}` from its running private replica.
+- Orchestrator internal `/health` returned `status=healthy` after successfully invoking
+  Foundry model `gpt-6.1-sol`.
+- Both pull identities retain only registry-scoped `AcrPull`.
+- Both runtime identities have the expected least-privilege Foundry, Service Bus, Blob, and
+  Document Intelligence roles.
+- Azure Policy forced shared-key access and public network access off on Deployment Scripts
+  staging storage. Both deployment-script attempts failed before executing the delete command.
+- The user approved direct Azure CLI deletion as the narrowly scoped fallback.
+- Legacy app `aca-ama-dealdesk-fn-swe-01` was deleted and confirmed absent.
+- The temporary legacy-app-scoped Container Apps Contributor assignment disappeared with the
+  legacy app.
+- Failed deployment-script and isolated staging-storage resources were deleted and confirmed
+  absent.
+- Atlas App Service returned HTTP 200 at
+  `https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net`.
+
+**Status:** Deployed.

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.48.1.52935",
+      "templateHash": "8807897125076985440"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Region used by the one-time Azure CLI deployment script."
+      }
+    },
+    "legacyContainerAppName": {
+      "type": "string",
+      "metadata": {
+        "description": "Legacy Container App to delete after its replacement is healthy."
+      }
+    },
+    "orchestratorPullIdentityName": {
+      "type": "string",
+      "metadata": {
+        "description": "Existing orchestrator ACR pull identity reused for the one-time migration."
+      }
+    },
+    "deletionScriptName": {
+      "type": "string",
+      "defaultValue": "delete-legacy-orchestrator",
+      "metadata": {
+        "description": "One-time deployment script resource name."
+      }
+    },
+    "deploymentScriptStorageAccountName": {
+      "type": "string",
+      "metadata": {
+        "description": "Isolated storage account used only to stage the one-time deployment script."
+      }
+    }
+  },
+  "variables": {
+    "containerAppsContributorRoleDefinitionId": "358470bc-b998-42bd-ab17-a7e34c199c0f"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2025-01-01",
+      "name": "[parameters('deploymentScriptStorageAccountName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2",
+      "properties": {
+        "allowBlobPublicAccess": false,
+        "allowSharedKeyAccess": true,
+        "minimumTlsVersion": "TLS1_2",
+        "publicNetworkAccess": "Enabled",
+        "supportsHttpsTrafficOnly": true
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.App/containerApps', parameters('legacyContainerAppName'))]",
+      "name": "[guid(resourceId('Microsoft.App/containerApps', parameters('legacyContainerAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), variables('containerAppsContributorRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), '2024-11-30').principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('containerAppsContributorRoleDefinitionId'))]"
+      }
+    },
+    {
+      "type": "Microsoft.Resources/deploymentScripts",
+      "apiVersion": "2023-08-01",
+      "name": "[parameters('deletionScriptName')]",
+      "location": "[parameters('location')]",
+      "kind": "AzureCLI",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')))]": {}
+        }
+      },
+      "properties": {
+        "azCliVersion": "2.76.0",
+        "cleanupPreference": "OnSuccess",
+        "retentionInterval": "P1D",
+        "timeout": "PT10M",
+        "storageAccountSettings": {
+          "storageAccountName": "[parameters('deploymentScriptStorageAccountName')]",
+          "storageAccountKey": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', parameters('deploymentScriptStorageAccountName')), '2025-01-01').keys[0].value]"
+        },
+        "environmentVariables": [
+          {
+            "name": "LEGACY_CONTAINER_APP_ID",
+            "value": "[resourceId('Microsoft.App/containerApps', parameters('legacyContainerAppName'))]"
+          }
+        ],
+        "scriptContent": "      set -u\r\n\r\n      for attempt in $(seq 1 10); do\r\n        if az resource delete --ids \"$LEGACY_CONTAINER_APP_ID\"; then\r\n          az resource wait --deleted --ids \"$LEGACY_CONTAINER_APP_ID\" --interval 10 --timeout 300\r\n          echo \"Legacy Container App deleted.\"\r\n          exit 0\r\n        fi\r\n\r\n        echo \"Delete permission not ready (attempt ${attempt}/10); waiting 30 seconds.\"\r\n        sleep 30\r\n      done\r\n\r\n      echo \"Failed to delete the legacy Container App after waiting for RBAC propagation.\"\r\n      exit 1\r\n    "
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('deploymentScriptStorageAccountName'))]",
+        "[extensionResourceId(resourceId('Microsoft.App/containerApps', parameters('legacyContainerAppName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.App/containerApps', parameters('legacyContainerAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), variables('containerAppsContributorRoleDefinitionId')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "deletedContainerAppId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.App/containerApps', parameters('legacyContainerAppName'))]"
+    },
+    "deploymentScriptName": {
+      "type": "string",
+      "value": "[parameters('deletionScriptName')]"
+    }
+  }
+}

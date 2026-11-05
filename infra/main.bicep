@@ -40,6 +40,18 @@ param applicationInsightsName string
 @description('Existing Azure Container Registry name.')
 param containerRegistryName string
 
+@description('Existing Azure Service Bus Standard namespace name.')
+param serviceBusNamespaceName string
+
+@description('Queue for submission intake commands.')
+param submissionIntakeQueueName string = 'submission-intake'
+
+@description('Queue for typed specialist-agent results.')
+param agentResultsQueueName string = 'agent-results'
+
+@description('Queue for work requiring human review.')
+param humanReviewQueueName string = 'human-review'
+
 @description('Container Apps managed environment name.')
 param containerAppsEnvironmentName string
 
@@ -48,6 +60,24 @@ param orchestratorContainerAppName string
 
 @description('User-assigned identity used only to pull orchestrator images from ACR.')
 param orchestratorPullIdentityName string
+
+@description('Submission intake Container App name.')
+param submissionIntakeContainerAppName string
+
+@description('User-assigned identity used only to pull submission intake images from ACR.')
+param submissionIntakePullIdentityName string
+
+@description('Submission intake image repository in ACR.')
+param submissionIntakeImageRepository string = 'submission-intake'
+
+@description('Immutable submission intake image tag in ACR.')
+param submissionIntakeImageTag string
+
+@description('Private Blob container for uploaded submission source documents.')
+param submissionsContainerName string = 'submissions'
+
+@description('Private Blob container for submission intake extraction and analysis artifacts.')
+param intakeResultsContainerName string = 'intake-results'
 
 @description('Orchestrator image repository in ACR.')
 param orchestratorImageRepository string = 'treaty-orchestrator'
@@ -130,10 +160,13 @@ param logAnalyticsRetentionInDays int = 30
 param applicationInsightsRetentionInDays int = 90
 
 var storageBlobDataContributorRoleDefinitionId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+var storageBlobDataReaderRoleDefinitionId = '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
 var cognitiveServicesUserRoleDefinitionId = 'a97b65f3-24c7-4388-baec-2e87135dc908'
 var foundryUserRoleDefinitionId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 var cosmosDataContributorRoleDefinitionId = '00000000-0000-0000-0000-000000000002'
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
+var serviceBusDataSenderRoleDefinitionId = '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'
+var serviceBusDataReceiverRoleDefinitionId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
 
 resource privateEndpointNetworkSecurityGroup 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   name: privateEndpointNetworkSecurityGroupName
@@ -304,6 +337,20 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   }
 }
 
+resource submissionsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  name: '${storageAccount.name}/default/${submissionsContainerName}'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource intakeResultsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  name: '${storageAccount.name}/default/${intakeResultsContainerName}'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
   name: cosmosAccountName
   location: location
@@ -463,8 +510,81 @@ resource containerRegistry 'Microsoft.ContainerRegistry/registries@2023-07-01' =
   }
 }
 
+resource serviceBusNamespace 'Microsoft.ServiceBus/namespaces@2024-01-01' = {
+  name: serviceBusNamespaceName
+  location: location
+  tags: tags
+  sku: {
+    name: 'Standard'
+    tier: 'Standard'
+  }
+  properties: {
+    disableLocalAuth: true
+    minimumTlsVersion: '1.2'
+    publicNetworkAccess: 'Enabled'
+    zoneRedundant: true
+  }
+}
+
+resource submissionIntakeQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: serviceBusNamespace
+  name: submissionIntakeQueueName
+  properties: {
+    deadLetteringOnMessageExpiration: true
+    defaultMessageTimeToLive: 'P7D'
+    duplicateDetectionHistoryTimeWindow: 'PT10M'
+    enableBatchedOperations: true
+    lockDuration: 'PT5M'
+    maxDeliveryCount: 5
+    maxSizeInMegabytes: 1024
+    requiresDuplicateDetection: true
+    requiresSession: true
+    status: 'Active'
+  }
+}
+
+resource agentResultsQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: serviceBusNamespace
+  name: agentResultsQueueName
+  properties: {
+    deadLetteringOnMessageExpiration: true
+    defaultMessageTimeToLive: 'P7D'
+    duplicateDetectionHistoryTimeWindow: 'PT10M'
+    enableBatchedOperations: true
+    lockDuration: 'PT5M'
+    maxDeliveryCount: 5
+    maxSizeInMegabytes: 1024
+    requiresDuplicateDetection: true
+    requiresSession: true
+    status: 'Active'
+  }
+}
+
+resource humanReviewQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: serviceBusNamespace
+  name: humanReviewQueueName
+  properties: {
+    deadLetteringOnMessageExpiration: true
+    defaultMessageTimeToLive: 'P14D'
+    duplicateDetectionHistoryTimeWindow: 'PT10M'
+    enableBatchedOperations: true
+    lockDuration: 'PT5M'
+    maxDeliveryCount: 10
+    maxSizeInMegabytes: 1024
+    requiresDuplicateDetection: true
+    requiresSession: true
+    status: 'Active'
+  }
+}
+
 resource orchestratorPullIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   name: orchestratorPullIdentityName
+  location: location
+  tags: tags
+}
+
+resource submissionIntakePullIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: submissionIntakePullIdentityName
   location: location
   tags: tags
 }
@@ -474,6 +594,16 @@ resource orchestratorAcrPullAssignment 'Microsoft.Authorization/roleAssignments@
   scope: containerRegistry
   properties: {
     principalId: orchestratorPullIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleDefinitionId)
+  }
+}
+
+resource submissionIntakeAcrPullAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(containerRegistry.id, submissionIntakePullIdentity.id, acrPullRoleDefinitionId)
+  scope: containerRegistry
+  properties: {
+    principalId: submissionIntakePullIdentity.properties.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleDefinitionId)
   }
@@ -565,11 +695,42 @@ resource orchestratorContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
               secretRef: 'application-insights-connection-string'
             }
+            {
+              name: 'SERVICE_BUS_NAMESPACE_FQDN'
+              value: '${serviceBusNamespace.name}.servicebus.windows.net'
+            }
           ]
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
           }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/live'
+                port: 8088
+                scheme: 'HTTP'
+              }
+              initialDelaySeconds: 15
+              periodSeconds: 30
+              timeoutSeconds: 5
+              failureThreshold: 3
+            }
+            {
+              type: 'Readiness'
+              httpGet: {
+                path: '/live'
+                port: 8088
+                scheme: 'HTTP'
+              }
+              initialDelaySeconds: 5
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 3
+              successThreshold: 1
+            }
+          ]
         }
       ]
       scale: {
@@ -584,12 +745,170 @@ resource orchestratorContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
   ]
 }
 
+resource submissionIntakeContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
+  name: submissionIntakeContainerAppName
+  location: location
+  tags: tags
+  identity: {
+    type: 'SystemAssigned, UserAssigned'
+    userAssignedIdentities: {
+      '${submissionIntakePullIdentity.id}': {}
+    }
+  }
+  properties: {
+    environmentId: containerAppsEnvironment.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      registries: [
+        {
+          identity: submissionIntakePullIdentity.id
+          server: containerRegistry.properties.loginServer
+        }
+      ]
+      secrets: [
+        {
+          name: 'application-insights-connection-string'
+          value: applicationInsights.properties.ConnectionString
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'submission-intake'
+          image: '${containerRegistry.properties.loginServer}/${submissionIntakeImageRepository}:${submissionIntakeImageTag}'
+          env: [
+            {
+              name: 'FOUNDRY_PROJECT_ENDPOINT'
+              value: 'https://${foundryAccountName}.services.ai.azure.com/api/projects/${foundryProjectName}'
+            }
+            {
+              name: 'FOUNDRY_MODEL_DEPLOYMENT_NAME'
+              value: foundryModelDeployment.name
+            }
+            {
+              name: 'SERVICE_BUS_NAMESPACE_FQDN'
+              value: '${serviceBusNamespace.name}.servicebus.windows.net'
+            }
+            {
+              name: 'SERVICE_BUS_INPUT_QUEUE_NAME'
+              value: submissionIntakeQueue.name
+            }
+            {
+              name: 'SERVICE_BUS_OUTPUT_QUEUE_NAME'
+              value: agentResultsQueue.name
+            }
+            {
+              name: 'STORAGE_BLOB_ENDPOINT'
+              value: storageAccount.properties.primaryEndpoints.blob
+            }
+            {
+              name: 'INTAKE_OUTPUT_CONTAINER_NAME'
+              value: intakeResultsContainerName
+            }
+            {
+              name: 'DOCUMENT_INTELLIGENCE_ENDPOINT'
+              value: documentIntelligence.properties.endpoint
+            }
+            {
+              name: 'INTAKE_MAX_COMPRESSED_MB'
+              value: '100'
+            }
+            {
+              name: 'INTAKE_MAX_EXPANDED_MB'
+              value: '200'
+            }
+            {
+              name: 'INTAKE_MAX_FILES'
+              value: '10'
+            }
+            {
+              name: 'INTAKE_MODEL_MAX_CHARACTERS'
+              value: '150000'
+            }
+            {
+              name: 'PORT'
+              value: '8089'
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              secretRef: 'application-insights-connection-string'
+            }
+          ]
+          resources: {
+            cpu: json('1.0')
+            memory: '2Gi'
+          }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/live'
+                port: 8089
+                scheme: 'HTTP'
+              }
+              initialDelaySeconds: 15
+              periodSeconds: 30
+              timeoutSeconds: 5
+              failureThreshold: 3
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 3
+        pollingInterval: 15
+        cooldownPeriod: 300
+        rules: [
+          {
+            name: 'submission-intake-service-bus'
+            custom: {
+              type: 'azure-servicebus'
+              identity: 'system'
+              metadata: {
+                namespace: serviceBusNamespace.name
+                queueName: submissionIntakeQueue.name
+                messageCount: '1'
+              }
+            }
+          }
+        ]
+      }
+    }
+    workloadProfileName: 'Consumption'
+  }
+  dependsOn: [
+    submissionIntakeAcrPullAssignment
+  ]
+}
+
 resource webAppDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   name: 'app-service-resource-logs'
   scope: webApp
   properties: {
     workspaceId: logAnalyticsWorkspace.id
     storageAccountId: storageAccount.id
+    logs: [
+      {
+        categoryGroup: 'allLogs'
+        enabled: true
+      }
+    ]
+    metrics: [
+      {
+        category: 'AllMetrics'
+        enabled: true
+      }
+    ]
+  }
+}
+
+resource serviceBusDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'service-bus-resource-logs'
+  scope: serviceBusNamespace
+  properties: {
+    workspaceId: logAnalyticsWorkspace.id
     logs: [
       {
         categoryGroup: 'allLogs'
@@ -940,6 +1259,120 @@ resource orchestratorFoundryUserAssignment 'Microsoft.Authorization/roleAssignme
   }
 }
 
+resource orchestratorSubmissionIntakeSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(submissionIntakeQueue.id, orchestratorContainerApp.id, serviceBusDataSenderRoleDefinitionId)
+  scope: submissionIntakeQueue
+  properties: {
+    principalId: orchestratorContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataSenderRoleDefinitionId
+    )
+  }
+}
+
+resource orchestratorAgentResultsReceiverAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(agentResultsQueue.id, orchestratorContainerApp.id, serviceBusDataReceiverRoleDefinitionId)
+  scope: agentResultsQueue
+  properties: {
+    principalId: orchestratorContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataReceiverRoleDefinitionId
+    )
+  }
+}
+
+resource orchestratorHumanReviewSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(humanReviewQueue.id, orchestratorContainerApp.id, serviceBusDataSenderRoleDefinitionId)
+  scope: humanReviewQueue
+  properties: {
+    principalId: orchestratorContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataSenderRoleDefinitionId
+    )
+  }
+}
+
+resource submissionIntakeQueueReceiverAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(submissionIntakeQueue.id, submissionIntakeContainerApp.id, serviceBusDataReceiverRoleDefinitionId)
+  scope: submissionIntakeQueue
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataReceiverRoleDefinitionId
+    )
+  }
+}
+
+resource submissionIntakeResultsSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(agentResultsQueue.id, submissionIntakeContainerApp.id, serviceBusDataSenderRoleDefinitionId)
+  scope: agentResultsQueue
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataSenderRoleDefinitionId
+    )
+  }
+}
+
+resource submissionIntakeSourceReaderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(submissionsContainer.id, submissionIntakeContainerApp.id, storageBlobDataReaderRoleDefinitionId)
+  scope: submissionsContainer
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      storageBlobDataReaderRoleDefinitionId
+    )
+  }
+}
+
+resource submissionIntakeResultsContributorAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(intakeResultsContainer.id, submissionIntakeContainerApp.id, storageBlobDataContributorRoleDefinitionId)
+  scope: intakeResultsContainer
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      storageBlobDataContributorRoleDefinitionId
+    )
+  }
+}
+
+resource submissionIntakeDocumentIntelligenceUserAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(documentIntelligence.id, submissionIntakeContainerApp.id, cognitiveServicesUserRoleDefinitionId)
+  scope: documentIntelligence
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      cognitiveServicesUserRoleDefinitionId
+    )
+  }
+}
+
+resource submissionIntakeFoundryUserAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(foundryAccount.id, submissionIntakeContainerApp.id, foundryUserRoleDefinitionId)
+  scope: foundryAccount
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', foundryUserRoleDefinitionId)
+  }
+}
+
 resource cosmosDataContributorAssignment 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
   parent: cosmosAccount
   name: guid(cosmosAccount.id, webApp.id, cosmosDataContributorRoleDefinitionId)
@@ -960,11 +1393,22 @@ output logAnalyticsWorkspaceId string = logAnalyticsWorkspace.id
 output applicationInsightsId string = applicationInsights.id
 output containerRegistryId string = containerRegistry.id
 output containerRegistryLoginServer string = containerRegistry.properties.loginServer
+output serviceBusNamespaceId string = serviceBusNamespace.id
+output serviceBusNamespaceEndpoint string = serviceBusNamespace.properties.serviceBusEndpoint
+output serviceBusNamespaceFqdn string = '${serviceBusNamespace.name}.servicebus.windows.net'
+output submissionIntakeQueueId string = submissionIntakeQueue.id
+output agentResultsQueueId string = agentResultsQueue.id
+output humanReviewQueueId string = humanReviewQueue.id
+output submissionsContainerId string = submissionsContainer.id
+output intakeResultsContainerId string = intakeResultsContainer.id
 output containerAppsEnvironmentId string = containerAppsEnvironment.id
 output containerAppsPrivateDnsZoneId string = containerAppsPrivateDns.outputs.privateDnsZoneId
 output orchestratorContainerAppId string = orchestratorContainerApp.id
 output orchestratorContainerAppFqdn string = orchestratorContainerApp.properties.configuration.ingress.fqdn
 output orchestratorContainerAppPrincipalId string = orchestratorContainerApp.identity.principalId
 output orchestratorImage string = '${containerRegistry.properties.loginServer}/${orchestratorImageRepository}:${orchestratorImageTag}'
+output submissionIntakeContainerAppId string = submissionIntakeContainerApp.id
+output submissionIntakeContainerAppPrincipalId string = submissionIntakeContainerApp.identity.principalId
+output submissionIntakeImage string = '${containerRegistry.properties.loginServer}/${submissionIntakeImageRepository}:${submissionIntakeImageTag}'
 output foundryModelDeploymentId string = foundryModelDeployment.id
 output virtualNetworkId string = virtualNetwork.id

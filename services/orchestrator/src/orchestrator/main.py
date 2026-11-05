@@ -4,6 +4,7 @@ from agent_framework_foundry_hosting import ResponsesHostServer
 from azure.identity import DefaultAzureCredential
 from dotenv import load_dotenv
 
+from health import create_model_health_handler, live
 from settings import Settings
 from telemetry import configure_telemetry
 
@@ -55,11 +56,23 @@ def create_agent(settings: Settings) -> Agent:
     )
 
 
+def create_server(agent: Agent, settings: Settings) -> ResponsesHostServer:
+    server = ResponsesHostServer(agent)
+    server.add_route("/live", live, methods=["GET"], include_in_schema=False)
+    server.add_route(
+        "/health",
+        create_model_health_handler(agent, settings.model_deployment_name, logger),
+        methods=["GET"],
+        include_in_schema=False,
+    )
+    return server
+
+
 def main() -> None:
     settings = Settings.from_environment()
     logger.info("Starting Atlas treaty orchestrator")
-    server = ResponsesHostServer(create_agent(settings))
-    server.run()
+    agent = create_agent(settings)
+    create_server(agent, settings).run()
 
 
 if __name__ == "__main__":

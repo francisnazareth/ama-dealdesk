@@ -12,6 +12,18 @@
       "preLaunchTask": "Open Agent Inspector",
       "internalConsoleOptions": "neverOpen",
       "postDebugTask": "Terminate All Tasks"
+    },
+    {
+      "name": "Debug Submission Intake Worker",
+      "type": "debugpy",
+      "request": "attach",
+      "connect": {
+        "host": "localhost",
+        "port": 5680
+      },
+      "preLaunchTask": "Run Submission Intake Worker",
+      "internalConsoleOptions": "neverOpen",
+      "postDebugTask": "Terminate All Tasks"
     }
   ]
 }

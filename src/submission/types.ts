@@ -1,0 +1,119 @@
+import type { DemoUser } from "../domain";
+
+export type DocumentType =
+  | "broker_slip"
+  | "exposure_schedule"
+  | "loss_triangles"
+  | "cat_model_outputs"
+  | "supporting"
+  | "unassigned";
+
+export type FileProcessingState =
+  | "uploading"
+  | "processing"
+  | "ready"
+  | "needs_review"
+  | "failed"
+  | "missing";
+
+export interface SubmissionIssue {
+  severity: "warning" | "error";
+  message: string;
+}
+
+export interface TreatyDetails {
+  cedent: string;
+  broker: string;
+  umr: string;
+  lineOfBusiness: "Property Cat" | "Specialty" | "Casualty" | "";
+  inceptionDate: string;
+  quoteDeadline: string;
+  assignedUnderwriter: string;
+}
+
+export type TreatyField = keyof TreatyDetails;
+
+export interface SubmissionFile {
+  localId: string;
+  fileId?: string;
+  file: File;
+  documentType: DocumentType;
+  state: FileProcessingState;
+  progress: number;
+  confidence?: number;
+  facts: string[];
+  issues: SubmissionIssue[];
+  error?: string;
+  hash?: string;
+}
+
+export interface SubmissionState {
+  files: SubmissionFile[];
+  missingTypes: DocumentType[];
+}
+
+export interface FileStatusResponse {
+  state: "processing" | "ready" | "needs_review" | "failed";
+  facts: string[];
+  issues: SubmissionIssue[];
+  extracted?: Partial<TreatyDetails>;
+  error?: string;
+}
+
+export interface SubmissionAuditRecord {
+  who: string;
+  what: string;
+  when: string;
+  fileHash?: string;
+  agentName: string;
+  agentVersion: string;
+}
+
+export interface SubmissionResult {
+  submissionId: string;
+  details: TreatyDetails;
+  needsReviewCount: number;
+  auditRecords: SubmissionAuditRecord[];
+}
+
+export interface NewSubmissionPageProps {
+  currentUser: DemoUser;
+  onCancel: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+  onSubmitted: (result: SubmissionResult) => void;
+}
+
+export const REQUIRED_DOCUMENT_TYPES: DocumentType[] = [
+  "broker_slip",
+  "exposure_schedule",
+  "loss_triangles",
+  "cat_model_outputs",
+];
+
+export const DOCUMENT_LABELS: Record<DocumentType, string> = {
+  broker_slip: "Broker slip",
+  exposure_schedule: "Exposure schedule",
+  loss_triangles: "Loss triangles",
+  cat_model_outputs: "Cat model outputs",
+  supporting: "Supporting documents",
+  unassigned: "Unassigned",
+};
+
+export const DOCUMENT_ACCEPTS: Record<DocumentType, string[]> = {
+  broker_slip: [".pdf", ".docx"],
+  exposure_schedule: [".xlsx", ".xls", ".csv"],
+  loss_triangles: [".xlsx", ".xls", ".csv"],
+  cat_model_outputs: [".xlsx", ".xls", ".csv", ".zip"],
+  supporting: [".pdf", ".docx", ".xlsx", ".xls", ".csv", ".zip"],
+  unassigned: [".pdf", ".docx", ".xlsx", ".xls", ".csv", ".zip"],
+};
+
+export const EMPTY_TREATY_DETAILS = (user: DemoUser): TreatyDetails => ({
+  cedent: "",
+  broker: "",
+  umr: "",
+  lineOfBusiness: "",
+  inceptionDate: "",
+  quoteDeadline: "",
+  assignedUnderwriter: user.name,
+});

@@ -45,6 +45,7 @@ export interface TreatySubmission {
   owner: string;
   status: TreatyStatus;
   premium: number;
+  premiumDisplay?: string;
   currency: "USD" | "EUR" | "GBP";
   confidence: number;
   exceptions: number;
@@ -84,6 +85,9 @@ export interface AuditEvent {
   timestamp: string;
   modelVersion?: string;
   confidence?: number;
+  fileHash?: string;
+  agentName?: string;
+  agentVersion?: string;
 }
 
 export interface GovernanceCheck {
