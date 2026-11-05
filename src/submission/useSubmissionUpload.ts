@@ -16,6 +16,7 @@ import {
   EMPTY_TREATY_DETAILS,
   REQUIRED_DOCUMENT_TYPES,
   type DocumentType,
+  type IntakeResult,
   type SubmissionActivityEvent,
   type SubmissionAuditRecord,
   type SubmissionFile,
@@ -91,6 +92,8 @@ export function useSubmissionUpload({
   const [toasts, setToasts] = useState<SubmissionToast[]>([]);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [intakeResult, setIntakeResult] = useState<IntakeResult>();
   const [activities, setActivities] = useState<SubmissionActivityEvent[]>([]);
   const [missingDocuments, setMissingDocuments] = useState<string[]>([]);
   const [eventsConnected, setEventsConnected] = useState(false);
@@ -98,12 +101,14 @@ export function useSubmissionUpload({
   const creationRef = useRef<Promise<string>>();
   const stateRef = useRef(state);
   const fieldExtractionsRef = useRef(fieldExtractions);
+  const intakeResultRef = useRef(intakeResult);
   const manuallyEditedFieldsRef = useRef(new Set<TreatyField>());
   const auditRef = useRef<SubmissionAuditRecord[]>([]);
   const patchTimerRef = useRef<number>();
   const resumedFileIdsRef = useRef(new Set<string>());
   stateRef.current = state;
   fieldExtractionsRef.current = fieldExtractions;
+  intakeResultRef.current = intakeResult;
 
   const recordAudit = useCallback(
     (
@@ -135,9 +140,10 @@ export function useSubmissionUpload({
     if (!creationRef.current) {
       creationRef.current = service
         .createSubmission()
-        .then(({ submissionId }) => {
+        .then(({ submissionId, intakeResult: createdIntakeResult }) => {
           submissionIdRef.current = submissionId;
           setSubmissionId(submissionId);
+          setIntakeResult(createdIntakeResult);
           setCreationError("");
           return submissionId;
         })
@@ -176,6 +182,7 @@ export function useSubmissionUpload({
           files: draft.files.map(restoreFile),
         });
         setMissingDocuments(draft.missingDocuments ?? []);
+        setIntakeResult(draft.intakeResult);
       } else {
         await ensureSubmission();
       }
@@ -600,6 +607,9 @@ export function useSubmissionUpload({
                 extractedFiles.map((extractedFile) => extractedFile.fileId),
               );
               setMissingDocuments(bundle.missingDocuments);
+              if (bundle.intakeResult) {
+                setIntakeResult(bundle.intakeResult);
+              }
               await Promise.all(
                 bundle.files.map(async (classification) => {
                   const extracted = extractedUploads.find(
@@ -800,12 +810,13 @@ export function useSubmissionUpload({
     patchTimerRef.current = window.setTimeout(async () => {
       setSaving(true);
       try {
-        await service.patchSubmission(
+        const nextIntakeResult = await service.patchSubmission(
           submissionIdRef.current!,
           details,
           false,
           fieldExtractions,
         );
+        if (nextIntakeResult) setIntakeResult(nextIntakeResult);
       } finally {
         setSaving(false);
       }
@@ -848,7 +859,17 @@ export function useSubmissionUpload({
     const submissionId = await ensureSubmission();
     setSubmitting(true);
     try {
-      const response = await service.submitSubmission(submissionId);
+      const currentIntakeResult = intakeResultRef.current;
+      const response =
+        service.startUnderwriting && currentIntakeResult
+          ? await service.startUnderwriting(
+              submissionId,
+              currentIntakeResult,
+            )
+          : await service.submitSubmission(submissionId);
+      if ("intakeResult" in response) {
+        setIntakeResult(response.intakeResult);
+      }
       recordAudit(`Started underwriting with status ${response.status}`, {
         agentName: "Workflow Orchestrator",
         agentVersion: "orchestrator-1.0",
@@ -862,11 +883,54 @@ export function useSubmissionUpload({
             file.state === "needs_review",
         ).length,
         auditRecords: [...auditRef.current],
+        orchestrationId:
+          "orchestrationId" in response
+            ? response.orchestrationId
+            : undefined,
+        workflowStatus:
+          response.status === "exposure_reconstruction"
+            ? response.status
+            : undefined,
       };
+    } catch (error) {
+      setErrors((current) => ({
+        ...current,
+        workflow:
+          error instanceof Error
+            ? error.message
+            : "Underwriting could not be started.",
+      }));
+      return null;
     } finally {
       setSubmitting(false);
     }
   }, [details, ensureSubmission, recordAudit, service]);
+
+  const confirmTreatyDetails = useCallback(async () => {
+    if (!service.confirmTreatyDetails) return;
+    const submissionId = await ensureSubmission();
+    setConfirming(true);
+    setErrors((current) => {
+      const next = { ...current };
+      delete next.workflow;
+      return next;
+    });
+    try {
+      const response = await service.confirmTreatyDetails(submissionId);
+      setIntakeResult(response.intakeResult);
+      recordAudit("Confirmed treaty details for downstream handoff");
+    } catch (error) {
+      setErrors((current) => ({
+        ...current,
+        workflow:
+          error instanceof Error
+            ? error.message
+            : "Treaty details could not be confirmed.",
+      }));
+    } finally {
+      setConfirming(false);
+    }
+  }, [ensureSubmission, recordAudit, service]);
 
   const filesByType = useMemo(
     () =>
@@ -915,14 +979,21 @@ export function useSubmissionUpload({
     eventsConnected,
     saving,
     submitting,
+    confirming,
+    intakeResult,
     satisfiedCount: satisfiedRequiredCount(state),
-    submitEnabled: isSubmitEnabled(state, details),
+    submitEnabled:
+      isSubmitEnabled(state, details) &&
+      (!intakeResult ||
+        (intakeResult.status === "INTAKE_COMPLETE" &&
+          intakeResult.treatyDetailsConfirmed)),
     addFiles,
     removeFile,
     retryFile,
     assignFile,
     updateField,
     saveDraft,
+    confirmTreatyDetails,
     submit,
   };
 }

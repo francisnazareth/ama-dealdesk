@@ -3,6 +3,7 @@ import type {
   DocumentType,
   ExtractedUploadFile,
   FileStatusResponse,
+  IntakeResult,
   SubmissionActivityEvent,
   SubmissionDraft,
   SubmissionDraftSummary,
@@ -11,7 +12,10 @@ import type {
 } from "./types";
 
 export interface SubmissionService {
-  createSubmission(): Promise<{ submissionId: string }>;
+  createSubmission(): Promise<{
+    submissionId: string;
+    intakeResult?: IntakeResult;
+  }>;
   listDrafts(): Promise<SubmissionDraftSummary[]>;
   getDraft(submissionId: string): Promise<SubmissionDraft>;
   uploadFile(
@@ -35,6 +39,7 @@ export interface SubmissionService {
       confidence: number;
     }>;
     missingDocuments: string[];
+    intakeResult?: IntakeResult;
   }>;
   getFileStatus(submissionId: string, fileId: string): Promise<FileStatusResponse>;
   assignFileType(
@@ -42,13 +47,24 @@ export interface SubmissionService {
     fileId: string,
     documentType: Exclude<DocumentType, "unassigned">,
   ): Promise<void>;
+  confirmTreatyDetails?(
+    submissionId: string,
+  ): Promise<{ intakeResult: IntakeResult }>;
+  startUnderwriting?(
+    submissionId: string,
+    intakeResult: IntakeResult,
+  ): Promise<{
+    status: "exposure_reconstruction";
+    orchestrationId: string;
+    intakeResult: IntakeResult;
+  }>;
   deleteFile(submissionId: string, fileId: string): Promise<void>;
   patchSubmission(
     submissionId: string,
     details: Partial<TreatyDetails>,
     markSaved?: boolean,
     fieldExtractions?: TreatyFieldExtractions,
-  ): Promise<void>;
+  ): Promise<IntakeResult | void>;
   submitSubmission(
     submissionId: string,
   ): Promise<{ status: "intake" | "intake_exception" }>;
@@ -289,7 +305,10 @@ export function createRealSubmissionService(): SubmissionService {
           headers: requestHeaders(),
         }),
       );
-      return response.json() as Promise<{ submissionId: string }>;
+      return response.json() as Promise<{
+        submissionId: string;
+        intakeResult?: IntakeResult;
+      }>;
     },
     async listDrafts() {
       const response = await assertOk(
@@ -376,6 +395,7 @@ export function createRealSubmissionService(): SubmissionService {
           confidence: number;
         }>;
         missingDocuments: string[];
+        intakeResult?: IntakeResult;
       }>;
     },
     async getFileStatus(submissionId, fileId) {
@@ -412,7 +432,7 @@ export function createRealSubmissionService(): SubmissionService {
       markSaved = false,
       fieldExtractions,
     ) {
-      await assertOk(
+      const response = await assertOk(
         await fetch(`/api/submissions/${submissionId}`, {
           method: "PATCH",
           credentials: "same-origin",
@@ -424,6 +444,49 @@ export function createRealSubmissionService(): SubmissionService {
           body: JSON.stringify({ treatyDetails: details, fieldExtractions }),
         }),
       );
+      if (response.status === 204) return;
+      const payload = (await response.json()) as {
+        intakeResult?: IntakeResult;
+      };
+      return payload.intakeResult;
+    },
+    async confirmTreatyDetails(submissionId) {
+      const response = await assertOk(
+        await fetch(
+          `/api/submissions/${submissionId}/confirm-treaty-details`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: requestHeaders(),
+          },
+        ),
+      );
+      return response.json() as Promise<{ intakeResult: IntakeResult }>;
+    },
+    async startUnderwriting(submissionId, intakeResult) {
+      const response = await assertOk(
+        await fetch(
+          `/api/submissions/${submissionId}/start-underwriting`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": `${submissionId}:${intakeResult.version}`,
+              ...requestHeaders(),
+            },
+            body: JSON.stringify({
+              intakeResultId: intakeResult.intakeResultId,
+              intakeResultVersion: intakeResult.version,
+            }),
+          },
+        ),
+      );
+      return response.json() as Promise<{
+        status: "exposure_reconstruction";
+        orchestrationId: string;
+        intakeResult: IntakeResult;
+      }>;
     },
     async submitSubmission(submissionId) {
       const response = await assertOk(

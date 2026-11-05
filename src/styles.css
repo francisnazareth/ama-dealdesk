@@ -525,6 +525,16 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .submission-api-error { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; padding: 11px 13px; border: 1px solid #e6aeb2; border-radius: 8px; background: var(--red-soft); color: var(--red); }
 .submission-api-error > div { display: flex; flex-direction: column; gap: 3px; font-size: 9px; }
 .submission-api-error strong { font-size: 10px; }
+.intake-status-banner { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 9px; background: #f7f9fc; color: #435064; }
+.intake-status-banner > svg { width: 19px; height: 19px; }
+.intake-status-banner > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.intake-status-banner strong { font-size: 10px; color: var(--ink); }
+.intake-status-banner ul { margin: 0; padding: 0; list-style: none; font-size: 9px; line-height: 1.45; }
+.intake-status-banner.blocked { border-color: #e6aeb2; background: var(--red-soft); color: var(--red); }
+.intake-status-banner.complete { border-color: #b7daca; background: #f0faf6; }
+.intake-status-banner.ready { border-color: #a9c7e9; background: var(--blue-soft); color: #255f9d; }
+.intake-confirmed { display: inline-flex; align-items: center; gap: 5px; font-size: 9px; font-weight: 700; color: #32614f; }
+.intake-confirmed svg, .intake-status-banner .button svg { width: 14px; }
 .cancel-submission { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; }
 .cancel-submission svg { width: 15px; }
 .bundle-drop-zone { min-height: 142px; display: grid; grid-template-columns: 48px minmax(0, 1fr) 24px; align-items: center; gap: 17px; padding: 25px 30px; border: 2px dashed #b9c9dd; border-radius: 11px; background: linear-gradient(135deg, #fbfdff, #f5f9ff); color: #5e6d80; cursor: pointer; transition: .15s; }
@@ -673,6 +683,11 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .submission-footer > div:first-child { width: 260px; display: flex; flex-direction: column; gap: 8px; color: #435064; font-size: 10px; }
 .submission-footer > div:last-child { display: flex; gap: 8px; }
 .submission-footer svg { width: 15px; }
+.submission-primary-action { position: relative; }
+.button-disabled-reason { position: absolute; right: 0; bottom: calc(100% + 8px); width: 260px; display: none; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: #172235; color: #fff; box-shadow: 0 8px 24px rgba(18,32,52,.2); font-size: 9px; line-height: 1.4; }
+.submission-primary-action:hover .button-disabled-reason, .submission-primary-action:focus-within .button-disabled-reason { display: block; }
+.queue-status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.queue-timeline-link { border: 0; padding: 0; background: transparent; font-size: 8px; }
 .submission-toasts { position: fixed; z-index: 90; top: 76px; right: 20px; width: min(390px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
 .submission-toasts > div { padding: 11px 13px; border: 1px solid #b7daca; border-radius: 8px; background: #f0faf6; color: #32614f; box-shadow: 0 12px 35px rgba(18,32,52,.13); font-size: 9px; line-height: 1.45; }
 
@@ -768,6 +783,8 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .bundle-drop-icon { width: 42px; height: 42px; }
   .document-card-grid, .treaty-form { grid-template-columns: 1fr; }
   .document-card.supporting-card { grid-column: auto; }
+  .intake-status-banner { grid-template-columns: 22px minmax(0, 1fr); }
+  .intake-status-banner > .button, .intake-confirmed { grid-column: 1 / -1; width: fit-content; }
   .submission-footer { align-items: stretch; flex-direction: column; padding: 11px 14px; }
   .submission-footer > div:first-child { width: 100%; }
   .submission-footer > div:last-child { justify-content: flex-end; }

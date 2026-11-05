@@ -5,6 +5,7 @@ interface SubmissionFooterProps {
   submitEnabled: boolean;
   saving: boolean;
   submitting: boolean;
+  disabledReason?: string;
   onSave: () => void;
   onSubmit: () => void;
 }
@@ -14,6 +15,7 @@ export function SubmissionFooter({
   submitEnabled,
   saving,
   submitting,
+  disabledReason,
   onSave,
   onSubmit,
 }: SubmissionFooterProps) {
@@ -29,14 +31,30 @@ export function SubmissionFooter({
         <button type="button" className="button secondary" onClick={onSave} disabled={saving}>
           <Save /> {saving ? "Saving..." : "Save and close"}
         </button>
-        <button
-          type="button"
-          className="button primary"
-          onClick={onSubmit}
-          disabled={!submitEnabled || submitting}
-        >
-          <Send /> {submitting ? "Starting underwriting..." : "Start underwriting"}
-        </button>
+        <span className="submission-primary-action">
+          <button
+            type="button"
+            className="button primary"
+            onClick={onSubmit}
+            disabled={!submitEnabled || submitting}
+            aria-describedby={
+              !submitEnabled && disabledReason
+                ? "start-underwriting-disabled-reason"
+                : undefined
+            }
+          >
+            <Send /> {submitting ? "Starting underwriting..." : "Start underwriting"}
+          </button>
+          {!submitEnabled && disabledReason && (
+            <span
+              id="start-underwriting-disabled-reason"
+              className="button-disabled-reason"
+              role="tooltip"
+            >
+              {disabledReason}
+            </span>
+          )}
+        </span>
       </div>
     </footer>
   );

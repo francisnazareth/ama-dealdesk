@@ -1,6 +1,7 @@
 export type TreatyStatus =
   | "Draft"
   | "Pricing review"
+  | "Exposure reconstruction"
   | "Intake exception"
   | "Authority review"
   | "Ready for bind";
@@ -53,6 +54,7 @@ export interface TreatySubmission {
   renewalDate: string;
   updatedAt: string;
   fields: ExtractedField[];
+  orchestrationId?: string;
 }
 
 export interface PricingScenario {

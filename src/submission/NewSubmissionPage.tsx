@@ -4,6 +4,7 @@ import { BundleDropZone } from "./BundleDropZone";
 import { DocumentCard } from "./DocumentCard";
 import { SubmissionFooter } from "./SubmissionFooter";
 import { SubmissionActivity } from "./SubmissionActivity";
+import { IntakeStatusBanner } from "./IntakeStatusBanner";
 import type { SubmissionService } from "./submissionService";
 import { TreatyDetailsPanel } from "./TreatyDetailsPanel";
 import {
@@ -95,6 +96,17 @@ export function NewSubmissionPage({
     const result = await upload.submit();
     if (result) onSubmitted(result);
   };
+  const disabledReason = !upload.intakeResult
+    ? "Validated intake status is not available yet."
+    : upload.intakeResult.status === "BLOCKED_HUMAN_REVIEW"
+      ? upload.intakeResult.statusReasons.map((reason) => reason.message).join(" ")
+      : upload.intakeResult.status === "INCOMPLETE_AWAITING_DOCUMENTS"
+        ? upload.intakeResult.statusReasons.map((reason) => reason.message).join(" ")
+        : !upload.intakeResult.treatyDetailsConfirmed
+          ? "Confirm the treaty details before starting underwriting."
+          : !upload.submitEnabled
+            ? "Complete all required documents and treaty fields."
+            : undefined;
 
   return (
     <div className="new-submission-page">
@@ -125,6 +137,12 @@ export function NewSubmissionPage({
           </button>
         </div>
       )}
+      <IntakeStatusBanner
+        intakeResult={upload.intakeResult}
+        confirming={upload.confirming}
+        saving={upload.saving}
+        onConfirm={() => void upload.confirmTreatyDetails()}
+      />
 
       <BundleDropZone
         onFiles={(files) => void upload.addFiles(files)}
@@ -181,11 +199,13 @@ export function NewSubmissionPage({
         submitEnabled={upload.submitEnabled}
         saving={upload.saving}
         submitting={upload.submitting}
+        disabledReason={disabledReason}
         onSave={() => void saveAndClose()}
         onSubmit={() => void submit()}
       />
       <div className="submission-toasts" aria-live="polite" aria-label="Upload notifications">
         {upload.errors.draft && <div role="alert">{upload.errors.draft}</div>}
+        {upload.errors.workflow && <div role="alert">{upload.errors.workflow}</div>}
         {upload.toasts.map((toast) => <div key={toast.id}>{toast.message}</div>)}
       </div>
     </div>

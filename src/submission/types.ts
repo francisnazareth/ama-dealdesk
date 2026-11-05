@@ -22,6 +22,40 @@ export interface SubmissionIssue {
   evidenceRefs?: string[];
 }
 
+export type IntakeStatus =
+  | "INCOMPLETE_AWAITING_DOCUMENTS"
+  | "BLOCKED_HUMAN_REVIEW"
+  | "INTAKE_COMPLETE"
+  | "READY_FOR_EXPOSURE_RECONSTRUCTION";
+
+export interface IntakeStatusReason {
+  code: string;
+  message: string;
+  evidenceRefs: string[];
+}
+
+export interface IntakeResult {
+  schemaName: "intake-result";
+  schemaVersion: "1.0.0";
+  intakeResultId: string;
+  submissionId: string;
+  version: number;
+  status: IntakeStatus;
+  statusReasons: IntakeStatusReason[];
+  createdAt: string;
+  treatyDetailsConfirmed: boolean;
+  overallConfidence: number;
+  sha256: string;
+}
+
+export interface ExposureReconstructionState {
+  requestId: string;
+  state: "pending_implementation";
+  blobUrl: string;
+  sha256: string;
+  startedAt: string;
+}
+
 export interface ProcessingProvenance {
   agentName?: string;
   agentVersion?: string;
@@ -113,6 +147,9 @@ export interface SubmissionDraft extends SubmissionDraftSummary {
   files: SavedSubmissionFile[];
   missingDocuments?: string[];
   fieldExtractions?: TreatyFieldExtractions;
+  treatyDetailsConfirmed?: boolean;
+  intakeResult?: IntakeResult;
+  exposureReconstructionRequest?: ExposureReconstructionState | null;
 }
 
 export interface SubmissionState {
@@ -165,6 +202,8 @@ export interface SubmissionResult {
   details: TreatyDetails;
   needsReviewCount: number;
   auditRecords: SubmissionAuditRecord[];
+  orchestrationId?: string;
+  workflowStatus?: "exposure_reconstruction";
 }
 
 export interface NewSubmissionPageProps {

@@ -191,11 +191,13 @@ function Confidence({ value }: { value: number }) {
 
 function QueueView({
   onOpen,
+  onOpenTimeline,
   onNewSubmission,
   submissions,
   draftError,
 }: {
   onOpen: (treaty: TreatySubmission) => void;
+  onOpenTimeline: (treaty: TreatySubmission) => void;
   onNewSubmission: () => void;
   submissions: TreatySubmission[];
   draftError?: string;
@@ -254,6 +256,7 @@ function QueueView({
                   <option value="All statuses">{t("All statuses")}</option>
                   <option value="Draft">{t("Draft")}</option>
                   <option value="Pricing review">{t("Pricing review")}</option>
+                  <option value="Exposure reconstruction">{t("Exposure reconstruction")}</option>
                   <option value="Intake exception">{t("Intake exception")}</option>
                   <option value="Authority review">{t("Authority review")}</option>
                   <option value="Ready for bind">{t("Ready for bind")}</option>
@@ -290,15 +293,29 @@ function QueueView({
                       <td>{treaty.status === "Draft" ? "—" : <Confidence value={treaty.confidence} />}</td>
                       <td><div className="owner"><span>{treaty.owner.split(" ").map((name) => name[0]).join("")}</span>{treaty.owner}</div></td>
                       <td>
-                        <StatusPill tone={
-                         treaty.status === "Draft" ? "info" :
-                         treaty.status === "Intake exception" ? "warning" :
-                          treaty.status === "Authority review" ? "warning" :
-                          treaty.status === "Ready for bind" ? "success" : "info"
-                        }>
-                          {treaty.exceptions > 0 && <AlertTriangle size={12} />}
-                          {t(treaty.status)}
-                        </StatusPill>
+                        <div className="queue-status-cell">
+                          <StatusPill tone={
+                           treaty.status === "Draft" ? "info" :
+                           treaty.status === "Intake exception" ? "warning" :
+                            treaty.status === "Authority review" ? "warning" :
+                            treaty.status === "Ready for bind" ? "success" : "info"
+                          }>
+                            {treaty.exceptions > 0 && <AlertTriangle size={12} />}
+                            {t(treaty.status)}
+                          </StatusPill>
+                          {treaty.orchestrationId && (
+                            <button
+                              type="button"
+                              className="inline-link queue-timeline-link"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onOpenTimeline(treaty);
+                              }}
+                            >
+                              View timeline
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td>{treaty.updatedAt}</td>
                       <td><button className="icon-button quiet" aria-label={`More actions for ${treaty.insured}`}><MoreHorizontal size={18} /></button></td>
@@ -1032,14 +1049,19 @@ export default function App() {
 
   const completeSubmission = (result: SubmissionResult) => {
     const newTreaty: TreatySubmission = {
-      id: "TR-2027-0001",
-      insured: "Rheinland Mutual",
-      broker: "Meridian Re Brokers",
+      id: result.submissionId,
+      insured: result.details.cedent || "New treaty",
+      broker: result.details.broker || "Broker pending",
       territory: "Germany",
       peril: "Property Cat",
       structure: "EUR 550m xs 50m",
       owner: result.details.assignedUnderwriter || currentUser.name,
-      status: result.needsReviewCount > 0 ? "Intake exception" : "Pricing review",
+      status:
+        result.workflowStatus === "exposure_reconstruction"
+          ? "Exposure reconstruction"
+          : result.needsReviewCount > 0
+            ? "Intake exception"
+            : "Pricing review",
       premium: 32_500_000,
       premiumDisplay: "€32.50m",
       currency: "EUR",
@@ -1059,6 +1081,7 @@ export default function App() {
           },
         },
       ],
+      orchestrationId: result.orchestrationId,
     };
     const newAuditEvents: AuditEvent[] = result.auditRecords.map((record, index) => ({
       id: `AE-2027-${String(index + 1).padStart(3, "0")}`,
@@ -1165,6 +1188,10 @@ export default function App() {
               {view === "queue" && (
                 <QueueView
                   onOpen={openTreaty}
+                  onOpenTimeline={(treaty) => {
+                    setSelectedTreaty(treaty);
+                    navigate("/", "audit");
+                  }}
                   onNewSubmission={() => navigate("/submissions/new")}
                   submissions={[
                     ...drafts.map(draftToSubmission),
