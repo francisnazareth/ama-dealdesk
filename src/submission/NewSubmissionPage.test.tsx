@@ -148,6 +148,7 @@ describe("NewSubmissionPage", () => {
               : undefined,
         };
       },
+      async assignFileType() {},
       async deleteFile() {},
       async patchSubmission() {},
       async submitSubmission() {
@@ -241,12 +242,147 @@ describe("NewSubmissionPage", () => {
         status: "active",
         message: "Extracting ZIP bundle...",
       });
+      emitEvent({
+        id: "activity-2",
+        type: "submission.activity",
+        submissionId: "SUB-test",
+        timestamp: new Date().toISOString(),
+        stage: "parsing_documents",
+        status: "active",
+        message: "Validating and indexing extracted documents",
+      });
+      emitEvent({
+        id: "activity-3",
+        type: "submission.activity",
+        submissionId: "SUB-test",
+        timestamp: new Date().toISOString(),
+        stage: "extracting_contents",
+        status: "active",
+        fileId: "slip-file",
+        fileName: "Sample Broker Slip.docx",
+        message: "Extracting contents from Sample Broker Slip.docx with Document Intelligence",
+      });
     });
     expect(container.textContent).toContain("Submission processing");
     expect(container.textContent).toContain("Extracting ZIP bundle...");
-    expect(container.textContent).toContain("Live");
+    expect(container.textContent).toContain("Validating and extracting documents");
+    expect(container.textContent).toContain("Sample Broker Slip.docx");
+    expect(container.textContent).toContain(
+      "Extracting contents with Document Intelligence",
+    );
+    expect(
+      container.querySelector('[aria-label="Upload the whole broker bundle"]'),
+    ).toBeNull();
+    expect(container.querySelector(".activity-file-tree")).not.toBeNull();
+    expect(container.querySelector(".activity-step-tree")).not.toBeNull();
+
+    await act(async () => {
+      emitEvent({
+        id: "activity-4",
+        type: "submission.activity",
+        submissionId: "SUB-test",
+        timestamp: new Date().toISOString(),
+        stage: "classified",
+        status: "complete",
+        fileId: "slip-file",
+        fileName: "Sample Broker Slip.docx",
+        documentType: "broker_slip",
+        confidence: 0.98,
+        message: "Classified Sample Broker Slip.docx as broker_slip",
+      });
+    });
+    await waitFor(() => {
+      expect(
+        container.querySelector('[aria-label="Expand submission processing"]'),
+      ).not.toBeNull();
+    });
+    expect(container.querySelector(".activity-tree")).toBeNull();
+    expect(container.textContent).toContain("1 document processed");
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Expand submission processing"]',
+        )!
+        .click();
+    });
+    expect(container.querySelector(".activity-tree")).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="Collapse submission processing"]'),
+    ).not.toBeNull();
 
     await act(async () => root.unmount());
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("offers manual assignment only after a low-confidence AI result", async () => {
+    let resolveClassification:
+      | ((value: { documentType: "unassigned"; confidence: number }) => void)
+      | undefined;
+    const assignFileType = vi.fn(async () => undefined);
+    const service: SubmissionService = {
+      ...createTestSubmissionService(),
+      classifyFile() {
+        return new Promise((resolve) => {
+          resolveClassification = resolve;
+        });
+      },
+      assignFileType,
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <NewSubmissionPage
+          currentUser={demoUsers[0]}
+          onCancel={vi.fn()}
+          onDirtyChange={vi.fn()}
+          onSubmitted={vi.fn()}
+          service={service}
+        />,
+      );
+    });
+    const dropZone = container.querySelector(
+      '[aria-label="Upload the whole broker bundle"]',
+    );
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: { files: [new File(["unknown"], "Unclear submission.pdf")] },
+    });
+    await act(async () => {
+      dropZone!.dispatchEvent(dropEvent);
+    });
+    await waitFor(() => {
+      expect(resolveClassification).toBeTypeOf("function");
+    });
+    expect(container.querySelector(".unassigned-tray")).toBeNull();
+
+    await act(async () => {
+      resolveClassification!({
+        documentType: "unassigned",
+        confidence: 0.55,
+      });
+    });
+    await waitFor(() => {
+      expect(container.querySelector(".unassigned-tray")).not.toBeNull();
+    });
+    const assignment = container.querySelector<HTMLSelectElement>(
+      '[aria-label="Assign Unclear submission.pdf"]',
+    );
+    await act(async () => {
+      assignment!.value = "broker_slip";
+      assignment!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(assignFileType).toHaveBeenCalledWith(
+        expect.stringContaining("SUB-test-"),
+        expect.any(String),
+        "broker_slip",
+      );
+    });
+
+    await act(async () => root.unmount());
   });
 });

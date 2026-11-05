@@ -1,3 +1,4 @@
+import json
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
@@ -30,11 +31,18 @@ class SubmissionIntakeRequest(StrictModel):
         return self
 
 
+def parse_submission_intake_request(message_body: str) -> SubmissionIntakeRequest:
+    payload = json.loads(message_body)
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+    return SubmissionIntakeRequest.model_validate(payload)
+
+
 class TreatyDetailsExtraction(StrictModel):
     cedent: str | None = None
     broker: str | None = None
     umr: str | None = None
-    lineOfBusiness: Literal["Property Cat", "Specialty", "Casualty"] | None = None
+    lineOfBusiness: Literal["Property", "Specialty", "Casualty"] | None = None
     inceptionDate: str | None = None
     quoteDeadline: str | None = None
 

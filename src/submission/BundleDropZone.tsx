@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { FolderUp, Upload } from "lucide-react";
 import type { SubmissionFile } from "./types";
 
@@ -7,6 +7,7 @@ interface BundleDropZoneProps {
   unassignedFiles: SubmissionFile[];
   onAssign: (file: SubmissionFile, documentType: SubmissionFile["documentType"]) => void;
   error?: string;
+  replacement?: ReactNode;
 }
 
 export function BundleDropZone({
@@ -14,6 +15,7 @@ export function BundleDropZone({
   unassignedFiles,
   onAssign,
   error,
+  replacement,
 }: BundleDropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -21,49 +23,51 @@ export function BundleDropZone({
 
   return (
     <section>
-      <div
-        className={`bundle-drop-zone ${dragging ? "dragging" : ""}`}
-        role="button"
-        tabIndex={0}
-        aria-label="Upload the whole broker bundle"
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            openPicker();
-          }
-        }}
-        onClick={openPicker}
-        onDragEnter={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragOver={(event) => event.preventDefault()}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          onFiles(Array.from(event.dataTransfer.files));
-        }}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          tabIndex={-1}
-          aria-hidden="true"
-          accept=".pdf,.docx,.xlsx,.xls,.csv,.zip"
-          onChange={(event) => {
-            onFiles(Array.from(event.target.files ?? []));
-            event.target.value = "";
+      {replacement ?? (
+        <div
+          className={`bundle-drop-zone ${dragging ? "dragging" : ""}`}
+          role="button"
+          tabIndex={0}
+          aria-label="Upload the whole broker bundle"
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openPicker();
+            }
           }}
-        />
-        <span className="bundle-drop-icon"><FolderUp /></span>
-        <div>
-          <strong>Drop the whole broker bundle here, or <u>browse</u></strong>
-          <span>PDF, DOCX, XLSX, XLS, CSV or ZIP · Maximum 50 MB per file</span>
+          onClick={openPicker}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragOver={(event) => event.preventDefault()}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            onFiles(Array.from(event.dataTransfer.files));
+          }}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            tabIndex={-1}
+            aria-hidden="true"
+            accept=".pdf,.docx,.xlsx,.xls,.csv,.zip"
+            onChange={(event) => {
+              onFiles(Array.from(event.target.files ?? []));
+              event.target.value = "";
+            }}
+          />
+          <span className="bundle-drop-icon"><FolderUp /></span>
+          <div>
+            <strong>Drop the whole broker bundle here, or <u>browse</u></strong>
+            <span>PDF, DOCX, XLSX, XLS, CSV or ZIP · Maximum 50 MB per file</span>
+          </div>
+          <Upload size={19} />
         </div>
-        <Upload size={19} />
-      </div>
+      )}
       {error && <p className="submission-inline-error" role="alert">{error}</p>}
       {unassignedFiles.length > 0 && (
         <div className="unassigned-tray">

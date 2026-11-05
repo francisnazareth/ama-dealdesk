@@ -35,6 +35,10 @@ export function statusFromAnalysis(analysis: unknown): {
   issues: Array<{ severity: "warning"; message: string }>;
   extracted?: Record<string, string | null>;
 };
+export function assertManualAssignmentAllowed(
+  confidence: unknown,
+  documentType: unknown,
+): void;
 export function handleSubmissionApi(
   request: IncomingMessage,
   response: ServerResponse,

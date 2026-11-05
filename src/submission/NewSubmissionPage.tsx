@@ -32,6 +32,11 @@ export function NewSubmissionPage({
 }: NewSubmissionPageProps & { service?: SubmissionService }) {
   const upload = useSubmissionUpload({ user: currentUser, service });
   const dirty = upload.state.files.length > 0;
+  const manualAssignmentFiles = upload.filesByType.unassigned.filter(
+    (file) =>
+      typeof file.confidence === "number" &&
+      file.confidence < 0.7,
+  );
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -103,13 +108,16 @@ export function NewSubmissionPage({
 
       <BundleDropZone
         onFiles={(files) => void upload.addFiles(files)}
-        unassignedFiles={upload.filesByType.unassigned}
+        unassignedFiles={manualAssignmentFiles}
         onAssign={(file, documentType) => void upload.assignFile(file, documentType)}
         error={upload.errors.bundle ?? upload.errors.unassigned}
-      />
-      <SubmissionActivity
-        activities={upload.activities}
-        connected={upload.eventsConnected}
+        replacement={
+          upload.activities.length > 0 ? (
+            <SubmissionActivity
+              activities={upload.activities}
+            />
+          ) : undefined
+        }
       />
 
       <div className="submission-work-area">

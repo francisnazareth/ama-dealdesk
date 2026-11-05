@@ -20,6 +20,11 @@ export interface SubmissionService {
     fileId: string,
   ): Promise<{ documentType: DocumentType; confidence: number }>;
   getFileStatus(submissionId: string, fileId: string): Promise<FileStatusResponse>;
+  assignFileType(
+    submissionId: string,
+    fileId: string,
+    documentType: Exclude<DocumentType, "unassigned">,
+  ): Promise<void>;
   deleteFile(submissionId: string, fileId: string): Promise<void>;
   patchSubmission(
     submissionId: string,
@@ -63,7 +68,7 @@ const demoResults: Record<
       cedent: "Rheinland Mutual Versicherung AG",
       broker: "Meridian Re Brokers Ltd",
       umr: "B9999MRB2701234",
-      lineOfBusiness: "Property Cat",
+      lineOfBusiness: "Property",
       inceptionDate: "2027-01-01",
       quoteDeadline: "2026-12-01",
     },
@@ -179,6 +184,9 @@ export function createTestSubmissionService(): SubmissionService {
         extracted: demo.extracted,
       };
     },
+    async assignFileType() {
+      await wait(isTest ? 1 : 80);
+    },
     async deleteFile(_submissionId, fileId) {
       records.delete(fileId);
     },
@@ -275,6 +283,16 @@ export function createRealSubmissionService(): SubmissionService {
         }),
       );
       return response.json() as Promise<FileStatusResponse>;
+    },
+    async assignFileType(submissionId, fileId, documentType) {
+      await assertOk(
+        await fetch(`/api/submissions/${submissionId}/files/${fileId}`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", ...requestHeaders() },
+          body: JSON.stringify({ documentType }),
+        }),
+      );
     },
     async deleteFile(submissionId, fileId) {
       await assertOk(

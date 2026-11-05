@@ -167,7 +167,59 @@ The template declares the existing resources using their current names. Therefor
 
 ## 7. Validation Proof
 
-**Latest validation:** 2026-10-24T18:24:00+03:00
+**Latest validation:** 2026-11-05T12:46:00+03:00
+
+### Submission API Runtime Remediation
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Core validation | `validate-deployment.ps1` against `rg-ama-2027` | `OVERALL: PASS` |
+| Bicep compile | `az bicep build --file .\infra\main.bicep` | Pass |
+| ARM validation | `az deployment group validate` with `infra/main.bicepparam` | Pass |
+| Structured what-if | `az deployment group what-if --result-format FullResourcePayloads` | Pass; zero resource deletions |
+| Application build | `npm run build` | Pass |
+| Static RBAC review | Review of `webAppSubmissionIntakeSenderAssignment` | Pass; Data Sender is scoped to `submission-intake` |
+| Policy assignment review | `az policy assignment list` at subscription scope | Pass; three unrelated Defender-managed assignments |
+
+The generic validation helper counted 72 property-level removal markers as deletions in its
+text summary. The structured resource-level result confirmed zero `Delete` changes. Because
+the full template would still modify 44 existing resources, runtime remediation is narrowed
+to the missing App Service settings, WebSocket configuration, and queue-scoped sender role.
+
+### Submission API Runtime Deployment Verification
+
+- **Deployed:** 2026-11-05
+- **Scope:** Existing App Service configuration and the `submission-intake` queue only
+- **App settings:** All five submission API settings are present
+- **WebSockets:** Enabled and production `submission.connected` handshake passed
+- **Draft API:** `POST /api/submissions` succeeded with `SUB-20261105-A8F57C6A`
+- **Live RBAC:** App Service identity has `Azure Service Bus Data Sender` on the
+  `submission-intake` queue through deterministic assignment
+  `bb423c8f-b9f1-5cf5-8f9c-6d5e1570757a`
+- **Endpoint:** `https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net`
+- **Status:** Pass
+
+### Submission ZIP End-to-End Verification
+
+- **Verified:** 2026-11-05
+- **Draft:** `SUB-20261105-F25B8923`
+- **Bundle:** `Rheinland Mutual 2027 - Exposure Schedule.zip`
+- **App Service deployment:** `6f12f7ee-3eac-455a-bba1-f9cc42aef013`
+- **Intake worker image:** `acrdealdeskswe.azurecr.io/submission-intake:20261105-1302`
+- **Root cause corrected:** Service Bus request bodies are sent as raw UTF-8 JSON bytes;
+  the Python worker also accepts legacy double-encoded JSON bodies.
+- **Classification:** Four responses returned HTTP 200 at 99% confidence: broker slip,
+  exposure schedule, loss triangles, and cat model outputs.
+- **UI:** The upload target was replaced by the hierarchical processing tree; all four file
+  branches completed without failed or unassigned documents.
+- **Treaty details:** Cedent, broker, UMR, inception date, and quote deadline auto-filled.
+- **Submission readiness:** All four required cards reached `needs_review` and
+  `Submit to agents` was enabled.
+- **Manual classification safeguard:** Deployment
+  `ef7187cc-cc39-4db4-ba45-ac01c957e114` hides pending documents from the
+  unassigned tray, persists low-confidence manual assignments, and returned HTTP 409 when a
+  manual override was attempted against a 99%-confidence classification.
+- **Status:** Pass
 
 | Check | Command | Result |
 |-------|---------|--------|

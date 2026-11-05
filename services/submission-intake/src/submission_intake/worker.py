@@ -1,3 +1,4 @@
+import json
 import logging
 import threading
 import time
@@ -11,7 +12,10 @@ from azure.servicebus.exceptions import ServiceBusError
 from pydantic import ValidationError
 
 from archive import RejectedSubmissionError
-from contracts import SubmissionIntakeRequest, SubmissionIntakeResult
+from contracts import (
+    SubmissionIntakeResult,
+    parse_submission_intake_request,
+)
 from processor import SubmissionProcessor
 from settings import Settings
 
@@ -61,7 +65,7 @@ class SubmissionIntakeWorker:
                     return
                 message = messages[0]
                 try:
-                    request = SubmissionIntakeRequest.model_validate_json(str(message))
+                    request = parse_submission_intake_request(str(message))
                     result = self._processor.process(request)
                     self._publish_result(result.model_dump_json())
                     receiver.complete_message(message)
@@ -70,7 +74,11 @@ class SubmissionIntakeWorker:
                         request.batch_id,
                         request.treaty_id,
                     )
-                except (RejectedSubmissionError, ValidationError) as error:
+                except (
+                    RejectedSubmissionError,
+                    ValidationError,
+                    json.JSONDecodeError,
+                ) as error:
                     receiver.dead_letter_message(
                         message,
                         reason=type(error).__name__,

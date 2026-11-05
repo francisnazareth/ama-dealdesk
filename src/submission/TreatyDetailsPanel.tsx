@@ -54,7 +54,7 @@ export function TreatyDetailsPanel({
             onChange={(event) => onChange("lineOfBusiness", event.target.value)}
           >
             <option value="">Select line of business</option>
-            <option>Property Cat</option>
+            <option>Property</option>
             <option>Specialty</option>
             <option>Casualty</option>
           </select>

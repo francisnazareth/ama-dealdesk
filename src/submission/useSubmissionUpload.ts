@@ -507,15 +507,39 @@ export function useSubmissionUpload({
         }));
         return;
       }
-      dispatch({ type: "reassign", localId: file.localId, documentType });
-      setErrors((current) => {
-        const next = { ...current };
-        delete next.unassigned;
-        return next;
-      });
-      await pollStatus(file.localId, file.fileId, file.hash);
+      try {
+        const submissionId = await ensureSubmission();
+        await service.assignFileType(
+          submissionId,
+          file.fileId,
+          documentType,
+        );
+        dispatch({ type: "reassign", localId: file.localId, documentType });
+        setErrors((current) => {
+          const next = { ...current };
+          delete next.unassigned;
+          return next;
+        });
+        recordAudit(
+          `Manually assigned ${file.displayName ?? file.file.name} as ${DOCUMENT_LABELS[documentType]}`,
+          {
+            hash: file.hash,
+            agentName: "Atlas Workbench",
+            agentVersion: "web-1.0",
+          },
+        );
+        await pollStatus(file.localId, file.fileId, file.hash);
+      } catch (error) {
+        setErrors((current) => ({
+          ...current,
+          unassigned:
+            error instanceof Error
+              ? error.message
+              : "The document type could not be assigned.",
+        }));
+      }
     },
-    [pollStatus],
+    [ensureSubmission, pollStatus, recordAudit, service],
   );
 
   const updateField = useCallback(

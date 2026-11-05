@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createSubmissionId,
+  assertManualAssignmentAllowed,
   extractZipToTemp,
   normalizeDocumentType,
   publishSubmissionEvent,
@@ -36,6 +37,7 @@ describe("submission API helpers", () => {
       userId: "usr-underwriter",
       email: "maya.chen@atlas.ch",
     });
+
     expect(validateSerializedSession("{}")).toBeNull();
 
     const send = vi.fn();
@@ -55,6 +57,21 @@ describe("submission API helpers", () => {
       stage: "analysing",
     });
     unsubscribe();
+  });
+
+  it("allows manual assignment only after low-confidence classification", () => {
+    expect(() =>
+      assertManualAssignmentAllowed(0.69, "broker_slip"),
+    ).not.toThrow();
+    expect(() =>
+      assertManualAssignmentAllowed(undefined, "broker_slip"),
+    ).toThrow("still in progress");
+    expect(() =>
+      assertManualAssignmentAllowed(0.7, "broker_slip"),
+    ).toThrow("below 70%");
+    expect(() =>
+      assertManualAssignmentAllowed(0.2, "unassigned"),
+    ).toThrow("valid document type");
   });
 
   it("extracts supported ZIP entries through a temporary directory", async () => {
@@ -90,6 +107,7 @@ describe("submission API helpers", () => {
             missing_fields: [],
             extracted: {
               cedent: "Rheinland Mutual Versicherung AG",
+              lineOfBusiness: "Property Cat",
               inceptionDate: "2027-01-01",
             },
           },
@@ -106,6 +124,7 @@ describe("submission API helpers", () => {
       ],
       extracted: {
         cedent: "Rheinland Mutual Versicherung AG",
+        lineOfBusiness: "Property",
         inceptionDate: "2027-01-01",
       },
     });

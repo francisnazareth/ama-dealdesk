@@ -63,37 +63,39 @@ function FileState({
           <X />
         </button>
       </div>
-      {file.state === "uploading" && (
-        <div className="upload-progress">
-          <div><span style={{ width: `${file.progress}%` }} /></div>
-          <strong>{file.progress}%</strong>
-        </div>
-      )}
-      {file.state === "processing" && (
-        <p className="processing-copy"><LoaderCircle className="spin" /> {file.activity ?? "Intake agent reading..."}</p>
-      )}
-      {(file.state === "ready" || file.state === "needs_review") && (
-        <ul className="document-facts">
-          {file.facts.slice(0, 4).map((fact) => <li key={fact}>{fact}</li>)}
-        </ul>
-      )}
-      {file.state === "needs_review" && (
-        <ul className="document-issues">
-          {file.issues.map((issue) => <li key={issue.message}>{issue.message}</li>)}
-        </ul>
-      )}
-      {file.state === "failed" && (
-        <div className="document-failure">
-          <span>{file.error ?? "The file could not be processed."}</span>
-          {file.retryable !== false ? (
-            <button type="button" className="button secondary compact" onClick={onRetry}>
-              <RotateCcw /> Retry
-            </button>
-          ) : (
-            <span>Remove this file and upload the bundle again.</span>
-          )}
-        </div>
-      )}
+      <div className="document-file-content">
+        {file.state === "uploading" && (
+          <div className="upload-progress">
+            <div><span style={{ width: `${file.progress}%` }} /></div>
+            <strong>{file.progress}%</strong>
+          </div>
+        )}
+        {file.state === "processing" && (
+          <p className="processing-copy"><LoaderCircle className="spin" /> {file.activity ?? "Intake agent reading..."}</p>
+        )}
+        {(file.state === "ready" || file.state === "needs_review") && (
+          <ul className="document-facts">
+            {file.facts.slice(0, 4).map((fact) => <li key={fact}>{fact}</li>)}
+          </ul>
+        )}
+        {file.state === "needs_review" && (
+          <ul className="document-issues">
+            {file.issues.map((issue) => <li key={issue.message}>{issue.message}</li>)}
+          </ul>
+        )}
+        {file.state === "failed" && (
+          <div className="document-failure">
+            <span>{file.error ?? "The file could not be processed."}</span>
+            {file.retryable !== false ? (
+              <button type="button" className="button secondary compact" onClick={onRetry}>
+                <RotateCcw /> Retry
+              </button>
+            ) : (
+              <span>Remove this file and upload the bundle again.</span>
+            )}
+          </div>
+        )}
+      </div>
       <span className="sr-only" aria-live="polite">
         {fileName} is {file.state.replace("_", " ")}
       </span>

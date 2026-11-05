@@ -35,6 +35,13 @@ const DOCUMENT_TYPE_MAP = {
   correspondence: "supporting",
   other: "unassigned",
 };
+const MANUAL_DOCUMENT_TYPES = new Set([
+  "broker_slip",
+  "exposure_schedule",
+  "loss_triangles",
+  "cat_model_outputs",
+  "supporting",
+]);
 
 let backend;
 const submissionSubscribers = new Map();
@@ -441,7 +448,7 @@ async function sendIntakeRequest(metadata, batchId) {
     })),
   };
   await sender.sendMessages({
-    body: JSON.stringify(body),
+    body: Buffer.from(JSON.stringify(body), "utf8"),
     contentType: "application/json",
     correlationId: body.correlation_id,
     messageId: `${metadata.submissionId}:${batchId}:intake`,
@@ -519,8 +526,12 @@ export function statusFromAnalysis(analysis) {
   const extracted = documents.reduce((values, document) => {
     for (const [field, value] of Object.entries(document.extracted ?? {})) {
       if (value !== null && value !== "" && values[field] === undefined) {
-        values[field] = value;
+        values[field] =
+          field === "lineOfBusiness" && value === "Property Cat"
+            ? "Property"
+            : value;
       }
+
     }
     return values;
   }, {});
@@ -530,6 +541,21 @@ export function statusFromAnalysis(analysis) {
     issues,
     extracted: Object.keys(extracted).length > 0 ? extracted : undefined,
   };
+}
+
+export function assertManualAssignmentAllowed(confidence, documentType) {
+  if (!MANUAL_DOCUMENT_TYPES.has(documentType)) {
+    throw new ApiError(400, "Choose a valid document type.");
+  }
+  if (typeof confidence !== "number") {
+    throw new ApiError(409, "AI classification is still in progress.");
+  }
+  if (confidence >= 0.7) {
+    throw new ApiError(
+      409,
+      "Manual assignment is available only when AI confidence is below 70%.",
+    );
+  }
 }
 
 async function listSubmissionFiles(submissions, submissionId) {
@@ -783,6 +809,34 @@ async function handleDelete(request, response, submissionId, fileId) {
   })) {
     await results.deleteBlob(blob.name, { deleteSnapshots: "include" });
   }
+
+  response.writeHead(204);
+  response.end();
+}
+
+async function handleFilePatch(request, response, submissionId, fileId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  validateId(fileId, "File ID");
+  const changes = await readJsonBody(request);
+  const { submissions } = getBackend();
+  const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  assertManualAssignmentAllowed(metadata.confidence, changes.documentType);
+  metadata.documentType = changes.documentType;
+  metadata.manualClassification = {
+    assignedBy: actor,
+    assignedAt: new Date().toISOString(),
+  };
+  await saveFileMetadata(submissions, metadata);
+  publishSubmissionEvent(submissionId, {
+    stage: "classified",
+    status: "complete",
+    fileId,
+    fileName: metadata.fileName,
+    documentType: metadata.documentType,
+    confidence: metadata.confidence,
+    message: `Manually assigned ${metadata.fileName} as ${metadata.documentType}`,
+  });
   response.writeHead(204);
   response.end();
 }
@@ -850,7 +904,7 @@ async function handleSubmit(request, response, submissionId) {
     ),
   };
   await sender.sendMessages({
-    body: JSON.stringify(body),
+    body: Buffer.from(JSON.stringify(body), "utf8"),
     contentType: "application/json",
     correlationId: body.correlation_id,
     messageId: `${submissionId}:bundle:intake`,
@@ -902,6 +956,10 @@ export async function handleSubmissionApi(request, response, pathname) {
       return true;
     }
     match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
+    if (request.method === "PATCH" && match) {
+      await handleFilePatch(request, response, match[1], match[2]);
+      return true;
+    }
     if (request.method === "DELETE" && match) {
       await handleDelete(request, response, match[1], match[2]);
       return true;

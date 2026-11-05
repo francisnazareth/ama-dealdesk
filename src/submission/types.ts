@@ -25,7 +25,7 @@ export interface TreatyDetails {
   cedent: string;
   broker: string;
   umr: string;
-  lineOfBusiness: "Property Cat" | "Specialty" | "Casualty" | "";
+  lineOfBusiness: "Property" | "Specialty" | "Casualty" | "";
   inceptionDate: string;
   quoteDeadline: string;
   assignedUnderwriter: string;

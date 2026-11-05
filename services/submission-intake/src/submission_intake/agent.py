@@ -31,7 +31,7 @@ Return only one JSON object with this exact shape:
         "cedent": "string or null",
         "broker": "string or null",
         "umr": "string or null",
-        "lineOfBusiness": "Property Cat | Specialty | Casualty | null",
+        "lineOfBusiness": "Property | Specialty | Casualty | null",
         "inceptionDate": "YYYY-MM-DD or null",
         "quoteDeadline": "YYYY-MM-DD or null"
       },

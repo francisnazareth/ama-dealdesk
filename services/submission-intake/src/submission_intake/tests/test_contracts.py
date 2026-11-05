@@ -1,8 +1,13 @@
+import json
 import unittest
 
 from pydantic import ValidationError
 
-from contracts import BlobReference, SubmissionIntakeRequest
+from contracts import (
+    BlobReference,
+    SubmissionIntakeRequest,
+    parse_submission_intake_request,
+)
 
 
 def blob(file_name: str) -> BlobReference:
@@ -13,6 +18,31 @@ def blob(file_name: str) -> BlobReference:
 
 
 class ContractTests(unittest.TestCase):
+    def test_parses_raw_and_legacy_double_encoded_service_bus_bodies(self) -> None:
+        body = {
+            "message_type": "submission.intake.request",
+            "contract_version": "1.0",
+            "batch_id": "batch-1",
+            "treaty_id": "treaty-1",
+            "correlation_id": "correlation-1",
+            "files": [
+                {
+                    "blob_url": "https://storage.example/slip.pdf",
+                    "file_name": "slip.pdf",
+                }
+            ],
+        }
+        serialized = json.dumps(body)
+
+        self.assertEqual(
+            parse_submission_intake_request(serialized).batch_id,
+            "batch-1",
+        )
+        self.assertEqual(
+            parse_submission_intake_request(json.dumps(serialized)).batch_id,
+            "batch-1",
+        )
+
     def test_accepts_multiple_files(self) -> None:
         request = SubmissionIntakeRequest(
             message_type="submission.intake.request",
