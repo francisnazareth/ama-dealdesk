@@ -35,6 +35,11 @@ SERVICE_BUS_INPUT_QUEUE_NAME=submission-intake
 In Azure, Bicep supplies these settings to App Service. App Service uses its system-assigned
 managed identity; no storage key, Service Bus connection string, or SAS token is used.
 
+The App Service deployment artifact is self-contained. The GitHub Actions workflow packages
+`dist/`, `server.mjs`, the complete `server/` module tree, and lockfile-pinned production
+dependencies. Keep these files together because the Node entry point imports the submission API
+and WebSocket handlers from `server/`.
+
 ## Demo sign-in
 
 Use any valid `@atlas.ch` email address with any non-empty password. Unlisted addresses receive a synthetic Treaty Underwriter profile. The predefined accounts below retain their role-specific access:

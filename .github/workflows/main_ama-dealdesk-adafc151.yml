@@ -34,7 +34,13 @@ jobs:
       - name: Create deployment package
         run: |
           mkdir deploy
-          cp -r dist server.mjs package.json deploy/
+          cp -r dist server server.mjs package.json package-lock.json deploy/
+          npm ci --omit=dev --prefix deploy
+          test -f deploy/server/submission-api.mjs
+          test -f deploy/server/submission-websocket.mjs
+          node --check deploy/server.mjs
+          node --check deploy/server/submission-api.mjs
+          node --check deploy/server/submission-websocket.mjs
 
       - name: Login to Azure
         uses: azure/login@v2
@@ -50,4 +56,3 @@ jobs:
           app-name: ama-dealdesk-adafc151
           slot-name: Production
           package: deploy
-          
