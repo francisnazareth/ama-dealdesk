@@ -1,0 +1,8 @@
+{
+  "schemaName":"treaty-terms","schemaVersion":"1.0.0","submissionId":"SYNTHETIC-SUB-001",
+  "sourceRefs":[{"fileName":"Broker Slip.docx","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],
+  "layers":[{"name":"Layer 1","limit":50000000,"attachment":10000000,"rateOnLine":0.1,"expiringRateOnLine":0.09,"reinstatements":"One full reinstatement","sourceRefs":[{"fileName":"Broker Slip.docx","locator":"Layer table"}],"confidence":1}],
+  "period":{"start":"2027-01-01","end":"2027-12-31","basis":"losses_occurring","confidence":1},
+  "perils":["windstorm","flood"],"territory":"Germany","hoursClauses":[{"perils":["windstorm"],"hours":72}],
+  "currency":"EUR","gnpiEstimate":1250000000,"depositPremium":32500000,"clauseRefs":["CL-CAT-007"],"confidence":1
+}

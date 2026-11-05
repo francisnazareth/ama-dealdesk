@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.0.0/cat-model-results.schema.json",
+  "title": "CatModelResults",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaName", "schemaVersion", "submissionId", "sourceRefs", "currency", "runs", "oep", "aep", "aalByPeril", "layerLossCost", "confidence"],
+  "properties": {
+    "schemaName": { "type": "string", "const": "cat-model-results" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "submissionId": { "type": "string", "minLength": 1 },
+    "sourceRefs": { "type": "array", "items": { "$ref": "#/$defs/SourceRef" }, "minItems": 1 },
+    "currency": { "$ref": "common.schema.json#/$defs/Currency" },
+    "runs": { "type": "array", "items": { "$ref": "#/$defs/ModelRun" }, "minItems": 1 },
+    "oep": { "type": "array", "items": { "$ref": "#/$defs/CurvePoint" }, "minItems": 1 },
+    "aep": { "type": "array", "items": { "$ref": "#/$defs/CurvePoint" }, "minItems": 1 },
+    "aalByPeril": { "type": "array", "items": { "$ref": "#/$defs/PerilLoss" } },
+    "layerLossCost": { "type": "array", "items": { "$ref": "#/$defs/LayerLossCost" } },
+    "confidence": { "$ref": "common.schema.json#/$defs/Confidence" }
+  },
+  "$defs": {
+    "SourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileName"],
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "sheet": { "type": "string" },
+        "cellRange": { "type": "string" }
+      }
+    },
+    "ModelRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vendor", "version", "runId", "perilsModelled", "tivModelled", "locationsModelled", "sourceRefs", "confidence"],
+      "properties": {
+        "vendor": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "runId": { "type": "string", "minLength": 1 },
+        "perilsModelled": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "tivModelled": { "type": "number", "minimum": 0 },
+        "locationsModelled": { "type": "integer", "minimum": 0 },
+        "sourceRefs": { "type": "array", "items": { "$ref": "#/$defs/SourceRef" }, "minItems": 1 },
+        "confidence": { "$ref": "common.schema.json#/$defs/Confidence" }
+      }
+    },
+    "CurvePoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["returnPeriod", "modelA", "modelB", "blended"],
+      "properties": {
+        "returnPeriod": { "type": "integer", "minimum": 1 },
+        "modelA": { "type": "number", "minimum": 0 },
+        "modelB": { "type": "number", "minimum": 0 },
+        "blended": { "type": "number", "minimum": 0 }
+      }
+    },
+    "PerilLoss": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peril", "modelA", "modelB", "blended"],
+      "properties": {
+        "peril": { "type": "string", "minLength": 1 },
+        "modelA": { "type": "number", "minimum": 0 },
+        "modelB": { "type": "number", "minimum": 0 },
+        "blended": { "type": "number", "minimum": 0 }
+      }
+    },
+    "LayerLossCost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layer", "limit", "attachment", "modelA", "modelB", "blended", "lossOnLine"],
+      "properties": {
+        "layer": { "type": "string", "minLength": 1 },
+        "limit": { "type": "number", "minimum": 0 },
+        "attachment": { "type": "number", "minimum": 0 },
+        "modelA": { "type": "number", "minimum": 0 },
+        "modelB": { "type": "number", "minimum": 0 },
+        "blended": { "type": "number", "minimum": 0 },
+        "lossOnLine": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "schemaName":"loss-history","schemaVersion":"1.0.0","submissionId":"SYNTHETIC-SUB-001",
+  "sourceRefs":[{"fileName":"Loss.xlsx","sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}],
+  "currency":"EUR",
+  "events":[{"eventId":"event-1","accidentYear":2021,"name":"Flood Bernd","dateOfLoss":"2021-07-14","peril":"flood","regions":["DE-NW"],"grossIncurred":1000000,"sourceRef":{"fileName":"Loss.xlsx","sheet":"Event Listing","rowRange":"4:4"},"confidence":1}],
+  "triangles":{"incurred":{"accidentYears":[2020],"developmentAges":[12],"values":[[1000000]],"sourceRef":{"fileName":"Loss.xlsx","sheet":"Incurred Triangle","rowRange":"3:13"},"confidence":1},"paid":{"accidentYears":[2020],"developmentAges":[12],"values":[[500000]],"sourceRef":{"fileName":"Loss.xlsx","sheet":"Paid Triangle","rowRange":"3:13"},"confidence":1}},
+  "valuationDate":"2025-12-31","missingYears":[2019],"confidence":1
+}

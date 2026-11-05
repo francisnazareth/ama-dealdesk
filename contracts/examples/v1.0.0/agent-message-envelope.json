@@ -1,0 +1,5 @@
+{
+  "schemaName":"agent-message-envelope","schemaVersion":"1.0.0","messageId":"MESSAGE-1","messageType":"treaty.orchestration.started","correlationId":"SYNTHETIC-SUB-001:exposure-reconstruction:2","causationId":"INTAKE-1","idempotencyKey":"SYNTHETIC-SUB-001:2","sentAt":"2026-11-05T12:00:00Z",
+  "sender":{"agentName":"submission-intake","agentVersion":"intake-3.0"},
+  "payload":{"submissionId":"SYNTHETIC-SUB-001","treatyId":"SYNTHETIC-SUB-001","nextAgent":"exposure-reconstruction","request":{"artifactId":"REQ-1","schemaName":"exposure-reconstruction-request","schemaVersion":"1.0.0","uri":"https://example.invalid/handoff.json","sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}}
+}

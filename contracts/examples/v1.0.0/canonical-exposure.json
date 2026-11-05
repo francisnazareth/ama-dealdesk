@@ -1,0 +1,19 @@
+{
+  "schemaName": "canonical-exposure",
+  "schemaVersion": "1.0.0",
+  "datasetId": "exposure-synthetic",
+  "submissionId": "SYNTHETIC-SUB-001",
+  "createdAt": "2026-11-05T12:00:00Z",
+  "sourceFiles": [{"fileId":"file-1","fileName":"Exposure.xlsx","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","documentType":"exposure_schedule"}],
+  "granularity": "aggregate_region",
+  "currency": "EUR",
+  "unitMultiplier": 1000000,
+  "asAtDate": "2026-09-30",
+  "inforceBasis": "estimated",
+  "records": [{
+    "recordId":"record-1","country":"DE","region":{"name":"Bavaria","code":"DE-BY"},"geocodeQuality":"region","lineOfBusiness":"commercial","policyCount":10,"locationCount":12,"tivTotal":1000000,"priorPeriodTivTotal":900000,"sourceRef":{"fileId":"file-1","sheet":"TIV","rowRange":"4:4","cellRange":"A4:J4"},"confidence":1,"dataStatus":"complete"
+  }],
+  "totals": {"tivTotal":1000000,"priorTivTotal":900000,"byRegion":[{"region":{"name":"Bavaria","code":"DE-BY"},"tivTotal":1000000}],"byLineOfBusiness":[{"lineOfBusiness":"commercial","tivTotal":1000000}],"reconciledToSourceTotal":true,"reconciliationDelta":0},
+  "gnpi": {"period":"2027","total":100000,"byLineOfBusiness":[{"lineOfBusiness":"commercial","total":100000,"sourceRef":{"fileId":"file-1","sheet":"GNPI","rowRange":"4:4","cellRange":"A4:F4"}}]},
+  "dataQuality": {"completenessScore":1,"geocodingScore":0.25,"issues":[]}
+}

@@ -1,0 +1,33 @@
+{
+  "configVersion": "1.0.0",
+  "contractVersion": "1.0.0",
+  "rules": [
+    {
+      "code": "MISSING_REQUIRED_DOCUMENT",
+      "blocking": true,
+      "minimumSeverity": "critical"
+    },
+    {
+      "code": "UNSUPPORTED_CURRENCY",
+      "blocking": true,
+      "minimumSeverity": "critical"
+    },
+    {
+      "code": "CONFLICTING_LAYER_TERMS",
+      "blocking": true,
+      "minimumSeverity": "critical"
+    },
+    {
+      "code": "LOW_AGGREGATE_CONFIDENCE",
+      "blocking": true,
+      "minimumSeverity": "warning",
+      "threshold": 0.7
+    },
+    {
+      "code": "MATERIAL_EXPOSURE_DELTA",
+      "blocking": false,
+      "minimumSeverity": "warning",
+      "threshold": 0.1
+    }
+  ]
+}

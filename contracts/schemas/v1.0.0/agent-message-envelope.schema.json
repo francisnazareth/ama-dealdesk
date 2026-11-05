@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.0.0/agent-message-envelope.schema.json",
+  "title": "AgentMessageEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaName", "schemaVersion", "messageId", "messageType", "correlationId", "causationId", "idempotencyKey", "sentAt", "sender", "payload"],
+  "properties": {
+    "schemaName": { "type": "string", "const": "agent-message-envelope" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "messageId": { "type": "string", "minLength": 1 },
+    "messageType": { "type": "string", "enum": ["treaty.orchestration.started", "exposure.reconstruction.requested"] },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "causationId": { "type": "string", "minLength": 1 },
+    "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "sentAt": { "type": "string", "format": "date-time" },
+    "sender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentName", "agentVersion"],
+      "properties": {
+        "agentName": { "type": "string", "minLength": 1 },
+        "agentVersion": { "type": "string", "minLength": 1 }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["submissionId", "treatyId", "nextAgent", "request"],
+      "properties": {
+        "submissionId": { "type": "string", "minLength": 1 },
+        "treatyId": { "type": "string", "minLength": 1 },
+        "nextAgent": { "type": "string", "const": "exposure-reconstruction" },
+        "request": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
+      }
+    }
+  }
+}

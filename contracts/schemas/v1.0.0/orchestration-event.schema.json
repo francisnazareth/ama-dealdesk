@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.0.0/orchestration-event.schema.json",
+  "title": "OrchestrationEvent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaName", "schemaVersion", "eventId", "eventType", "submissionId", "correlationId", "causationId", "idempotencyKey", "occurredAt", "actor", "payload"],
+  "properties": {
+    "schemaName": { "type": "string", "const": "orchestration-event" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "eventId": { "type": "string", "minLength": 1 },
+    "eventType": {
+      "type": "string",
+      "enum": ["intake.completed", "intake.blocked", "reconstruction.requested", "reconstruction.completed", "human.review_required"]
+    },
+    "submissionId": { "type": "string", "minLength": 1 },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "causationId": { "type": "string", "minLength": 1 },
+    "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "actor": { "$ref": "#/$defs/EventActor" },
+    "payload": { "$ref": "#/$defs/EventPayload" }
+  },
+  "$defs": {
+    "EventActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": { "type": "string", "enum": ["agent", "service", "human"] },
+        "id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "EventPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "artifact": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
+        "issues": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Issue" } },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}

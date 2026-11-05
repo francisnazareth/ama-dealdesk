@@ -1,0 +1,21 @@
+{
+  "schemaName": "orchestration-event",
+  "schemaVersion": "1.0.0",
+  "eventId": "SYNTHETIC-EVT-001",
+  "eventType": "intake.completed",
+  "submissionId": "SYNTHETIC-SUB-001",
+  "correlationId": "SYNTHETIC-CORR-001",
+  "causationId": "SYNTHETIC-REQ-001",
+  "idempotencyKey": "SYNTHETIC-SUB-001:intake:completed",
+  "occurredAt": "2026-11-05T12:00:00Z",
+  "actor": { "type": "agent", "id": "submission-intake" },
+  "payload": {
+    "artifact": {
+      "artifactId": "SYNTHETIC-ARTIFACT-001",
+      "schemaName": "intake-result",
+      "schemaVersion": "1.0.0",
+      "uri": "https://example.invalid/synthetic/intake-result.json",
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "schemaName":"cat-model-results","schemaVersion":"1.0.0","submissionId":"SYNTHETIC-SUB-001",
+  "sourceRefs":[{"fileName":"Models.xlsx","sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}],
+  "currency":"EUR",
+  "runs":[{"vendor":"Synthetic","version":"1","runId":"RUN-1","perilsModelled":["flood"],"tivModelled":434000000000,"locationsModelled":1000,"sourceRefs":[{"fileName":"Models.xlsx","sheet":"Run Metadata","cellRange":"B4:B18"}],"confidence":1}],
+  "oep":[{"returnPeriod":100,"modelA":10000000,"modelB":9000000,"blended":9500000}],
+  "aep":[{"returnPeriod":100,"modelA":12000000,"modelB":11000000,"blended":11500000}],
+  "aalByPeril":[{"peril":"flood","modelA":1000000,"modelB":900000,"blended":950000}],
+  "layerLossCost":[{"layer":"Layer 1","limit":50000000,"attachment":10000000,"modelA":1000000,"modelB":900000,"blended":950000,"lossOnLine":0.019}],
+  "confidence":1
+}

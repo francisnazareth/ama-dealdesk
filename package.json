@@ -8,7 +8,10 @@
     "start": "node server.mjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "contracts:generate": "node contracts/scripts/generate.mjs",
+    "contracts:check": "node contracts/scripts/generate.mjs --check",
+    "test:contracts": "vitest run contracts/tests"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",
@@ -26,6 +29,8 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^6.1.1",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
     "eslint": "^9.17.0",
     "eslint-plugin-react-hooks": "^5.1.0",
     "eslint-plugin-react-refresh": "^0.4.16",

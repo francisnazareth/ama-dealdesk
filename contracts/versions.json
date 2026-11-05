@@ -1,0 +1,45 @@
+{
+  "registryVersion": "1.0.0",
+  "contracts": {
+    "agent-message-envelope": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/agent-message-envelope.schema.json"
+    },
+    "canonical-exposure": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/canonical-exposure.schema.json"
+    },
+    "cat-model-results": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/cat-model-results.schema.json"
+    },
+    "exposure-reconstruction-request": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/exposure-reconstruction-request.schema.json"
+    },
+    "intake-result": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/intake-result.schema.json"
+    },
+    "loss-history": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/loss-history.schema.json"
+    },
+    "orchestration-event": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/orchestration-event.schema.json"
+    },
+    "treaty-terms": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.0.0/treaty-terms.schema.json"
+    }
+  }
+}

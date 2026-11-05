@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.0.0/exposure-reconstruction-request.schema.json",
+  "title": "ExposureReconstructionRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaName", "schemaVersion", "requestId", "submissionId", "treatyId", "intakeResultId", "intakeResultVersion", "correlationId", "idempotencyKey", "requestedAt", "inputs", "exposureSummary", "priorYear", "issuesCarriedForward", "escalationThresholds", "confidence", "provenance", "sha256"],
+  "properties": {
+    "schemaName": { "type": "string", "const": "exposure-reconstruction-request" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "requestId": { "type": "string", "minLength": 1 },
+    "submissionId": { "type": "string", "minLength": 1 },
+    "treatyId": { "type": "string", "minLength": 1 },
+    "intakeResultId": { "type": "string", "minLength": 1 },
+    "intakeResultVersion": { "type": "integer", "minimum": 1 },
+    "correlationId": { "type": "string", "minLength": 1 },
+    "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "requestedAt": { "type": "string", "format": "date-time" },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["treatyTerms", "exposure", "lossHistory", "catModelResults"],
+      "properties": {
+        "treatyTerms": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
+        "exposure": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
+        "lossHistory": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
+        "catModelResults": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
+      }
+    },
+    "exposureSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totals"],
+      "properties": {
+        "totals": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "number" },
+              { "type": "boolean" }
+            ]
+          }
+        }
+      }
+    },
+    "priorYear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["treatyId", "exposureDatasetId"],
+      "properties": {
+        "treatyId": { "type": ["string", "null"] },
+        "exposureDatasetId": { "type": ["string", "null"] }
+      }
+    },
+    "issuesCarriedForward": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Issue" } },
+    "escalationThresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exposureDeltaPct"],
+      "properties": {
+        "exposureDeltaPct": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "confidence": { "$ref": "#/$defs/ComponentConfidence" },
+    "provenance": { "$ref": "#/$defs/HandoffProvenance" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "$defs": {
+    "ComponentConfidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall", "byComponent"],
+      "properties": {
+        "overall": { "$ref": "common.schema.json#/$defs/Confidence" },
+        "byComponent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["treatyTerms", "exposure", "lossHistory", "catModel"],
+          "properties": {
+            "treatyTerms": { "$ref": "common.schema.json#/$defs/Confidence" },
+            "exposure": { "$ref": "common.schema.json#/$defs/Confidence" },
+            "lossHistory": { "$ref": "common.schema.json#/$defs/Confidence" },
+            "catModel": { "$ref": "common.schema.json#/$defs/Confidence" }
+          }
+        }
+      }
+    },
+    "HandoffProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentName", "agentVersion", "modelDeployments", "promptVersions", "parserVersions"],
+      "properties": {
+        "agentName": { "type": "string", "minLength": 1 },
+        "agentVersion": { "type": "string", "minLength": 1 },
+        "modelDeployments": { "type": "array", "items": { "type": "string" } },
+        "promptVersions": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "parserVersions": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      }
+    }
+  }
+}

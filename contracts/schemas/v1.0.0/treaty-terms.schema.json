@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.0.0/treaty-terms.schema.json",
+  "title": "TreatyTerms",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaName", "schemaVersion", "submissionId", "sourceRefs", "layers", "period", "perils", "territory", "hoursClauses", "currency", "gnpiEstimate", "depositPremium", "clauseRefs", "confidence"],
+  "properties": {
+    "schemaName": { "type": "string", "const": "treaty-terms" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "submissionId": { "type": "string", "minLength": 1 },
+    "sourceRefs": { "type": "array", "items": { "$ref": "#/$defs/SourceRef" }, "minItems": 1 },
+    "layers": { "type": "array", "items": { "$ref": "#/$defs/TreatyLayer" }, "minItems": 1 },
+    "period": { "$ref": "#/$defs/ContractPeriod" },
+    "perils": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+    "territory": { "type": "string", "minLength": 1 },
+    "hoursClauses": { "type": "array", "items": { "$ref": "#/$defs/HoursClause" } },
+    "currency": { "$ref": "common.schema.json#/$defs/Currency" },
+    "gnpiEstimate": { "type": "number", "minimum": 0 },
+    "depositPremium": { "type": "number", "minimum": 0 },
+    "clauseRefs": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "confidence": { "$ref": "common.schema.json#/$defs/Confidence" }
+  },
+  "$defs": {
+    "SourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileName"],
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "locator": { "type": "string", "minLength": 1 }
+      }
+    },
+    "TreatyLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "limit", "attachment", "rateOnLine", "expiringRateOnLine", "reinstatements", "sourceRefs", "confidence"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "limit": { "type": "number", "minimum": 0 },
+        "attachment": { "type": "number", "minimum": 0 },
+        "rateOnLine": { "type": "number", "minimum": 0, "maximum": 1 },
+        "expiringRateOnLine": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reinstatements": { "type": "string", "minLength": 1 },
+        "sourceRefs": { "type": "array", "items": { "$ref": "#/$defs/SourceRef" }, "minItems": 1 },
+        "confidence": { "$ref": "common.schema.json#/$defs/Confidence" }
+      }
+    },
+    "ContractPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end", "basis", "confidence"],
+      "properties": {
+        "start": { "type": "string", "format": "date" },
+        "end": { "type": "string", "format": "date" },
+        "basis": { "type": "string", "enum": ["losses_occurring", "risks_attaching"] },
+        "confidence": { "$ref": "common.schema.json#/$defs/Confidence" }
+      }
+    },
+    "HoursClause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["perils", "hours"],
+      "properties": {
+        "perils": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "hours": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

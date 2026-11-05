@@ -1,0 +1,10 @@
+{
+  "schemaName":"intake-result","schemaVersion":"1.0.0","intakeResultId":"INTAKE-1","submissionId":"SYNTHETIC-SUB-001","version":1,
+  "status":"INTAKE_COMPLETE",
+  "statusReasons":[{"code":"treaty_details_confirmation_required","message":"Confirm treaty details","evidenceRefs":[]}],
+  "createdAt":"2026-11-05T12:00:00Z","previousIntakeResultId":null,"treatyDetailsConfirmed":false,
+  "normalizedArtifacts":{
+    "exposure":{"artifactId":"exposure-1","schemaName":"canonical-exposure","schemaVersion":"1.0.0","uri":"https://example.invalid/exposure.json","sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+  },
+  "issues":[],"overallConfidence":0.95,"sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+}

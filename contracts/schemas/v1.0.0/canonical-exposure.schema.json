@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.0.0/canonical-exposure.schema.json",
+  "title": "CanonicalExposure",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaName", "schemaVersion", "datasetId", "submissionId", "createdAt", "sourceFiles", "granularity", "currency", "unitMultiplier", "asAtDate", "inforceBasis", "records", "totals", "gnpi", "dataQuality"],
+  "properties": {
+    "schemaName": { "type": "string", "const": "canonical-exposure" },
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "datasetId": { "type": "string", "minLength": 1 },
+    "submissionId": { "type": "string", "minLength": 1 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "sourceFiles": { "type": "array", "items": { "$ref": "#/$defs/SourceFile" }, "minItems": 1 },
+    "granularity": { "type": "string", "enum": ["location", "aggregate_region", "aggregate_country"] },
+    "currency": { "$ref": "common.schema.json#/$defs/Currency" },
+    "unitMultiplier": { "type": "integer", "minimum": 1 },
+    "asAtDate": { "type": "string", "format": "date" },
+    "inforceBasis": { "type": "string", "enum": ["actual", "estimated"] },
+    "records": { "type": "array", "items": { "$ref": "#/$defs/ExposureRecord" }, "minItems": 1 },
+    "totals": { "$ref": "#/$defs/ExposureTotals" },
+    "gnpi": { "$ref": "#/$defs/GnpiSummary" },
+    "dataQuality": { "$ref": "#/$defs/DataQuality" }
+  },
+  "$defs": {
+    "SourceFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "fileName", "sha256", "documentType"],
+      "properties": {
+        "fileId": { "type": "string", "minLength": 1 },
+        "fileName": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "documentType": { "type": "string", "const": "exposure_schedule" }
+      }
+    },
+    "SourceReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId"],
+      "properties": {
+        "fileId": { "type": "string", "minLength": 1 },
+        "sheet": { "type": "string" },
+        "rowRange": { "type": "string" },
+        "cellRange": { "type": "string" },
+        "originalValues": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "null" }
+            ]
+          }
+        }
+      }
+    },
+    "Region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "code"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "code": { "type": "string", "pattern": "^DE-[A-Z]+$" }
+      }
+    },
+    "ExposureRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recordId", "country", "region", "geocodeQuality", "lineOfBusiness", "tivTotal", "priorPeriodTivTotal", "sourceRef", "confidence", "dataStatus"],
+      "properties": {
+        "recordId": { "type": "string", "minLength": 1 },
+        "country": { "type": "string", "const": "DE" },
+        "region": { "$ref": "#/$defs/Region" },
+        "geocodeQuality": { "type": "string", "enum": ["location", "postcode", "city", "region", "country", "unknown"] },
+        "lineOfBusiness": { "type": "string", "enum": ["residential", "commercial", "industrial", "agricultural", "unknown"] },
+        "policyCount": { "type": "integer", "minimum": 0 },
+        "locationCount": { "type": "integer", "minimum": 0 },
+        "tivTotal": { "type": "number", "minimum": 0 },
+        "priorPeriodTivTotal": { "type": "number", "minimum": 0 },
+        "floodZoneShareHigh": { "type": "number", "minimum": 0, "maximum": 1 },
+        "sourceRef": { "$ref": "#/$defs/SourceReference" },
+        "confidence": { "$ref": "common.schema.json#/$defs/Confidence" },
+        "dataStatus": { "type": "string", "enum": ["complete", "missing_split"] }
+      }
+    },
+    "RegionTotal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["region", "tivTotal"],
+      "properties": {
+        "region": { "$ref": "#/$defs/Region" },
+        "tivTotal": { "type": "number", "minimum": 0 }
+      }
+    },
+    "LineOfBusinessTotal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lineOfBusiness", "tivTotal"],
+      "properties": {
+        "lineOfBusiness": { "type": "string", "enum": ["residential", "commercial", "industrial", "agricultural", "unknown"] },
+        "tivTotal": { "type": "number", "minimum": 0 }
+      }
+    },
+    "ExposureTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tivTotal", "priorTivTotal", "byRegion", "byLineOfBusiness", "reconciledToSourceTotal", "reconciliationDelta"],
+      "properties": {
+        "tivTotal": { "type": "number", "minimum": 0 },
+        "priorTivTotal": { "type": "number", "minimum": 0 },
+        "byRegion": { "type": "array", "items": { "$ref": "#/$defs/RegionTotal" } },
+        "byLineOfBusiness": { "type": "array", "items": { "$ref": "#/$defs/LineOfBusinessTotal" } },
+        "reconciledToSourceTotal": { "type": "boolean" },
+        "reconciliationDelta": { "type": "number" }
+      }
+    },
+    "GnpiLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lineOfBusiness", "total", "sourceRef"],
+      "properties": {
+        "lineOfBusiness": { "type": "string", "enum": ["residential", "commercial", "industrial", "agricultural", "unknown"] },
+        "total": { "type": "number", "minimum": 0 },
+        "sourceRef": { "$ref": "#/$defs/SourceReference" }
+      }
+    },
+    "GnpiSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["period", "total", "byLineOfBusiness"],
+      "properties": {
+        "period": { "type": "string", "pattern": "^\\d{4}$" },
+        "total": { "type": "number", "minimum": 0 },
+        "byLineOfBusiness": { "type": "array", "items": { "$ref": "#/$defs/GnpiLine" } }
+      }
+    },
+    "DataQuality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["completenessScore", "geocodingScore", "issues"],
+      "properties": {
+        "completenessScore": { "$ref": "common.schema.json#/$defs/Confidence" },
+        "geocodingScore": { "$ref": "common.schema.json#/$defs/Confidence" },
+        "issues": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Issue" } }
+      }
+    }
+  }
+}

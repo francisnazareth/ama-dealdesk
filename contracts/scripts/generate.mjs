@@ -1,0 +1,187 @@
+import { readFile, readdir, writeFile, mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const contractsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const schemaRoot = path.join(contractsRoot, "schemas", "v1.0.0");
+const checkOnly = process.argv.includes("--check");
+const schemaFiles = (await readdir(schemaRoot))
+  .filter((name) => name.endsWith(".schema.json"))
+  .sort();
+const schemas = new Map(
+  await Promise.all(
+    schemaFiles.map(async (name) => [
+      name,
+      JSON.parse(await readFile(path.join(schemaRoot, name), "utf8")),
+    ]),
+  ),
+);
+
+function refName(ref) {
+  const fragment = ref.split("#")[1] ?? "";
+  return fragment.split("/").at(-1);
+}
+
+function tsType(schema) {
+  if (schema.$ref) return refName(schema.$ref);
+  if (schema.anyOf) return schema.anyOf.map(tsType).join(" | ");
+  if (schema.const !== undefined) return JSON.stringify(schema.const);
+  if (schema.enum) return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
+  if (Array.isArray(schema.type)) {
+    return schema.type.map((type) => tsType({ type })).join(" | ");
+  }
+  if (schema.type === "array") return `Array<${tsType(schema.items)}>`;
+  if (schema.type === "object") {
+    const required = new Set(schema.required ?? []);
+    const fields = Object.entries(schema.properties ?? {}).map(
+      ([name, value]) => `  ${name}${required.has(name) ? "" : "?"}: ${tsType(value)};`,
+    );
+    return fields.length ? `{\n${fields.join("\n")}\n}` : "Record<string, never>";
+  }
+  return { string: "string", number: "number", integer: "number", boolean: "boolean", null: "null" }[
+    schema.type
+  ] ?? "unknown";
+}
+
+function tsDeclaration(name, schema) {
+  const type = tsType(schema);
+  return type.startsWith("{")
+    ? `export interface ${name} ${type}\n`
+    : `export type ${name} = ${type};\n`;
+}
+
+function pythonType(schema) {
+  if (schema.$ref) return refName(schema.$ref);
+  if (schema.anyOf) return schema.anyOf.map(pythonType).join(" | ");
+  if (schema.const !== undefined) return `Literal[${JSON.stringify(schema.const)}]`;
+  if (schema.enum) return `Literal[${schema.enum.map((value) => JSON.stringify(value)).join(", ")}]`;
+  if (Array.isArray(schema.type)) {
+    const nonNull = schema.type.filter((type) => type !== "null");
+    const mapped = nonNull.map((type) => pythonType({ type })).join(" | ");
+    return schema.type.includes("null") ? `${mapped} | None` : mapped;
+  }
+  if (schema.type === "array") return `list[${pythonType(schema.items)}]`;
+  if (schema.type === "object") return "dict[str, Any]";
+  if (schema.type === "string" && schema.format === "date") return "date";
+  if (schema.type === "string" && schema.format === "date-time") return "datetime";
+  return { string: "str", number: "float", integer: "int", boolean: "bool", null: "None" }[
+    schema.type
+  ] ?? "Any";
+}
+
+function pythonField(schema, required) {
+  const options = [];
+  if (schema.minLength !== undefined) options.push(`min_length=${schema.minLength}`);
+  if (schema.maxLength !== undefined) options.push(`max_length=${schema.maxLength}`);
+  if (schema.pattern !== undefined) options.push(`pattern=${JSON.stringify(schema.pattern)}`);
+  if (schema.minimum !== undefined) options.push(`ge=${schema.minimum}`);
+  if (schema.maximum !== undefined) options.push(`le=${schema.maximum}`);
+  if (schema.minItems !== undefined) options.push(`min_length=${schema.minItems}`);
+  const hasDefault = Object.hasOwn(schema, "default");
+  if (schema.type === "array" && hasDefault && Array.isArray(schema.default)) {
+    return `Field(default_factory=list${options.length ? `, ${options.join(", ")}` : ""})`;
+  }
+  const defaultValue = required ? "..." : hasDefault ? JSON.stringify(schema.default) : "None";
+  return options.length || hasDefault ? `Field(${defaultValue}${options.length ? `, ${options.join(", ")}` : ""})` : required ? "" : "None";
+}
+
+function pythonDeclaration(name, schema) {
+  if (schema.type !== "object") {
+    return `${name}: TypeAlias = ${pythonType(schema)}\n`;
+  }
+  const required = new Set(schema.required ?? []);
+  const fields = Object.entries(schema.properties ?? {}).map(([fieldName, value]) => {
+    const isRequired = required.has(fieldName);
+    const annotation = `${pythonType(value)}${isRequired || pythonType(value).includes("None") ? "" : " | None"}`;
+    const field = pythonField(value, isRequired);
+    return `    ${fieldName}: ${annotation}${field ? ` = ${field}` : ""}`;
+  });
+  return `class ${name}(ContractModel):\n${fields.length ? fields.join("\n") : "    pass"}\n`;
+}
+
+function externalCommonRefs(schema) {
+  const refs = new Set();
+  function visit(value) {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") {
+      if (typeof value.$ref === "string" && value.$ref.startsWith("common.schema.json")) {
+        refs.add(refName(value.$ref));
+      }
+      Object.values(value).forEach(visit);
+    }
+  }
+  visit(schema);
+  return [...refs].sort();
+}
+
+function generateTypeScript(fileName, schema) {
+  const refs = externalCommonRefs(schema);
+  const imports = refs.length
+    ? `import type { ${refs.join(", ")} } from "./common.js";\n\n`
+    : "";
+  const declarations = [
+    ...Object.entries(schema.$defs ?? {}).map(([name, value]) => tsDeclaration(name, value)),
+    ...(schema.title && schema.type ? [tsDeclaration(schema.title, schema)] : []),
+  ];
+  return `// Generated from schemas/v1.0.0/${fileName}. Do not edit.\n${imports}${declarations.join("\n")}`;
+}
+
+function generatePython(fileName, schema) {
+  const refs = externalCommonRefs(schema);
+  const imports = refs.length ? `from .common import ${refs.join(", ")}\n` : "";
+  const declarations = [
+    ...Object.entries(schema.$defs ?? {}).map(([name, value]) => pythonDeclaration(name, value)),
+    ...(schema.title && schema.type ? [pythonDeclaration(schema.title, schema)] : []),
+  ];
+  return `# Generated from schemas/v1.0.0/${fileName}. Do not edit.
+from datetime import date, datetime
+from typing import Any, Literal, TypeAlias
+
+from pydantic import BaseModel, ConfigDict, Field
+${imports}
+
+class ContractModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+${declarations.join("\n\n")}`;
+}
+
+async function syncFile(filePath, content) {
+  if (checkOnly) {
+    let existing;
+    try {
+      existing = await readFile(filePath, "utf8");
+    } catch {
+      throw new Error(`Missing generated file: ${path.relative(contractsRoot, filePath)}`);
+    }
+    if (existing !== content) {
+      throw new Error(`Generated file is out of sync: ${path.relative(contractsRoot, filePath)}`);
+    }
+    return;
+  }
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, content, "utf8");
+}
+
+for (const [fileName, schema] of schemas) {
+  const moduleName = fileName.replace(".schema.json", "").replaceAll("-", "_");
+  await syncFile(
+    path.join(contractsRoot, "generated", "typescript", `${moduleName}.ts`),
+    generateTypeScript(fileName, schema),
+  );
+  await syncFile(
+    path.join(contractsRoot, "generated", "python", `${moduleName}.py`),
+    generatePython(fileName, schema),
+  );
+}
+
+const pythonModules = schemaFiles.map((name) =>
+  name.replace(".schema.json", "").replaceAll("-", "_"),
+);
+await syncFile(
+  path.join(contractsRoot, "generated", "python", "__init__.py"),
+  `# Generated contract package. Import models from their versioned modules.\n__all__ = ${JSON.stringify(pythonModules)}\n`,
+);
+
+console.log(checkOnly ? "Contract models are in sync." : "Generated contract models.");

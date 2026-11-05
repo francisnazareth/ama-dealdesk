@@ -1,0 +1,17 @@
+{
+  "schemaName":"exposure-reconstruction-request","schemaVersion":"1.0.0","requestId":"REQ-1","submissionId":"SYNTHETIC-SUB-001","treatyId":"SYNTHETIC-SUB-001","intakeResultId":"INTAKE-1","intakeResultVersion":2,
+  "correlationId":"SYNTHETIC-SUB-001:exposure-reconstruction:2","idempotencyKey":"SYNTHETIC-SUB-001:2","requestedAt":"2026-11-05T12:00:00Z",
+  "inputs":{
+    "treatyTerms":{"artifactId":"terms-1","schemaName":"treaty-terms","schemaVersion":"1.0.0","uri":"https://example.invalid/terms.json","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "exposure":{"artifactId":"exposure-1","schemaName":"canonical-exposure","schemaVersion":"1.0.0","uri":"https://example.invalid/exposure.json","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    "lossHistory":{"artifactId":"loss-1","schemaName":"loss-history","schemaVersion":"1.0.0","uri":"https://example.invalid/loss.json","sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+    "catModelResults":{"artifactId":"cat-1","schemaName":"cat-model-results","schemaVersion":"1.0.0","uri":"https://example.invalid/cat.json","sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
+  },
+  "exposureSummary":{"totals":{"tivTotal":434000000000,"reconciledToSourceTotal":true}},
+  "priorYear":{"treatyId":null,"exposureDatasetId":null},
+  "issuesCarriedForward":[],
+  "escalationThresholds":{"exposureDeltaPct":0.1},
+  "confidence":{"overall":0.95,"byComponent":{"treatyTerms":1,"exposure":1,"lossHistory":1,"catModel":1}},
+  "provenance":{"agentName":"submission-intake","agentVersion":"intake-3.0","modelDeployments":["gpt-6.1-sol"],"promptVersions":["submission-intake-v2"],"parserVersions":["deterministic-normalizers-v1.0.0"]},
+  "sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+}
