@@ -586,7 +586,7 @@ destructive replacement, but no deletion is performed during preparation or vali
   an immutable worker image.
 - It deploys the self-contained App Service package, updates
   `aca-ama-dealdesk-intake-01` to the matching worker image, and reports the active revision.
-- Workflow YAML parsing, 31 Vitest tests, 15 intake-worker tests, ESLint, TypeScript/Vite
+- Workflow YAML parsing, 34 Vitest tests, 16 intake-worker tests, ESLint, TypeScript/Vite
   production build, Node syntax checks, Python compilation, and lockfile validation pass locally.
 - No Azure deployment was executed from this session. Live E2E verification remains pending
   until the GitHub Actions run completes.
@@ -611,7 +611,7 @@ destructive replacement, but no deletion is performed during preparation or vali
 - Azure Policy review: the same three Defender-managed assignments remain; none applies to
   these two RBAC assignments.
 - Static RBAC review: no subscription- or resource-group-scoped role was introduced.
-- Application validation: 31 Vitest tests, 15 intake-worker tests, ESLint, TypeScript/Vite
+- Application validation: 34 Vitest tests, 16 intake-worker tests, ESLint, TypeScript/Vite
   production build, Node syntax checks, Python compilation, workflow YAML parsing, and
   lockfile validation pass.
 - The approved deterministic assignments were applied and verified live:

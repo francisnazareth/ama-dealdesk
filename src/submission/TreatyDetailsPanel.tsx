@@ -1,10 +1,15 @@
-import { Sparkles } from "lucide-react";
-import { useState } from "react";
-import type { TreatyDetails, TreatyField } from "./types";
+import { Pencil, Sparkles } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import type {
+  TreatyDetails,
+  TreatyField,
+  TreatyFieldExtraction,
+  TreatyFieldExtractions,
+} from "./types";
 
 interface TreatyDetailsPanelProps {
   details: TreatyDetails;
-  autoFilledFields: Set<TreatyField>;
+  fieldExtractions: TreatyFieldExtractions;
   saving: boolean;
   onChange: (field: TreatyField, value: string) => void;
 }
@@ -34,15 +39,18 @@ function formatDate(value: string): string {
 }
 
 function LocalizedDateInput({
+  id,
   value,
   onChange,
 }: {
+  id: string;
   value: string;
   onChange: (value: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   return (
     <input
+      id={id}
       type="text"
       inputMode="numeric"
       placeholder="YYYY-MM-DD"
@@ -54,12 +62,91 @@ function LocalizedDateInput({
   );
 }
 
+function ProvenanceMarker({
+  field,
+  label,
+  extraction,
+}: {
+  field: TreatyField;
+  label: string;
+  extraction: TreatyFieldExtraction;
+}) {
+  const edited = extraction.state === "edited";
+  const needsCheck =
+    !edited && (extraction.conflict || extraction.confidence < 0.85);
+  const tooltipId = `${field}-provenance`;
+  return (
+    <>
+      <button
+        type="button"
+        className={`field-provenance-marker${edited ? " is-edited" : ""}${needsCheck ? " needs-check" : ""}`}
+        aria-label={`${label} ${edited ? "was edited after AI extraction" : "AI extraction details"}`}
+        aria-describedby={tooltipId}
+      >
+        {edited ? <Pencil /> : <Sparkles />}
+        {(edited || needsCheck) && <span>{edited ? "Edited" : "Check"}</span>}
+      </button>
+      <span className="field-provenance-tooltip" id={tooltipId} role="tooltip">
+        <span><strong>Source:</strong> {extraction.sourceFile}, {extraction.sourceLocator}</span>
+        <span><strong>Extracted text:</strong> “{extraction.extractedText}”</span>
+        <span><strong>Confidence:</strong> {Math.round(extraction.confidence * 100)}%</span>
+        {extraction.conflict && <span><strong>Check:</strong> This value conflicts with another document.</span>}
+        {edited && <span><strong>Original AI value:</strong> {extraction.originalValue}</span>}
+      </span>
+    </>
+  );
+}
+
+function TreatyFieldControl({
+  field,
+  label,
+  extraction,
+  children,
+}: {
+  field: TreatyField;
+  label: string;
+  extraction?: TreatyFieldExtraction;
+  children: ReactNode;
+}) {
+  const edited = extraction?.state === "edited";
+  const needsCheck =
+    extraction &&
+    !edited &&
+    (extraction.conflict || extraction.confidence < 0.85);
+  return (
+    <div className="treaty-field">
+      <label htmlFor={`treaty-${field}`}>{label}</label>
+      <div
+        className={`treaty-field-control${extraction ? " has-provenance" : ""}${needsCheck ? " needs-check" : ""}`}
+      >
+        {children}
+        {extraction && (
+          <ProvenanceMarker
+            field={field}
+            label={label}
+            extraction={extraction}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function TreatyDetailsPanel({
   details,
-  autoFilledFields,
+  fieldExtractions,
   saving,
   onChange,
 }: TreatyDetailsPanelProps) {
+  const extractedFields = Object.values(fieldExtractions).filter(Boolean);
+  const sourceFiles = Array.from(
+    new Set(extractedFields.map((extraction) => extraction.sourceFile)),
+  );
+  const sourceSummary =
+    sourceFiles.length === 1
+      ? sourceFiles[0]
+      : `${sourceFiles.length} source documents`;
+
   return (
     <aside className="panel treaty-details-panel">
       <header>
@@ -69,20 +156,38 @@ export function TreatyDetailsPanel({
         </div>
         <span>{saving ? "Saving..." : "Draft saved"}</span>
       </header>
+      {extractedFields.length > 0 && (
+        <div className="treaty-extraction-summary">
+          <Sparkles />
+          <span>
+            <strong>{extractedFields.length} fields auto-filled from {sourceSummary}</strong>
+            {" · "}Review before submitting.
+          </span>
+        </div>
+      )}
       <div className="treaty-form">
         {fields.slice(0, 3).map(({ field, label, type }) => (
-          <label key={field}>
-            <span>{label}{autoFilledFields.has(field) && <em><Sparkles /> From slip</em>}</span>
+          <TreatyFieldControl
+            key={field}
+            field={field}
+            label={label}
+            extraction={fieldExtractions[field]}
+          >
             <input
+              id={`treaty-${field}`}
               type={type ?? "text"}
               value={details[field]}
               onChange={(event) => onChange(field, event.target.value)}
             />
-          </label>
+          </TreatyFieldControl>
         ))}
-        <label>
-          <span>Line of business{autoFilledFields.has("lineOfBusiness") && <em><Sparkles /> From slip</em>}</span>
+        <TreatyFieldControl
+          field="lineOfBusiness"
+          label="Line of business"
+          extraction={fieldExtractions.lineOfBusiness}
+        >
           <select
+            id="treaty-lineOfBusiness"
             value={details.lineOfBusiness}
             onChange={(event) => onChange("lineOfBusiness", event.target.value)}
           >
@@ -91,23 +196,29 @@ export function TreatyDetailsPanel({
             <option>Specialty</option>
             <option>Casualty</option>
           </select>
-        </label>
+        </TreatyFieldControl>
         {fields.slice(3).map(({ field, label, type }) => (
-          <label key={field}>
-            <span>{label}{autoFilledFields.has(field) && <em><Sparkles /> From slip</em>}</span>
+          <TreatyFieldControl
+            key={field}
+            field={field}
+            label={label}
+            extraction={fieldExtractions[field]}
+          >
             {type === "date" ? (
               <LocalizedDateInput
+                id={`treaty-${field}`}
                 value={details[field]}
                 onChange={(value) => onChange(field, value)}
               />
             ) : (
               <input
+                id={`treaty-${field}`}
                 type={type ?? "text"}
                 value={details[field]}
                 onChange={(event) => onChange(field, event.target.value)}
               />
             )}
-          </label>
+          </TreatyFieldControl>
         ))}
       </div>
     </aside>

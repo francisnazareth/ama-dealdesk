@@ -96,7 +96,8 @@ describe("NewSubmissionPage", () => {
     expect(inputs[2].value).toBe("B9999MRB2701234");
     expect(inputs[3].value).toBe("1 Jan 2027");
     expect(inputs[4].value).toBe("1 Dec 2026");
-    expect(container.querySelectorAll(".treaty-form em")).toHaveLength(6);
+    expect(container.querySelectorAll(".field-provenance-marker")).toHaveLength(6);
+    expect(container.textContent).toContain("6 fields auto-filled from");
     expect(container.querySelectorAll(".required-tag")).toHaveLength(0);
 
     await act(async () => root.unmount());
@@ -510,9 +511,104 @@ describe("NewSubmissionPage", () => {
         "SUB-20261105-SAVED001",
         expect.objectContaining({ cedent: "Saved Mutual" }),
         true,
+        {},
       );
       expect(onSaved).toHaveBeenCalledOnce();
     });
+
+    await act(async () => root.unmount());
+  });
+
+  it("does not overwrite a manually filled field when AI extraction finishes later", async () => {
+    let finishExtraction:
+      | ((status: Awaited<ReturnType<SubmissionService["getFileStatus"]>>) => void)
+      | undefined;
+    const extraction = new Promise<
+      Awaited<ReturnType<SubmissionService["getFileStatus"]>>
+    >((resolve) => {
+      finishExtraction = resolve;
+    });
+    const service: SubmissionService = {
+      ...createTestSubmissionService(),
+      getFileStatus: vi.fn(() => extraction),
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <NewSubmissionPage
+          currentUser={demoUsers[0]}
+          onCancel={vi.fn()}
+          onDirtyChange={vi.fn()}
+          onSubmitted={vi.fn()}
+          service={service}
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain("Draft · SUB-test-");
+    });
+
+    const dropZone = container.querySelector(
+      '[aria-label="Upload the whole broker bundle"]',
+    )!;
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: {
+        files: [
+          new File(
+            ["slip"],
+            "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx",
+          ),
+        ],
+      },
+    });
+    await act(async () => {
+      dropZone.dispatchEvent(dropEvent);
+    });
+
+    const cedentInput =
+      container.querySelector<HTMLInputElement>("#treaty-cedent")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(cedentInput, "Manual Mutual");
+      cedentInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      finishExtraction?.({
+        state: "ready",
+        facts: [],
+        issues: [],
+        extracted: { cedent: "AI Mutual" },
+        fieldExtractions: {
+          cedent: {
+            sourceFile: "Sample Broker Slip.docx",
+            sourceLocator: "Section 1: Risk Details",
+            extractedText: "AI Mutual",
+            confidence: 0.99,
+            conflict: false,
+            originalValue: "AI Mutual",
+            state: "ai",
+          },
+        },
+      });
+      await extraction;
+    });
+
+    await waitFor(() => {
+      expect(
+        container.querySelector<HTMLInputElement>("#treaty-cedent")?.value,
+      ).toBe("Manual Mutual");
+    });
+    expect(
+      container.querySelector('[aria-label="Cedent AI extraction details"]'),
+    ).toBeNull();
 
     await act(async () => root.unmount());
   });

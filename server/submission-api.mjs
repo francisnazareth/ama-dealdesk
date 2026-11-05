@@ -599,15 +599,34 @@ export function statusFromAnalysis(analysis, fileName) {
           : [],
     )
     .slice(0, 4);
+  const fieldExtractions = {};
   const extracted = documents.reduce((values, document) => {
     for (const [field, value] of Object.entries(document.extracted ?? {})) {
       if (value !== null && value !== "" && values[field] === undefined) {
-        values[field] =
+        const normalizedValue =
           field === "lineOfBusiness" && value === "Property"
             ? "Property Cat"
             : value;
+        values[field] = normalizedValue;
+        const provenance = document.field_provenance?.[field];
+        fieldExtractions[field] = {
+          sourceFile: document.file_name ?? fileName ?? "Broker slip",
+          sourceLocator:
+            provenance?.source_locator ??
+            document.evidence_refs?.[0] ??
+            "Broker slip",
+          extractedText: provenance?.extracted_text ?? String(value),
+          confidence: Number(
+            provenance?.confidence ??
+              document.confidence ??
+              analysis.confidence ??
+              0,
+          ),
+          conflict: Boolean(provenance?.conflict),
+          originalValue: String(normalizedValue),
+          state: "ai",
+        };
       }
-
     }
     return values;
   }, {});
@@ -618,6 +637,10 @@ export function statusFromAnalysis(analysis, fileName) {
     facts,
     issues,
     extracted: Object.keys(extracted).length > 0 ? extracted : undefined,
+    fieldExtractions:
+      Object.keys(fieldExtractions).length > 0
+        ? fieldExtractions
+        : undefined,
   };
 }
 
@@ -747,6 +770,7 @@ async function handleGetDraft(request, response, submissionId) {
     updatedAt: draft.updatedAt,
     files: files.map(toSavedFile),
     missingDocuments: draft.missingDocuments ?? [],
+    fieldExtractions: draft.fieldExtractions ?? {},
   });
 }
 
@@ -1064,6 +1088,7 @@ async function handleClassifyBundle(
     file.state = status.state;
     file.facts = status.facts;
     file.issues = status.issues;
+    file.fieldExtractions = status.fieldExtractions;
     file.provenance = {
       agentName: analysis.agent_name ?? "Atlas Submission Intake Agent",
       agentVersion: analysis.agent_version ?? "intake-2.0",
@@ -1108,6 +1133,10 @@ async function handleClassifyBundle(
   assertDraftAccess(draft, actor);
   draft.missingDocuments = analysis.missing_documents ?? [];
   draft.crossDocumentChecks = analysis.cross_document_checks ?? [];
+  draft.fieldExtractions = files.reduce(
+    (values, file) => ({ ...values, ...file.fieldExtractions }),
+    draft.fieldExtractions ?? {},
+  );
   draft.updatedAt = new Date().toISOString();
   await uploadJson(submissions, draftBlobName(submissionId), draft);
   archiveMetadata.state = "bundle_classified";
@@ -1151,6 +1180,7 @@ async function handleStatus(request, response, submissionId, fileId) {
   metadata.state = status.state;
   metadata.facts = status.facts;
   metadata.issues = status.issues;
+  metadata.fieldExtractions = status.fieldExtractions;
   await saveFileMetadata(submissions, metadata);
   sendJson(response, 200, {
     ...status,
@@ -1214,6 +1244,10 @@ async function handlePatch(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   const changes = await readJsonBody(request);
+  const treatyDetails =
+    changes.treatyDetails && typeof changes.treatyDetails === "object"
+      ? changes.treatyDetails
+      : changes;
   const { submissions } = getBackend();
   let draft;
   try {
@@ -1223,7 +1257,13 @@ async function handlePatch(request, response, submissionId) {
     throw error;
   }
   assertDraftAccess(draft, actor);
-  draft.treatyDetails = { ...draft.treatyDetails, ...changes };
+  draft.treatyDetails = { ...draft.treatyDetails, ...treatyDetails };
+  if (
+    changes.fieldExtractions &&
+    typeof changes.fieldExtractions === "object"
+  ) {
+    draft.fieldExtractions = changes.fieldExtractions;
+  }
   draft.updatedAt = new Date().toISOString();
   draft.lastEditedBy = actor;
   if (request.headers["x-atlas-save-draft"] === "true") {
@@ -1249,6 +1289,7 @@ async function handleSubmit(request, response, submissionId) {
     submittedBy: actor,
     submittedAt: now,
     treatyDetails: draft.treatyDetails,
+    fieldExtractions: draft.fieldExtractions ?? {},
     files: files.map((file) => ({
       fileId: file.fileId,
       fileName: file.fileName,

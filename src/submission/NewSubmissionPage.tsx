@@ -170,7 +170,7 @@ export function NewSubmissionPage({
         </div>
         <TreatyDetailsPanel
           details={upload.details}
-          autoFilledFields={upload.autoFilledFields}
+          fieldExtractions={upload.fieldExtractions}
           saving={upload.saving}
           onChange={upload.updateField}
         />

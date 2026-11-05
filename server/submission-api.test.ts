@@ -137,10 +137,11 @@ describe("submission API helpers", () => {
   });
 
   it("maps agent facts, issues and extracted fields to file status", () => {
-    expect(
-      statusFromAnalysis({
+    const status = statusFromAnalysis({
         documents: [
           {
+            file_name: "broker-slip.docx",
+            confidence: 0.97,
             facts: ["4 layers", "EUR 550m xs 50m"],
             issues: ["Clause reference requires review"],
             missing_fields: [],
@@ -149,10 +150,19 @@ describe("submission API helpers", () => {
               lineOfBusiness: "Property",
               inceptionDate: "2027-01-01",
             },
+            field_provenance: {
+              cedent: {
+                source_locator: "Section 1: Risk Details",
+                extracted_text: "Rheinland Mutual Versicherung AG",
+                confidence: 0.99,
+                conflict: false,
+              },
+            },
           },
         ],
-      }),
-    ).toEqual({
+      });
+
+    expect(status).toMatchObject({
       state: "needs_review",
       facts: ["4 layers", "EUR 550m xs 50m"],
       issues: [
@@ -168,6 +178,18 @@ describe("submission API helpers", () => {
         inceptionDate: "2027-01-01",
       },
     });
+    expect(status.fieldExtractions?.cedent).toEqual({
+      sourceFile: "broker-slip.docx",
+      sourceLocator: "Section 1: Risk Details",
+      extractedText: "Rheinland Mutual Versicherung AG",
+      confidence: 0.99,
+      conflict: false,
+      originalValue: "Rheinland Mutual Versicherung AG",
+      state: "ai",
+    });
+    expect(status.fieldExtractions?.lineOfBusiness.originalValue).toBe(
+      "Property Cat",
+    );
   });
 
   it("targets and severity-ranks cross-document findings", () => {

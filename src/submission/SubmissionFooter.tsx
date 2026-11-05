@@ -35,7 +35,7 @@ export function SubmissionFooter({
           onClick={onSubmit}
           disabled={!submitEnabled || submitting}
         >
-          <Send /> {submitting ? "Submitting..." : "Submit to agents"}
+          <Send /> {submitting ? "Starting underwriting..." : "Start underwriting"}
         </button>
       </div>
     </footer>

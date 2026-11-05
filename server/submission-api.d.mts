@@ -38,6 +38,18 @@ export function statusFromAnalysis(analysis: unknown, fileName?: string): {
     evidenceRefs: string[];
   }>;
   extracted?: Record<string, string | null>;
+  fieldExtractions?: Record<
+    string,
+    {
+      sourceFile: string;
+      sourceLocator: string;
+      extractedText: string;
+      confidence: number;
+      conflict: boolean;
+      originalValue: string;
+      state: "ai";
+    }
+  >;
 };
 export function assertManualAssignmentAllowed(
   confidence: unknown,

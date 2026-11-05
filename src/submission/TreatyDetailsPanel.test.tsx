@@ -1,0 +1,156 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SubmissionFooter } from "./SubmissionFooter";
+import { TreatyDetailsPanel } from "./TreatyDetailsPanel";
+import type { TreatyDetails, TreatyFieldExtractions } from "./types";
+
+const details: TreatyDetails = {
+  cedent: "Rheinland Mutual Versicherung AG",
+  broker: "Meridian Re Brokers Ltd",
+  umr: "B9999MRB2701234",
+  lineOfBusiness: "Property Cat",
+  inceptionDate: "2027-01-01",
+  quoteDeadline: "2026-12-01",
+  assignedUnderwriter: "Sofia Weber",
+};
+
+const fieldExtractions: TreatyFieldExtractions = {
+  cedent: {
+    sourceFile: "Sample Broker Slip.docx",
+    sourceLocator: "Section 1: Risk Details",
+    extractedText: "Rheinland Mutual Versicherung AG",
+    confidence: 0.97,
+    conflict: false,
+    originalValue: "Rheinland Mutual Versicherung AG",
+    state: "ai",
+  },
+  broker: {
+    sourceFile: "Sample Broker Slip.docx",
+    sourceLocator: "Section 1: Risk Details",
+    extractedText: "Meridian Re Brokers Ltd",
+    confidence: 0.81,
+    conflict: false,
+    originalValue: "Meridian Re Brokers Ltd",
+    state: "ai",
+  },
+  umr: {
+    sourceFile: "Sample Broker Slip.docx",
+    sourceLocator: "Section 1: Risk Details",
+    extractedText: "B9999MRB2701234",
+    confidence: 0.96,
+    conflict: true,
+    originalValue: "B9999MRB2701234",
+    state: "ai",
+  },
+  inceptionDate: {
+    sourceFile: "Sample Broker Slip.docx",
+    sourceLocator: "Section 1: Risk Details",
+    extractedText: "12 months at 1 January 2027",
+    confidence: 0.98,
+    conflict: false,
+    originalValue: "2027-01-01",
+    state: "edited",
+  },
+};
+
+describe("TreatyDetailsPanel", () => {
+  const containers: HTMLDivElement[] = [];
+
+  afterEach(() => {
+    containers.splice(0).forEach((container) => container.remove());
+  });
+
+  it("summarizes AI extraction and renders meaningful field states", async () => {
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    const onChange = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <TreatyDetailsPanel
+          details={details}
+          fieldExtractions={fieldExtractions}
+          saving={false}
+          onChange={onChange}
+        />,
+      );
+    });
+
+    expect(container.textContent).toContain(
+      "4 fields auto-filled from Sample Broker Slip.docx",
+    );
+    expect(
+      container.querySelector('[aria-label="Cedent AI extraction details"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="Broker AI extraction details"]')
+        ?.textContent,
+    ).toContain("Check");
+    expect(
+      container.querySelector(
+        '[aria-label="Unique Market Reference (UMR) AI extraction details"]',
+      )?.textContent,
+    ).toContain("Check");
+    expect(
+      container.querySelector(
+        '[aria-label="Inception date was edited after AI extraction"]',
+      )?.textContent,
+    ).toContain("Edited");
+    expect(container.textContent).toContain("12 months at 1 January 2027");
+    expect(
+      container.querySelector(
+        '[aria-label^="Assigned underwriter"][aria-label$="extraction details"]',
+      ),
+    ).toBeNull();
+    expect(
+      container
+        .querySelector("#treaty-broker")
+        ?.parentElement?.classList.contains("needs-check"),
+    ).toBe(true);
+
+    const cedentInput =
+      container.querySelector<HTMLInputElement>("#treaty-cedent")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(cedentInput, "Edited cedent");
+      cedentInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith("cedent", "Edited cedent");
+    expect(container.textContent).toContain("Draft saved");
+
+    await act(async () => root.unmount());
+  });
+
+  it("labels the primary action as Start underwriting", async () => {
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <SubmissionFooter
+          satisfiedCount={4}
+          submitEnabled
+          saving={false}
+          submitting={false}
+          onSave={vi.fn()}
+          onSubmit={vi.fn()}
+        />,
+      );
+    });
+
+    const action = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("Start underwriting"),
+    );
+    expect(action).toBeDefined();
+    expect(action?.disabled).toBe(false);
+
+    await act(async () => root.unmount());
+  });
+});

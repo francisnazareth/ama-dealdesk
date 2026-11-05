@@ -44,6 +44,20 @@ export interface TreatyDetails {
 
 export type TreatyField = keyof TreatyDetails;
 
+export interface TreatyFieldExtraction {
+  sourceFile: string;
+  sourceLocator: string;
+  extractedText: string;
+  confidence: number;
+  conflict: boolean;
+  originalValue: string;
+  state: "ai" | "edited";
+}
+
+export type TreatyFieldExtractions = Partial<
+  Record<TreatyField, TreatyFieldExtraction>
+>;
+
 export interface SubmissionFile {
   localId: string;
   fileId?: string;
@@ -98,6 +112,7 @@ export interface SubmissionDraftSummary {
 export interface SubmissionDraft extends SubmissionDraftSummary {
   files: SavedSubmissionFile[];
   missingDocuments?: string[];
+  fieldExtractions?: TreatyFieldExtractions;
 }
 
 export interface SubmissionState {
@@ -110,6 +125,7 @@ export interface FileStatusResponse {
   facts: string[];
   issues: SubmissionIssue[];
   extracted?: Partial<TreatyDetails>;
+  fieldExtractions?: TreatyFieldExtractions;
   error?: string;
   provenance?: ProcessingProvenance;
 }

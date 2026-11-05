@@ -47,6 +47,22 @@ class TreatyDetailsExtraction(StrictModel):
     quoteDeadline: str | None = None
 
 
+class TreatyFieldProvenance(StrictModel):
+    source_locator: str
+    extracted_text: str
+    confidence: float = Field(ge=0, le=1)
+    conflict: bool = False
+
+
+class TreatyFieldProvenanceExtraction(StrictModel):
+    cedent: TreatyFieldProvenance | None = None
+    broker: TreatyFieldProvenance | None = None
+    umr: TreatyFieldProvenance | None = None
+    lineOfBusiness: TreatyFieldProvenance | None = None
+    inceptionDate: TreatyFieldProvenance | None = None
+    quoteDeadline: TreatyFieldProvenance | None = None
+
+
 class IntakeIssue(StrictModel):
     severity: Literal["critical", "warning", "info"]
     message: str
@@ -79,6 +95,7 @@ class IntakeDocumentAnalysis(StrictModel):
     facts: list[str] = Field(default_factory=list, max_length=4)
     issues: list[IntakeIssue] = Field(default_factory=list)
     extracted: TreatyDetailsExtraction | None = None
+    field_provenance: TreatyFieldProvenanceExtraction | None = None
     missing_fields: list[str]
     evidence_refs: list[str]
 

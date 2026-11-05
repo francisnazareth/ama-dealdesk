@@ -642,16 +642,33 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .document-failure { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--red); font-size: 9px; }
 .document-failure span { flex: 1; }
 .document-failure svg { width: 13px; }
-.treaty-details-panel { position: sticky; top: 82px; overflow: hidden; }
+.treaty-details-panel { position: sticky; top: 82px; overflow: visible; }
 .treaty-details-panel > header { display: flex; justify-content: space-between; gap: 10px; padding: 16px; border-bottom: 1px solid var(--border); }
 .treaty-details-panel > header > span { color: #7d8998; font-size: 8px; white-space: nowrap; }
+.treaty-extraction-summary { display: flex; align-items: flex-start; gap: 7px; margin: 12px 16px 0; padding: 9px 10px; border: 1px solid #dfe8f3; border-radius: 6px; background: #f7f9fc; color: #68778b; font-size: 8px; line-height: 1.45; }
+.treaty-extraction-summary > svg { width: 12px; flex: 0 0 12px; margin-top: 1px; color: #738ca9; }
+.treaty-extraction-summary strong { color: #52657d; font-weight: 700; }
 .treaty-form { padding: 4px 16px 17px; }
-.treaty-form label { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; color: #465266; font-size: 9px; font-weight: 700; }
-.treaty-form label > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.treaty-form label em { display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 9px; background: var(--blue-soft); color: #2764ad; font-size: 7px; font-style: normal; font-weight: 700; }
-.treaty-form label em svg { width: 10px; }
+.treaty-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.treaty-field > label { color: #465266; font-size: 9px; font-weight: 700; }
+.treaty-field-control { position: relative; }
 .treaty-form input, .treaty-form select { width: 100%; height: 36px; padding: 0 9px; border: 1px solid #d8dfe7; border-radius: 6px; outline: 0; background: #fbfcfd; color: #2f3b4e; font-size: 10px; }
+.treaty-field-control.has-provenance input, .treaty-field-control.has-provenance select { padding-right: 68px; }
+.treaty-field-control.needs-check input, .treaty-field-control.needs-check select { border-color: #d7a540; background: #fffdf7; }
 .treaty-form input:focus, .treaty-form select:focus { border-color: #72a7ee; box-shadow: 0 0 0 2px rgba(23,107,255,.08); }
+.treaty-field-control.needs-check input:focus, .treaty-field-control.needs-check select:focus { border-color: #c58b1f; box-shadow: 0 0 0 2px rgba(197,139,31,.1); }
+.field-provenance-marker { position: absolute; z-index: 2; top: 50%; right: 7px; display: inline-flex; align-items: center; gap: 3px; min-width: 22px; height: 24px; padding: 0 4px; transform: translateY(-50%); border: 0; border-radius: 4px; background: transparent; color: #7d94ad; font: inherit; cursor: help; }
+.treaty-field-control:has(select) .field-provenance-marker { right: 24px; }
+.field-provenance-marker svg { width: 12px; height: 12px; }
+.field-provenance-marker span { font-size: 7px; font-weight: 700; }
+.field-provenance-marker:hover, .field-provenance-marker:focus-visible { background: #edf2f7; color: #5d7895; outline: 0; }
+.field-provenance-marker.needs-check { color: #a76e0b; }
+.field-provenance-marker.needs-check:hover, .field-provenance-marker.needs-check:focus-visible { background: #fff4d8; color: #8d5c06; }
+.field-provenance-marker.is-edited { color: #687b91; }
+.field-provenance-tooltip { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: none; width: min(270px, calc(100vw - 48px)); padding: 10px 11px; border: 1px solid #cfd9e5; border-radius: 6px; background: #fff; color: #4a596d; box-shadow: 0 9px 25px rgba(28,45,68,.16); font-size: 8px; font-weight: 400; line-height: 1.45; }
+.field-provenance-tooltip span { display: block; }
+.field-provenance-tooltip span + span { margin-top: 4px; }
+.field-provenance-marker:hover + .field-provenance-tooltip, .field-provenance-marker:focus + .field-provenance-tooltip, .field-provenance-tooltip:hover { display: block; }
 .submission-footer { position: fixed; z-index: 25; right: 0; bottom: 0; left: 244px; min-height: 72px; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 12px 30px; border-top: 1px solid var(--border); background: rgba(255,255,255,.96); box-shadow: 0 -8px 26px rgba(18,32,52,.06); backdrop-filter: blur(8px); }
 .submission-footer > div:first-child { width: 260px; display: flex; flex-direction: column; gap: 8px; color: #435064; font-size: 10px; }
 .submission-footer > div:last-child { display: flex; gap: 8px; }

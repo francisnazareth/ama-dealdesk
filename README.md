@@ -102,6 +102,9 @@ with Azure Document Intelligence, reads XLSX/XLS/CSV values directly (including 
 formula results), and then makes one Foundry call that first classifies each document and
 then performs cross-document reconciliation. Findings retain severity, evidence references,
 agent/version, model deployment, extraction method, and file hash provenance.
+Treaty fields show one compact extraction summary plus field-level source, verbatim evidence,
+confidence, conflict, and user-edit states; manually entered and system-default values are not
+presented as AI output.
 
 Drafts are auto-saved and scoped to their creating user. Meaningful auto-saved drafts and
 drafts explicitly saved with **Save and close** appear in the submission queue with a Draft

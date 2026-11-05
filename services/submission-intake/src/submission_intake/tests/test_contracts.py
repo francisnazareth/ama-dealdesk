@@ -7,6 +7,7 @@ from contracts import (
     BlobReference,
     IntakeAgentAnalysis,
     SubmissionIntakeRequest,
+    TreatyFieldProvenance,
     parse_submission_intake_request,
 )
 
@@ -100,6 +101,24 @@ class ContractTests(unittest.TestCase):
                 }
             )
 
+    def test_validates_field_level_extraction_provenance(self) -> None:
+        provenance = TreatyFieldProvenance(
+            source_locator="Section 1: Risk Details",
+            extracted_text="12 months at 1 January 2027",
+            confidence=0.97,
+            conflict=False,
+        )
+
+        self.assertEqual(provenance.source_locator, "Section 1: Risk Details")
+        self.assertEqual(provenance.confidence, 0.97)
+
+        with self.assertRaises(ValidationError):
+            TreatyFieldProvenance(
+                source_locator="Section 1",
+                extracted_text="Unsupported",
+                confidence=1.1,
+            )
+
     def test_validates_severity_ranked_cross_document_analysis(self) -> None:
         analysis = IntakeAgentAnalysis.model_validate(
             {
@@ -121,6 +140,7 @@ class ContractTests(unittest.TestCase):
                             }
                         ],
                         "extracted": None,
+                        "field_provenance": None,
                         "missing_fields": [],
                         "evidence_refs": ["schedule-ref"],
                     }

@@ -22,6 +22,7 @@ import {
   type SavedSubmissionFile,
   type TreatyDetails,
   type TreatyField,
+  type TreatyFieldExtractions,
 } from "./types";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -84,7 +85,8 @@ export function useSubmissionUpload({
   const [loaded, setLoaded] = useState(false);
   const [creationError, setCreationError] = useState("");
   const [details, setDetails] = useState<TreatyDetails>(() => EMPTY_TREATY_DETAILS(user));
-  const [autoFilledFields, setAutoFilledFields] = useState<Set<TreatyField>>(new Set());
+  const [fieldExtractions, setFieldExtractions] =
+    useState<TreatyFieldExtractions>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toasts, setToasts] = useState<SubmissionToast[]>([]);
   const [saving, setSaving] = useState(false);
@@ -95,10 +97,13 @@ export function useSubmissionUpload({
   const submissionIdRef = useRef<string | undefined>(existingSubmissionId);
   const creationRef = useRef<Promise<string>>();
   const stateRef = useRef(state);
+  const fieldExtractionsRef = useRef(fieldExtractions);
+  const manuallyEditedFieldsRef = useRef(new Set<TreatyField>());
   const auditRef = useRef<SubmissionAuditRecord[]>([]);
   const patchTimerRef = useRef<number>();
   const resumedFileIdsRef = useRef(new Set<string>());
   stateRef.current = state;
+  fieldExtractionsRef.current = fieldExtractions;
 
   const recordAudit = useCallback(
     (
@@ -155,6 +160,17 @@ export function useSubmissionUpload({
           ...EMPTY_TREATY_DETAILS(user),
           ...draft.treatyDetails,
         });
+        const restoredExtractions = draft.fieldExtractions ?? {};
+        setFieldExtractions(restoredExtractions);
+        manuallyEditedFieldsRef.current = new Set(
+          (Object.keys(draft.treatyDetails) as TreatyField[]).filter(
+            (field) =>
+              restoredExtractions[field]?.state === "edited" ||
+              (!restoredExtractions[field] &&
+                field !== "assignedUnderwriter" &&
+                Boolean(draft.treatyDetails[field])),
+          ),
+        );
         dispatch({
           type: "hydrate",
           files: draft.files.map(restoreFile),
@@ -305,14 +321,50 @@ export function useSubmissionUpload({
           },
         });
         if (status.extracted) {
-          setDetails((current) => ({ ...current, ...status.extracted }));
-          setAutoFilledFields(
-            (current) =>
-              new Set([
-                ...current,
-                ...(Object.keys(status.extracted ?? {}) as TreatyField[]),
+          const sourceFile =
+            stateRef.current.files.find((file) => file.localId === localId)
+              ?.displayName ?? "Broker slip";
+          const fallbackConfidence =
+            stateRef.current.files.find((file) => file.localId === localId)
+              ?.confidence ?? 0;
+          const incomingExtractions =
+            status.fieldExtractions ??
+            Object.fromEntries(
+              Object.entries(status.extracted).map(([field, value]) => [
+                field,
+                {
+                  sourceFile,
+                  sourceLocator: "Broker slip",
+                  extractedText: String(value),
+                  confidence: fallbackConfidence,
+                  conflict: false,
+                  originalValue: String(value),
+                  state: "ai" as const,
+                },
               ]),
+            );
+          const currentExtractions = fieldExtractionsRef.current;
+          setDetails((current) =>
+            (Object.keys(status.extracted ?? {}) as TreatyField[]).reduce(
+              (next, field) =>
+                manuallyEditedFieldsRef.current.has(field) ||
+                status.extracted?.[field] === undefined
+                  ? next
+                  : { ...next, [field]: status.extracted[field] },
+              current,
+            ),
           );
+          const nextExtractions = { ...currentExtractions };
+          for (const [field, extraction] of Object.entries(incomingExtractions)) {
+            if (
+              extraction &&
+              !manuallyEditedFieldsRef.current.has(field as TreatyField)
+            ) {
+              nextExtractions[field as TreatyField] = extraction;
+            }
+          }
+          fieldExtractionsRef.current = nextExtractions;
+          setFieldExtractions(nextExtractions);
         }
         recordAudit(`Intake processing completed with state ${status.state}`, {
           hash,
@@ -719,15 +771,25 @@ export function useSubmissionUpload({
   const updateField = useCallback(
     (field: TreatyField, value: string) => {
       setDetails((current) => ({ ...current, [field]: value }));
-      setAutoFilledFields((current) => {
-        const next = new Set(current);
-        next.delete(field);
-        return next;
-      });
-      recordAudit(`Edited treaty field ${field}`, {
+      manuallyEditedFieldsRef.current.add(field);
+      const extraction = fieldExtractionsRef.current[field];
+      if (extraction?.state === "ai") {
+        const nextExtractions = {
+          ...fieldExtractionsRef.current,
+          [field]: { ...extraction, state: "edited" as const },
+        };
+        fieldExtractionsRef.current = nextExtractions;
+        setFieldExtractions(nextExtractions);
+      }
+      recordAudit(
+        extraction?.state === "ai"
+          ? `Edited treaty field ${field}; original AI value: "${extraction.originalValue}"; new value: "${value}"`
+          : `Edited treaty field ${field}`,
+        {
         agentName: "Atlas Workbench",
         agentVersion: "web-1.0",
-      });
+        },
+      );
     },
     [recordAudit],
   );
@@ -738,13 +800,18 @@ export function useSubmissionUpload({
     patchTimerRef.current = window.setTimeout(async () => {
       setSaving(true);
       try {
-        await service.patchSubmission(submissionIdRef.current!, details);
+        await service.patchSubmission(
+          submissionIdRef.current!,
+          details,
+          false,
+          fieldExtractions,
+        );
       } finally {
         setSaving(false);
       }
     }, 800);
     return () => window.clearTimeout(patchTimerRef.current);
-  }, [details, loaded, service]);
+  }, [details, fieldExtractions, loaded, service]);
 
   const saveDraft = useCallback(async () => {
     const submissionId = await ensureSubmission();
@@ -755,7 +822,12 @@ export function useSubmissionUpload({
       return next;
     });
     try {
-      await service.patchSubmission(submissionId, details, true);
+      await service.patchSubmission(
+        submissionId,
+        details,
+        true,
+        fieldExtractions,
+      );
     } catch (error) {
       setErrors((current) => ({
         ...current,
@@ -766,7 +838,7 @@ export function useSubmissionUpload({
     } finally {
       setSaving(false);
     }
-  }, [details, ensureSubmission, service]);
+  }, [details, ensureSubmission, fieldExtractions, service]);
 
   const submit = useCallback(async () => {
     if (!isSubmitEnabled(stateRef.current, details)) {
@@ -777,7 +849,7 @@ export function useSubmissionUpload({
     setSubmitting(true);
     try {
       const response = await service.submitSubmission(submissionId);
-      recordAudit(`Submitted to agents with status ${response.status}`, {
+      recordAudit(`Started underwriting with status ${response.status}`, {
         agentName: "Workflow Orchestrator",
         agentVersion: "orchestrator-1.0",
       });
@@ -814,6 +886,17 @@ export function useSubmissionUpload({
       ),
     [state.files],
   );
+  const autoFilledFields = useMemo(
+    () =>
+      new Set(
+        (Object.entries(fieldExtractions) as Array<
+          [TreatyField, TreatyFieldExtractions[TreatyField]]
+        >)
+          .filter(([, extraction]) => extraction?.state === "ai")
+          .map(([field]) => field),
+      ),
+    [fieldExtractions],
+  );
 
   return {
     state,
@@ -824,6 +907,7 @@ export function useSubmissionUpload({
     filesByType,
     details,
     autoFilledFields,
+    fieldExtractions,
     errors,
     toasts,
     activities,

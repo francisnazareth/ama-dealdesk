@@ -42,6 +42,19 @@ Return only one JSON object with this exact shape:
         "inceptionDate": "YYYY-MM-DD or null",
         "quoteDeadline": "YYYY-MM-DD or null"
       },
+      "field_provenance": {
+        "cedent": {
+          "source_locator": "section, page, sheet, or cell reference",
+          "extracted_text": "short verbatim source text supporting the value",
+          "confidence": 0.0,
+          "conflict": false
+        },
+        "broker": null,
+        "umr": null,
+        "lineOfBusiness": null,
+        "inceptionDate": null,
+        "quoteDeadline": null
+      },
       "missing_fields": ["string"],
       "evidence_refs": ["string"]
     }
@@ -76,6 +89,12 @@ Rules:
   demonstration. Do not report those notices as issues, facts, or review reasons.
 - Populate extracted only for values supported by a broker slip or submission form. Use null
   for unavailable values and use ISO YYYY-MM-DD dates.
+- For every non-null extracted field, populate the matching field_provenance entry. Identify
+  the precise section, page, sheet, or cell in source_locator; preserve a short verbatim
+  supporting phrase in extracted_text; and give field-specific confidence.
+- Set field_provenance conflict to true when phase-two reconciliation finds that field's value
+  conflicts with another document. Otherwise set it to false. Leave provenance null for
+  fields that were not extracted.
 - Classify placement slips and treaty submission forms as broker_slip.
 - Classify TIV schedules and exposure bordereaux as exposure_schedule.
 - Classify event listings, paid/incurred development data, and loss runs as loss_triangles.

@@ -7,6 +7,7 @@ import type {
   SubmissionDraft,
   SubmissionDraftSummary,
   TreatyDetails,
+  TreatyFieldExtractions,
 } from "./types";
 
 export interface SubmissionService {
@@ -46,6 +47,7 @@ export interface SubmissionService {
     submissionId: string,
     details: Partial<TreatyDetails>,
     markSaved?: boolean,
+    fieldExtractions?: TreatyFieldExtractions,
   ): Promise<void>;
   submitSubmission(
     submissionId: string,
@@ -224,6 +226,22 @@ export function createTestSubmissionService(): SubmissionService {
           message,
         })),
         extracted: demo.extracted,
+        fieldExtractions: demo.extracted
+          ? Object.fromEntries(
+              Object.entries(demo.extracted).map(([field, value]) => [
+                field,
+                {
+                  sourceFile: record.file.name,
+                  sourceLocator: "Broker slip, Section 1: Risk Details",
+                  extractedText: String(value),
+                  confidence: 0.97,
+                  conflict: false,
+                  originalValue: String(value),
+                  state: "ai",
+                },
+              ]),
+            )
+          : undefined,
       };
     },
     async assignFileType() {
@@ -388,7 +406,12 @@ export function createRealSubmissionService(): SubmissionService {
         }),
       );
     },
-    async patchSubmission(submissionId, details, markSaved = false) {
+    async patchSubmission(
+      submissionId,
+      details,
+      markSaved = false,
+      fieldExtractions,
+    ) {
       await assertOk(
         await fetch(`/api/submissions/${submissionId}`, {
           method: "PATCH",
@@ -398,7 +421,7 @@ export function createRealSubmissionService(): SubmissionService {
             ...(markSaved ? { "X-Atlas-Save-Draft": "true" } : {}),
             ...requestHeaders(),
           },
-          body: JSON.stringify(details),
+          body: JSON.stringify({ treatyDetails: details, fieldExtractions }),
         }),
       );
     },
