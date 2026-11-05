@@ -25,12 +25,18 @@ const cardDetails: Array<{
 
 export function NewSubmissionPage({
   currentUser,
+  submissionId,
   onCancel,
+  onSaved,
   onDirtyChange,
   onSubmitted,
   service,
 }: NewSubmissionPageProps & { service?: SubmissionService }) {
-  const upload = useSubmissionUpload({ user: currentUser, service });
+  const upload = useSubmissionUpload({
+    user: currentUser,
+    service,
+    submissionId,
+  });
   const dirty = upload.state.files.length > 0;
   const manualAssignmentFiles = upload.filesByType.unassigned.filter(
     (file) =>
@@ -55,11 +61,21 @@ export function NewSubmissionPage({
   const cancel = () => {
     if (
       dirty &&
-      !window.confirm("Files have been added. Leave this submission and discard your changes?")
+      !window.confirm("Leave this draft? Saved changes will remain available in the submission queue.")
     ) {
       return;
     }
     onCancel();
+  };
+
+  const saveAndClose = async () => {
+    try {
+      await upload.saveDraft();
+      onDirtyChange(false);
+      onSaved?.();
+    } catch {
+      // The hook exposes the API error in the page.
+    }
   };
 
   const submit = async () => {
@@ -85,9 +101,13 @@ export function NewSubmissionPage({
       <header className="page-header submission-page-header">
         <div>
           <div className="submission-draft-id">
-            {upload.submissionId ? `Draft · ${upload.submissionId}` : "Creating draft..."}
+            {upload.submissionId
+              ? `Draft · ${upload.submissionId}`
+              : submissionId
+                ? "Loading draft..."
+                : "Creating draft..."}
           </div>
-          <h1>New submission</h1>
+          <h1>{submissionId ? "Edit submission" : "New submission"}</h1>
           <p>Upload the broker bundle. Our AI agents will classify, validate and prepare a draft for your review.</p>
         </div>
         <button type="button" className="inline-link cancel-submission" onClick={cancel}>
@@ -97,7 +117,7 @@ export function NewSubmissionPage({
       {upload.creationError && (
         <div className="submission-api-error" role="alert">
           <div>
-            <strong>Draft creation failed.</strong>
+            <strong>{submissionId ? "Draft loading failed." : "Draft creation failed."}</strong>
             <span>{upload.creationError}</span>
           </div>
           <button type="button" className="button secondary compact" onClick={upload.retryDraftCreation}>
@@ -160,11 +180,11 @@ export function NewSubmissionPage({
         submitEnabled={upload.submitEnabled}
         saving={upload.saving}
         submitting={upload.submitting}
-        onSave={() => void upload.saveDraft()}
+        onSave={() => void saveAndClose()}
         onSubmit={() => void submit()}
       />
-
       <div className="submission-toasts" aria-live="polite" aria-label="Upload notifications">
+        {upload.errors.draft && <div role="alert">{upload.errors.draft}</div>}
         {upload.toasts.map((toast) => <div key={toast.id}>{toast.message}</div>)}
       </div>
     </div>

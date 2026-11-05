@@ -4,11 +4,15 @@ import type {
   ExtractedUploadFile,
   FileStatusResponse,
   SubmissionActivityEvent,
+  SubmissionDraft,
+  SubmissionDraftSummary,
   TreatyDetails,
 } from "./types";
 
 export interface SubmissionService {
   createSubmission(): Promise<{ submissionId: string }>;
+  listDrafts(): Promise<SubmissionDraftSummary[]>;
+  getDraft(submissionId: string): Promise<SubmissionDraft>;
   uploadFile(
     submissionId: string,
     file: File,
@@ -29,6 +33,7 @@ export interface SubmissionService {
   patchSubmission(
     submissionId: string,
     details: Partial<TreatyDetails>,
+    markSaved?: boolean,
   ): Promise<void>;
   submitSubmission(
     submissionId: string,
@@ -135,10 +140,25 @@ function inferDocumentType(name: string): {
 
 export function createTestSubmissionService(): SubmissionService {
   const records = new Map<string, MockFileRecord>();
+  const submissionId = `SUB-${crypto.randomUUID()}`;
   return {
     async createSubmission() {
       await wait(isTest ? 1 : 120);
-      return { submissionId: `SUB-${crypto.randomUUID()}` };
+      return { submissionId };
+    },
+    async listDrafts() {
+      return [];
+    },
+    async getDraft(requestedSubmissionId) {
+      return {
+        submissionId: requestedSubmissionId,
+        status: "draft",
+        treatyDetails: {},
+        fileCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        files: [],
+      };
     },
     async uploadFile(_submissionId, file, documentType, onProgress) {
       const duration = isTest ? 8 : 1000 + Math.random() * 1000;
@@ -231,6 +251,25 @@ export function createRealSubmissionService(): SubmissionService {
       );
       return response.json() as Promise<{ submissionId: string }>;
     },
+    async listDrafts() {
+      const response = await assertOk(
+        await fetch("/api/submissions", {
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+      const payload = await response.json() as { drafts: SubmissionDraftSummary[] };
+      return payload.drafts;
+    },
+    async getDraft(submissionId) {
+      const response = await assertOk(
+        await fetch(`/api/submissions/${submissionId}`, {
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
+      return response.json() as Promise<SubmissionDraft>;
+    },
     uploadFile(submissionId, file, documentType, onProgress) {
       return new Promise((resolve, reject) => {
         const request = new XMLHttpRequest();
@@ -303,12 +342,16 @@ export function createRealSubmissionService(): SubmissionService {
         }),
       );
     },
-    async patchSubmission(submissionId, details) {
+    async patchSubmission(submissionId, details, markSaved = false) {
       await assertOk(
         await fetch(`/api/submissions/${submissionId}`, {
           method: "PATCH",
           credentials: "same-origin",
-          headers: { "Content-Type": "application/json", ...requestHeaders() },
+          headers: {
+            "Content-Type": "application/json",
+            ...(markSaved ? { "X-Atlas-Save-Draft": "true" } : {}),
+            ...requestHeaders(),
+          },
           body: JSON.stringify(details),
         }),
       );

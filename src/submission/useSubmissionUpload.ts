@@ -19,6 +19,7 @@ import {
   type SubmissionActivityEvent,
   type SubmissionAuditRecord,
   type SubmissionFile,
+  type SavedSubmissionFile,
   type TreatyDetails,
   type TreatyField,
 } from "./types";
@@ -34,6 +35,7 @@ export interface SubmissionToast {
 interface UseSubmissionUploadOptions {
   user: DemoUser;
   service?: SubmissionService;
+  submissionId?: string;
 }
 
 function extensionOf(name: string): string {
@@ -48,12 +50,37 @@ async function hashFile(file: File): Promise<string> {
     .join("");
 }
 
+function restoreFile(saved: SavedSubmissionFile): SubmissionFile {
+  return {
+    localId: saved.fileId,
+    fileId: saved.fileId,
+    file: new File([], saved.fileName, { type: saved.contentType }),
+    displayName: saved.fileName,
+    displaySize: saved.size,
+    retryable: false,
+    documentType: saved.documentType,
+    state: saved.state,
+    progress: 100,
+    confidence: saved.confidence,
+    facts: saved.facts,
+    issues: saved.issues,
+    error: saved.error,
+    hash: saved.sha256,
+    activity:
+      saved.state === "processing"
+        ? `Resuming processing for ${saved.fileName}`
+        : undefined,
+  };
+}
+
 export function useSubmissionUpload({
   user,
   service = submissionService,
+  submissionId: existingSubmissionId,
 }: UseSubmissionUploadOptions) {
   const [state, dispatch] = useReducer(submissionReducer, initialSubmissionState);
-  const [submissionId, setSubmissionId] = useState("");
+  const [submissionId, setSubmissionId] = useState(existingSubmissionId ?? "");
+  const [loaded, setLoaded] = useState(false);
   const [creationError, setCreationError] = useState("");
   const [details, setDetails] = useState<TreatyDetails>(() => EMPTY_TREATY_DETAILS(user));
   const [autoFilledFields, setAutoFilledFields] = useState<Set<TreatyField>>(new Set());
@@ -63,11 +90,12 @@ export function useSubmissionUpload({
   const [submitting, setSubmitting] = useState(false);
   const [activities, setActivities] = useState<SubmissionActivityEvent[]>([]);
   const [eventsConnected, setEventsConnected] = useState(false);
-  const submissionIdRef = useRef<string>();
+  const submissionIdRef = useRef<string | undefined>(existingSubmissionId);
   const creationRef = useRef<Promise<string>>();
   const stateRef = useRef(state);
   const auditRef = useRef<SubmissionAuditRecord[]>([]);
   const patchTimerRef = useRef<number>();
+  const resumedFileIdsRef = useRef(new Set<string>());
   stateRef.current = state;
 
   const recordAudit = useCallback(
@@ -110,13 +138,39 @@ export function useSubmissionUpload({
     return creationRef.current;
   }, [service]);
 
-  useEffect(() => {
-    void ensureSubmission().catch((error) => {
+  const initializeSubmission = useCallback(async () => {
+    setCreationError("");
+    try {
+      if (existingSubmissionId) {
+        const draft = await service.getDraft(existingSubmissionId);
+        submissionIdRef.current = draft.submissionId;
+        setSubmissionId(draft.submissionId);
+        setDetails({
+          ...EMPTY_TREATY_DETAILS(user),
+          ...draft.treatyDetails,
+        });
+        dispatch({
+          type: "hydrate",
+          files: draft.files.map(restoreFile),
+        });
+      } else {
+        await ensureSubmission();
+      }
+      setLoaded(true);
+    } catch (error) {
       setCreationError(
-        error instanceof Error ? error.message : "The draft could not be created.",
+        error instanceof Error
+          ? error.message
+          : existingSubmissionId
+            ? "The draft could not be loaded."
+            : "The draft could not be created.",
       );
-    });
-  }, [ensureSubmission]);
+    }
+  }, [ensureSubmission, existingSubmissionId, service, user]);
+
+  useEffect(() => {
+    void initializeSubmission();
+  }, [initializeSubmission]);
 
   useEffect(() => {
     if (!submissionId || !service.connectEvents) return;
@@ -177,13 +231,8 @@ export function useSubmissionUpload({
   );
 
   const retryDraftCreation = useCallback(() => {
-    setCreationError("");
-    void ensureSubmission().catch((error) => {
-      setCreationError(
-        error instanceof Error ? error.message : "The draft could not be created.",
-      );
-    });
-  }, [ensureSubmission]);
+    void initializeSubmission();
+  }, [initializeSubmission]);
 
   const showToast = useCallback((message: string) => {
     const id = crypto.randomUUID();
@@ -323,6 +372,52 @@ export function useSubmissionUpload({
     },
     [ensureSubmission, pollStatus, recordAudit, service, showToast],
   );
+
+  useEffect(() => {
+    if (!loaded || !existingSubmissionId) return;
+    for (const file of state.files) {
+      if (
+        file.state !== "processing" ||
+        !file.fileId ||
+        resumedFileIdsRef.current.has(file.fileId)
+      ) {
+        continue;
+      }
+      resumedFileIdsRef.current.add(file.fileId);
+      void service
+        .classifyFile(existingSubmissionId, file.fileId)
+        .then(async (classification) => {
+          const documentType =
+            classification.confidence >= 0.7
+              ? classification.documentType
+              : "unassigned";
+          dispatch({
+            type: "update",
+            localId: file.localId,
+            changes: {
+              documentType,
+              confidence: classification.confidence,
+            },
+          });
+          if (documentType !== "unassigned") {
+            await pollStatus(file.localId, file.fileId!, file.hash ?? "");
+          }
+        })
+        .catch((error: unknown) => {
+          dispatch({
+            type: "update",
+            localId: file.localId,
+            changes: {
+              state: "failed",
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Processing could not be resumed.",
+            },
+          });
+        });
+    }
+  }, [existingSubmissionId, loaded, pollStatus, service, state.files]);
 
   const uploadOne = useCallback(
     async (file: File, target?: DocumentType) => {
@@ -559,7 +654,7 @@ export function useSubmissionUpload({
   );
 
   useEffect(() => {
-    if (!submissionIdRef.current) return;
+    if (!loaded || !submissionIdRef.current) return;
     window.clearTimeout(patchTimerRef.current);
     patchTimerRef.current = window.setTimeout(async () => {
       setSaving(true);
@@ -570,13 +665,25 @@ export function useSubmissionUpload({
       }
     }, 800);
     return () => window.clearTimeout(patchTimerRef.current);
-  }, [details, service]);
+  }, [details, loaded, service]);
 
   const saveDraft = useCallback(async () => {
     const submissionId = await ensureSubmission();
     setSaving(true);
+    setErrors((current) => {
+      const next = { ...current };
+      delete next.draft;
+      return next;
+    });
     try {
-      await service.patchSubmission(submissionId, details);
+      await service.patchSubmission(submissionId, details, true);
+    } catch (error) {
+      setErrors((current) => ({
+        ...current,
+        draft:
+          error instanceof Error ? error.message : "The draft could not be saved.",
+      }));
+      throw error;
     } finally {
       setSaving(false);
     }
@@ -632,6 +739,7 @@ export function useSubmissionUpload({
   return {
     state,
     submissionId,
+    loaded,
     creationError,
     retryDraftCreation,
     filesByType,

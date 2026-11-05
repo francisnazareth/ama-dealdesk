@@ -59,6 +59,33 @@ export interface ExtractedUploadFile {
   sha256: string;
 }
 
+export interface SavedSubmissionFile {
+  fileId: string;
+  fileName: string;
+  size: number;
+  contentType: string;
+  sha256: string;
+  documentType: DocumentType;
+  state: FileProcessingState;
+  confidence?: number;
+  facts: string[];
+  issues: SubmissionIssue[];
+  error?: string;
+}
+
+export interface SubmissionDraftSummary {
+  submissionId: string;
+  status: "draft";
+  treatyDetails: Partial<TreatyDetails>;
+  fileCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmissionDraft extends SubmissionDraftSummary {
+  files: SavedSubmissionFile[];
+}
+
 export interface SubmissionState {
   files: SubmissionFile[];
   missingTypes: DocumentType[];
@@ -104,7 +131,9 @@ export interface SubmissionResult {
 
 export interface NewSubmissionPageProps {
   currentUser: DemoUser;
+  submissionId?: string;
   onCancel: () => void;
+  onSaved?: () => void;
   onDirtyChange: (dirty: boolean) => void;
   onSubmitted: (result: SubmissionResult) => void;
 }

@@ -93,6 +93,11 @@ submission-scoped prefix in private Blob Storage. The API publishes Blob-referen
 to Service Bus for the private Submission Intake Container App, which uses Document
 Intelligence and Microsoft Foundry. See [Architecture](docs/architecture.md).
 
+Drafts are auto-saved and scoped to their creating user. Meaningful auto-saved drafts and
+drafts explicitly saved with **Save and close** appear in the submission queue with a Draft
+status. Opening a Draft row restores its treaty details, uploaded document metadata,
+classification results, and any processing that still needs to resume.
+
 ZIP uploads are expanded in an isolated operating-system temporary directory. The API rejects
 encrypted entries, symbolic links, path traversal, nested archives, unsupported types, more
 than ten files, expanded content above 200 MB, and suspicious compression ratios. The

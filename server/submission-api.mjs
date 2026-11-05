@@ -571,6 +571,105 @@ async function listSubmissionFiles(submissions, submissionId) {
   return files;
 }
 
+export function assertDraftAccess(draft, actor) {
+  if (
+    draft.status !== "draft" ||
+    draft.createdBy?.userId !== actor.userId
+  ) {
+    throw new ApiError(404, "Draft was not found.");
+  }
+}
+
+function assertFileAccess(metadata, actor) {
+  if (metadata.createdBy?.userId !== actor.userId) {
+    throw new ApiError(404, "File was not found.");
+  }
+}
+
+export function toSavedFile(metadata) {
+  const state = ["ready", "needs_review", "failed"].includes(metadata.state)
+    ? metadata.state
+    : "processing";
+  return {
+    fileId: metadata.fileId,
+    fileName: metadata.fileName,
+    size: metadata.size,
+    contentType: metadata.contentType,
+    sha256: metadata.sha256,
+    documentType: metadata.documentType ?? "unassigned",
+    state,
+    confidence: metadata.confidence,
+    facts: metadata.facts ?? [],
+    issues: metadata.issues ?? [],
+    error: metadata.error,
+  };
+}
+
+function normalizeTreatyDetails(details = {}) {
+  return {
+    ...details,
+    lineOfBusiness:
+      details.lineOfBusiness === "Property Cat"
+        ? "Property"
+        : details.lineOfBusiness,
+  };
+}
+
+async function handleListDrafts(request, response) {
+  const actor = parseActor(request);
+  const { submissions } = getBackend();
+  const drafts = [];
+  for await (const blob of submissions.listBlobsFlat()) {
+    if (!blob.name.endsWith("/draft.json")) continue;
+    const draft = await downloadJson(submissions, blob.name);
+    if (
+      draft.status !== "draft" ||
+      draft.createdBy?.userId !== actor.userId
+    ) {
+      continue;
+    }
+    const files = await listSubmissionFiles(submissions, draft.submissionId);
+    const hasDetails = Object.values(draft.treatyDetails ?? {}).some(
+      (value) => typeof value === "string" && value.trim().length > 0,
+    );
+    if (!draft.savedAt && files.length === 0 && !hasDetails) continue;
+    drafts.push({
+      submissionId: draft.submissionId,
+      status: "draft",
+      treatyDetails: normalizeTreatyDetails(draft.treatyDetails),
+      fileCount: files.length,
+      createdAt: draft.createdAt,
+      updatedAt: draft.updatedAt,
+    });
+  }
+  drafts.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  sendJson(response, 200, { drafts });
+}
+
+async function handleGetDraft(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const { submissions } = getBackend();
+  let draft;
+  try {
+    draft = await downloadJson(submissions, draftBlobName(submissionId));
+  } catch (error) {
+    if (error?.statusCode === 404) throw new ApiError(404, "Draft was not found.");
+    throw error;
+  }
+  assertDraftAccess(draft, actor);
+  const files = await listSubmissionFiles(submissions, submissionId);
+  sendJson(response, 200, {
+    submissionId,
+    status: "draft",
+    treatyDetails: normalizeTreatyDetails(draft.treatyDetails),
+    fileCount: files.length,
+    createdAt: draft.createdAt,
+    updatedAt: draft.updatedAt,
+    files: files.map(toSavedFile),
+  });
+}
+
 async function handleCreate(request, response) {
   const actor = parseActor(request);
   const { submissions } = getBackend();
@@ -596,9 +695,14 @@ async function handleUpload(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   const { submissions } = getBackend();
-  if (!(await submissions.getBlobClient(draftBlobName(submissionId)).exists())) {
+  let draft;
+  try {
+    draft = await downloadJson(submissions, draftBlobName(submissionId));
+  } catch (error) {
+    if (error?.statusCode !== 404) throw error;
     throw new ApiError(404, "Submission was not found.");
   }
+  assertDraftAccess(draft, actor);
   const file = await parseMultipart(request);
   publishSubmissionEvent(submissionId, {
     stage: "uploading",
@@ -719,11 +823,12 @@ async function handleUpload(request, response, submissionId) {
 }
 
 async function handleClassify(request, response, submissionId, fileId) {
-  parseActor(request);
+  const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   validateId(fileId, "File ID");
   const { submissions } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  assertFileAccess(metadata, actor);
   let analysis = await readAnalysis(submissionId, fileId);
   if (!analysis) {
     if (metadata.state !== "processing") {
@@ -768,11 +873,12 @@ async function handleClassify(request, response, submissionId, fileId) {
 }
 
 async function handleStatus(request, response, submissionId, fileId) {
-  parseActor(request);
+  const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   validateId(fileId, "File ID");
   const { submissions } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  assertFileAccess(metadata, actor);
   const analysis = await readAnalysis(submissionId, fileId);
   if (!analysis) {
     sendJson(response, 200, {
@@ -792,11 +898,12 @@ async function handleStatus(request, response, submissionId, fileId) {
 }
 
 async function handleDelete(request, response, submissionId, fileId) {
-  parseActor(request);
+  const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   validateId(fileId, "File ID");
   const { submissions, results } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  assertFileAccess(metadata, actor);
   await Promise.all([
     submissions.deleteBlob(metadata.blobName, { deleteSnapshots: "include" }),
     submissions.deleteBlob(fileMetadataBlobName(submissionId, fileId)),
@@ -821,6 +928,7 @@ async function handleFilePatch(request, response, submissionId, fileId) {
   const changes = await readJsonBody(request);
   const { submissions } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  assertFileAccess(metadata, actor);
   assertManualAssignmentAllowed(metadata.confidence, changes.documentType);
   metadata.documentType = changes.documentType;
   metadata.manualClassification = {
@@ -853,9 +961,13 @@ async function handlePatch(request, response, submissionId) {
     if (error?.statusCode === 404) throw new ApiError(404, "Submission was not found.");
     throw error;
   }
+  assertDraftAccess(draft, actor);
   draft.treatyDetails = { ...draft.treatyDetails, ...changes };
   draft.updatedAt = new Date().toISOString();
   draft.lastEditedBy = actor;
+  if (request.headers["x-atlas-save-draft"] === "true") {
+    draft.savedAt = draft.updatedAt;
+  }
   await uploadJson(submissions, draftBlobName(submissionId), draft);
   response.writeHead(204);
   response.end();
@@ -866,6 +978,7 @@ async function handleSubmit(request, response, submissionId) {
   validateId(submissionId, "Submission ID");
   const { submissions, sender } = getBackend();
   const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
   const files = await listSubmissionFiles(submissions, submissionId);
   if (files.length === 0) throw new ApiError(400, "The submission has no files.");
   const now = new Date().toISOString();
@@ -936,6 +1049,10 @@ export class ApiError extends Error {
 
 export async function handleSubmissionApi(request, response, pathname) {
   try {
+    if (request.method === "GET" && pathname === "/api/submissions") {
+      await handleListDrafts(request, response);
+      return true;
+    }
     if (request.method === "POST" && pathname === "/api/submissions") {
       await handleCreate(request, response);
       return true;
@@ -962,6 +1079,11 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     if (request.method === "DELETE" && match) {
       await handleDelete(request, response, match[1], match[2]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetDraft(request, response, match[1]);
       return true;
     }
     match = /^\/api\/submissions\/([^/]+)$/.exec(pathname);

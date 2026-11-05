@@ -112,6 +112,12 @@ describe("NewSubmissionPage", () => {
       async createSubmission() {
         return { submissionId: "SUB-20261105-ZIPTEST1" };
       },
+      async listDrafts() {
+        return [];
+      },
+      async getDraft() {
+        throw new Error("Not used by this test.");
+      },
       async uploadFile(_submissionId, _file, _documentType, onProgress) {
         onProgress(100);
         return {
@@ -381,6 +387,85 @@ describe("NewSubmissionPage", () => {
         expect.any(String),
         "broker_slip",
       );
+    });
+
+    await act(async () => root.unmount());
+  });
+
+  it("reopens a saved draft and saves it before closing", async () => {
+    const patchSubmission = vi.fn(async () => undefined);
+    const onSaved = vi.fn();
+    const baseService = createTestSubmissionService();
+    const service: SubmissionService = {
+      ...baseService,
+      async getDraft(submissionId) {
+        return {
+          submissionId,
+          status: "draft",
+          treatyDetails: {
+            cedent: "Saved Mutual",
+            broker: "Saved Broker",
+            lineOfBusiness: "Property",
+            inceptionDate: "2027-01-01",
+          },
+          fileCount: 1,
+          createdAt: "2026-11-05T10:00:00.000Z",
+          updatedAt: "2026-11-05T11:00:00.000Z",
+          files: [
+            {
+              fileId: "saved-slip",
+              fileName: "Saved Broker Slip.pdf",
+              size: 2048,
+              contentType: "application/pdf",
+              sha256: "saved-hash",
+              documentType: "broker_slip",
+              state: "ready",
+              confidence: 0.99,
+              facts: ["Saved fact"],
+              issues: [],
+            },
+          ],
+        };
+      },
+      patchSubmission,
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <NewSubmissionPage
+          currentUser={demoUsers[0]}
+          submissionId="SUB-20261105-SAVED001"
+          onCancel={vi.fn()}
+          onSaved={onSaved}
+          onDirtyChange={vi.fn()}
+          onSubmitted={vi.fn()}
+          service={service}
+        />,
+      );
+    });
+
+    await waitFor(() => {
+      expect(container.textContent).toContain("Edit submission");
+      expect(container.textContent).toContain("Saved Broker Slip.pdf");
+      expect(container.querySelector<HTMLInputElement>('input[value="Saved Mutual"]')).not.toBeNull();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Save and close"))!
+        .click();
+    });
+    await waitFor(() => {
+      expect(patchSubmission).toHaveBeenCalledWith(
+        "SUB-20261105-SAVED001",
+        expect.objectContaining({ cedent: "Saved Mutual" }),
+        true,
+      );
+      expect(onSaved).toHaveBeenCalledOnce();
     });
 
     await act(async () => root.unmount());

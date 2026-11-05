@@ -27,7 +27,7 @@ export function SubmissionFooter({
       </div>
       <div>
         <button type="button" className="button secondary" onClick={onSave} disabled={saving}>
-          <Save /> {saving ? "Saving..." : "Save draft"}
+          <Save /> {saving ? "Saving..." : "Save and close"}
         </button>
         <button
           type="button"

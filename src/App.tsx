@@ -76,7 +76,11 @@ import type {
 import { LanguageSwitcher, useI18n } from "./i18n";
 import { recordBindDecision } from "./orchestration";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
-import type { SubmissionResult } from "./submission/types";
+import { submissionService } from "./submission/submissionService";
+import type {
+  SubmissionDraftSummary,
+  SubmissionResult,
+} from "./submission/types";
 
 type View =
   | "queue"
@@ -189,10 +193,12 @@ function QueueView({
   onOpen,
   onNewSubmission,
   submissions,
+  draftError,
 }: {
   onOpen: (treaty: TreatySubmission) => void;
   onNewSubmission: () => void;
   submissions: TreatySubmission[];
+  draftError?: string;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -246,6 +252,7 @@ function QueueView({
               <div className="toolbar-actions">
                 <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t("Filter by status")}>
                   <option value="All statuses">{t("All statuses")}</option>
+                  <option value="Draft">{t("Draft")}</option>
                   <option value="Pricing review">{t("Pricing review")}</option>
                   <option value="Intake exception">{t("Intake exception")}</option>
                   <option value="Authority review">{t("Authority review")}</option>
@@ -255,6 +262,7 @@ function QueueView({
               </div>
             </div>
             <div className="table-scroll">
+             {draftError && <div className="submission-api-error" role="alert">{draftError}</div>}
               <table className="data-table">
                 <thead>
                   <tr>
@@ -277,13 +285,14 @@ function QueueView({
                           <span>{treaty.id} · {treaty.broker}</span>
                         </button>
                       </td>
-                      <td><strong>{treaty.peril}</strong><span>{treaty.territory} · {treaty.structure}</span></td>
-                      <td><strong>{treaty.premiumDisplay ?? formatMoney(treaty.premium, treaty.currency)}</strong><span>100% order</span></td>
-                      <td><Confidence value={treaty.confidence} /></td>
+                      <td><strong>{treaty.peril}</strong><span>{treaty.status === "Draft" ? treaty.structure : `${treaty.territory} · ${treaty.structure}`}</span></td>
+                      <td><strong>{treaty.status === "Draft" ? "—" : treaty.premiumDisplay ?? formatMoney(treaty.premium, treaty.currency)}</strong><span>{treaty.status === "Draft" ? "Not submitted" : "100% order"}</span></td>
+                      <td>{treaty.status === "Draft" ? "—" : <Confidence value={treaty.confidence} />}</td>
                       <td><div className="owner"><span>{treaty.owner.split(" ").map((name) => name[0]).join("")}</span>{treaty.owner}</div></td>
                       <td>
                         <StatusPill tone={
-                          treaty.status === "Intake exception" ? "warning" :
+                         treaty.status === "Draft" ? "info" :
+                         treaty.status === "Intake exception" ? "warning" :
                           treaty.status === "Authority review" ? "warning" :
                           treaty.status === "Ready for bind" ? "success" : "info"
                         }>
@@ -891,6 +900,33 @@ function BindModal({
   );
 }
 
+function draftToSubmission(draft: SubmissionDraftSummary): TreatySubmission {
+  const details = draft.treatyDetails;
+  return {
+    id: draft.submissionId,
+    insured: details.cedent || "Untitled draft",
+    broker: details.broker || "Broker not set",
+    territory: "Draft",
+    peril: details.lineOfBusiness || "Line of business not set",
+    structure: `${draft.fileCount} document${draft.fileCount === 1 ? "" : "s"}`,
+    owner: details.assignedUnderwriter || "Unassigned",
+    status: "Draft",
+    premium: 0,
+    premiumDisplay: "—",
+    currency: "EUR",
+    confidence: 0,
+    exceptions: 0,
+    renewalDate: details.inceptionDate || "Date not set",
+    updatedAt: new Date(draft.updatedAt).toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    fields: [],
+  };
+}
+
 export default function App() {
   const { t } = useI18n();
   const [currentUser, setCurrentUser] = useState<DemoUser | null>(() =>
@@ -900,6 +936,8 @@ export default function App() {
   const [view, setView] = useState<View>("queue");
   const [selectedTreaty, setSelectedTreaty] = useState<TreatySubmission>(treaties[0]);
   const [submissionRows, setSubmissionRows] = useState<TreatySubmission[]>(treaties);
+  const [drafts, setDrafts] = useState<SubmissionDraftSummary[]>([]);
+  const [draftError, setDraftError] = useState("");
   const [auditLog, setAuditLog] = useState<AuditEvent[]>(auditEvents);
   const [exceptionBadgeCount, setExceptionBadgeCount] = useState(4);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -907,18 +945,21 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const submissionDirtyRef = useRef(false);
   const isNewSubmission = path === "/submissions/new";
+  const draftRoute = /^\/submissions\/(SUB-[A-Za-z0-9._-]+)\/edit$/.exec(path);
+  const editingDraftId = draftRoute?.[1];
+  const isSubmissionEditor = isNewSubmission || Boolean(editingDraftId);
   const title = useMemo(
     () =>
-      isNewSubmission
-        ? "New submission"
+      isSubmissionEditor
+        ? editingDraftId ? "Edit submission" : "New submission"
         : t(nav.find((item) => item.id === view)?.label ?? "Workbench"),
-    [isNewSubmission, t, view],
+    [editingDraftId, isSubmissionEditor, t, view],
   );
 
   const navigate = useCallback((nextPath: string, nextView: View = "queue", force = false) => {
     if (
       !force &&
-      isNewSubmission &&
+      isSubmissionEditor &&
       submissionDirtyRef.current &&
       !window.confirm("Files have been added. Leave this submission and discard your changes?")
     ) {
@@ -928,18 +969,18 @@ export default function App() {
     setPath(nextPath);
     setView(nextView);
     setSidebarOpen(false);
-  }, [isNewSubmission]);
+  }, [isSubmissionEditor]);
 
   useEffect(() => {
     const handlePopState = () => {
       const nextPath = window.location.pathname;
       if (
-        isNewSubmission &&
+        isSubmissionEditor &&
         submissionDirtyRef.current &&
-        nextPath !== "/submissions/new" &&
-        !window.confirm("Files have been added. Leave this submission and discard your changes?")
+        nextPath !== path &&
+        !window.confirm("Leave this draft? Saved changes will remain available in the submission queue.")
       ) {
-        window.history.pushState({}, "", "/submissions/new");
+        window.history.pushState({}, "", path);
         return;
       }
       setPath(nextPath);
@@ -947,7 +988,23 @@ export default function App() {
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [isNewSubmission]);
+  }, [isSubmissionEditor, path]);
+
+  const loadDrafts = useCallback(async () => {
+    if (!currentUser) return;
+    setDraftError("");
+    try {
+      setDrafts(await submissionService.listDrafts());
+    } catch (error) {
+      setDraftError(
+        error instanceof Error ? error.message : "Drafts could not be loaded.",
+      );
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    void loadDrafts();
+  }, [loadDrafts]);
 
   const login = (user: DemoUser) => {
     localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(user));
@@ -965,6 +1022,10 @@ export default function App() {
   }
 
   const openTreaty = (treaty: TreatySubmission) => {
+    if (treaty.status === "Draft") {
+      navigate(`/submissions/${treaty.id}/edit`, "queue");
+      return;
+    }
     setSelectedTreaty(treaty);
     navigate("/", "deal");
   };
@@ -1018,6 +1079,7 @@ export default function App() {
       agentVersion: record.agentVersion,
     }));
     setSubmissionRows((current) => [newTreaty, ...current.filter((row) => row.id !== newTreaty.id)]);
+    setDrafts((current) => current.filter((draft) => draft.submissionId !== result.submissionId));
     setSelectedTreaty(newTreaty);
     setExceptionBadgeCount((current) => current + result.needsReviewCount);
     setAuditLog((current) => [...newAuditEvents, ...current]);
@@ -1032,13 +1094,13 @@ export default function App() {
         <nav aria-label={t("Primary navigation")}>
           <span className="nav-label">{t("WORKBENCH")}</span>
           {nav.slice(0, 6).map(({ id, label, icon: Icon }) => (
-            <button className={(view === id && !isNewSubmission) || (id === "queue" && isNewSubmission) ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
+            <button className={(view === id && !isSubmissionEditor) || (id === "queue" && isSubmissionEditor) ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
               <Icon /><span>{t(label)}</span>{id === "inbox" && <em>{exceptionBadgeCount}</em>}
             </button>
           ))}
           <span className="nav-label">{t("OVERSIGHT")}</span>
           {nav.slice(6).map(({ id, label, icon: Icon }) => (
-            <button className={view === id && !isNewSubmission ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
+            <button className={view === id && !isSubmissionEditor ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
               <Icon /><span>{t(label)}</span>
             </button>
           ))}
@@ -1072,17 +1134,34 @@ export default function App() {
             </div>
           </div>
         </header>
-        <div className={`content ${view === "queue" && !isNewSubmission ? "home-content" : ""} ${isNewSubmission ? "submission-content" : ""}`}>
-          {isNewSubmission ? (
+        <div className={`content ${view === "queue" && !isSubmissionEditor ? "home-content" : ""} ${isSubmissionEditor ? "submission-content" : ""}`}>
+          {isSubmissionEditor ? (
             <NewSubmissionPage
+              key={editingDraftId ?? "new"}
               currentUser={currentUser}
+              submissionId={editingDraftId}
               onCancel={() => navigate("/", "queue", true)}
+              onSaved={() => {
+                submissionDirtyRef.current = false;
+                void loadDrafts();
+                navigate("/", "queue", true);
+              }}
               onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
               onSubmitted={completeSubmission}
             />
           ) : (
             <>
-              {view === "queue" && <QueueView onOpen={openTreaty} onNewSubmission={() => navigate("/submissions/new")} submissions={submissionRows} />}
+              {view === "queue" && (
+                <QueueView
+                  onOpen={openTreaty}
+                  onNewSubmission={() => navigate("/submissions/new")}
+                  submissions={[
+                    ...drafts.map(draftToSubmission),
+                    ...submissionRows,
+                  ]}
+                  draftError={draftError}
+                />
+              )}
               {view === "deal" && <WorkspaceView treaty={selectedTreaty} />}
               {view === "reconciliation" && <ReconciliationView treaty={selectedTreaty} />}
               {view === "pricing" && <PricingView treaty={selectedTreaty} />}

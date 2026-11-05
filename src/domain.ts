@@ -1,4 +1,5 @@
 export type TreatyStatus =
+  | "Draft"
   | "Pricing review"
   | "Intake exception"
   | "Authority review"

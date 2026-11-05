@@ -8,6 +8,7 @@ import {
 
 export type SubmissionAction =
   | { type: "add"; file: SubmissionFile }
+  | { type: "hydrate"; files: SubmissionFile[] }
   | { type: "update"; localId: string; changes: Partial<SubmissionFile> }
   | { type: "remove"; localId: string }
   | { type: "reassign"; localId: string; documentType: DocumentType }
@@ -24,6 +25,11 @@ export function submissionReducer(
   action: SubmissionAction,
 ): SubmissionState {
   switch (action.type) {
+    case "hydrate":
+      return {
+        files: action.files,
+        missingTypes: [],
+      };
     case "add":
       return {
         ...state,

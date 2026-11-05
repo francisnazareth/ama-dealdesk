@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createSubmissionId,
+  assertDraftAccess,
   assertManualAssignmentAllowed,
   extractZipToTemp,
   normalizeDocumentType,
@@ -10,6 +11,7 @@ import {
   subscribeToSubmissionEvents,
   validateSerializedSession,
   validateArchiveEntryName,
+  toSavedFile,
 } from "./submission-api.mjs";
 
 describe("submission API helpers", () => {
@@ -72,6 +74,43 @@ describe("submission API helpers", () => {
     expect(() =>
       assertManualAssignmentAllowed(0.2, "unassigned"),
     ).toThrow("valid document type");
+  });
+
+  it("restricts draft access to its creator and maps saved files", () => {
+    const actor = { userId: "usr-underwriter", email: "maya.chen@atlas.ch" };
+    expect(() =>
+      assertDraftAccess(
+        { status: "draft", createdBy: actor },
+        actor,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertDraftAccess(
+        {
+          status: "draft",
+          createdBy: { userId: "another-user" },
+        },
+        actor,
+      ),
+    ).toThrow("not found");
+    expect(
+      toSavedFile({
+        fileId: "file-1",
+        fileName: "slip.pdf",
+        size: 1200,
+        contentType: "application/pdf",
+        sha256: "abc",
+        documentType: "broker_slip",
+        state: "ready",
+        facts: ["Fact"],
+      }),
+    ).toMatchObject({
+      fileId: "file-1",
+      documentType: "broker_slip",
+      state: "ready",
+      facts: ["Fact"],
+      issues: [],
+    });
   });
 
   it("extracts supported ZIP entries through a temporary directory", async () => {
