@@ -30,11 +30,23 @@ class SubmissionIntakeRequest(StrictModel):
         return self
 
 
+class TreatyDetailsExtraction(StrictModel):
+    cedent: str | None = None
+    broker: str | None = None
+    umr: str | None = None
+    lineOfBusiness: Literal["Property Cat", "Specialty", "Casualty"] | None = None
+    inceptionDate: str | None = None
+    quoteDeadline: str | None = None
+
+
 class IntakeDocumentAnalysis(StrictModel):
     file_name: str
     document_type: str
     summary: str
     confidence: float = Field(ge=0, le=1)
+    facts: list[str] = Field(default_factory=list, max_length=4)
+    issues: list[str] = Field(default_factory=list)
+    extracted: TreatyDetailsExtraction | None = None
     missing_fields: list[str]
     evidence_refs: list[str]
 

@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoUsers } from "../auth";
 import { NewSubmissionPage } from "./NewSubmissionPage";
+import { createTestSubmissionService } from "./submissionService";
+import type { SubmissionService } from "./submissionService";
 
 let id = 0;
 Object.defineProperty(globalThis, "crypto", {
@@ -54,8 +56,12 @@ describe("NewSubmissionPage", () => {
           onCancel={vi.fn()}
           onDirtyChange={vi.fn()}
           onSubmitted={vi.fn()}
+          service={createTestSubmissionService()}
         />,
       );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain("Draft · SUB-test-");
     });
 
     const files = [
@@ -93,5 +99,154 @@ describe("NewSubmissionPage", () => {
     expect(container.querySelectorAll(".treaty-form em")).toHaveLength(6);
 
     await act(async () => root.unmount());
+  });
+
+  it("places documents extracted from a ZIP bundle into separate cards", async () => {
+    const documentTypes = {
+      slip: "broker_slip",
+      exposure: "exposure_schedule",
+      loss: "loss_triangles",
+      model: "cat_model_outputs",
+    } as const;
+    const service: SubmissionService = {
+      async createSubmission() {
+        return { submissionId: "SUB-20261105-ZIPTEST1" };
+      },
+      async uploadFile(_submissionId, _file, _documentType, onProgress) {
+        onProgress(100);
+        return {
+          fileId: "archive",
+          extractedFiles: Object.keys(documentTypes).map((fileId) => ({
+            fileId,
+            fileName: `${fileId}.xlsx`,
+            size: 1024,
+            contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            sha256: fileId.padEnd(64, "0"),
+          })),
+        };
+      },
+      async classifyFile(_submissionId, fileId) {
+        return {
+          documentType: documentTypes[fileId as keyof typeof documentTypes],
+          confidence: 0.98,
+        };
+      },
+      async getFileStatus(_submissionId, fileId) {
+        return {
+          state: fileId === "slip" ? "ready" : "needs_review",
+          facts: [`${fileId} extracted`],
+          issues:
+            fileId === "slip"
+              ? []
+              : [{ severity: "warning", message: `${fileId} requires review` }],
+          extracted:
+            fileId === "slip"
+              ? {
+                  cedent: "Rheinland Mutual Versicherung AG",
+                  inceptionDate: "2027-01-01",
+                }
+              : undefined,
+        };
+      },
+      async deleteFile() {},
+      async patchSubmission() {},
+      async submitSubmission() {
+        return { status: "intake_exception" };
+      },
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <NewSubmissionPage
+          currentUser={demoUsers[0]}
+          onCancel={vi.fn()}
+          onDirtyChange={vi.fn()}
+          onSubmitted={vi.fn()}
+          service={service}
+        />,
+      );
+    });
+    const dropZone = container.querySelector(
+      '[aria-label="Upload the whole broker bundle"]',
+    );
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: {
+        files: [
+          new File(["bundle"], "Rheinland Mutual 2027.zip", {
+            type: "application/zip",
+          }),
+        ],
+      },
+    });
+    await act(async () => {
+      dropZone!.dispatchEvent(dropEvent);
+    });
+    await waitFor(() => {
+      expect(container.querySelectorAll(".state-ready")).toHaveLength(1);
+      expect(container.querySelectorAll(".state-needs_review")).toHaveLength(3);
+      expect(container.textContent).toContain("slip.xlsx");
+      expect(container.textContent).toContain("exposure.xlsx");
+      expect(container.textContent).toContain("loss.xlsx");
+      expect(container.textContent).toContain("model.xlsx");
+    });
+    await act(async () => root.unmount());
+  });
+
+  it("shows live submission activity and disconnects on unmount", async () => {
+    let emitEvent: Parameters<NonNullable<SubmissionService["connectEvents"]>>[1] =
+      () => undefined;
+    const disconnect = vi.fn();
+    const service: SubmissionService = {
+      ...createTestSubmissionService(),
+      connectEvents(_submissionId, onEvent) {
+        emitEvent = onEvent;
+        return disconnect;
+      },
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <NewSubmissionPage
+          currentUser={demoUsers[0]}
+          onCancel={vi.fn()}
+          onDirtyChange={vi.fn()}
+          onSubmitted={vi.fn()}
+          service={service}
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain("Draft · SUB-test-");
+    });
+    await act(async () => {
+      emitEvent({
+        id: "connected-1",
+        type: "submission.connected",
+        submissionId: "SUB-test",
+        timestamp: new Date().toISOString(),
+      });
+      emitEvent({
+        id: "activity-1",
+        type: "submission.activity",
+        submissionId: "SUB-test",
+        timestamp: new Date().toISOString(),
+        stage: "extracting_archive",
+        status: "active",
+        message: "Extracting ZIP bundle...",
+      });
+    });
+    expect(container.textContent).toContain("Submission processing");
+    expect(container.textContent).toContain("Extracting ZIP bundle...");
+    expect(container.textContent).toContain("Live");
+
+    await act(async () => root.unmount());
+    expect(disconnect).toHaveBeenCalledOnce();
   });
 });

@@ -521,6 +521,10 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .content.submission-content { max-width: 1540px; padding-bottom: 105px; }
 .new-submission-page { min-width: 0; }
 .submission-page-header { align-items: center; }
+.submission-draft-id { width: fit-content; margin-bottom: 7px; padding: 4px 8px; border-radius: 11px; background: var(--blue-soft); color: #2562a4; font-size: 8px; font-weight: 700; letter-spacing: .04em; }
+.submission-api-error { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; padding: 11px 13px; border: 1px solid #e6aeb2; border-radius: 8px; background: var(--red-soft); color: var(--red); }
+.submission-api-error > div { display: flex; flex-direction: column; gap: 3px; font-size: 9px; }
+.submission-api-error strong { font-size: 10px; }
 .cancel-submission { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; }
 .cancel-submission svg { width: 15px; }
 .bundle-drop-zone { min-height: 142px; display: grid; grid-template-columns: 48px minmax(0, 1fr) 24px; align-items: center; gap: 17px; padding: 25px 30px; border: 2px dashed #b9c9dd; border-radius: 11px; background: linear-gradient(135deg, #fbfdff, #f5f9ff); color: #5e6d80; cursor: pointer; transition: .15s; }
@@ -539,6 +543,24 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .unassigned-tray > div:first-child strong { font-size: 12px; }
 .unassigned-file { display: grid; grid-template-columns: minmax(0, 1fr) 220px; align-items: center; gap: 12px; padding-top: 8px; border-top: 1px solid rgba(168,101,4,.16); color: #5f5137; font-size: 10px; }
 .unassigned-file select { min-width: 0; height: 34px; border: 1px solid #dcbf84; border-radius: 6px; background: white; color: #485568; padding: 0 9px; font-size: 10px; }
+.submission-activity { margin-top: 12px; overflow: hidden; }
+.submission-activity > header { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 15px; border-bottom: 1px solid var(--border); }
+.submission-activity > header > div { display: flex; flex-direction: column; gap: 3px; }
+.submission-activity > header strong { color: #263347; font-size: 11px; }
+.submission-activity > header span { color: #7d8999; font-size: 8px; }
+.submission-activity > header > span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 11px; font-weight: 700; }
+.submission-activity > header > span.connected { color: var(--green); background: var(--green-soft); }
+.submission-activity > header > span.reconnecting { color: var(--amber); background: var(--amber-soft); }
+.submission-activity > header > span svg { width: 11px; }
+.submission-activity ol { max-height: 190px; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin: 0; padding: 8px 15px 11px; list-style: none; }
+.submission-activity li { min-width: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 7px; padding: 7px 0; border-bottom: 1px solid #edf0f4; }
+.submission-activity li > span { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; color: var(--blue); background: var(--blue-soft); }
+.submission-activity li.activity-complete > span { color: var(--green); background: var(--green-soft); }
+.submission-activity li.activity-error > span { color: var(--red); background: var(--red-soft); }
+.submission-activity li svg { width: 13px; }
+.submission-activity li > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.submission-activity li strong { overflow: hidden; color: #435064; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.submission-activity li small { color: #8a95a3; font-size: 7px; }
 .submission-work-area { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: start; gap: 18px; margin-top: 18px; }
 .document-card-grid { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .document-card { min-width: 0; min-height: 226px; padding: 16px; border: 1px solid var(--border); border-radius: 9px; background: white; box-shadow: var(--shadow); }
@@ -703,6 +725,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .submission-footer > div:first-child { width: 100%; }
   .submission-footer > div:last-child { justify-content: flex-end; }
   .unassigned-file { grid-template-columns: 1fr; }
+  .submission-activity ol { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 460px) {

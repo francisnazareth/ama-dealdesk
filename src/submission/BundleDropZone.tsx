@@ -73,9 +73,9 @@ export function BundleDropZone({
           </div>
           {unassignedFiles.map((file) => (
             <div className="unassigned-file" key={file.localId}>
-              <span>{file.file.name}</span>
+              <span>{file.displayName ?? file.file.name}</span>
               <select
-                aria-label={`Assign ${file.file.name}`}
+                aria-label={`Assign ${file.displayName ?? file.file.name}`}
                 defaultValue=""
                 onChange={(event) =>
                   onAssign(file, event.target.value as SubmissionFile["documentType"])

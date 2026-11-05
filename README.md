@@ -1,6 +1,6 @@
 # Atlas Underwriting Workbench
 
-A synthetic-data-only prototype for supervised treaty underwriting. Atlas demonstrates how submission intake, exposure reconciliation, deterministic pricing, approved-clause drafting, human approvals, audit evidence, and model-governance controls can appear in one responsive workbench.
+A supervised treaty underwriting workbench with managed-identity submission intake on Azure. Atlas demonstrates how submission intake, exposure reconciliation, deterministic pricing, approved-clause drafting, human approvals, audit evidence, and model-governance controls can appear in one responsive workbench.
 
 The prototype never binds a treaty automatically. Missing facts remain missing, model output is labelled as recommendation-only, and authority exceptions pause for an authenticated human decision.
 
@@ -20,6 +20,20 @@ npm run lint
 npm test
 npm run build
 ```
+
+The New Submission page uses the real same-origin API. Local API execution requires `az login`,
+network access to the private endpoints, and these environment variables:
+
+```text
+STORAGE_BLOB_ENDPOINT=https://stamadealdeskfn01.blob.core.windows.net/
+SUBMISSIONS_CONTAINER_NAME=submissions
+INTAKE_RESULTS_CONTAINER_NAME=intake-results
+SERVICE_BUS_NAMESPACE_FQDN=dealdesk-routing-swe-fn-01.servicebus.windows.net
+SERVICE_BUS_INPUT_QUEUE_NAME=submission-intake
+```
+
+In Azure, Bicep supplies these settings to App Service. App Service uses its system-assigned
+managed identity; no storage key, Service Bus connection string, or SAS token is used.
 
 ## Demo sign-in
 
@@ -68,7 +82,18 @@ All cedants, brokers, documents, people, and values are fictional.
 
 ## Architecture
 
-The current vertical slice is an in-browser TypeScript prototype. Domain contracts and deterministic workflow policy are kept outside the UI so API, durable workflow, object store, database, identity, document extraction, and approved model adapters can replace fixtures without changing control semantics. See [Architecture](docs/architecture.md).
+The React workbench is served by a Node.js App Service that exposes the submission API.
+Submission drafts, source documents, file metadata, and manifests are stored under one
+submission-scoped prefix in private Blob Storage. The API publishes Blob-reference messages
+to Service Bus for the private Submission Intake Container App, which uses Document
+Intelligence and Microsoft Foundry. See [Architecture](docs/architecture.md).
+
+ZIP uploads are expanded in an isolated operating-system temporary directory. The API rejects
+encrypted entries, symbolic links, path traversal, nested archives, unsupported types, more
+than ten files, expanded content above 200 MB, and suspicious compression ratios. The
+temporary directory is removed in a `finally` block. Each accepted entry receives its own
+file ID and Blob metadata record before it is sent to Document Intelligence and the Azure
+OpenAI-backed intake agent for classification.
 
 ## Security and governance
 
@@ -81,7 +106,6 @@ Use the profile menu to sign out. Fixture data is immutable and no decisions are
 ## Limitations
 
 - No real insurer or broker data; synthetic examples only.
-- No backend, durable workflow engine, object storage, or production model call.
 - Authentication is a local `@atlas.ch` dummy-login simulation and is not a security boundary or Entra ID integration.
 - The audit export is generated locally and is not cryptographically signed.
 - Pricing calculations are deterministic demonstration fixtures, not actuarial advice.

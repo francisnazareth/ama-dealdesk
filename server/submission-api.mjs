@@ -1,0 +1,930 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { DefaultAzureCredential, ManagedIdentityCredential } from "@azure/identity";
+import { ServiceBusClient } from "@azure/service-bus";
+import { BlobServiceClient } from "@azure/storage-blob";
+import Busboy from "busboy";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
+import yauzl from "yauzl";
+
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
+const MAX_ARCHIVE_FILES = 10;
+const MAX_COMPRESSION_RATIO = 100;
+const MAX_JSON_BYTES = 1024 * 1024;
+const SUPPORTED_EXTENSIONS = new Set([".pdf", ".docx", ".xlsx", ".xls", ".csv", ".zip"]);
+const DOCUMENT_TYPE_MAP = {
+  broker_slip: "broker_slip",
+  slip: "broker_slip",
+  submission_form: "broker_slip",
+  exposure_schedule: "exposure_schedule",
+  loss_triangles: "loss_triangles",
+  loss_run: "loss_triangles",
+  cat_model_outputs: "cat_model_outputs",
+  supporting: "supporting",
+  financial_statement: "supporting",
+  wording: "supporting",
+  correspondence: "supporting",
+  other: "unassigned",
+};
+
+let backend;
+const submissionSubscribers = new Map();
+
+export function validateSerializedSession(serialized) {
+  try {
+    const session = JSON.parse(serialized);
+    if (
+      typeof session.userId !== "string" ||
+      typeof session.email !== "string" ||
+      !session.email.toLowerCase().endsWith("@atlas.ch")
+    ) {
+      return null;
+    }
+    return { userId: session.userId, email: session.email.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeToSubmissionEvents(submissionId, socket) {
+  validateId(submissionId, "Submission ID");
+  const subscribers = submissionSubscribers.get(submissionId) ?? new Set();
+  subscribers.add(socket);
+  submissionSubscribers.set(submissionId, subscribers);
+  return () => {
+    subscribers.delete(socket);
+    if (subscribers.size === 0) submissionSubscribers.delete(submissionId);
+  };
+}
+
+export function publishSubmissionEvent(submissionId, event) {
+  const message = JSON.stringify({
+    id: randomUUID(),
+    type: "submission.activity",
+    submissionId,
+    timestamp: new Date().toISOString(),
+    ...event,
+  });
+  for (const socket of submissionSubscribers.get(submissionId) ?? []) {
+    if (socket.readyState === 1) socket.send(message);
+  }
+}
+
+function requiredSetting(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required application setting ${name}.`);
+  return value;
+}
+
+function createCredential() {
+  return process.env.WEBSITE_INSTANCE_ID
+    ? new ManagedIdentityCredential()
+    : new DefaultAzureCredential();
+}
+
+function getBackend() {
+  if (backend) return backend;
+  const credential = createCredential();
+  const blobService = new BlobServiceClient(
+    requiredSetting("STORAGE_BLOB_ENDPOINT"),
+    credential,
+  );
+  const serviceBus = new ServiceBusClient(
+    requiredSetting("SERVICE_BUS_NAMESPACE_FQDN"),
+    credential,
+  );
+  backend = {
+    submissions: blobService.getContainerClient(
+      process.env.SUBMISSIONS_CONTAINER_NAME ?? "submissions",
+    ),
+    results: blobService.getContainerClient(
+      process.env.INTAKE_RESULTS_CONTAINER_NAME ?? "intake-results",
+    ),
+    sender: serviceBus.createSender(
+      process.env.SERVICE_BUS_INPUT_QUEUE_NAME ?? "submission-intake",
+    ),
+  };
+  return backend;
+}
+
+function sendJson(response, status, value) {
+  response.writeHead(status, {
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(JSON.stringify(value));
+}
+
+function parseActor(request) {
+  const serialized = request.headers["x-atlas-demo-session"];
+  if (typeof serialized !== "string") {
+    throw new ApiError(401, "An authenticated Atlas session is required.");
+  }
+  const actor = validateSerializedSession(serialized);
+  if (!actor) throw new ApiError(401, "The Atlas session is invalid.");
+  return actor;
+}
+
+function validateId(value, label) {
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(value)) {
+    throw new ApiError(400, `${label} is invalid.`);
+  }
+  return value;
+}
+
+function draftBlobName(submissionId) {
+  return `${submissionId}/draft.json`;
+}
+
+function fileMetadataBlobName(submissionId, fileId) {
+  return `${submissionId}/files/${fileId}.json`;
+}
+
+export function safeFileName(value) {
+  const normalized = value
+    .normalize("NFKC")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.-]+/, "");
+  if (!normalized) throw new ApiError(400, "The file name is invalid.");
+  return normalized.slice(0, 180);
+}
+
+function extensionOf(fileName) {
+  const match = /\.[^.]+$/.exec(fileName);
+  return match?.[0].toLowerCase() ?? "";
+}
+
+function contentTypeFor(fileName) {
+  return {
+    ".csv": "text/csv",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pdf": "application/pdf",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  }[extensionOf(fileName)] ?? "application/octet-stream";
+}
+
+export function validateArchiveEntryName(value) {
+  const normalized = value.replaceAll("\\", "/").normalize("NFKC");
+  if (
+    normalized.startsWith("/") ||
+    /^[A-Za-z]:\//.test(normalized) ||
+    normalized.split("/").some((part) => part === "..")
+  ) {
+    throw new ApiError(400, `Archive entry ${value} contains an unsafe path.`);
+  }
+  if (extensionOf(normalized) === ".zip") {
+    throw new ApiError(400, `Nested archive ${value} is not supported.`);
+  }
+  const fileName = safeFileName(normalized.split("/").filter(Boolean).join("-"));
+  if (!SUPPORTED_EXTENSIONS.has(extensionOf(fileName))) {
+    throw new ApiError(415, `Archive entry ${value} is not a supported document type.`);
+  }
+  return fileName;
+}
+
+function openZip(filePath) {
+  return new Promise((resolvePromise, reject) => {
+    yauzl.open(
+      filePath,
+      { lazyEntries: true, decodeStrings: true, validateEntrySizes: true },
+      (error, zipFile) => {
+        if (error || !zipFile) reject(error ?? new Error("Unable to open ZIP archive."));
+        else resolvePromise(zipFile);
+      },
+    );
+  });
+}
+
+function openZipEntry(zipFile, entry) {
+  return new Promise((resolvePromise, reject) => {
+    zipFile.openReadStream(entry, (error, stream) => {
+      if (error || !stream) reject(error ?? new Error("Unable to read ZIP entry."));
+      else resolvePromise(stream);
+    });
+  });
+}
+
+export async function extractZipToTemp(content) {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "atlas-submission-"));
+  const archivePath = join(temporaryDirectory, "bundle.zip");
+  const expandedRoot = resolve(temporaryDirectory, "expanded");
+  try {
+    await mkdir(expandedRoot);
+    await writeFile(archivePath, content);
+    const zipFile = await openZip(archivePath);
+    const extractedPaths = [];
+    const extractedNames = new Set();
+    let totalExpandedBytes = 0;
+    await new Promise((resolvePromise, reject) => {
+      let settled = false;
+      const fail = (error) => {
+        if (settled) return;
+        settled = true;
+        zipFile.close();
+        reject(error);
+      };
+      zipFile.on("error", fail);
+      zipFile.on("end", () => {
+        if (settled) return;
+        settled = true;
+        resolvePromise();
+      });
+      zipFile.on("entry", (entry) => {
+        void (async () => {
+          if (entry.fileName.endsWith("/")) {
+            zipFile.readEntry();
+            return;
+          }
+          if ((entry.generalPurposeBitFlag & 0x1) !== 0) {
+            throw new ApiError(400, `Encrypted archive entry ${entry.fileName} is not supported.`);
+          }
+          const unixMode = (entry.externalFileAttributes >>> 16) & 0o170000;
+          if (unixMode === 0o120000) {
+            throw new ApiError(400, `Symbolic link ${entry.fileName} is not supported.`);
+          }
+          if (extractedPaths.length >= MAX_ARCHIVE_FILES) {
+            throw new ApiError(400, `The archive contains more than ${MAX_ARCHIVE_FILES} files.`);
+          }
+          if (entry.uncompressedSize === 0) {
+            throw new ApiError(400, `Archive entry ${entry.fileName} is empty.`);
+          }
+          totalExpandedBytes += entry.uncompressedSize;
+          if (totalExpandedBytes > MAX_EXPANDED_BYTES) {
+            throw new ApiError(413, "The expanded archive exceeds the 200 MB limit.");
+          }
+          const ratio =
+            entry.compressedSize === 0
+              ? entry.uncompressedSize
+              : entry.uncompressedSize / entry.compressedSize;
+          if (ratio > MAX_COMPRESSION_RATIO) {
+            throw new ApiError(400, `Archive entry ${entry.fileName} has a suspicious compression ratio.`);
+          }
+          const fileName = validateArchiveEntryName(entry.fileName);
+          const normalizedFileName = fileName.toLowerCase();
+          if (extractedNames.has(normalizedFileName)) {
+            throw new ApiError(400, `Archive entry ${entry.fileName} duplicates another normalized file name.`);
+          }
+          extractedNames.add(normalizedFileName);
+          const targetPath = resolve(expandedRoot, fileName);
+          if (!targetPath.startsWith(`${expandedRoot}${sep}`)) {
+            throw new ApiError(400, `Archive entry ${entry.fileName} escapes the temporary directory.`);
+          }
+          await mkdir(dirname(targetPath), { recursive: true });
+          const stream = await openZipEntry(zipFile, entry);
+          const { createWriteStream } = await import("node:fs");
+          await pipeline(stream, createWriteStream(targetPath, { flags: "wx" }));
+          extractedPaths.push({ fileName, path: targetPath });
+          zipFile.readEntry();
+        })().catch(fail);
+      });
+      zipFile.readEntry();
+    });
+    if (extractedPaths.length === 0) {
+      throw new ApiError(400, "The ZIP archive does not contain any supported files.");
+    }
+    return Promise.all(
+      extractedPaths.map(async ({ fileName, path }) => {
+        const fileContent = await readFile(path);
+        return {
+          fileName,
+          content: fileContent,
+          contentType: contentTypeFor(fileName),
+          sha256: createHash("sha256").update(fileContent).digest("hex"),
+          size: fileContent.length,
+        };
+      }),
+    );
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+export function createSubmissionId() {
+  const date = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  return `SUB-${date}-${randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+async function uploadJson(container, name, value, options = {}) {
+  const body = JSON.stringify(value);
+  await container.getBlockBlobClient(name).upload(body, Buffer.byteLength(body), {
+    blobHTTPHeaders: { blobContentType: "application/json; charset=utf-8" },
+    conditions: options.conditions,
+  });
+}
+
+async function streamToText(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function downloadJson(container, name) {
+  const download = await container.getBlobClient(name).download();
+  return JSON.parse(await streamToText(download.readableStreamBody));
+}
+
+async function readJsonBody(request) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > MAX_JSON_BYTES) throw new ApiError(413, "Request body is too large.");
+    chunks.push(chunk);
+  }
+  if (chunks.length === 0) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new ApiError(400, "Request body must be valid JSON.");
+  }
+}
+
+function parseMultipart(request) {
+  return new Promise((resolve, reject) => {
+    let parser;
+    try {
+      parser = Busboy({
+        headers: request.headers,
+        limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 4 },
+      });
+    } catch (error) {
+      reject(new ApiError(400, error instanceof Error ? error.message : "Invalid multipart upload."));
+      return;
+    }
+    let documentType;
+    let uploadedFile;
+    let parseError;
+    parser.on("field", (name, value) => {
+      if (name === "documentType") documentType = value;
+    });
+    parser.on("file", (_name, stream, info) => {
+      const chunks = [];
+      let size = 0;
+      const hash = createHash("sha256");
+      stream.on("data", (chunk) => {
+        size += chunk.length;
+        hash.update(chunk);
+        chunks.push(chunk);
+      });
+      stream.on("limit", () => {
+        parseError = new ApiError(413, `${info.filename} exceeds the 50 MB limit.`);
+      });
+      stream.on("end", () => {
+        if (!parseError) {
+          uploadedFile = {
+            content: Buffer.concat(chunks),
+            contentType: info.mimeType || "application/octet-stream",
+            fileName: safeFileName(info.filename),
+            sha256: hash.digest("hex"),
+            size,
+          };
+        }
+      });
+    });
+    parser.on("error", reject);
+    parser.on("close", () => {
+      if (parseError) reject(parseError);
+      else if (!uploadedFile) reject(new ApiError(400, "A file is required."));
+      else resolve({ ...uploadedFile, documentType });
+    });
+    request.pipe(parser);
+  });
+}
+
+async function getFileMetadata(submissions, submissionId, fileId) {
+  try {
+    return await downloadJson(
+      submissions,
+      fileMetadataBlobName(submissionId, fileId),
+    );
+  } catch (error) {
+    if (error?.statusCode === 404) throw new ApiError(404, "File was not found.");
+    throw error;
+  }
+}
+
+async function saveFileMetadata(submissions, metadata) {
+  metadata.updatedAt = new Date().toISOString();
+  await uploadJson(
+    submissions,
+    fileMetadataBlobName(metadata.submissionId, metadata.fileId),
+    metadata,
+  );
+}
+
+async function sendIntakeRequest(metadata, batchId) {
+  const { sender } = getBackend();
+  const body = {
+    message_type: "submission.intake.request",
+    contract_version: "1.0",
+    batch_id: batchId,
+    treaty_id: metadata.submissionId,
+    correlation_id: `${metadata.submissionId}:${batchId}`,
+    files: (metadata.processingFiles ?? [metadata]).map((file) => ({
+      blob_url: file.blobUrl,
+      file_name: file.fileName,
+      content_type: file.contentType,
+      sha256: file.sha256,
+    })),
+  };
+  await sender.sendMessages({
+    body: JSON.stringify(body),
+    contentType: "application/json",
+    correlationId: body.correlation_id,
+    messageId: `${metadata.submissionId}:${batchId}:intake`,
+    sessionId: metadata.submissionId,
+    subject: body.message_type,
+  });
+}
+
+function analysisBlobName(submissionId, batchId) {
+  return `submission-intake/${submissionId}/${batchId}/analysis.json`;
+}
+
+async function readAnalysis(submissionId, batchId) {
+  const { results } = getBackend();
+  const blob = results.getBlobClient(analysisBlobName(submissionId, batchId));
+  if (!(await blob.exists())) return null;
+  return downloadJson(results, analysisBlobName(submissionId, batchId));
+}
+
+async function waitForAnalysis(submissionId, batchId, timeoutMilliseconds = 180000) {
+  const deadline = Date.now() + timeoutMilliseconds;
+  let extractionObserved = false;
+  while (Date.now() < deadline) {
+    const analysis = await readAnalysis(submissionId, batchId);
+    if (analysis) return analysis;
+    if (!extractionObserved) {
+      const { results } = getBackend();
+      for await (const _blob of results.listBlobsFlat({
+        prefix: `submission-intake/${submissionId}/${batchId}/extractions/`,
+      })) {
+        extractionObserved = true;
+        publishSubmissionEvent(submissionId, {
+          stage: "contents_extracted",
+          status: "complete",
+          fileId: batchId,
+          message: "Document Intelligence extraction complete",
+        });
+        publishSubmissionEvent(submissionId, {
+          stage: "analysing",
+          status: "active",
+          fileId: batchId,
+          message: "Analysing extracted content with Azure OpenAI",
+        });
+        break;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  throw new ApiError(504, "The intake agent did not complete classification before the request timed out.");
+}
+
+export function normalizeDocumentType(agentType) {
+  return DOCUMENT_TYPE_MAP[agentType] ?? "unassigned";
+}
+
+export function statusFromAnalysis(analysis) {
+  const documents = analysis.documents ?? [];
+  const issues = [
+    ...documents.flatMap((document) => document.issues ?? []),
+    ...documents.flatMap((document) =>
+      (document.missing_fields ?? []).map(
+        (field) => `${document.file_name ?? "Document"}: missing or unclear ${field}`,
+      ),
+    ),
+  ].map((message) => ({ severity: "warning", message }));
+  const facts = documents
+    .flatMap((document) =>
+      document.facts?.length
+        ? document.facts
+        : document.summary
+          ? [document.summary]
+          : [],
+    )
+    .slice(0, 4);
+  const extracted = documents.reduce((values, document) => {
+    for (const [field, value] of Object.entries(document.extracted ?? {})) {
+      if (value !== null && value !== "" && values[field] === undefined) {
+        values[field] = value;
+      }
+    }
+    return values;
+  }, {});
+  return {
+    state: issues.length > 0 ? "needs_review" : "ready",
+    facts,
+    issues,
+    extracted: Object.keys(extracted).length > 0 ? extracted : undefined,
+  };
+}
+
+async function listSubmissionFiles(submissions, submissionId) {
+  const files = [];
+  for await (const blob of submissions.listBlobsFlat({
+    prefix: `${submissionId}/files/`,
+  })) {
+    if (blob.name.endsWith(".json")) {
+      const metadata = await downloadJson(submissions, blob.name);
+      if (metadata.includeInManifest !== false) files.push(metadata);
+    }
+  }
+  return files;
+}
+
+async function handleCreate(request, response) {
+  const actor = parseActor(request);
+  const { submissions } = getBackend();
+  const submissionId = createSubmissionId();
+  const now = new Date().toISOString();
+  await uploadJson(
+    submissions,
+    draftBlobName(submissionId),
+    {
+      submissionId,
+      status: "draft",
+      createdBy: actor,
+      createdAt: now,
+      updatedAt: now,
+      treatyDetails: {},
+    },
+    { conditions: { ifNoneMatch: "*" } },
+  );
+  sendJson(response, 201, { submissionId });
+}
+
+async function handleUpload(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const { submissions } = getBackend();
+  if (!(await submissions.getBlobClient(draftBlobName(submissionId)).exists())) {
+    throw new ApiError(404, "Submission was not found.");
+  }
+  const file = await parseMultipart(request);
+  publishSubmissionEvent(submissionId, {
+    stage: "uploading",
+    status: "complete",
+    fileName: file.fileName,
+    message: `Uploaded ${file.fileName}`,
+  });
+  const extension = extensionOf(file.fileName);
+  if (!SUPPORTED_EXTENSIONS.has(extension)) {
+    throw new ApiError(415, `${file.fileName} is not a supported file type.`);
+  }
+  const fileId = randomUUID();
+  const blobName = `${submissionId}/source/${fileId}-${file.fileName}`;
+  const blob = submissions.getBlockBlobClient(blobName);
+  if (extension === ".zip") {
+    publishSubmissionEvent(submissionId, {
+      stage: "extracting_archive",
+      status: "active",
+      fileName: file.fileName,
+      message: `Extracting ZIP bundle ${file.fileName}`,
+    });
+  }
+  const expandedFiles =
+    extension === ".zip" ? await extractZipToTemp(file.content) : [];
+  if (expandedFiles.length > 0) {
+    publishSubmissionEvent(submissionId, {
+      stage: "extracting_archive",
+      status: "complete",
+      fileName: file.fileName,
+      message: `Extracted ${expandedFiles.length} documents from ${file.fileName}`,
+    });
+    publishSubmissionEvent(submissionId, {
+      stage: "parsing_documents",
+      status: "active",
+      fileName: file.fileName,
+      message: "Validating and indexing extracted documents",
+    });
+  }
+  await blob.uploadData(file.content, {
+    blobHTTPHeaders: { blobContentType: file.contentType },
+    metadata: {
+      fileid: fileId,
+      submissionid: submissionId,
+      sha256: file.sha256,
+      uploadedby: actor.userId,
+    },
+  });
+  const extractedFileDescriptors = [];
+  for (const [index, expandedFile] of expandedFiles.entries()) {
+    const expandedFileId = randomUUID();
+    const expandedBlobName =
+      `${submissionId}/source/${fileId}/expanded/` +
+      `${String(index + 1).padStart(2, "0")}-${expandedFileId}-${expandedFile.fileName}`;
+    const expandedBlob = submissions.getBlockBlobClient(expandedBlobName);
+    await expandedBlob.uploadData(expandedFile.content, {
+      blobHTTPHeaders: { blobContentType: expandedFile.contentType },
+      metadata: {
+        archivefileid: fileId,
+        fileid: expandedFileId,
+        submissionid: submissionId,
+        sha256: expandedFile.sha256,
+        uploadedby: actor.userId,
+      },
+    });
+    const expandedMetadata = {
+      submissionId,
+      fileId: expandedFileId,
+      fileName: expandedFile.fileName,
+      size: expandedFile.size,
+      contentType: expandedFile.contentType,
+      sha256: expandedFile.sha256,
+      blobName: expandedBlobName,
+      blobUrl: expandedBlob.url,
+      documentType: null,
+      state: "uploaded",
+      archiveFileId: fileId,
+      createdBy: actor,
+      createdAt: new Date().toISOString(),
+    };
+    await saveFileMetadata(submissions, expandedMetadata);
+    publishSubmissionEvent(submissionId, {
+      stage: "parsing_documents",
+      status: "complete",
+      fileId: expandedFileId,
+      fileName: expandedFile.fileName,
+      message: `Prepared ${expandedFile.fileName} for document extraction`,
+    });
+    extractedFileDescriptors.push({
+      fileId: expandedFileId,
+      fileName: expandedFile.fileName,
+      size: expandedFile.size,
+      contentType: expandedFile.contentType,
+      sha256: expandedFile.sha256,
+    });
+  }
+  await saveFileMetadata(submissions, {
+    submissionId,
+    fileId,
+    fileName: file.fileName,
+    size: file.size,
+    contentType: file.contentType,
+    sha256: file.sha256,
+    blobName,
+    blobUrl: blob.url,
+    includeInManifest: expandedFiles.length === 0,
+    state: expandedFiles.length > 0 ? "expanded_archive" : "uploaded",
+    documentType: file.documentType || null,
+    createdBy: actor,
+    createdAt: new Date().toISOString(),
+  });
+  sendJson(response, 201, {
+    fileId,
+    extractedFiles:
+      extractedFileDescriptors.length > 0
+        ? extractedFileDescriptors
+        : undefined,
+  });
+}
+
+async function handleClassify(request, response, submissionId, fileId) {
+  parseActor(request);
+  validateId(submissionId, "Submission ID");
+  validateId(fileId, "File ID");
+  const { submissions } = getBackend();
+  const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  let analysis = await readAnalysis(submissionId, fileId);
+  if (!analysis) {
+    if (metadata.state !== "processing") {
+      metadata.state = "processing";
+      await saveFileMetadata(submissions, metadata);
+      await sendIntakeRequest(metadata, fileId);
+      publishSubmissionEvent(submissionId, {
+        stage: "extracting_contents",
+        status: "active",
+        fileId,
+        fileName: metadata.fileName,
+        message: `Extracting contents from ${metadata.fileName} with Document Intelligence`,
+      });
+    }
+    analysis = await waitForAnalysis(submissionId, fileId);
+  }
+  const document = analysis.documents?.[0] ?? {};
+  const classifiedDocument = (analysis.documents ?? [])
+    .slice()
+    .sort((left, right) => Number(right.confidence ?? 0) - Number(left.confidence ?? 0))[0] ?? document;
+  metadata.documentType =
+    metadata.documentType ||
+    normalizeDocumentType(classifiedDocument.document_type);
+  metadata.confidence = Number(
+    classifiedDocument.confidence ?? analysis.confidence ?? 0,
+  );
+  metadata.state = statusFromAnalysis(analysis).state;
+  await saveFileMetadata(submissions, metadata);
+  publishSubmissionEvent(submissionId, {
+    stage: "classified",
+    status: "complete",
+    fileId,
+    fileName: metadata.fileName,
+    message: `Classified ${metadata.fileName} as ${metadata.documentType}`,
+    documentType: metadata.documentType,
+    confidence: metadata.confidence,
+  });
+  sendJson(response, 200, {
+    documentType: metadata.documentType,
+    confidence: metadata.confidence,
+  });
+}
+
+async function handleStatus(request, response, submissionId, fileId) {
+  parseActor(request);
+  validateId(submissionId, "Submission ID");
+  validateId(fileId, "File ID");
+  const { submissions } = getBackend();
+  const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  const analysis = await readAnalysis(submissionId, fileId);
+  if (!analysis) {
+    sendJson(response, 200, {
+      state: metadata.state === "failed" ? "failed" : "processing",
+      facts: [],
+      issues: [],
+      error: metadata.error,
+    });
+    return;
+  }
+  const status = statusFromAnalysis(analysis);
+  metadata.state = status.state;
+  metadata.facts = status.facts;
+  metadata.issues = status.issues;
+  await saveFileMetadata(submissions, metadata);
+  sendJson(response, 200, status);
+}
+
+async function handleDelete(request, response, submissionId, fileId) {
+  parseActor(request);
+  validateId(submissionId, "Submission ID");
+  validateId(fileId, "File ID");
+  const { submissions, results } = getBackend();
+  const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  await Promise.all([
+    submissions.deleteBlob(metadata.blobName, { deleteSnapshots: "include" }),
+    submissions.deleteBlob(fileMetadataBlobName(submissionId, fileId)),
+    ...(metadata.processingFiles ?? []).map((file) =>
+      submissions.deleteBlob(file.blobName, { deleteSnapshots: "include" }),
+    ),
+  ]);
+  for await (const blob of results.listBlobsFlat({
+    prefix: `submission-intake/${submissionId}/${fileId}/`,
+  })) {
+    await results.deleteBlob(blob.name, { deleteSnapshots: "include" });
+  }
+  response.writeHead(204);
+  response.end();
+}
+
+async function handlePatch(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const changes = await readJsonBody(request);
+  const { submissions } = getBackend();
+  let draft;
+  try {
+    draft = await downloadJson(submissions, draftBlobName(submissionId));
+  } catch (error) {
+    if (error?.statusCode === 404) throw new ApiError(404, "Submission was not found.");
+    throw error;
+  }
+  draft.treatyDetails = { ...draft.treatyDetails, ...changes };
+  draft.updatedAt = new Date().toISOString();
+  draft.lastEditedBy = actor;
+  await uploadJson(submissions, draftBlobName(submissionId), draft);
+  response.writeHead(204);
+  response.end();
+}
+
+async function handleSubmit(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const { submissions, sender } = getBackend();
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  const files = await listSubmissionFiles(submissions, submissionId);
+  if (files.length === 0) throw new ApiError(400, "The submission has no files.");
+  const now = new Date().toISOString();
+  const manifest = {
+    submissionId,
+    status: "intake",
+    submittedBy: actor,
+    submittedAt: now,
+    treatyDetails: draft.treatyDetails,
+    files: files.map((file) => ({
+      fileId: file.fileId,
+      fileName: file.fileName,
+      documentType: file.documentType,
+      contentType: file.contentType,
+      size: file.size,
+      sha256: file.sha256,
+      blobName: file.blobName,
+      blobUrl: file.blobUrl,
+      processingFiles: file.processingFiles,
+    })),
+  };
+  await uploadJson(submissions, `${submissionId}/manifest.json`, manifest);
+  const body = {
+    message_type: "submission.intake.request",
+    contract_version: "1.0",
+    batch_id: submissionId,
+    treaty_id: submissionId,
+    correlation_id: `${submissionId}:bundle`,
+    files: manifest.files.flatMap((file) =>
+      (file.processingFiles ?? [file]).map((processingFile) => ({
+        blob_url: processingFile.blobUrl,
+        file_name: processingFile.fileName,
+        content_type: processingFile.contentType,
+        sha256: processingFile.sha256,
+      })),
+    ),
+  };
+  await sender.sendMessages({
+    body: JSON.stringify(body),
+    contentType: "application/json",
+    correlationId: body.correlation_id,
+    messageId: `${submissionId}:bundle:intake`,
+    sessionId: submissionId,
+    subject: body.message_type,
+  });
+  publishSubmissionEvent(submissionId, {
+    stage: "bundle_submitted",
+    status: "complete",
+    message: `Submitted ${manifest.files.length} documents to the intake workflow`,
+  });
+  draft.status = "intake";
+  draft.submittedAt = now;
+  draft.submittedBy = actor;
+  draft.updatedAt = now;
+  await uploadJson(submissions, draftBlobName(submissionId), draft);
+  const hasIssues = files.some((file) => file.state === "needs_review");
+  sendJson(response, 200, {
+    status: hasIssues ? "intake_exception" : "intake",
+  });
+}
+
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function handleSubmissionApi(request, response, pathname) {
+  try {
+    if (request.method === "POST" && pathname === "/api/submissions") {
+      await handleCreate(request, response);
+      return true;
+    }
+    let match = /^\/api\/submissions\/([^/]+)\/files$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleUpload(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/classify$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleClassify(request, response, match[1], match[2]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/status$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleStatus(request, response, match[1], match[2]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
+    if (request.method === "DELETE" && match) {
+      await handleDelete(request, response, match[1], match[2]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)$/.exec(pathname);
+    if (request.method === "PATCH" && match) {
+      await handlePatch(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/submit$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleSubmit(request, response, match[1]);
+      return true;
+    }
+    return false;
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 500;
+    const message =
+      error instanceof ApiError
+        ? error.message
+        : "The submission service encountered an unexpected error.";
+    if (status === 500) console.error("Submission API failure", error);
+    sendJson(response, status, { error: message });
+    return true;
+  }
+}

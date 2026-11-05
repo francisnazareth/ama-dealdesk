@@ -3,6 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { BundleDropZone } from "./BundleDropZone";
 import { DocumentCard } from "./DocumentCard";
 import { SubmissionFooter } from "./SubmissionFooter";
+import { SubmissionActivity } from "./SubmissionActivity";
+import type { SubmissionService } from "./submissionService";
 import { TreatyDetailsPanel } from "./TreatyDetailsPanel";
 import {
   REQUIRED_DOCUMENT_TYPES,
@@ -26,8 +28,9 @@ export function NewSubmissionPage({
   onCancel,
   onDirtyChange,
   onSubmitted,
-}: NewSubmissionPageProps) {
-  const upload = useSubmissionUpload({ user: currentUser });
+  service,
+}: NewSubmissionPageProps & { service?: SubmissionService }) {
+  const upload = useSubmissionUpload({ user: currentUser, service });
   const dirty = upload.state.files.length > 0;
 
   useEffect(() => {
@@ -76,6 +79,9 @@ export function NewSubmissionPage({
     <div className="new-submission-page">
       <header className="page-header submission-page-header">
         <div>
+          <div className="submission-draft-id">
+            {upload.submissionId ? `Draft · ${upload.submissionId}` : "Creating draft..."}
+          </div>
           <h1>New submission</h1>
           <p>Upload the broker bundle. Our AI agents will classify, validate and prepare a draft for your review.</p>
         </div>
@@ -83,12 +89,27 @@ export function NewSubmissionPage({
           <ArrowLeft /> Cancel
         </button>
       </header>
+      {upload.creationError && (
+        <div className="submission-api-error" role="alert">
+          <div>
+            <strong>Draft creation failed.</strong>
+            <span>{upload.creationError}</span>
+          </div>
+          <button type="button" className="button secondary compact" onClick={upload.retryDraftCreation}>
+            Retry
+          </button>
+        </div>
+      )}
 
       <BundleDropZone
         onFiles={(files) => void upload.addFiles(files)}
         unassignedFiles={upload.filesByType.unassigned}
         onAssign={(file, documentType) => void upload.assignFile(file, documentType)}
         error={upload.errors.bundle ?? upload.errors.unassigned}
+      />
+      <SubmissionActivity
+        activities={upload.activities}
+        connected={upload.eventsConnected}
       />
 
       <div className="submission-work-area">

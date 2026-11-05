@@ -37,6 +37,9 @@ export interface SubmissionFile {
   localId: string;
   fileId?: string;
   file: File;
+  displayName?: string;
+  displaySize?: number;
+  retryable?: boolean;
   documentType: DocumentType;
   state: FileProcessingState;
   progress: number;
@@ -45,6 +48,15 @@ export interface SubmissionFile {
   issues: SubmissionIssue[];
   error?: string;
   hash?: string;
+  activity?: string;
+}
+
+export interface ExtractedUploadFile {
+  fileId: string;
+  fileName: string;
+  size: number;
+  contentType: string;
+  sha256: string;
 }
 
 export interface SubmissionState {
@@ -67,6 +79,20 @@ export interface SubmissionAuditRecord {
   fileHash?: string;
   agentName: string;
   agentVersion: string;
+}
+
+export interface SubmissionActivityEvent {
+  id: string;
+  type: "submission.activity" | "submission.connected";
+  submissionId: string;
+  timestamp: string;
+  stage?: string;
+  status?: "active" | "complete" | "error";
+  message?: string;
+  fileId?: string;
+  fileName?: string;
+  documentType?: DocumentType;
+  confidence?: number;
 }
 
 export interface SubmissionResult {

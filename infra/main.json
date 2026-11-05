@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "17201429254619600151"
+      "templateHash": "6197747745967792844"
     }
   },
   "parameters": {
@@ -474,16 +474,42 @@
         "publicNetworkAccess": "Enabled",
         "virtualNetworkSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('appServiceSubnetName'))]",
         "siteConfig": {
+          "appSettings": [
+            {
+              "name": "STORAGE_BLOB_ENDPOINT",
+              "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-05-01').primaryEndpoints.blob]"
+            },
+            {
+              "name": "SUBMISSIONS_CONTAINER_NAME",
+              "value": "[parameters('submissionsContainerName')]"
+            },
+            {
+              "name": "INTAKE_RESULTS_CONTAINER_NAME",
+              "value": "[parameters('intakeResultsContainerName')]"
+            },
+            {
+              "name": "SERVICE_BUS_NAMESPACE_FQDN",
+              "value": "[format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))]"
+            },
+            {
+              "name": "SERVICE_BUS_INPUT_QUEUE_NAME",
+              "value": "[parameters('submissionIntakeQueueName')]"
+            }
+          ],
           "alwaysOn": true,
           "ftpsState": "Disabled",
           "http20Enabled": true,
           "linuxFxVersion": "NODE|22-lts",
           "minTlsVersion": "1.2",
-          "vnetRouteAllEnabled": true
+          "vnetRouteAllEnabled": true,
+          "webSocketsEnabled": true
         }
       },
       "dependsOn": [
         "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]",
+        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
         "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
       ]
     },
@@ -1534,6 +1560,21 @@
       },
       "dependsOn": [
         "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
+      "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
         "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
       ]
     },

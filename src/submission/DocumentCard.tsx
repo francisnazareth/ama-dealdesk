@@ -43,6 +43,8 @@ function FileState({
   onRemove: () => void;
   onRetry: () => void;
 }) {
+  const fileName = file.displayName ?? file.file.name;
+  const fileSize = file.displaySize ?? file.file.size;
   return (
     <div className={`document-file state-${file.state}`}>
       <div className="document-file-heading">
@@ -54,10 +56,10 @@ function FileState({
           {file.state === "uploading" && <FileUp />}
         </span>
         <div>
-          <strong>{file.file.name}</strong>
-          <small>{formatSize(file.file.size)}</small>
+          <strong>{fileName}</strong>
+          <small>{formatSize(fileSize)}</small>
         </div>
-        <button type="button" onClick={onRemove} aria-label={`Remove ${file.file.name}`}>
+        <button type="button" onClick={onRemove} aria-label={`Remove ${fileName}`}>
           <X />
         </button>
       </div>
@@ -68,7 +70,7 @@ function FileState({
         </div>
       )}
       {file.state === "processing" && (
-        <p className="processing-copy"><LoaderCircle className="spin" /> Intake agent reading...</p>
+        <p className="processing-copy"><LoaderCircle className="spin" /> {file.activity ?? "Intake agent reading..."}</p>
       )}
       {(file.state === "ready" || file.state === "needs_review") && (
         <ul className="document-facts">
@@ -83,13 +85,17 @@ function FileState({
       {file.state === "failed" && (
         <div className="document-failure">
           <span>{file.error ?? "The file could not be processed."}</span>
-          <button type="button" className="button secondary compact" onClick={onRetry}>
-            <RotateCcw /> Retry
-          </button>
+          {file.retryable !== false ? (
+            <button type="button" className="button secondary compact" onClick={onRetry}>
+              <RotateCcw /> Retry
+            </button>
+          ) : (
+            <span>Remove this file and upload the bundle again.</span>
+          )}
         </div>
       )}
       <span className="sr-only" aria-live="polite">
-        {file.file.name} is {file.state.replace("_", " ")}
+        {fileName} is {file.state.replace("_", " ")}
       </span>
     </div>
   );

@@ -19,6 +19,8 @@ class ArchiveTests(unittest.TestCase):
             {
                 "submission/slip.pdf": b"pdf-content",
                 "schedule.xlsx": b"spreadsheet-content",
+                "losses.csv": b"year,loss\n2025,100",
+                "legacy.xls": b"legacy-spreadsheet-content",
             }
         )
 
@@ -31,7 +33,7 @@ class ArchiveTests(unittest.TestCase):
 
         self.assertEqual(
             [document.file_name for document in documents],
-            ["slip.pdf", "schedule.xlsx"],
+            ["slip.pdf", "schedule.xlsx", "losses.csv", "legacy.xls"],
         )
 
     def test_rejects_path_traversal(self) -> None:

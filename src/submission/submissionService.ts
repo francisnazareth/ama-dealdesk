@@ -1,7 +1,9 @@
 import { SESSION_STORAGE_KEY } from "../auth";
 import type {
   DocumentType,
+  ExtractedUploadFile,
   FileStatusResponse,
+  SubmissionActivityEvent,
   TreatyDetails,
 } from "./types";
 
@@ -12,7 +14,7 @@ export interface SubmissionService {
     file: File,
     documentType: DocumentType | undefined,
     onProgress: (progress: number) => void,
-  ): Promise<{ fileId: string }>;
+  ): Promise<{ fileId: string; extractedFiles?: ExtractedUploadFile[] }>;
   classifyFile(
     submissionId: string,
     fileId: string,
@@ -26,6 +28,10 @@ export interface SubmissionService {
   submitSubmission(
     submissionId: string,
   ): Promise<{ status: "intake" | "intake_exception" }>;
+  connectEvents?(
+    submissionId: string,
+    onEvent: (event: SubmissionActivityEvent) => void,
+  ): () => void;
 }
 
 interface MockFileRecord {
@@ -122,7 +128,7 @@ function inferDocumentType(name: string): {
   return { documentType: "unassigned", confidence: 0.55 };
 }
 
-export function createMockSubmissionService(): SubmissionService {
+export function createTestSubmissionService(): SubmissionService {
   const records = new Map<string, MockFileRecord>();
   return {
     async createSubmission() {
@@ -193,6 +199,13 @@ function requestHeaders(): HeadersInit {
 async function assertOk(response: Response): Promise<Response> {
   if (!response.ok) {
     const message = await response.text();
+    let apiError: unknown;
+    try {
+      apiError = (JSON.parse(message) as { error?: unknown }).error;
+    } catch {
+      apiError = undefined;
+    }
+    if (typeof apiError === "string") throw new Error(apiError);
     throw new Error(message || `Request failed with status ${response.status}.`);
   }
   return response;
@@ -224,7 +237,12 @@ export function createRealSubmissionService(): SubmissionService {
         });
         request.addEventListener("load", () => {
           if (request.status >= 200 && request.status < 300) {
-            resolve(JSON.parse(request.responseText) as { fileId: string });
+            resolve(
+              JSON.parse(request.responseText) as {
+                fileId: string;
+                extractedFiles?: ExtractedUploadFile[];
+              },
+            );
           } else {
             reject(new Error(request.responseText || `Upload failed with status ${request.status}.`));
           }
@@ -289,13 +307,49 @@ export function createRealSubmissionService(): SubmissionService {
         status: "intake" | "intake_exception";
       }>;
     },
+    connectEvents(submissionId, onEvent) {
+      let stopped = false;
+      let retryTimer: number | undefined;
+      let socket: WebSocket | undefined;
+      const connect = () => {
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        socket = new WebSocket(
+          `${protocol}//${window.location.host}/api/submissions/${encodeURIComponent(submissionId)}/events`,
+        );
+        socket.addEventListener("open", () => {
+          socket?.send(
+            JSON.stringify({
+              type: "authenticate",
+              session: localStorage.getItem(SESSION_STORAGE_KEY),
+            }),
+          );
+        });
+        socket.addEventListener("message", (message) => {
+          try {
+            const event = JSON.parse(String(message.data)) as SubmissionActivityEvent;
+            if (
+              event.submissionId === submissionId &&
+              (event.type === "submission.activity" ||
+                event.type === "submission.connected")
+            ) {
+              onEvent(event);
+            }
+          } catch {
+            // Ignore malformed frames from outside the submission protocol.
+          }
+        });
+        socket.addEventListener("close", () => {
+          if (!stopped) retryTimer = window.setTimeout(connect, 1500);
+        });
+      };
+      connect();
+      return () => {
+        stopped = true;
+        window.clearTimeout(retryTimer);
+        socket?.close();
+      };
+    },
   };
 }
 
-const mockSetting =
-  import.meta.env.VITE_MOCK_API ?? import.meta.env.MOCK_API ?? "true";
-
-export const submissionService =
-  mockSetting === "true"
-    ? createMockSubmissionService()
-    : createRealSubmissionService();
+export const submissionService = createRealSubmissionService();

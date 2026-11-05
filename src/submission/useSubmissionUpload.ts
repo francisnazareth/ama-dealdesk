@@ -16,6 +16,7 @@ import {
   EMPTY_TREATY_DETAILS,
   REQUIRED_DOCUMENT_TYPES,
   type DocumentType,
+  type SubmissionActivityEvent,
   type SubmissionAuditRecord,
   type SubmissionFile,
   type TreatyDetails,
@@ -52,12 +53,16 @@ export function useSubmissionUpload({
   service = submissionService,
 }: UseSubmissionUploadOptions) {
   const [state, dispatch] = useReducer(submissionReducer, initialSubmissionState);
+  const [submissionId, setSubmissionId] = useState("");
+  const [creationError, setCreationError] = useState("");
   const [details, setDetails] = useState<TreatyDetails>(() => EMPTY_TREATY_DETAILS(user));
   const [autoFilledFields, setAutoFilledFields] = useState<Set<TreatyField>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toasts, setToasts] = useState<SubmissionToast[]>([]);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [activities, setActivities] = useState<SubmissionActivityEvent[]>([]);
+  const [eventsConnected, setEventsConnected] = useState(false);
   const submissionIdRef = useRef<string>();
   const creationRef = useRef<Promise<string>>();
   const stateRef = useRef(state);
@@ -89,13 +94,96 @@ export function useSubmissionUpload({
   const ensureSubmission = useCallback(async () => {
     if (submissionIdRef.current) return submissionIdRef.current;
     if (!creationRef.current) {
-      creationRef.current = service.createSubmission().then(({ submissionId }) => {
-        submissionIdRef.current = submissionId;
-        return submissionId;
-      });
+      creationRef.current = service
+        .createSubmission()
+        .then(({ submissionId }) => {
+          submissionIdRef.current = submissionId;
+          setSubmissionId(submissionId);
+          setCreationError("");
+          return submissionId;
+        })
+        .catch((error: unknown) => {
+          creationRef.current = undefined;
+          throw error;
+        });
     }
     return creationRef.current;
   }, [service]);
+
+  useEffect(() => {
+    void ensureSubmission().catch((error) => {
+      setCreationError(
+        error instanceof Error ? error.message : "The draft could not be created.",
+      );
+    });
+  }, [ensureSubmission]);
+
+  useEffect(() => {
+    if (!submissionId || !service.connectEvents) return;
+    const disconnect = service.connectEvents(submissionId, (event) => {
+      if (event.type === "submission.connected") {
+        setEventsConnected(true);
+        return;
+      }
+      setActivities((current) =>
+        current.some((existing) => existing.id === event.id)
+          ? current
+          : [...current, event].slice(-24),
+      );
+      if (event.fileId && event.message) {
+        const matchingFile = stateRef.current.files.find(
+          (file) => file.fileId === event.fileId,
+        );
+        if (matchingFile) {
+          dispatch({
+            type: "update",
+            localId: matchingFile.localId,
+            changes: { activity: event.message },
+          });
+        }
+      }
+    });
+    return () => {
+      setEventsConnected(false);
+      disconnect();
+    };
+  }, [service, submissionId]);
+
+  const updateLocalActivity = useCallback(
+    (
+      id: string,
+      message: string,
+      status: SubmissionActivityEvent["status"],
+      fileName: string,
+    ) => {
+      const event: SubmissionActivityEvent = {
+        id,
+        type: "submission.activity",
+        submissionId: submissionIdRef.current ?? "",
+        timestamp: new Date().toISOString(),
+        stage: "uploading",
+        status,
+        message,
+        fileName,
+      };
+      setActivities((current) => {
+        const index = current.findIndex((item) => item.id === id);
+        return index < 0
+          ? [...current, event].slice(-24)
+          : current.map((item, itemIndex) => (itemIndex === index ? event : item));
+      });
+    },
+    [],
+  );
+
+  const retryDraftCreation = useCallback(() => {
+    setCreationError("");
+    void ensureSubmission().catch((error) => {
+      setCreationError(
+        error instanceof Error ? error.message : "The draft could not be created.",
+      );
+    });
+  }, [ensureSubmission]);
 
   const showToast = useCallback((message: string) => {
     const id = crypto.randomUUID();
@@ -170,6 +258,72 @@ export function useSubmissionUpload({
     [ensureSubmission, recordAudit, service],
   );
 
+  const classifyUploadedFile = useCallback(
+    async ({
+      localId,
+      fileId,
+      fileName,
+      hash,
+      target,
+    }: {
+      localId: string;
+      fileId: string;
+      fileName: string;
+      hash: string;
+      target?: DocumentType;
+    }) => {
+      try {
+        const submissionId = await ensureSubmission();
+        dispatch({
+          type: "update",
+          localId,
+          changes: { fileId, state: "processing", progress: 100 },
+        });
+        const classification = await service.classifyFile(submissionId, fileId);
+        const assignedType =
+          target ??
+          (classification.confidence >= 0.7
+            ? classification.documentType
+            : "unassigned");
+        dispatch({
+          type: "update",
+          localId,
+          changes: {
+            documentType: assignedType,
+            confidence: classification.confidence,
+          },
+        });
+        recordAudit(
+          `Classified ${fileName} as ${DOCUMENT_LABELS[classification.documentType]}`,
+          {
+            hash,
+            agentName: "Document Classification Agent",
+            agentVersion: "classifier-1.0",
+          },
+        );
+        showToast(
+          classification.confidence >= 0.7
+            ? `${fileName} → ${DOCUMENT_LABELS[classification.documentType]} (${Math.round(classification.confidence * 100)}% confidence)`
+            : `${fileName} → Unassigned (${Math.round(classification.confidence * 100)}% confidence)`,
+        );
+        if (assignedType !== "unassigned") {
+          await pollStatus(localId, fileId, hash);
+        }
+      } catch (error) {
+        dispatch({
+          type: "update",
+          localId,
+          changes: {
+            state: "failed",
+            error:
+              error instanceof Error ? error.message : "Classification failed.",
+          },
+        });
+      }
+    },
+    [ensureSubmission, pollStatus, recordAudit, service, showToast],
+  );
+
   const uploadOne = useCallback(
     async (file: File, target?: DocumentType) => {
       const validationError = validateFile(file, target);
@@ -196,8 +350,16 @@ export function useSubmissionUpload({
         progress: 0,
         facts: [],
         issues: [],
+        activity: `Uploading ${file.name}`,
       };
       dispatch({ type: "add", file: pending });
+      const uploadActivityId = `upload-${localId}`;
+      updateLocalActivity(
+        uploadActivityId,
+        `Uploading ${file.name} · 0%`,
+        "active",
+        file.name,
+      );
 
       try {
         const [submissionId, hash] = await Promise.all([
@@ -205,50 +367,79 @@ export function useSubmissionUpload({
           hashFile(file),
         ]);
         dispatch({ type: "update", localId, changes: { hash } });
-        const { fileId } = await service.uploadFile(
+        const { fileId, extractedFiles } = await service.uploadFile(
           submissionId,
           file,
           target,
-          (progress) =>
-            dispatch({ type: "update", localId, changes: { progress } }),
+          (progress) => {
+            dispatch({
+              type: "update",
+              localId,
+              changes: {
+                progress,
+                activity: `Uploading ${file.name} · ${progress}%`,
+              },
+            });
+            updateLocalActivity(
+              uploadActivityId,
+              `Uploading ${file.name} · ${progress}%`,
+              progress === 100 ? "complete" : "active",
+              file.name,
+            );
+          },
         );
         recordAudit(`Uploaded ${file.name}`, {
           hash,
           agentName: "Submission Intake Agent",
           agentVersion: "upload-1.0",
         });
-        const classification = await service.classifyFile(submissionId, fileId);
-        const assignedType =
-          target ??
-          (classification.confidence >= 0.7
-            ? classification.documentType
-            : "unassigned");
-        dispatch({
-          type: "update",
-          localId,
-          changes: {
+        if (extractedFiles?.length) {
+          dispatch({ type: "remove", localId });
+          const extractedUploads = extractedFiles.map((extractedFile) => {
+            const extractedLocalId = crypto.randomUUID();
+            dispatch({
+              type: "add",
+              file: {
+                localId: extractedLocalId,
+                fileId: extractedFile.fileId,
+                file,
+                displayName: extractedFile.fileName,
+                displaySize: extractedFile.size,
+                retryable: false,
+                documentType: target ?? "unassigned",
+                state: "processing",
+                progress: 100,
+                hash: extractedFile.sha256,
+                facts: [],
+                issues: [],
+                activity: `Parsing ${extractedFile.fileName}`,
+              },
+            });
+            recordAudit(
+              `Extracted ${extractedFile.fileName} from ${file.name}`,
+              {
+                hash: extractedFile.sha256,
+                agentName: "Submission Upload API",
+                agentVersion: "archive-1.0",
+              },
+            );
+            return classifyUploadedFile({
+              localId: extractedLocalId,
+              fileId: extractedFile.fileId,
+              fileName: extractedFile.fileName,
+              hash: extractedFile.sha256,
+              target,
+            });
+          });
+          await Promise.all(extractedUploads);
+        } else {
+          await classifyUploadedFile({
+            localId,
             fileId,
-            documentType: assignedType,
-            confidence: classification.confidence,
-            state: "processing",
-            progress: 100,
-          },
-        });
-        recordAudit(
-          `Classified ${file.name} as ${DOCUMENT_LABELS[classification.documentType]}`,
-          {
+            fileName: file.name,
             hash,
-            agentName: "Document Classification Agent",
-            agentVersion: "classifier-1.0",
-          },
-        );
-        showToast(
-          classification.confidence >= 0.7
-            ? `${file.name} → ${DOCUMENT_LABELS[classification.documentType]} (${Math.round(classification.confidence * 100)}% confidence)`
-            : `${file.name} → Unassigned (${Math.round(classification.confidence * 100)}% confidence)`,
-        );
-        if (assignedType !== "unassigned") {
-          await pollStatus(localId, fileId, hash);
+            target,
+          });
         }
       } catch (error) {
         dispatch({
@@ -263,10 +454,10 @@ export function useSubmissionUpload({
     },
     [
       ensureSubmission,
-      pollStatus,
+      classifyUploadedFile,
       recordAudit,
       service,
-      showToast,
+      updateLocalActivity,
       validateFile,
     ],
   );
@@ -416,11 +607,16 @@ export function useSubmissionUpload({
 
   return {
     state,
+    submissionId,
+    creationError,
+    retryDraftCreation,
     filesByType,
     details,
     autoFilledFields,
     errors,
     toasts,
+    activities,
+    eventsConnected,
     saving,
     submitting,
     satisfiedCount: satisfiedRequiredCount(state),

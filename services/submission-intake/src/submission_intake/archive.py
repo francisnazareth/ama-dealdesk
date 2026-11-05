@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 
 
 SUPPORTED_EXTENSIONS = {
+    ".csv",
     ".docx",
     ".html",
     ".jpeg",
@@ -16,6 +17,7 @@ SUPPORTED_EXTENSIONS = {
     ".pptx",
     ".tif",
     ".tiff",
+    ".xls",
     ".xlsx",
 }
 

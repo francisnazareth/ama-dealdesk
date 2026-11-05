@@ -2,6 +2,8 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { handleSubmissionApi } from "./server/submission-api.mjs";
+import { attachSubmissionWebSocketServer } from "./server/submission-websocket.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
@@ -17,8 +19,14 @@ const contentTypes = {
   ".webp": "image/webp",
 };
 
-createServer((request, response) => {
+const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+  if (pathname.startsWith("/api/")) {
+    if (await handleSubmissionApi(request, response, pathname)) return;
+    response.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+    response.end(JSON.stringify({ error: "API route not found." }));
+    return;
+  }
   const requestedPath = normalize(join(root, pathname));
   const assetPath = requestedPath.startsWith(root) && existsSync(requestedPath) && statSync(requestedPath).isFile()
     ? requestedPath
@@ -30,6 +38,10 @@ createServer((request, response) => {
     "X-Content-Type-Options": "nosniff",
   });
   createReadStream(assetPath).pipe(response);
-}).listen(port, () => {
+});
+
+attachSubmissionWebSocketServer(server);
+
+server.listen(port, () => {
   console.log(`Atlas Deal Desk listening on port ${port}`);
 });

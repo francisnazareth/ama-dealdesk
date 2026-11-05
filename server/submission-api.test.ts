@@ -1,0 +1,113 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createSubmissionId,
+  extractZipToTemp,
+  normalizeDocumentType,
+  publishSubmissionEvent,
+  safeFileName,
+  statusFromAnalysis,
+  subscribeToSubmissionEvents,
+  validateSerializedSession,
+  validateArchiveEntryName,
+} from "./submission-api.mjs";
+
+describe("submission API helpers", () => {
+  it("creates storage-safe, human-readable submission IDs", () => {
+    expect(createSubmissionId()).toMatch(/^SUB-\d{8}-[A-F0-9]{8}$/);
+  });
+
+  it("normalizes source file names and rejects an empty result", () => {
+    expect(safeFileName("../Broker: Slip?.docx")).toBe("Broker- Slip-.docx");
+    expect(() => safeFileName("...")).toThrow("file name is invalid");
+  });
+
+  it("maps intake agent document types to UI card types", () => {
+    expect(normalizeDocumentType("slip")).toBe("broker_slip");
+    expect(normalizeDocumentType("loss_run")).toBe("loss_triangles");
+    expect(normalizeDocumentType("other")).toBe("unassigned");
+  });
+
+  it("authenticates and publishes submission-scoped WebSocket events", () => {
+    expect(
+      validateSerializedSession(
+        JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@atlas.ch" }),
+      ),
+    ).toEqual({
+      userId: "usr-underwriter",
+      email: "maya.chen@atlas.ch",
+    });
+    expect(validateSerializedSession("{}")).toBeNull();
+
+    const send = vi.fn();
+    const unsubscribe = subscribeToSubmissionEvents("SUB-20261105-TEST0001", {
+      readyState: 1,
+      send,
+    });
+    publishSubmissionEvent("SUB-20261105-TEST0001", {
+      stage: "analysing",
+      status: "active",
+      message: "Analysing with Azure OpenAI",
+    });
+    expect(send).toHaveBeenCalledOnce();
+    expect(JSON.parse(send.mock.calls[0][0])).toMatchObject({
+      type: "submission.activity",
+      submissionId: "SUB-20261105-TEST0001",
+      stage: "analysing",
+    });
+    unsubscribe();
+  });
+
+  it("extracts supported ZIP entries through a temporary directory", async () => {
+    const archive = Buffer.from(
+      "UEsDBBQAAAAIALNhZV060mbSCwAAAAkAAAANAAAAZG9jcy9zbGlwLnBkZlMNcHHTLUktLgEAUEsDBBQAAAAIALNhZV0oz63QCwAAAAkAAAANAAAAZXhwb3N1cmUueGxzeKvIKa7QLUktLgEAUEsBAhQAFAAAAAgAs2FlXTrSZtILAAAACQAAAA0AAAAAAAAAAAAAAIABAAAAAGRvY3Mvc2xpcC5wZGZQSwECFAAUAAAACACzYWVdKM+t0AsAAAAJAAAADQAAAAAAAAAAAAAAgAE2AAAAZXhwb3N1cmUueGxzeFBLBQYAAAAAAgACAHYAAABsAAAAAAA=",
+      "base64",
+    );
+    const files = await extractZipToTemp(archive);
+    expect(files.map((file) => file.fileName)).toEqual([
+      "docs-slip.pdf",
+      "exposure.xlsx",
+    ]);
+    expect(files.every((file) => file.sha256.length === 64)).toBe(true);
+  });
+
+  it("rejects traversal, nested archives and unsupported entries", () => {
+    expect(() => validateArchiveEntryName("../slip.pdf")).toThrow("unsafe path");
+    expect(() => validateArchiveEntryName("nested/archive.zip")).toThrow(
+      "Nested archive",
+    );
+    expect(() => validateArchiveEntryName("script.exe")).toThrow(
+      "not a supported document type",
+    );
+  });
+
+  it("maps agent facts, issues and extracted fields to file status", () => {
+    expect(
+      statusFromAnalysis({
+        documents: [
+          {
+            facts: ["4 layers", "EUR 550m xs 50m"],
+            issues: ["Clause reference requires review"],
+            missing_fields: [],
+            extracted: {
+              cedent: "Rheinland Mutual Versicherung AG",
+              inceptionDate: "2027-01-01",
+            },
+          },
+        ],
+      }),
+    ).toEqual({
+      state: "needs_review",
+      facts: ["4 layers", "EUR 550m xs 50m"],
+      issues: [
+        {
+          severity: "warning",
+          message: "Clause reference requires review",
+        },
+      ],
+      extracted: {
+        cedent: "Rheinland Mutual Versicherung AG",
+        inceptionDate: "2027-01-01",
+      },
+    });
+  });
+});

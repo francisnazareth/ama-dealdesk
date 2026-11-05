@@ -1,0 +1,42 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string);
+}
+
+export function validateSerializedSession(
+  serialized: string,
+): { userId: string; email: string } | null;
+export function subscribeToSubmissionEvents(
+  submissionId: string,
+  socket: { readyState: number; send(message: string): void },
+): () => void;
+export function publishSubmissionEvent(
+  submissionId: string,
+  event: Record<string, unknown>,
+): void;
+export function createSubmissionId(): string;
+export function safeFileName(value: string): string;
+export function validateArchiveEntryName(value: string): string;
+export function extractZipToTemp(content: Buffer): Promise<
+  Array<{
+    fileName: string;
+    content: Buffer;
+    contentType: string;
+    sha256: string;
+    size: number;
+  }>
+>;
+export function normalizeDocumentType(agentType: string): string;
+export function statusFromAnalysis(analysis: unknown): {
+  state: "ready" | "needs_review";
+  facts: string[];
+  issues: Array<{ severity: "warning"; message: string }>;
+  extracted?: Record<string, string | null>;
+};
+export function handleSubmissionApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  pathname: string,
+): Promise<boolean>;

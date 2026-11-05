@@ -22,9 +22,19 @@ Return only one JSON object with this exact shape:
   "documents": [
     {
       "file_name": "string",
-      "document_type": "submission_form | slip | exposure_schedule | loss_run | wording | financial_statement | correspondence | other",
+      "document_type": "broker_slip | exposure_schedule | loss_triangles | cat_model_outputs | supporting | other",
       "summary": "string",
       "confidence": 0.0,
+      "facts": ["two to four concise extracted facts"],
+      "issues": ["specific validation or data-quality issue"],
+      "extracted": {
+        "cedent": "string or null",
+        "broker": "string or null",
+        "umr": "string or null",
+        "lineOfBusiness": "Property Cat | Specialty | Casualty | null",
+        "inceptionDate": "YYYY-MM-DD or null",
+        "quoteDeadline": "YYYY-MM-DD or null"
+      },
       "missing_fields": ["string"],
       "evidence_refs": ["string"]
     }
@@ -40,6 +50,17 @@ Return only one JSON object with this exact shape:
 
 Rules:
 - Keep all confidence values between 0 and 1.
+- Return two to four concise facts that are directly supported by the document.
+- Put material anomalies, threshold breaches, missing values, and ambiguities in issues.
+- Populate extracted only for values supported by a broker slip or submission form. Use null
+  for unavailable values and use ISO YYYY-MM-DD dates.
+- Classify placement slips and treaty submission forms as broker_slip.
+- Classify TIV schedules and exposure bordereaux as exposure_schedule.
+- Classify event listings, paid/incurred development data, and loss runs as loss_triangles.
+- Classify vendor model exports, EP curves, AAL, layer loss costs, and run metadata as
+  cat_model_outputs.
+- Classify wordings, correspondence, financial statements, and other relevant evidence as
+  supporting.
 - Preserve the supplied batch_id, treaty_id, file names, and evidence references.
 - Treat missing mandatory treaty identity, period, limits, attachment, currency, exposure,
   or loss-history information as requiring human review.

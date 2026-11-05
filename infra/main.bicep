@@ -303,12 +303,35 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
     publicNetworkAccess: 'Enabled'
     virtualNetworkSubnetId: appServiceSubnet.id
     siteConfig: {
+      appSettings: [
+        {
+          name: 'STORAGE_BLOB_ENDPOINT'
+          value: storageAccount.properties.primaryEndpoints.blob
+        }
+        {
+          name: 'SUBMISSIONS_CONTAINER_NAME'
+          value: submissionsContainerName
+        }
+        {
+          name: 'INTAKE_RESULTS_CONTAINER_NAME'
+          value: intakeResultsContainerName
+        }
+        {
+          name: 'SERVICE_BUS_NAMESPACE_FQDN'
+          value: '${serviceBusNamespace.name}.servicebus.windows.net'
+        }
+        {
+          name: 'SERVICE_BUS_INPUT_QUEUE_NAME'
+          value: submissionIntakeQueue.name
+        }
+      ]
       alwaysOn: true
       ftpsState: 'Disabled'
       http20Enabled: true
       linuxFxVersion: 'NODE|22-lts'
       minTlsVersion: '1.2'
       vnetRouteAllEnabled: true
+      webSocketsEnabled: true
     }
   }
 }
@@ -1222,6 +1245,19 @@ resource storageBlobDataContributorAssignment 'Microsoft.Authorization/roleAssig
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
       storageBlobDataContributorRoleDefinitionId
+    )
+  }
+}
+
+resource webAppSubmissionIntakeSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(submissionIntakeQueue.id, webApp.id, serviceBusDataSenderRoleDefinitionId)
+  scope: submissionIntakeQueue
+  properties: {
+    principalId: webApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      serviceBusDataSenderRoleDefinitionId
     )
   }
 }
