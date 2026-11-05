@@ -146,7 +146,7 @@ describe("submission API helpers", () => {
             missing_fields: [],
             extracted: {
               cedent: "Rheinland Mutual Versicherung AG",
-              lineOfBusiness: "Property Cat",
+              lineOfBusiness: "Property",
               inceptionDate: "2027-01-01",
             },
           },
@@ -159,13 +159,57 @@ describe("submission API helpers", () => {
         {
           severity: "warning",
           message: "Clause reference requires review",
+          evidenceRefs: [],
         },
       ],
       extracted: {
         cedent: "Rheinland Mutual Versicherung AG",
-        lineOfBusiness: "Property",
+        lineOfBusiness: "Property Cat",
         inceptionDate: "2027-01-01",
       },
     });
+  });
+
+  it("targets and severity-ranks cross-document findings", () => {
+    const status = statusFromAnalysis(
+      {
+        documents: [
+          {
+            file_name: "schedule.xlsx",
+            facts: ["TIV EUR 434bn"],
+            issues: [
+              {
+                severity: "warning",
+                message: "Bavaria TIV increased 14.3%",
+                evidence_refs: ["schedule-ref"],
+              },
+            ],
+            missing_fields: [],
+          },
+          {
+            file_name: "model.xlsx",
+            facts: ["Model B insured value EUR 431.8bn"],
+            issues: [],
+            missing_fields: [],
+          },
+        ],
+        cross_document_checks: [
+          {
+            status: "critical",
+            message: "Model B covers EUR 2,200m less than the exposure schedule",
+            affected_files: ["schedule.xlsx", "model.xlsx"],
+            evidence_refs: ["schedule-ref", "model-ref"],
+          },
+        ],
+      },
+      "schedule.xlsx",
+    );
+
+    expect(status.facts).toEqual(["TIV EUR 434bn"]);
+    expect(status.issues.map((issue) => issue.severity)).toEqual([
+      "critical",
+      "warning",
+    ]);
+    expect(status.issues[0].message).toContain("EUR 2,200m less");
   });
 });

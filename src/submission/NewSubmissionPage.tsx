@@ -161,6 +161,7 @@ export function NewSubmissionPage({
             helperText="Additional correspondence, wordings and evidence"
             files={upload.filesByType.supporting}
             collapsible
+            notices={upload.missingDocuments}
             error={upload.errors.supporting}
             onFiles={(files, target) => void upload.addFiles(files, target)}
             onRemove={(file) => void upload.removeFile(file)}

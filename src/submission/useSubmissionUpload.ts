@@ -66,6 +66,7 @@ function restoreFile(saved: SavedSubmissionFile): SubmissionFile {
     issues: saved.issues,
     error: saved.error,
     hash: saved.sha256,
+    provenance: saved.provenance,
     activity:
       saved.state === "processing"
         ? `Resuming processing for ${saved.fileName}`
@@ -89,6 +90,7 @@ export function useSubmissionUpload({
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [activities, setActivities] = useState<SubmissionActivityEvent[]>([]);
+  const [missingDocuments, setMissingDocuments] = useState<string[]>([]);
   const [eventsConnected, setEventsConnected] = useState(false);
   const submissionIdRef = useRef<string | undefined>(existingSubmissionId);
   const creationRef = useRef<Promise<string>>();
@@ -105,6 +107,8 @@ export function useSubmissionUpload({
         hash?: string;
         agentName?: string;
         agentVersion?: string;
+        modelDeployment?: string;
+        extractionMethod?: "azure_document_intelligence" | "spreadsheet_cached_values";
       },
     ) => {
       auditRef.current.push({
@@ -114,6 +118,8 @@ export function useSubmissionUpload({
         fileHash: options?.hash,
         agentName: options?.agentName ?? "Atlas Workbench",
         agentVersion: options?.agentVersion ?? "web-1.0",
+        modelDeployment: options?.modelDeployment,
+        extractionMethod: options?.extractionMethod,
       });
     },
     [user.name],
@@ -153,6 +159,7 @@ export function useSubmissionUpload({
           type: "hydrate",
           files: draft.files.map(restoreFile),
         });
+        setMissingDocuments(draft.missingDocuments ?? []);
       } else {
         await ensureSubmission();
       }
@@ -192,7 +199,17 @@ export function useSubmissionUpload({
           dispatch({
             type: "update",
             localId: matchingFile.localId,
-            changes: { activity: event.message },
+            changes: {
+              activity: event.message,
+              provenance: {
+                ...matchingFile.provenance,
+                agentName: event.agentName,
+                agentVersion: event.agentVersion,
+                modelDeployment: event.modelDeployment,
+                fileHash: event.fileHash,
+                extractionMethod: event.extractionMethod,
+              },
+            },
           });
         }
       }
@@ -284,6 +301,7 @@ export function useSubmissionUpload({
             facts: status.facts,
             issues: status.issues,
             error: status.error,
+            provenance: status.provenance,
           },
         });
         if (status.extracted) {
@@ -299,7 +317,9 @@ export function useSubmissionUpload({
         recordAudit(`Intake processing completed with state ${status.state}`, {
           hash,
           agentName: "Submission Intake Agent",
-          agentVersion: "intake-1.0",
+          agentVersion: status.provenance?.agentVersion ?? "intake-2.0",
+          modelDeployment: status.provenance?.modelDeployment,
+          extractionMethod: status.provenance?.extractionMethod,
         });
         return;
       }
@@ -518,15 +538,73 @@ export function useSubmissionUpload({
                 agentVersion: "archive-1.0",
               },
             );
-            return classifyUploadedFile({
-              localId: extractedLocalId,
-              fileId: extractedFile.fileId,
-              fileName: extractedFile.fileName,
-              hash: extractedFile.sha256,
-              target,
-            });
+            return { extractedFile, localId: extractedLocalId };
           });
-          await Promise.all(extractedUploads);
+          if (service.classifyBundle) {
+            try {
+              const bundle = await service.classifyBundle(
+                submissionId,
+                fileId,
+                extractedFiles.map((extractedFile) => extractedFile.fileId),
+              );
+              setMissingDocuments(bundle.missingDocuments);
+              await Promise.all(
+                bundle.files.map(async (classification) => {
+                  const extracted = extractedUploads.find(
+                    (item) =>
+                      item.extractedFile.fileId === classification.fileId,
+                  );
+                  if (!extracted) return;
+                  const documentType =
+                    target ??
+                    (classification.confidence >= 0.7
+                      ? classification.documentType
+                      : "unassigned");
+                  dispatch({
+                    type: "update",
+                    localId: extracted.localId,
+                    changes: {
+                      documentType,
+                      confidence: classification.confidence,
+                    },
+                  });
+                  if (documentType !== "unassigned") {
+                    await pollStatus(
+                      extracted.localId,
+                      classification.fileId,
+                      extracted.extractedFile.sha256,
+                    );
+                  }
+                }),
+              );
+            } catch (error) {
+              extractedUploads.forEach(({ localId: extractedLocalId }) => {
+                dispatch({
+                  type: "update",
+                  localId: extractedLocalId,
+                  changes: {
+                    state: "failed",
+                    error:
+                      error instanceof Error
+                        ? error.message
+                        : "Bundle classification failed.",
+                  },
+                });
+              });
+            }
+          } else {
+            await Promise.all(
+              extractedUploads.map(({ extractedFile, localId: extractedLocalId }) =>
+                classifyUploadedFile({
+                  localId: extractedLocalId,
+                  fileId: extractedFile.fileId,
+                  fileName: extractedFile.fileName,
+                  hash: extractedFile.sha256,
+                  target,
+                }),
+              ),
+            );
+          }
         } else {
           await classifyUploadedFile({
             localId,
@@ -550,6 +628,7 @@ export function useSubmissionUpload({
     [
       ensureSubmission,
       classifyUploadedFile,
+      pollStatus,
       recordAudit,
       service,
       updateLocalActivity,
@@ -748,6 +827,7 @@ export function useSubmissionUpload({
     errors,
     toasts,
     activities,
+    missingDocuments,
     eventsConnected,
     saving,
     submitting,

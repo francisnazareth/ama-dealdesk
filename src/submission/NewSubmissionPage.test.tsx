@@ -94,9 +94,10 @@ describe("NewSubmissionPage", () => {
     expect(inputs[0].value).toBe("Rheinland Mutual Versicherung AG");
     expect(inputs[1].value).toBe("Meridian Re Brokers Ltd");
     expect(inputs[2].value).toBe("B9999MRB2701234");
-    expect(inputs[3].value).toBe("2027-01-01");
-    expect(inputs[4].value).toBe("2026-12-01");
+    expect(inputs[3].value).toBe("1 Jan 2027");
+    expect(inputs[4].value).toBe("1 Dec 2026");
     expect(container.querySelectorAll(".treaty-form em")).toHaveLength(6);
+    expect(container.querySelectorAll(".required-tag")).toHaveLength(0);
 
     await act(async () => root.unmount());
   });
@@ -108,6 +109,18 @@ describe("NewSubmissionPage", () => {
       loss: "loss_triangles",
       model: "cat_model_outputs",
     } as const;
+    const classifyBundle = vi.fn(async (
+      _submissionId: string,
+      _archiveFileId: string,
+      fileIds: string[],
+    ) => ({
+      files: fileIds.map((fileId) => ({
+        fileId,
+        documentType: documentTypes[fileId as keyof typeof documentTypes],
+        confidence: 0.98,
+      })),
+      missingDocuments: ["Underwriting guidelines statement"],
+    }));
     const service: SubmissionService = {
       async createSubmission() {
         return { submissionId: "SUB-20261105-ZIPTEST1" };
@@ -137,6 +150,7 @@ describe("NewSubmissionPage", () => {
           confidence: 0.98,
         };
       },
+      classifyBundle,
       async getFileStatus(_submissionId, fileId) {
         return {
           state: fileId === "slip" ? "ready" : "needs_review",
@@ -144,7 +158,22 @@ describe("NewSubmissionPage", () => {
           issues:
             fileId === "slip"
               ? []
-              : [{ severity: "warning", message: `${fileId} requires review` }],
+              : fileId === "exposure"
+                ? [
+                    {
+                      severity: "info",
+                      message: "Regional split supplied",
+                    },
+                    {
+                      severity: "critical",
+                      message: "Bavaria TIV increased 14.3%",
+                    },
+                    {
+                      severity: "warning",
+                      message: "Flood-zone data is missing",
+                    },
+                  ]
+                : [{ severity: "warning", message: `${fileId} requires review` }],
           extracted:
             fileId === "slip"
               ? {
@@ -199,7 +228,24 @@ describe("NewSubmissionPage", () => {
       expect(container.textContent).toContain("exposure.xlsx");
       expect(container.textContent).toContain("loss.xlsx");
       expect(container.textContent).toContain("model.xlsx");
+      expect(container.textContent).toContain("Underwriting guidelines statement");
     });
+    expect(classifyBundle).toHaveBeenCalledOnce();
+    expect(classifyBundle).toHaveBeenCalledWith(
+      "SUB-20261105-ZIPTEST1",
+      "archive",
+      ["slip", "exposure", "loss", "model"],
+    );
+    const issuesButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.includes("View all 3 issues"),
+    );
+    expect(issuesButton).toBeDefined();
+    expect(container.textContent!.indexOf("Bavaria TIV increased 14.3%")).toBeLessThan(
+      container.textContent!.indexOf("Flood-zone data is missing"),
+    );
+    expect(container.textContent).not.toContain("Regional split supplied");
+    await act(async () => issuesButton!.click());
+    expect(container.textContent).toContain("Regional split supplied");
     await act(async () => root.unmount());
   });
 
@@ -274,7 +320,7 @@ describe("NewSubmissionPage", () => {
     expect(container.textContent).toContain("Validating and extracting documents");
     expect(container.textContent).toContain("Sample Broker Slip.docx");
     expect(container.textContent).toContain(
-      "Extracting contents with Document Intelligence",
+      "Extracting contents from Sample Broker Slip.docx with Document Intelligence",
     );
     expect(
       container.querySelector('[aria-label="Upload the whole broker bundle"]'),
@@ -405,7 +451,7 @@ describe("NewSubmissionPage", () => {
           treatyDetails: {
             cedent: "Saved Mutual",
             broker: "Saved Broker",
-            lineOfBusiness: "Property",
+            lineOfBusiness: "Property Cat",
             inceptionDate: "2027-01-01",
           },
           fileCount: 1,

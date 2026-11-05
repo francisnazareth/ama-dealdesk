@@ -23,6 +23,18 @@ export interface SubmissionService {
     submissionId: string,
     fileId: string,
   ): Promise<{ documentType: DocumentType; confidence: number }>;
+  classifyBundle?(
+    submissionId: string,
+    archiveFileId: string,
+    fileIds: string[],
+  ): Promise<{
+    files: Array<{
+      fileId: string;
+      documentType: DocumentType;
+      confidence: number;
+    }>;
+    missingDocuments: string[];
+  }>;
   getFileStatus(submissionId: string, fileId: string): Promise<FileStatusResponse>;
   assignFileType(
     submissionId: string,
@@ -73,7 +85,7 @@ const demoResults: Record<
       cedent: "Rheinland Mutual Versicherung AG",
       broker: "Meridian Re Brokers Ltd",
       umr: "B9999MRB2701234",
-      lineOfBusiness: "Property",
+      lineOfBusiness: "Property Cat",
       inceptionDate: "2027-01-01",
       quoteDeadline: "2026-12-01",
     },
@@ -179,6 +191,16 @@ export function createTestSubmissionService(): SubmissionService {
       const record = records.get(fileId);
       if (!record) throw new Error("Uploaded file was not found.");
       return inferDocumentType(record.file.name);
+    },
+    async classifyBundle(_submissionId, _archiveFileId, fileIds) {
+      return {
+        files: fileIds.map((fileId) => ({
+          fileId,
+          documentType: "unassigned",
+          confidence: 0.55,
+        })),
+        missingDocuments: [],
+      };
     },
     async getFileStatus(_submissionId, fileId) {
       const record = records.get(fileId);
@@ -312,6 +334,30 @@ export function createRealSubmissionService(): SubmissionService {
       return response.json() as Promise<{
         documentType: DocumentType;
         confidence: number;
+      }>;
+    },
+    async classifyBundle(submissionId, archiveFileId, fileIds) {
+      const response = await assertOk(
+        await fetch(
+          `/api/submissions/${submissionId}/files/${archiveFileId}/classify-bundle`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              ...requestHeaders(),
+            },
+            body: JSON.stringify({ fileIds }),
+          },
+        ),
+      );
+      return response.json() as Promise<{
+        files: Array<{
+          fileId: string;
+          documentType: DocumentType;
+          confidence: number;
+        }>;
+        missingDocuments: string[];
       }>;
     },
     async getFileStatus(submissionId, fileId) {

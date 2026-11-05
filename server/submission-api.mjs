@@ -468,7 +468,12 @@ async function readAnalysis(submissionId, batchId) {
   return downloadJson(results, analysisBlobName(submissionId, batchId));
 }
 
-async function waitForAnalysis(submissionId, batchId, timeoutMilliseconds = 180000) {
+async function waitForAnalysis(
+  submissionId,
+  batchId,
+  files = [],
+  timeoutMilliseconds = 180000,
+) {
   const deadline = Date.now() + timeoutMilliseconds;
   let extractionObserved = false;
   while (Date.now() < deadline) {
@@ -476,23 +481,46 @@ async function waitForAnalysis(submissionId, batchId, timeoutMilliseconds = 1800
     if (analysis) return analysis;
     if (!extractionObserved) {
       const { results } = getBackend();
+      let extractionCount = 0;
       for await (const _blob of results.listBlobsFlat({
         prefix: `submission-intake/${submissionId}/${batchId}/extractions/`,
       })) {
+        extractionCount += 1;
+      }
+      if (extractionCount >= Math.max(files.length, 1)) {
         extractionObserved = true;
-        publishSubmissionEvent(submissionId, {
-          stage: "contents_extracted",
-          status: "complete",
-          fileId: batchId,
-          message: "Document Intelligence extraction complete",
-        });
-        publishSubmissionEvent(submissionId, {
-          stage: "analysing",
-          status: "active",
-          fileId: batchId,
-          message: "Analysing extracted content with Azure OpenAI",
-        });
-        break;
+        for (const file of files) {
+          const spreadsheet = [".csv", ".xls", ".xlsx"].includes(
+            extensionOf(file.fileName),
+          );
+          const provenance = {
+            agentName: "Atlas Submission Intake Agent",
+            agentVersion: "intake-2.0",
+            modelDeployment: process.env.FOUNDRY_MODEL_DEPLOYMENT_NAME,
+            fileHash: file.sha256,
+            extractionMethod: spreadsheet
+              ? "spreadsheet_cached_values"
+              : "azure_document_intelligence",
+          };
+          publishSubmissionEvent(submissionId, {
+            stage: "contents_extracted",
+            status: "complete",
+            fileId: file.fileId,
+            fileName: file.fileName,
+            message: spreadsheet
+              ? "Cached spreadsheet values loaded"
+              : "Document Intelligence extraction complete",
+            ...provenance,
+          });
+          publishSubmissionEvent(submissionId, {
+            stage: "analysing",
+            status: "active",
+            fileId: file.fileId,
+            fileName: file.fileName,
+            message: "Analysing extracted content with Azure OpenAI",
+            ...provenance,
+          });
+        }
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -504,16 +532,64 @@ export function normalizeDocumentType(agentType) {
   return DOCUMENT_TYPE_MAP[agentType] ?? "unassigned";
 }
 
-export function statusFromAnalysis(analysis) {
-  const documents = analysis.documents ?? [];
-  const issues = [
-    ...documents.flatMap((document) => document.issues ?? []),
+function issueSeverity(issue) {
+  const severity = typeof issue === "object" ? issue.severity : "warning";
+  return ["critical", "warning", "info"].includes(severity)
+    ? severity
+    : severity === "error"
+      ? "critical"
+      : "warning";
+}
+
+function issueMessage(issue) {
+  return typeof issue === "string" ? issue : issue?.message;
+}
+
+export function statusFromAnalysis(analysis, fileName) {
+  const allDocuments = analysis.documents ?? [];
+  const documents = fileName
+    ? allDocuments.filter((document) => document.file_name === fileName)
+    : allDocuments;
+  const crossDocumentIssues = (analysis.cross_document_checks ?? [])
+    .filter(
+      (check) =>
+        check.status !== "pass" &&
+        (!fileName || check.affected_files?.includes(fileName)),
+    )
+    .map((check) => ({
+      severity: check.status === "critical" ? "critical" : "warning",
+      message: check.message,
+      evidenceRefs: check.evidence_refs ?? [],
+    }));
+  const allIssues = [
+    ...documents.flatMap((document) =>
+      (document.issues ?? [])
+        .map((issue) => ({
+          severity: issueSeverity(issue),
+          message: issueMessage(issue),
+          evidenceRefs:
+            typeof issue === "object" ? issue.evidence_refs ?? [] : [],
+        }))
+        .filter((issue) => issue.message),
+    ),
     ...documents.flatMap((document) =>
       (document.missing_fields ?? []).map(
-        (field) => `${document.file_name ?? "Document"}: missing or unclear ${field}`,
+        (field) => ({
+          severity: "warning",
+          message: `${document.file_name ?? "Document"}: missing or unclear ${field}`,
+          evidenceRefs: document.evidence_refs ?? [],
+        }),
       ),
     ),
-  ].map((message) => ({ severity: "warning", message }));
+    ...crossDocumentIssues,
+  ];
+  const issues = Array.from(
+    new Map(allIssues.map((issue) => [issue.message, issue])).values(),
+  ).sort(
+    (left, right) =>
+      ["critical", "warning", "info"].indexOf(left.severity) -
+      ["critical", "warning", "info"].indexOf(right.severity),
+  );
   const facts = documents
     .flatMap((document) =>
       document.facts?.length
@@ -527,8 +603,8 @@ export function statusFromAnalysis(analysis) {
     for (const [field, value] of Object.entries(document.extracted ?? {})) {
       if (value !== null && value !== "" && values[field] === undefined) {
         values[field] =
-          field === "lineOfBusiness" && value === "Property Cat"
-            ? "Property"
+          field === "lineOfBusiness" && value === "Property"
+            ? "Property Cat"
             : value;
       }
 
@@ -536,7 +612,9 @@ export function statusFromAnalysis(analysis) {
     return values;
   }, {});
   return {
-    state: issues.length > 0 ? "needs_review" : "ready",
+    state: issues.some((issue) => issue.severity !== "info")
+      ? "needs_review"
+      : "ready",
     facts,
     issues,
     extracted: Object.keys(extracted).length > 0 ? extracted : undefined,
@@ -602,6 +680,7 @@ export function toSavedFile(metadata) {
     facts: metadata.facts ?? [],
     issues: metadata.issues ?? [],
     error: metadata.error,
+    provenance: metadata.provenance,
   };
 }
 
@@ -609,8 +688,8 @@ function normalizeTreatyDetails(details = {}) {
   return {
     ...details,
     lineOfBusiness:
-      details.lineOfBusiness === "Property Cat"
-        ? "Property"
+      details.lineOfBusiness === "Property"
+        ? "Property Cat"
         : details.lineOfBusiness,
   };
 }
@@ -667,6 +746,7 @@ async function handleGetDraft(request, response, submissionId) {
     createdAt: draft.createdAt,
     updatedAt: draft.updatedAt,
     files: files.map(toSavedFile),
+    missingDocuments: draft.missingDocuments ?? [],
   });
 }
 
@@ -796,6 +876,7 @@ async function handleUpload(request, response, submissionId) {
       size: expandedFile.size,
       contentType: expandedFile.contentType,
       sha256: expandedFile.sha256,
+      blobUrl: expandedBlob.url,
     });
   }
   await saveFileMetadata(submissions, {
@@ -808,6 +889,8 @@ async function handleUpload(request, response, submissionId) {
     blobName,
     blobUrl: blob.url,
     includeInManifest: expandedFiles.length === 0,
+    processingFiles:
+      expandedFiles.length > 0 ? extractedFileDescriptors : undefined,
     state: expandedFiles.length > 0 ? "expanded_archive" : "uploaded",
     documentType: file.documentType || null,
     createdBy: actor,
@@ -829,11 +912,13 @@ async function handleClassify(request, response, submissionId, fileId) {
   const { submissions } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
   assertFileAccess(metadata, actor);
-  let analysis = await readAnalysis(submissionId, fileId);
+  const analysisBatchId = metadata.analysisBatchId ?? fileId;
+  let analysis = await readAnalysis(submissionId, analysisBatchId);
   if (!analysis) {
     if (metadata.state !== "processing") {
       metadata.state = "processing";
       await saveFileMetadata(submissions, metadata);
+      metadata.analysisBatchId = fileId;
       await sendIntakeRequest(metadata, fileId);
       publishSubmissionEvent(submissionId, {
         stage: "extracting_contents",
@@ -843,7 +928,11 @@ async function handleClassify(request, response, submissionId, fileId) {
         message: `Extracting contents from ${metadata.fileName} with Document Intelligence`,
       });
     }
-    analysis = await waitForAnalysis(submissionId, fileId);
+    analysis = await waitForAnalysis(
+      submissionId,
+      analysisBatchId,
+      [metadata],
+    );
   }
   const document = analysis.documents?.[0] ?? {};
   const classifiedDocument = (analysis.documents ?? [])
@@ -855,8 +944,30 @@ async function handleClassify(request, response, submissionId, fileId) {
   metadata.confidence = Number(
     classifiedDocument.confidence ?? analysis.confidence ?? 0,
   );
-  metadata.state = statusFromAnalysis(analysis).state;
+  metadata.state = statusFromAnalysis(analysis, metadata.fileName).state;
+  metadata.provenance = {
+    agentName: analysis.agent_name ?? "Atlas Submission Intake Agent",
+    agentVersion: analysis.agent_version ?? "intake-1.0",
+    modelDeployment: analysis.model_deployment,
+    fileHash: metadata.sha256,
+    extractionMethod: [".csv", ".xls", ".xlsx"].includes(
+      extensionOf(metadata.fileName),
+    )
+      ? "spreadsheet_cached_values"
+      : "azure_document_intelligence",
+  };
   await saveFileMetadata(submissions, metadata);
+  publishSubmissionEvent(submissionId, {
+    stage: "contents_extracted",
+    status: "complete",
+    fileId,
+    fileName: metadata.fileName,
+    message:
+      metadata.provenance.extractionMethod === "spreadsheet_cached_values"
+        ? "Cached spreadsheet values loaded"
+        : "Document Intelligence extraction complete",
+    ...metadata.provenance,
+  });
   publishSubmissionEvent(submissionId, {
     stage: "classified",
     status: "complete",
@@ -865,10 +976,153 @@ async function handleClassify(request, response, submissionId, fileId) {
     message: `Classified ${metadata.fileName} as ${metadata.documentType}`,
     documentType: metadata.documentType,
     confidence: metadata.confidence,
+    ...metadata.provenance,
   });
   sendJson(response, 200, {
     documentType: metadata.documentType,
     confidence: metadata.confidence,
+  });
+}
+
+async function handleClassifyBundle(
+  request,
+  response,
+  submissionId,
+  archiveFileId,
+) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  validateId(archiveFileId, "Archive file ID");
+  const { submissions } = getBackend();
+  const archiveMetadata = await getFileMetadata(
+    submissions,
+    submissionId,
+    archiveFileId,
+  );
+  assertFileAccess(archiveMetadata, actor);
+  if (!Array.isArray(archiveMetadata.processingFiles)) {
+    throw new ApiError(400, "The file is not an expanded bundle.");
+  }
+  const requested = await readJsonBody(request);
+  const requestedIds = new Set(requested.fileIds ?? []);
+  const descriptors = archiveMetadata.processingFiles.filter(
+    (file) => requestedIds.size === 0 || requestedIds.has(file.fileId),
+  );
+  if (descriptors.length === 0 || descriptors.length !== requestedIds.size) {
+    throw new ApiError(400, "Choose valid files from the expanded bundle.");
+  }
+  const files = await Promise.all(
+    descriptors.map((file) =>
+      getFileMetadata(submissions, submissionId, file.fileId),
+    ),
+  );
+  for (const file of files) {
+    assertFileAccess(file, actor);
+    file.state = "processing";
+    file.analysisBatchId = archiveFileId;
+    await saveFileMetadata(submissions, file);
+    publishSubmissionEvent(submissionId, {
+      stage: "extracting_contents",
+      status: "active",
+      fileId: file.fileId,
+      fileName: file.fileName,
+      message: [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName))
+        ? `Reading cached spreadsheet values from ${file.fileName}`
+        : `Extracting contents from ${file.fileName} with Document Intelligence`,
+      fileHash: file.sha256,
+    });
+  }
+
+  let analysis = await readAnalysis(submissionId, archiveFileId);
+  if (!analysis) {
+    if (archiveMetadata.state !== "processing") {
+      archiveMetadata.state = "processing";
+      await saveFileMetadata(submissions, archiveMetadata);
+      await sendIntakeRequest(archiveMetadata, archiveFileId);
+    }
+    analysis = await waitForAnalysis(
+      submissionId,
+      archiveFileId,
+      files,
+    );
+  }
+
+  const results = [];
+  for (const file of files) {
+    const document = (analysis.documents ?? []).find(
+      (candidate) => candidate.file_name === file.fileName,
+    );
+    if (!document) {
+      throw new ApiError(
+        502,
+        `The intake agent omitted ${file.fileName} from the bundle analysis.`,
+      );
+    }
+    const status = statusFromAnalysis(analysis, file.fileName);
+    file.documentType = normalizeDocumentType(document.document_type);
+    file.confidence = Number(document.confidence ?? analysis.confidence ?? 0);
+    file.state = status.state;
+    file.facts = status.facts;
+    file.issues = status.issues;
+    file.provenance = {
+      agentName: analysis.agent_name ?? "Atlas Submission Intake Agent",
+      agentVersion: analysis.agent_version ?? "intake-2.0",
+      modelDeployment: analysis.model_deployment,
+      fileHash: file.sha256,
+      extractionMethod: [".csv", ".xls", ".xlsx"].includes(
+        extensionOf(file.fileName),
+      )
+        ? "spreadsheet_cached_values"
+        : "azure_document_intelligence",
+    };
+    await saveFileMetadata(submissions, file);
+    publishSubmissionEvent(submissionId, {
+      stage: "contents_extracted",
+      status: "complete",
+      fileId: file.fileId,
+      fileName: file.fileName,
+      message:
+        file.provenance.extractionMethod === "spreadsheet_cached_values"
+          ? "Cached spreadsheet values loaded"
+          : "Document Intelligence extraction complete",
+      ...file.provenance,
+    });
+    publishSubmissionEvent(submissionId, {
+      stage: "classified",
+      status: "complete",
+      fileId: file.fileId,
+      fileName: file.fileName,
+      message: `Classified ${file.fileName} as ${file.documentType}`,
+      documentType: file.documentType,
+      confidence: file.confidence,
+      ...file.provenance,
+    });
+    results.push({
+      fileId: file.fileId,
+      documentType: file.documentType,
+      confidence: file.confidence,
+    });
+  }
+
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
+  draft.missingDocuments = analysis.missing_documents ?? [];
+  draft.crossDocumentChecks = analysis.cross_document_checks ?? [];
+  draft.updatedAt = new Date().toISOString();
+  await uploadJson(submissions, draftBlobName(submissionId), draft);
+  archiveMetadata.state = "bundle_classified";
+  await saveFileMetadata(submissions, archiveMetadata);
+  publishSubmissionEvent(submissionId, {
+    stage: "reconciling_bundle",
+    status: "complete",
+    message: "Cross-document reconciliation complete",
+    agentName: analysis.agent_name,
+    agentVersion: analysis.agent_version,
+    modelDeployment: analysis.model_deployment,
+  });
+  sendJson(response, 200, {
+    files: results,
+    missingDocuments: draft.missingDocuments,
   });
 }
 
@@ -879,22 +1133,29 @@ async function handleStatus(request, response, submissionId, fileId) {
   const { submissions } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
   assertFileAccess(metadata, actor);
-  const analysis = await readAnalysis(submissionId, fileId);
+  const analysis = await readAnalysis(
+    submissionId,
+    metadata.analysisBatchId ?? fileId,
+  );
   if (!analysis) {
     sendJson(response, 200, {
       state: metadata.state === "failed" ? "failed" : "processing",
       facts: [],
       issues: [],
       error: metadata.error,
+      provenance: metadata.provenance,
     });
     return;
   }
-  const status = statusFromAnalysis(analysis);
+  const status = statusFromAnalysis(analysis, metadata.fileName);
   metadata.state = status.state;
   metadata.facts = status.facts;
   metadata.issues = status.issues;
   await saveFileMetadata(submissions, metadata);
-  sendJson(response, 200, status);
+  sendJson(response, 200, {
+    ...status,
+    provenance: metadata.provenance,
+  });
 }
 
 async function handleDelete(request, response, submissionId, fileId) {
@@ -1065,6 +1326,11 @@ export async function handleSubmissionApi(request, response, pathname) {
     match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/classify$/.exec(pathname);
     if (request.method === "POST" && match) {
       await handleClassify(request, response, match[1], match[2]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/classify-bundle$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleClassifyBundle(request, response, match[1], match[2]);
       return true;
     }
     match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/status$/.exec(pathname);

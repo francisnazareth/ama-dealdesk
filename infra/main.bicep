@@ -40,6 +40,9 @@ param applicationInsightsName string
 @description('Existing Azure Container Registry name.')
 param containerRegistryName string
 
+@description('Existing user-assigned identity federated to the GitHub Actions main-branch workflow.')
+param githubDeploymentIdentityName string = 'ama-dealdesk-ada-id-0bca'
+
 @description('Existing Azure Service Bus Standard namespace name.')
 param serviceBusNamespaceName string
 
@@ -165,6 +168,8 @@ var cognitiveServicesUserRoleDefinitionId = 'a97b65f3-24c7-4388-baec-2e87135dc90
 var foundryUserRoleDefinitionId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 var cosmosDataContributorRoleDefinitionId = '00000000-0000-0000-0000-000000000002'
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
+var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
+var containerAppsContributorRoleDefinitionId = '358470bc-b998-42bd-ab17-a7e34c199c0f'
 var serviceBusDataSenderRoleDefinitionId = '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'
 var serviceBusDataReceiverRoleDefinitionId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
 
@@ -612,6 +617,10 @@ resource submissionIntakePullIdentity 'Microsoft.ManagedIdentity/userAssignedIde
   tags: tags
 }
 
+resource githubDeploymentIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = {
+  name: githubDeploymentIdentityName
+}
+
 resource orchestratorAcrPullAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(containerRegistry.id, orchestratorPullIdentity.id, acrPullRoleDefinitionId)
   scope: containerRegistry
@@ -629,6 +638,16 @@ resource submissionIntakeAcrPullAssignment 'Microsoft.Authorization/roleAssignme
     principalId: submissionIntakePullIdentity.properties.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleDefinitionId)
+  }
+}
+
+resource githubDeploymentAcrPushAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(containerRegistry.id, githubDeploymentIdentity.id, acrPushRoleDefinitionId)
+  scope: containerRegistry
+  properties: {
+    principalId: githubDeploymentIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPushRoleDefinitionId)
   }
 }
 
@@ -904,6 +923,23 @@ resource submissionIntakeContainerApp 'Microsoft.App/containerApps@2025-01-01' =
   dependsOn: [
     submissionIntakeAcrPullAssignment
   ]
+}
+
+resource githubDeploymentIntakeContributorAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(
+    submissionIntakeContainerApp.id,
+    githubDeploymentIdentity.id,
+    containerAppsContributorRoleDefinitionId
+  )
+  scope: submissionIntakeContainerApp
+  properties: {
+    principalId: githubDeploymentIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      containerAppsContributorRoleDefinitionId
+    )
+  }
 }
 
 resource webAppDiagnosticSettings 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {

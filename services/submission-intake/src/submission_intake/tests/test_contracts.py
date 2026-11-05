@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from contracts import (
     BlobReference,
+    IntakeAgentAnalysis,
     SubmissionIntakeRequest,
     parse_submission_intake_request,
 )
@@ -98,6 +99,59 @@ class ContractTests(unittest.TestCase):
                     "unexpected": True,
                 }
             )
+
+    def test_validates_severity_ranked_cross_document_analysis(self) -> None:
+        analysis = IntakeAgentAnalysis.model_validate(
+            {
+                "batch_id": "batch-1",
+                "treaty_id": "treaty-1",
+                "documents": [
+                    {
+                        "file_name": "schedule.xlsx",
+                        "document_type": "exposure_schedule",
+                        "summary": "Exposure schedule",
+                        "confidence": 0.99,
+                        "facts": ["TIV EUR 434,000m"],
+                        "issues": [
+                            {
+                                "severity": "critical",
+                                "message": "Bavaria TIV increased 14.3%",
+                                "category": "threshold",
+                                "evidence_refs": ["schedule-ref"],
+                            }
+                        ],
+                        "extracted": None,
+                        "missing_fields": [],
+                        "evidence_refs": ["schedule-ref"],
+                    }
+                ],
+                "cross_document_checks": [
+                    {
+                        "check_type": "modelled_values",
+                        "status": "warning",
+                        "message": "Model B covers EUR 2,200m less",
+                        "affected_files": ["schedule.xlsx", "model.xlsx"],
+                        "evidence_refs": ["schedule-ref", "model-ref"],
+                    }
+                ],
+                "bundle_complete": False,
+                "missing_documents": ["Underwriting guidelines statement"],
+                "contradictions": [],
+                "needs_human_review": True,
+                "review_reasons": ["Material exposure movement"],
+                "confidence": 0.98,
+                "agent_name": "Atlas Submission Intake Agent",
+                "agent_version": "intake-2.0",
+                "model_deployment": "gpt-6.1-sol",
+                "contract_version": "1.0",
+            }
+        )
+
+        self.assertEqual(analysis.documents[0].issues[0].severity, "critical")
+        self.assertEqual(
+            analysis.cross_document_checks[0].check_type,
+            "modelled_values",
+        )
 
 
 if __name__ == "__main__":

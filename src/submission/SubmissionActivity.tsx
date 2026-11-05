@@ -53,9 +53,9 @@ function fileStepLabel(activity: SubmissionActivityEvent) {
     case "parsing_documents":
       return "Prepared for document extraction";
     case "extracting_contents":
-      return "Extracting contents with Document Intelligence";
+      return activity.message ?? "Extracting document contents";
     case "contents_extracted":
-      return "Document Intelligence extraction complete";
+      return activity.message ?? "Content extraction complete";
     case "analysing":
       return "Analysing extracted content with Azure OpenAI";
     case "classified":
@@ -65,6 +65,17 @@ function fileStepLabel(activity: SubmissionActivityEvent) {
     default:
       return activity.message ?? "Processing document";
   }
+}
+
+function elapsedTime(activities: SubmissionActivityEvent[]): string {
+  const times = activities
+    .map((activity) => new Date(activity.timestamp).getTime())
+    .filter(Number.isFinite);
+  if (times.length < 2) return "under 1s";
+  const seconds = Math.max(1, Math.round((Math.max(...times) - Math.min(...times)) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return minutes > 0 ? `${minutes}m ${remainder}s` : `${seconds}s`;
 }
 
 export function SubmissionActivity({
@@ -127,6 +138,7 @@ export function SubmissionActivity({
     rootStages.get("extracting_archive"),
   ].filter((event): event is SubmissionActivityEvent => Boolean(event));
   const submittedEvent = rootStages.get("bundle_submitted");
+  const reconciliationEvent = rootStages.get("reconciling_bundle");
   const processingComplete =
     files.length > 0 && files.every((file) => file.status === "complete");
 
@@ -154,7 +166,7 @@ export function SubmissionActivity({
             <strong>Submission processing</strong>
             <span>
               {processingComplete
-                ? `${files.length} ${files.length === 1 ? "document" : "documents"} processed`
+                ? `${files.length} ${files.length === 1 ? "document" : "documents"} processed in ${elapsedTime(activities)}${expanded ? "" : " · View log"}`
                 : "Live updates from the upload API and intake agent"}
             </span>
           </div>
@@ -208,6 +220,21 @@ export function SubmissionActivity({
                                   {event.confidence !== undefined &&
                                     ` · ${Math.round(event.confidence * 100)}% confidence`}
                                 </small>
+                                {(event.agentName ||
+                                  event.agentVersion ||
+                                  event.modelDeployment ||
+                                  event.fileHash) && (
+                                  <small className="activity-provenance">
+                                    {[
+                                      event.agentName,
+                                      event.agentVersion,
+                                      event.modelDeployment,
+                                      event.fileHash
+                                        ? `SHA-256 ${event.fileHash.slice(0, 12)}…`
+                                        : undefined,
+                                    ].filter(Boolean).join(" · ")}
+                                  </small>
+                                )}
                               </div>
                             </li>
                           ))}
@@ -216,6 +243,22 @@ export function SubmissionActivity({
                     </li>
                   ))}
                 </ol>
+              )}
+              {reconciliationEvent && (
+                <li className="activity-node activity-complete">
+                  <span className="activity-marker">{statusIcon("complete")}</span>
+                  <div className="activity-copy">
+                    <strong>{reconciliationEvent.message}</strong>
+                    <small>{eventTime(reconciliationEvent)}</small>
+                    <small className="activity-provenance">
+                      {[
+                        reconciliationEvent.agentName,
+                        reconciliationEvent.agentVersion,
+                        reconciliationEvent.modelDeployment,
+                      ].filter(Boolean).join(" · ")}
+                    </small>
+                  </div>
+                </li>
               )}
             </div>
           </li>

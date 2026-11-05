@@ -12,6 +12,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      INTAKE_IMAGE: acrdealdeskswe.azurecr.io/submission-intake:${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v5
@@ -22,6 +24,14 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
       - name: Install dependencies
         run: npm ci
 
@@ -30,6 +40,14 @@ jobs:
           npm run lint
           npm test
           npm run build
+
+      - name: Validate submission intake worker
+        working-directory: services/submission-intake/src/submission_intake
+        env:
+          PYTHONPATH: .
+        run: |
+          uv sync --frozen
+          uv run pytest tests
 
       - name: Create deployment package
         run: |
@@ -49,6 +67,15 @@ jobs:
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_A7CA8CEDE2E14CA7AE0DBD0F3CB79BE1 }}
           subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_566C0F270B9947248538D99795B99E20 }}
 
+      - name: Build immutable submission intake image
+        run: |
+          az acr login --name acrdealdeskswe
+          docker build \
+            --tag "${INTAKE_IMAGE}" \
+            --file services/submission-intake/src/submission_intake/Dockerfile \
+            services/submission-intake/src/submission_intake
+          docker push "${INTAKE_IMAGE}"
+
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
@@ -56,3 +83,39 @@ jobs:
           app-name: ama-dealdesk-adafc151
           slot-name: Production
           package: deploy
+
+      - name: Deploy submission intake worker
+        run: |
+          az containerapp update \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-intake-01 \
+            --image "${INTAKE_IMAGE}" \
+            --output none
+
+      - name: Verify submission intake revision
+        run: |
+          deployed_image="$(az containerapp show \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-intake-01 \
+            --query "properties.template.containers[0].image" \
+            --output tsv)"
+          if [ "${deployed_image}" != "${INTAKE_IMAGE}" ]; then
+            echo "Expected ${INTAKE_IMAGE}, but Container Apps reports ${deployed_image}."
+            exit 1
+          fi
+
+          active_revision="$(az containerapp revision list \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-intake-01 \
+            --query "[?properties.active && properties.template.containers[0].image=='${INTAKE_IMAGE}'] | [0].name" \
+            --output tsv)"
+          if [ -z "${active_revision}" ]; then
+            echo "No active revision uses ${INTAKE_IMAGE}."
+            exit 1
+          fi
+
+          az containerapp revision list \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-intake-01 \
+            --query "[?properties.active].{name:name,health:properties.healthState,running:properties.runningState,image:properties.template.containers[0].image}" \
+            --output table

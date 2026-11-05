@@ -530,7 +530,7 @@ function PricingView({ treaty }: { treaty: TreatySubmission }) {
           <div className="assumption-list">
             <label><span>{t("Cat model expected loss")}</span><div><input defaultValue="3.64" /><em>%</em></div><small>AIR Touchstone 2026.1 · linked</small></label>
             <label><span>{t("Cost of capital")}</span><div><input defaultValue="11.50" /><em>%</em></div><small>10.0–13.0%</small></label>
-            <label><span>{t("Target return period")}</span><div><input defaultValue="250" /><em>yrs</em></div><small>Property</small></label>
+            <label><span>{t("Target return period")}</span><div><input defaultValue="250" /><em>yrs</em></div><small>Property Cat</small></label>
             <label><span>{t("Expense ratio")}</span><div><input defaultValue="8.20" /><em>%</em></div><small>FY27</small></label>
           </div>
         </section>
@@ -614,7 +614,7 @@ function TermsView({ treaty }: { treaty: TreatySubmission }) {
           <div className="review-stat info"><MessageSquareText /><div><strong>{t("4 redlines")}</strong><span>{t("Compared with prior-year wording")}</span></div></div>
           <div className="divider" />
           <h3>{t("Agent rationale")}</h3>
-          <p>Clause selection is based on treaty type, DACH territorial scope and approved Property wording rules. Final wording requires explicit underwriter sign-off.</p>
+          <p>Clause selection is based on treaty type, DACH territorial scope and approved Property Cat wording rules. Final wording requires explicit underwriter sign-off.</p>
           <button className="button secondary full">{t("Review unresolved items")}</button>
         </aside>
       </div>
@@ -1036,7 +1036,7 @@ export default function App() {
       insured: "Rheinland Mutual",
       broker: "Meridian Re Brokers",
       territory: "Germany",
-      peril: "Property",
+      peril: "Property Cat",
       structure: "EUR 550m xs 50m",
       owner: result.details.assignedUnderwriter || currentUser.name,
       status: result.needsReviewCount > 0 ? "Intake exception" : "Pricing review",
@@ -1066,14 +1066,25 @@ export default function App() {
       actor: record.agentName,
       actorType: record.agentName === "Atlas Workbench" ? "Human" : "Agent",
       action: record.what,
-      detail: `Performed by ${record.who}.`,
+      detail: [
+        `Performed by ${record.who}.`,
+        record.modelDeployment
+          ? `Model deployment: ${record.modelDeployment}.`
+          : "",
+        record.fileHash ? `File SHA-256: ${record.fileHash}.` : "",
+        record.extractionMethod
+          ? `Extraction: ${record.extractionMethod}.`
+          : "",
+      ].filter(Boolean).join(" "),
       timestamp: new Date(record.when).toLocaleString("en-GB", {
         day: "2-digit",
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
       }),
-      modelVersion: record.agentVersion,
+      modelVersion: record.modelDeployment
+        ? `${record.agentVersion} · ${record.modelDeployment}`
+        : record.agentVersion,
       fileHash: record.fileHash,
       agentName: record.agentName,
       agentVersion: record.agentVersion,

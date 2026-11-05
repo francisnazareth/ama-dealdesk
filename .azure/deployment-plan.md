@@ -576,6 +576,49 @@ destructive replacement, but no deletion is performed during preparation or vali
 
 **Status:** Validated.
 
+### GitHub Actions Release Readiness
+
+**Prepared:** 2026-11-05
+
+- The user selected GitHub Actions rather than a direct deployment from this session.
+- The main-branch workflow now validates both the Node application and the Python intake worker.
+- The workflow builds `submission-intake:${GITHUB_SHA}` in `acrdealdeskswe` so each release uses
+  an immutable worker image.
+- It deploys the self-contained App Service package, updates
+  `aca-ama-dealdesk-intake-01` to the matching worker image, and reports the active revision.
+- Workflow YAML parsing, 31 Vitest tests, 15 intake-worker tests, ESLint, TypeScript/Vite
+  production build, Node syntax checks, Python compilation, and lockfile validation pass locally.
+- No Azure deployment was executed from this session. Live E2E verification remains pending
+  until the GitHub Actions run completes.
+
+#### GitHub Actions RBAC Update Validation
+
+- [x] Core Bicep validation
+- [x] Bicep lint
+- [x] Azure Policy review
+- [x] Static least-privilege RBAC review
+- [x] Application and intake-worker builds and tests
+
+**Validation proof (2026-11-05):**
+
+- Official Bicep validation helper: `OVERALL: PASS`.
+- Bicep compilation and ARM resource-group validation: Pass.
+- Structured `FullResourcePayloads` what-if: 2 Create, 45 Modify, 19 NoChange,
+  9 Ignore, 3 Unsupported, and zero resource deletions.
+- The only resource creates are the approved deployment-identity assignments:
+  registry-scoped `AcrPush` and intake-app-scoped `Container Apps Contributor`.
+- Bicep lint: Pass with no diagnostics.
+- Azure Policy review: the same three Defender-managed assignments remain; none applies to
+  these two RBAC assignments.
+- Static RBAC review: no subscription- or resource-group-scoped role was introduced.
+- Application validation: 31 Vitest tests, 15 intake-worker tests, ESLint, TypeScript/Vite
+  production build, Node syntax checks, Python compilation, workflow YAML parsing, and
+  lockfile validation pass.
+- The approved deterministic assignments were applied and verified live:
+  `AcrPush` at registry scope and `Container Apps Contributor` at the intake-app scope.
+
+**Status:** Validated.
+
 ---
 
 ## 14. Container Apps Deployment Verification
@@ -1038,3 +1081,25 @@ the migration identity resource-group-wide permissions.
   `https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net`.
 
 **Status:** Deployed.
+
+### Demo Feedback Update Validation
+
+- [x] All validation checks pass
+  - [x] Core validation (Azure CLI, authentication, Bicep build, ARM validation, and what-if)
+  - [x] Bicep linting
+  - [x] Azure Policy validation
+
+**Validation proof (2026-11-05):**
+
+- Shared Bicep validation helper: Pass.
+- Structured `FullResourcePayloads` what-if: zero resource deletions; 45 Modify,
+  19 NoChange, 9 Ignore, and 3 Unsupported.
+- The helper's human-readable `Delete: 72` count is the known property-line parsing artifact,
+  not a resource deletion count.
+- Bicep lint: Pass.
+- Azure Policy review: three existing Defender-managed assignments; no policy blocker applies
+  to this application-only deployment.
+- Application validation: 31 Vitest tests, 15 intake-worker tests, ESLint, TypeScript/Vite
+  production build, and Node syntax checks all pass.
+
+**Status:** Validated.

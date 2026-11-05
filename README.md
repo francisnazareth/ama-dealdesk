@@ -40,6 +40,10 @@ The App Service deployment artifact is self-contained. The GitHub Actions workfl
 dependencies. Keep these files together because the Node entry point imports the submission API
 and WebSocket handlers from `server/`.
 
+The same workflow validates the Python intake-worker tests, builds an immutable ACR image tagged
+with the Git commit SHA, deploys the App Service package, updates
+`aca-ama-dealdesk-intake-01` to that image, and reports the active Container App revision.
+
 ## Demo sign-in
 
 Use any valid `@atlas.ch` email address with any non-empty password. Unlisted addresses receive a synthetic Treaty Underwriter profile. The predefined accounts below retain their role-specific access:
@@ -92,6 +96,12 @@ Submission drafts, source documents, file metadata, and manifests are stored und
 submission-scoped prefix in private Blob Storage. The API publishes Blob-reference messages
 to Service Bus for the private Submission Intake Container App, which uses Document
 Intelligence and Microsoft Foundry. See [Architecture](docs/architecture.md).
+
+ZIP children are classified as one bundle. The intake worker extracts PDF and Word content
+with Azure Document Intelligence, reads XLSX/XLS/CSV values directly (including cached
+formula results), and then makes one Foundry call that first classifies each document and
+then performs cross-document reconciliation. Findings retain severity, evidence references,
+agent/version, model deployment, extraction method, and file hash provenance.
 
 Drafts are auto-saved and scoped to their creating user. Meaningful auto-saved drafts and
 drafts explicitly saved with **Save and close** appear in the submission queue with a Draft

@@ -576,6 +576,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .activity-step > .activity-marker { width: 16px; height: 16px; }
 .activity-step > .activity-marker svg { width: 10px; }
 .activity-step .activity-copy > span { font-size: 8px; }
+.activity-copy .activity-provenance { color: #78889a; font-size: 7px; line-height: 1.35; }
 .submission-work-area { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: start; gap: 18px; margin-top: 18px; }
 .document-card-grid { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .document-card { min-width: 0; height: 390px; display: flex; flex-direction: column; padding: 16px; border: 1px solid var(--border); border-radius: 9px; background: white; box-shadow: var(--shadow); }
@@ -599,7 +600,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .document-file { min-height: 0; display: flex; flex: 1; flex-direction: column; overflow: hidden; padding: 12px; border: 1px solid #dfe5ec; border-radius: 8px; background: #fafbfd; }
 .document-file + .document-file, .card-drop-target + .document-file { margin-top: 8px; }
 .document-file.state-ready { border-color: #a9dbc9; background: var(--green-soft); }
-.document-file.state-needs_review { border-color: #e7c77f; background: var(--amber-soft); }
+.document-file.state-needs_review { border-color: #e7c77f; background: #fff; }
 .document-file.state-failed { border-color: #e6aeb2; background: var(--red-soft); }
 .document-file-heading { display: grid; grid-template-columns: 25px minmax(0, 1fr) 25px; align-items: center; gap: 8px; }
 .document-file-heading > span { color: #6b8199; }
@@ -622,10 +623,22 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .processing-copy svg { width: 14px; }
 .spin { animation: submission-spin 1s linear infinite; }
 @keyframes submission-spin { to { transform: rotate(360deg); } }
-.document-facts, .document-issues { margin: 10px 0 0; padding-left: 17px; color: #506072; font-size: 8px; line-height: 1.55; }
+.document-fact-section { margin-top: 12px; }
+.document-fact-section > strong, .document-issue-section > strong { color: #344154; font-size: 8px; text-transform: uppercase; letter-spacing: .04em; }
+.document-facts, .document-issues { margin: 6px 0 0; padding-left: 17px; color: #506072; font-size: 8px; line-height: 1.55; }
 .document-facts li::marker { color: var(--green); }
-.document-issues { padding: 9px 9px 9px 24px; border-radius: 6px; background: rgba(255,255,255,.55); color: #805a16; }
+.document-issue-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e8ebef; }
+.document-issues { display: flex; flex-direction: column; gap: 6px; padding: 0; list-style: none; }
+.document-issues li { padding: 7px 8px; border-left: 3px solid #d59b28; border-radius: 4px; background: var(--amber-soft); color: #704e10; }
+.document-issues li.issue-critical { border-left-color: var(--red); background: var(--red-soft); color: #8c2931; }
+.document-issues li.issue-info { border-left-color: var(--blue); background: var(--blue-soft); color: #285d9c; }
+.document-issues li span { display: block; margin-bottom: 2px; font-size: 7px; font-weight: 800; text-transform: uppercase; }
 .document-issues li + li { margin-top: 4px; }
+.issue-toggle { margin-top: 7px; padding: 0; border: 0; background: transparent; color: var(--blue); font-size: 8px; font-weight: 700; }
+.supporting-missing-notice { display: flex; gap: 9px; margin-top: 10px; padding: 10px; border: 1px solid #e7c77f; border-radius: 7px; background: var(--amber-soft); color: #704e10; font-size: 8px; }
+.supporting-missing-notice > svg { width: 16px; flex: 0 0 16px; }
+.supporting-missing-notice strong { font-size: 9px; }
+.supporting-missing-notice ul { margin: 5px 0 0; padding-left: 15px; }
 .document-failure { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--red); font-size: 9px; }
 .document-failure span { flex: 1; }
 .document-failure svg { width: 13px; }

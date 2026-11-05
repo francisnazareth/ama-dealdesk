@@ -17,15 +17,26 @@ export type FileProcessingState =
   | "missing";
 
 export interface SubmissionIssue {
-  severity: "warning" | "error";
+  severity: "critical" | "warning" | "info";
   message: string;
+  evidenceRefs?: string[];
+}
+
+export interface ProcessingProvenance {
+  agentName?: string;
+  agentVersion?: string;
+  modelDeployment?: string;
+  fileHash?: string;
+  extractionMethod?:
+    | "azure_document_intelligence"
+    | "spreadsheet_cached_values";
 }
 
 export interface TreatyDetails {
   cedent: string;
   broker: string;
   umr: string;
-  lineOfBusiness: "Property" | "Specialty" | "Casualty" | "";
+  lineOfBusiness: "Property Cat" | "Specialty" | "Casualty" | "";
   inceptionDate: string;
   quoteDeadline: string;
   assignedUnderwriter: string;
@@ -49,6 +60,7 @@ export interface SubmissionFile {
   error?: string;
   hash?: string;
   activity?: string;
+  provenance?: ProcessingProvenance;
 }
 
 export interface ExtractedUploadFile {
@@ -71,6 +83,7 @@ export interface SavedSubmissionFile {
   facts: string[];
   issues: SubmissionIssue[];
   error?: string;
+  provenance?: ProcessingProvenance;
 }
 
 export interface SubmissionDraftSummary {
@@ -84,6 +97,7 @@ export interface SubmissionDraftSummary {
 
 export interface SubmissionDraft extends SubmissionDraftSummary {
   files: SavedSubmissionFile[];
+  missingDocuments?: string[];
 }
 
 export interface SubmissionState {
@@ -97,6 +111,7 @@ export interface FileStatusResponse {
   issues: SubmissionIssue[];
   extracted?: Partial<TreatyDetails>;
   error?: string;
+  provenance?: ProcessingProvenance;
 }
 
 export interface SubmissionAuditRecord {
@@ -106,6 +121,8 @@ export interface SubmissionAuditRecord {
   fileHash?: string;
   agentName: string;
   agentVersion: string;
+  modelDeployment?: string;
+  extractionMethod?: ProcessingProvenance["extractionMethod"];
 }
 
 export interface SubmissionActivityEvent {
@@ -120,6 +137,11 @@ export interface SubmissionActivityEvent {
   fileName?: string;
   documentType?: DocumentType;
   confidence?: number;
+  agentName?: string;
+  agentVersion?: string;
+  modelDeployment?: string;
+  fileHash?: string;
+  extractionMethod?: ProcessingProvenance["extractionMethod"];
 }
 
 export interface SubmissionResult {

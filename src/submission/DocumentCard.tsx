@@ -24,6 +24,7 @@ interface DocumentCardProps {
   collapsible?: boolean;
   missing?: boolean;
   error?: string;
+  notices?: string[];
   onFiles: (files: File[], documentType: DocumentType) => void;
   onRemove: (file: SubmissionFile) => void;
   onRetry: (file: SubmissionFile) => void;
@@ -43,8 +44,24 @@ function FileState({
   onRemove: () => void;
   onRetry: () => void;
 }) {
+  const [showAllIssues, setShowAllIssues] = useState(false);
   const fileName = file.displayName ?? file.file.name;
   const fileSize = file.displaySize ?? file.file.size;
+  const severityOrder = { critical: 0, warning: 1, info: 2 };
+  const issues = [...file.issues].sort(
+    (left, right) =>
+      severityOrder[left.severity] - severityOrder[right.severity],
+  );
+  const visibleIssues = showAllIssues ? issues : issues.slice(0, 2);
+  const issueSummary = (["critical", "warning", "info"] as const)
+    .map((severity) => {
+      const count = issues.filter((issue) => issue.severity === severity).length;
+      return count
+        ? `${count} ${severity}${count === 1 ? "" : "s"}`
+        : "";
+    })
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className={`document-file state-${file.state}`}>
       <div className="document-file-heading">
@@ -74,14 +91,34 @@ function FileState({
           <p className="processing-copy"><LoaderCircle className="spin" /> {file.activity ?? "Intake agent reading..."}</p>
         )}
         {(file.state === "ready" || file.state === "needs_review") && (
-          <ul className="document-facts">
-            {file.facts.slice(0, 4).map((fact) => <li key={fact}>{fact}</li>)}
-          </ul>
+          <div className="document-fact-section">
+            <strong>Key facts</strong>
+            <ul className="document-facts">
+              {file.facts.slice(0, 4).map((fact) => <li key={fact}>{fact}</li>)}
+            </ul>
+          </div>
         )}
-        {file.state === "needs_review" && (
-          <ul className="document-issues">
-            {file.issues.map((issue) => <li key={issue.message}>{issue.message}</li>)}
-          </ul>
+        {file.state === "needs_review" && issues.length > 0 && (
+          <div className="document-issue-section">
+            <strong>{issueSummary}</strong>
+            <ul className="document-issues">
+              {visibleIssues.map((issue) => (
+                <li className={`issue-${issue.severity}`} key={issue.message}>
+                  <span>{issue.severity}</span>
+                  {issue.message}
+                </li>
+              ))}
+            </ul>
+            {issues.length > 2 && (
+              <button
+                type="button"
+                className="issue-toggle"
+                onClick={() => setShowAllIssues((current) => !current)}
+              >
+                {showAllIssues ? "Show fewer issues" : `View all ${issues.length} issues`}
+              </button>
+            )}
+          </div>
         )}
         {file.state === "failed" && (
           <div className="document-failure">
@@ -111,6 +148,7 @@ export function DocumentCard({
   collapsible = false,
   missing = false,
   error,
+  notices = [],
   onFiles,
   onRemove,
   onRetry,
@@ -130,7 +168,9 @@ export function DocumentCard({
           <h2>{DOCUMENT_LABELS[documentType]}</h2>
           <p>{helperText}</p>
         </div>
-        {required && <span className={`required-tag ${missing ? "missing" : ""}`}>{missing ? "Required" : "Required"}</span>}
+        {required && files.length === 0 && (
+          <span className={`required-tag ${missing ? "missing" : ""}`}>Required</span>
+        )}
         {collapsible && (
           <button
             type="button"
@@ -143,6 +183,17 @@ export function DocumentCard({
           </button>
         )}
       </header>
+      {notices.length > 0 && (
+        <div className="supporting-missing-notice" role="status">
+          <AlertTriangle />
+          <div>
+            <strong>Missing supporting documents</strong>
+            <ul>
+              {notices.map((notice) => <li key={notice}>{notice}</li>)}
+            </ul>
+          </div>
+        </div>
+      )}
       {expanded && (
         <>
           {(files.length === 0 || documentType === "supporting") && (

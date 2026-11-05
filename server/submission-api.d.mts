@@ -29,10 +29,14 @@ export function extractZipToTemp(content: Buffer): Promise<
   }>
 >;
 export function normalizeDocumentType(agentType: string): string;
-export function statusFromAnalysis(analysis: unknown): {
+export function statusFromAnalysis(analysis: unknown, fileName?: string): {
   state: "ready" | "needs_review";
   facts: string[];
-  issues: Array<{ severity: "warning"; message: string }>;
+  issues: Array<{
+    severity: "critical" | "warning" | "info";
+    message: string;
+    evidenceRefs: string[];
+  }>;
   extracted?: Record<string, string | null>;
 };
 export function assertManualAssignmentAllowed(

@@ -1,4 +1,5 @@
 import asyncio
+from hashlib import sha256
 import re
 from dataclasses import dataclass
 
@@ -53,6 +54,8 @@ class SubmissionProcessor:
                     "content_type": document.content_type,
                     "content": excerpt,
                     "evidence_ref": extraction_blob_url,
+                    "extraction_method": extraction["extraction_method"],
+                    "file_hash": sha256(document.content).hexdigest(),
                     "truncated": len(excerpt) < len(content),
                 }
             )
@@ -63,6 +66,11 @@ class SubmissionProcessor:
                     page_count=int(extraction["page_count"]),
                     character_count=len(content),
                     extraction_blob_url=extraction_blob_url,
+                    extraction_method=str(extraction["extraction_method"]),
+                    file_hash=sha256(document.content).hexdigest(),
+                    agent_name="Atlas Submission Intake Agent",
+                    agent_version="intake-2.0",
+                    model_deployment=self.settings.model_deployment_name,
                 )
             )
 
@@ -72,6 +80,7 @@ class SubmissionProcessor:
                 batch_id=request.batch_id,
                 treaty_id=request.treaty_id,
                 documents=model_documents,
+                model_deployment=self.settings.model_deployment_name,
             )
         )
         analysis_blob_url = self.store.upload_json(

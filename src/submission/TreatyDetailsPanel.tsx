@@ -1,4 +1,5 @@
 import { Sparkles } from "lucide-react";
+import { useState } from "react";
 import type { TreatyDetails, TreatyField } from "./types";
 
 interface TreatyDetailsPanelProps {
@@ -20,6 +21,38 @@ const fields: Array<{
   { field: "quoteDeadline", label: "Quote deadline", type: "date" },
   { field: "assignedUnderwriter", label: "Assigned underwriter" },
 ];
+
+function formatDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function LocalizedDateInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      placeholder="YYYY-MM-DD"
+      value={editing ? value : formatDate(value)}
+      onFocus={() => setEditing(true)}
+      onBlur={() => setEditing(false)}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
 
 export function TreatyDetailsPanel({
   details,
@@ -54,7 +87,7 @@ export function TreatyDetailsPanel({
             onChange={(event) => onChange("lineOfBusiness", event.target.value)}
           >
             <option value="">Select line of business</option>
-            <option>Property</option>
+            <option>Property Cat</option>
             <option>Specialty</option>
             <option>Casualty</option>
           </select>
@@ -62,11 +95,18 @@ export function TreatyDetailsPanel({
         {fields.slice(3).map(({ field, label, type }) => (
           <label key={field}>
             <span>{label}{autoFilledFields.has(field) && <em><Sparkles /> From slip</em>}</span>
-            <input
-              type={type ?? "text"}
-              value={details[field]}
-              onChange={(event) => onChange(field, event.target.value)}
-            />
+            {type === "date" ? (
+              <LocalizedDateInput
+                value={details[field]}
+                onChange={(value) => onChange(field, value)}
+              />
+            ) : (
+              <input
+                type={type ?? "text"}
+                value={details[field]}
+                onChange={(event) => onChange(field, event.target.value)}
+              />
+            )}
           </label>
         ))}
       </div>

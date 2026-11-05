@@ -26,7 +26,7 @@ const completeDetails: TreatyDetails = {
   cedent: "Rheinland Mutual",
   broker: "Meridian Re Brokers",
   umr: "B9999MRB2701234",
-  lineOfBusiness: "Property",
+  lineOfBusiness: "Property Cat",
   inceptionDate: "2027-01-01",
   quoteDeadline: "2026-12-01",
   assignedUnderwriter: "Maya Chen",

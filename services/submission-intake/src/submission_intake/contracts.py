@@ -42,9 +42,33 @@ class TreatyDetailsExtraction(StrictModel):
     cedent: str | None = None
     broker: str | None = None
     umr: str | None = None
-    lineOfBusiness: Literal["Property", "Specialty", "Casualty"] | None = None
+    lineOfBusiness: Literal["Property Cat", "Specialty", "Casualty"] | None = None
     inceptionDate: str | None = None
     quoteDeadline: str | None = None
+
+
+class IntakeIssue(StrictModel):
+    severity: Literal["critical", "warning", "info"]
+    message: str
+    category: Literal[
+        "threshold",
+        "data_quality",
+        "missing_document",
+        "cross_document",
+    ]
+    evidence_refs: list[str] = Field(default_factory=list)
+
+
+class CrossDocumentCheck(StrictModel):
+    check_type: Literal[
+        "insured_values",
+        "layer_terms",
+        "modelled_values",
+    ]
+    status: Literal["pass", "warning", "critical", "not_comparable"]
+    message: str
+    affected_files: list[str]
+    evidence_refs: list[str] = Field(default_factory=list)
 
 
 class IntakeDocumentAnalysis(StrictModel):
@@ -53,7 +77,7 @@ class IntakeDocumentAnalysis(StrictModel):
     summary: str
     confidence: float = Field(ge=0, le=1)
     facts: list[str] = Field(default_factory=list, max_length=4)
-    issues: list[str] = Field(default_factory=list)
+    issues: list[IntakeIssue] = Field(default_factory=list)
     extracted: TreatyDetailsExtraction | None = None
     missing_fields: list[str]
     evidence_refs: list[str]
@@ -63,12 +87,16 @@ class IntakeAgentAnalysis(StrictModel):
     batch_id: str
     treaty_id: str
     documents: list[IntakeDocumentAnalysis]
+    cross_document_checks: list[CrossDocumentCheck]
     bundle_complete: bool
     missing_documents: list[str]
     contradictions: list[str]
     needs_human_review: bool
     review_reasons: list[str]
     confidence: float = Field(ge=0, le=1)
+    agent_name: str
+    agent_version: str
+    model_deployment: str
     contract_version: Literal["1.0"]
 
 
@@ -78,6 +106,14 @@ class ExtractedDocumentArtifact(StrictModel):
     page_count: int = Field(ge=0)
     character_count: int = Field(ge=0)
     extraction_blob_url: HttpUrl
+    extraction_method: Literal[
+        "azure_document_intelligence",
+        "spreadsheet_cached_values",
+    ]
+    file_hash: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
+    agent_name: str
+    agent_version: str
+    model_deployment: str
 
 
 class SubmissionIntakeResult(StrictModel):

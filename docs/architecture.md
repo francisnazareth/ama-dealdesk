@@ -5,13 +5,25 @@
 ```mermaid
 flowchart LR
   U[Underwriter] --> W[React workbench]
-  W --> D[Typed synthetic fixtures]
-  W --> O[Deterministic workflow policy]
-  O --> G[Missing-data and authority guardrails]
-  W --> A[Local audit export]
+  W --> API[Node submission API]
+  API --> BS[(Private Blob Storage)]
+  API --> SB[Service Bus]
+  SB --> IA[Submission Intake worker]
+  IA --> DI[Document Intelligence for PDF and Word]
+  IA --> SS[Direct spreadsheet extraction]
+  DI --> AO[Microsoft Foundry analysis]
+  SS --> AO
+  AO --> XR[Cross-document reconciliation]
+  API --> WS[Submission WebSocket events]
+  WS --> W
 ```
 
-The prototype is intentionally local and deterministic. `src/domain.ts` separates source facts, pricing scenarios, exceptions, audit events, and human decisions. `src/orchestration.ts` contains workflow routing and bind invariants. `src/data.ts` provides synthetic golden scenarios. The React workbench renders those contracts without embedding control decisions in visual components.
+The live submission path stores drafts, source documents, file metadata, and results under
+submission-scoped prefixes in private Blob Storage. ZIP children are sent to the intake
+worker as one batch. The worker extracts each file first, using Document Intelligence for
+PDF/Word and cached-value readers for spreadsheets, then performs one Foundry analysis that
+classifies documents before running bundle-level comparisons. WebSocket events expose
+progress and provenance without making connectivity a user-facing workflow state.
 
 ## Target production shape
 
