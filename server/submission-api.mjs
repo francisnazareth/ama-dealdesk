@@ -41,6 +41,7 @@ import {
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
 import {
+  editTermsDraft,
   materializeTermsDraft,
   releaseTermsDraft,
   resolveTermsEscalation,
@@ -2923,6 +2924,47 @@ async function handleResolveTermsEscalation(
   sendJson(response, 200, updated);
 }
 
+async function handleEditTermsDraft(request, response, draftId) {
+  const actor = termsActor(parseActor(request));
+  const input = await readJsonBody(request);
+  const results = process.env.STORAGE_BLOB_ENDPOINT
+    ? getBackend().results
+    : null;
+  const draft = await loadTermsDraft(draftId, results);
+  if (!draft) throw new ApiError(404, "The terms draft was not found.");
+  await assertGovernanceCanProceed(draft.treatyId);
+  let updated;
+  try {
+    ({ updated } = editTermsDraft({
+      draft,
+      clauses: input.clauses,
+      subjectivities: input.subjectivities,
+      reason: input.reason,
+      actor,
+    }));
+  } catch (error) {
+    throw new ApiError(400, error.message);
+  }
+  validateContract("terms-draft", updated);
+  await persistTermsDraft(updated, results);
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: updated.treatyId,
+      correlationId: updated.correlationId,
+      type: "TermsDraftEdited",
+      actor: governanceActor(actor),
+      payload: {
+        reason: input.reason,
+        clauseCount: updated.clauses.length,
+        subjectivityCount: updated.subjectivities.length,
+      },
+      inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
+      outputs: [{ ref: updated.id, hash: hashCanonicalJson(updated) }],
+    }),
+  );
+  sendJson(response, 200, updated);
+}
+
 async function handleReleaseTermsDraft(request, response, draftId) {
   const actor = termsActor(parseActor(request));
   const results = process.env.STORAGE_BLOB_ENDPOINT
@@ -3318,6 +3360,17 @@ export async function handleSubmissionApi(request, response, pathname) {
       );
       return true;
     }
+
+    match = /^\/api\/terms-drafts\/([^/]+)\/content$/.exec(pathname);
+    if (match && request.method === "PUT") {
+      await handleEditTermsDraft(
+        request,
+        response,
+        decodeURIComponent(match[1]),
+      );
+      return;
+    }
+
     match = /^\/api\/terms-drafts\/([^/]+)\/release$/.exec(pathname);
     if (request.method === "POST" && match) {
       await handleReleaseTermsDraft(request, response, match[1]);

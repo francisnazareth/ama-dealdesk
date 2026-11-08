@@ -1,6 +1,11 @@
 import { Check } from "lucide-react";
 
-export type UnderwritingWizardStep = "intake" | "reconstruction" | "pricing" | "terms";
+export type UnderwritingWizardStep =
+  | "intake"
+  | "reconstruction"
+  | "pricing"
+  | "terms"
+  | "contract";
 
 const steps: Array<{
   id: UnderwritingWizardStep;
@@ -10,6 +15,7 @@ const steps: Array<{
   { id: "reconstruction", label: "Exposure Reconstruction" },
   { id: "pricing", label: "Technical Pricing" },
   { id: "terms", label: "Terms Drafting" },
+  { id: "contract", label: "Contract Finalization" },
 ];
 
 export function UnderwritingWizard({

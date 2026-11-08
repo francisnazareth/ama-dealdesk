@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  editTermsDraft,
   escalationKey,
   materializeTermsDraft,
   releaseTermsDraft,
@@ -105,6 +106,59 @@ describe("terms drafting L3 workflow", () => {
       premium: { depositPremiumTotal: 36000000 },
     });
     expect(draft.layers).toHaveLength(4);
+    expect(draft.documentId).toBe("terms-doc-TR-2027-RMV-001-v0-1");
+    expect(draft.documentHash).toMatch(/^sha256:[a-f0-9]{64}$/);
+  });
+
+  it("saves section edits as a new auditable draft version", () => {
+    const request = JSON.parse(
+      readFileSync(resolve("terms-drafting-seed/70_terms_drafting_request.json"), "utf8"),
+    );
+    const expected = JSON.parse(
+      readFileSync(resolve("terms-drafting-seed/97_expected_terms_draft.json"), "utf8"),
+    );
+    const value = materializeTermsDraft(
+      request,
+      expected,
+      "sha256:177e8b8cf363c96bf4b6c38c950ce3644e4a3ca28dc55b1aa1c99b37d7134303",
+      "2026-11-08T11:05:00Z",
+    );
+    const { updated } = editTermsDraft({
+      draft: value,
+      clauses: value.clauses.map((clause) =>
+        clause.clauseId === "CL-EXC-021"
+          ? {
+              clauseId: clause.clauseId,
+              title: "Edited exclusion",
+              text: "Edited approved wording.",
+            }
+          : clause,
+      ),
+      subjectivities: value.subjectivities.map((item, index) => ({
+        ...item,
+        text: index === 0 ? "Edited condition." : item.text,
+      })),
+      actor: { email: "maya.chen@atlas.ch" },
+      reason: "Updated the final wording.",
+      occurredAt: "2026-11-08T13:00:00Z",
+    });
+
+    expect(updated).toMatchObject({
+      id: "td-TR-2027-RMV-001-v0-2",
+      draftVersion: "0.2",
+      supersedesDraftId: "td-TR-2027-RMV-001-v1",
+      documentId: "terms-doc-TR-2027-RMV-001-v0-2",
+    });
+    expect(updated.subjectivities[0].text).toBe("Edited condition.");
+    expect(
+      updated.clauses.find((clause) => clause.clauseId === "CL-EXC-021"),
+    ).toMatchObject({
+      title: "Edited exclusion",
+      text: "Edited approved wording.",
+    });
+    expect(updated.documentHash).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(updated.auditEvents.at(-1)?.eventType).toBe("TermsDraftEdited");
+    expect(() => validateContract("terms-draft", updated)).not.toThrow();
   });
 
   it("requires a SeniorUnderwriter to approve a rate referral", () => {

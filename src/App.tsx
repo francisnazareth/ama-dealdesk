@@ -66,6 +66,7 @@ import { reconstructionService } from "./reconstruction/reconstructionService";
 import type { ExposureReconstructionResult } from "./reconstruction/types";
 import { TechnicalPricingView } from "./pricing/TechnicalPricingView";
 import { TermsDraftingView } from "./terms/TermsDraftingView";
+import { ContractFinalizationView } from "./terms/ContractFinalizationView";
 import { GovernanceBadge } from "./governance/GovernanceBadge";
 import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
@@ -85,6 +86,7 @@ type View =
   | "reconciliation"
   | "pricing"
   | "terms"
+  | "contract"
   | "inbox"
   | "audit"
   | "governance";
@@ -804,6 +806,8 @@ export default function App() {
     () =>
       isSubmissionEditor
         ? editingDraftId ? "Edit submission" : "New submission"
+        : view === "contract"
+          ? "Contract finalization"
         : t(nav.find((item) => item.id === view)?.label ?? "Workbench"),
     [editingDraftId, isSubmissionEditor, t, view],
   );
@@ -860,7 +864,7 @@ export default function App() {
 
   useEffect(() => {
     const match =
-      /^\/treaties\/([^/]+)\/(reconstruction|pricing|terms)$/.exec(path);
+      /^\/treaties\/([^/]+)\/(reconstruction|pricing|terms|contract)$/.exec(path);
     if (!match) return;
     const treatyId = decodeURIComponent(match[1]);
     const routeView: View =
@@ -1068,7 +1072,8 @@ export default function App() {
             <>
               {(view === "reconciliation" ||
                 view === "pricing" ||
-                view === "terms") && (
+                view === "terms" ||
+                view === "contract") && (
                 <UnderwritingWizard
                   currentStep={
                     view === "reconciliation"
@@ -1132,7 +1137,30 @@ export default function App() {
                 />
               )}
               {view === "terms" && (
-                <TermsDraftingView treaty={selectedTreaty} user={currentUser} />
+                <TermsDraftingView
+                  treaty={selectedTreaty}
+                  user={currentUser}
+                  onReadyForContract={() =>
+                    navigate(
+                      `/treaties/${encodeURIComponent(selectedTreaty.id)}/contract`,
+                      "contract",
+                      true,
+                    )
+                  }
+                />
+              )}
+              {view === "contract" && (
+                <ContractFinalizationView
+                  treaty={selectedTreaty}
+                  user={currentUser}
+                  onBackToTerms={() =>
+                    navigate(
+                      `/treaties/${encodeURIComponent(selectedTreaty.id)}/terms`,
+                      "terms",
+                      true,
+                    )
+                  }
+                />
               )}
               {view === "inbox" && (
                 <InboxView

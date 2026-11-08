@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const RESOLUTION_ACTIONS = new Set(["APPROVE", "REJECT"]);
 const CATEGORY_ORDER = new Map([
@@ -9,6 +9,26 @@ const CATEGORY_ORDER = new Map([
   ["regulatory", 4],
   ["exclusion", 5],
 ]);
+
+function contractContent(draft) {
+  return {
+    umr: draft.umr,
+    layers: draft.layers,
+    premium: draft.premium,
+    clauses: draft.clauses,
+    subjectivities: draft.subjectivities,
+    ourProposedWrittenLinePct: draft.ourProposedWrittenLinePct,
+  };
+}
+
+function documentIdentity(draft) {
+  return {
+    documentId: `terms-doc-${draft.treatyId}-v${draft.draftVersion.replace(".", "-")}`,
+    documentHash: `sha256:${createHash("sha256")
+      .update(JSON.stringify(contractContent(draft)))
+      .digest("hex")}`,
+  };
+}
 
 export function materializeTermsDraft(
   request,
@@ -100,7 +120,7 @@ export function materializeTermsDraft(
     clauseLibraryVersion: "2026.4",
     details,
   });
-  return {
+  const draft = {
     id: draftId,
     docType: "TermsDraft",
     partitionKey: request.treatyLineageId,
@@ -185,6 +205,17 @@ export function materializeTermsDraft(
         completedAt,
       },
     },
+  };
+  return {
+    ...draft,
+    ...documentIdentity(draft),
+    auditEvents: [
+      ...draft.auditEvents,
+      auditEvent("TermsDocumentGenerated", {
+        documentId: `terms-doc-${request.treatyId}-v0-1`,
+        documentHash: documentIdentity(draft).documentHash,
+      }),
+    ],
   };
 }
 
@@ -422,13 +453,14 @@ export function resolveTermsEscalation({
     ...updated,
     ...identity,
     approvals: [...(draft.approvals ?? []), approval],
-    documentId: input.action === "REJECT" ? null : draft.documentId,
-    documentHash: input.action === "REJECT" ? null : draft.documentHash,
+    documentId: null,
+    documentHash: null,
     releasedAt: null,
   };
+  updated = { ...updated, ...documentIdentity(updated) };
   const unresolved = unresolvedEscalations(updated);
   updated.status =
-    unresolved.length === 0 && updated.documentId && updated.documentHash
+    unresolved.length === 0
       ? "READY_FOR_RELEASE"
       : "AWAITING_UNDERWRITER_APPROVAL";
   const event = {
@@ -457,6 +489,98 @@ export function resolveTermsEscalation({
       auditEvents: [...(draft.auditEvents ?? []), event],
     },
     approval,
+  };
+}
+
+export function editTermsDraft({
+  draft,
+  clauses,
+  subjectivities,
+  actor,
+  reason,
+  occurredAt = new Date().toISOString(),
+}) {
+  if (draft.status === "RELEASED") {
+    throw new TypeError("A released terms draft cannot be edited.");
+  }
+  if (typeof reason !== "string" || !reason.trim()) {
+    throw new TypeError("An edit reason is required.");
+  }
+  if (!Array.isArray(clauses) || clauses.length !== draft.clauses.length) {
+    throw new TypeError("Every contract clause must be supplied.");
+  }
+  const expectedClauseIds = new Set(draft.clauses.map((clause) => clause.clauseId));
+  if (
+    clauses.some(
+      (clause) =>
+        !expectedClauseIds.has(clause.clauseId) ||
+        typeof clause.title !== "string" ||
+        !clause.title.trim() ||
+        typeof clause.text !== "string" ||
+        !clause.text.trim(),
+    )
+  ) {
+    throw new TypeError("Contract clause edits are incomplete or invalid.");
+  }
+  if (
+    !Array.isArray(subjectivities) ||
+    subjectivities.length !== draft.subjectivities.length ||
+    subjectivities.some(
+      (item) =>
+        typeof item.source !== "string" ||
+        typeof item.text !== "string" ||
+        !item.text.trim(),
+    )
+  ) {
+    throw new TypeError("Every subjectivity must contain text.");
+  }
+  const identity = nextDraftIdentity(draft);
+  let updated = {
+    ...draft,
+    ...identity,
+    clauses: draft.clauses.map((clause) => {
+      const edited = clauses.find((item) => item.clauseId === clause.clauseId);
+      return {
+        ...clause,
+        title: edited.title.trim(),
+        text: edited.text.trim(),
+      };
+    }),
+    subjectivities: draft.subjectivities.map((item) => {
+      const edited = subjectivities.find(
+        (candidate) => candidate.source === item.source,
+      );
+      return { ...item, text: edited.text.trim() };
+    }),
+    status:
+      unresolvedEscalations(draft).length === 0
+        ? "READY_FOR_RELEASE"
+        : "AWAITING_UNDERWRITER_APPROVAL",
+    releasedAt: null,
+  };
+  updated = { ...updated, ...documentIdentity(updated) };
+  const event = {
+    eventId: `terms-event-${randomUUID()}`,
+    eventType: "TermsDraftEdited",
+    occurredAt,
+    correlationId: draft.correlationId,
+    treatyId: draft.treatyId,
+    requestId: draft.requestId,
+    draftId: updated.id,
+    agentVersion: draft.provenance.agentVersion,
+    clauseLibraryVersion: draft.clauseLibraryVersion,
+    draftingRulesVersion: draft.draftingRulesVersion,
+    details: {
+      action: "EDIT_CONTRACT",
+      decidedBy: actor.email,
+      reason: reason.trim(),
+    },
+  };
+  return {
+    updated: {
+      ...updated,
+      auditEvents: [...(draft.auditEvents ?? []), event],
+    },
   };
 }
 

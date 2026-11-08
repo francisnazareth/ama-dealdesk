@@ -702,7 +702,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 
 .content.submission-content { max-width: 1540px; padding-bottom: 105px; }
 .underwriting-wizard { margin-bottom: 20px; overflow: hidden; }
-.underwriting-wizard ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.underwriting-wizard ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .underwriting-wizard li { position: relative; min-width: 0; }
 .underwriting-wizard li:not(:last-child)::after { position: absolute; z-index: 1; top: 35px; right: -18px; width: 36px; height: 2px; background: #d7dee8; content: ""; }
 .underwriting-wizard li.complete:not(:last-child)::after { background: var(--green); }
@@ -953,7 +953,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 
 @media (max-width: 700px) {
   .underwriting-wizard { overflow-x: auto; }
-  .underwriting-wizard ol { min-width: 680px; }
+  .underwriting-wizard ol { min-width: 850px; }
   .login-brand-panel { min-height: 255px; padding: 24px; }
   .login-message { margin: 35px 0 10px; }
   .login-message h1 { font-size: 28px; }
@@ -1105,6 +1105,34 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .terms-governance-red svg { color: var(--red); }
 .terms-governance-block strong { font-size: 10px; }
 .terms-governance-block p { margin: 4px 0 0; color: #5f6878; font-size: 9px; line-height: 1.4; }
+
+.contract-empty { display: grid; min-height: 260px; place-items: center; align-content: center; gap: 10px; text-align: center; }
+.contract-saved { display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-size: 13px; font-weight: 600; }
+.contract-preview { max-width: 920px; margin: 0 auto; padding: 48px 64px 72px; color: #252d38; font-family: Georgia, "Times New Roman", serif; font-size: 13px; line-height: 1.65; }
+.contract-preview > header { margin-bottom: 36px; padding-bottom: 24px; border-bottom: 2px solid #253247; text-align: center; }
+.contract-preview > header span { color: #66758a; font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.contract-preview > header h2 { margin: 9px 0 5px; font-size: 24px; }
+.contract-preview > header p { margin: 0; color: #59677a; }
+.contract-preview section { padding: 22px 0; border-top: 1px solid #dfe5ec; }
+.contract-preview section:first-of-type { border-top: 0; }
+.contract-preview h3 { margin: 0 0 12px; font-size: 16px; }
+.contract-preview p { margin: 0; }
+.contract-preview table { width: 100%; margin: 14px 0; border-collapse: collapse; font-family: Inter, system-ui, sans-serif; font-size: 12px; }
+.contract-preview th, .contract-preview td { padding: 9px 8px; border-bottom: 1px solid #dfe5ec; text-align: left; }
+.contract-preview th { color: #526178; font-weight: 700; }
+.contract-section-heading, .contract-subjectivity { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.contract-section-heading small { display: block; margin-bottom: 4px; color: #69778b; font-family: Inter, system-ui, sans-serif; font-size: 12px; }
+.contract-section-heading .button, .contract-subjectivity .button { flex: 0 0 auto; }
+.contract-subjectivity + .contract-subjectivity { margin-top: 12px; }
+.contract-edit-modal { width: min(720px, calc(100vw - 32px)); }
+.contract-edit-modal label { display: grid; gap: 6px; margin-top: 14px; color: #405068; font-size: 13px; font-weight: 700; }
+.contract-edit-modal input, .contract-edit-modal textarea { width: 100%; }
+.contract-edit-modal textarea { min-height: 220px; resize: vertical; font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.55; }
+
+@media (max-width: 760px) {
+  .contract-preview { padding: 28px 20px 44px; }
+  .contract-section-heading, .contract-subjectivity { display: grid; }
+}
 .governance-hero { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 16px; border: 1px solid #b7dfd0; border-left: 5px solid var(--green); border-radius: 9px; background: var(--green-soft); }
 .governance-hero-amber { border-color: #ead29a; border-left-color: var(--amber); background: var(--amber-soft); }
 .governance-hero-red { border-color: #e5b7bc; border-left-color: var(--red); background: var(--red-soft); }

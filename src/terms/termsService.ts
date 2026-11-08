@@ -49,6 +49,25 @@ export const termsService = {
     return responseJson<TermsDraft>(response);
   },
 
+  async saveContent(
+    draftId: string,
+    input: {
+      clauses: Array<{ clauseId: string; title: string; text: string }>;
+      subjectivities: Array<{ source: string; text: string }>;
+      reason: string;
+    },
+  ): Promise<TermsDraft> {
+    const response = await fetch(
+      `/api/terms-drafts/${encodeURIComponent(draftId)}/content`,
+      {
+        method: "PUT",
+        headers: { ...headers(), "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      },
+    );
+    return responseJson<TermsDraft>(response);
+  },
+
   async release(draftId: string): Promise<TermsDraft> {
     const response = await fetch(
       `/api/terms-drafts/${encodeURIComponent(draftId)}/release`,

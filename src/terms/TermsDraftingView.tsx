@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
   FileCheck2,
   History,
   RefreshCcw,
@@ -49,9 +48,11 @@ function ratioTone(value: number) {
 export function TermsDraftingView({
   treaty,
   user,
+  onReadyForContract,
 }: {
   treaty: TreatySubmission;
   user: DemoUser;
+  onReadyForContract?: () => void;
 }) {
   const [draft, setDraft] = useState<TermsDraft | null>(null);
   const [loading, setLoading] = useState(true);
@@ -108,30 +109,32 @@ export function TermsDraftingView({
     setSubmitting(true);
     setError("");
     try {
-      setDraft(
-        await termsService.resolveEscalation(
-          draft.id,
-          termsEscalationKey(selected),
-          {
-            action,
-            reason: reason.trim(),
-            alternativeClauseId:
-              action === "REJECT" && selected.rule === "non_standard_clause"
-                ? alternative || selected.standardAlternative
-                : undefined,
-            rateOnLine:
-              action === "REJECT" &&
-              selected.rule === "rate_below_technical_authority"
-                ? Number(rateOnLine)
-                : undefined,
-          },
-        ),
+      const updated = await termsService.resolveEscalation(
+        draft.id,
+        termsEscalationKey(selected),
+        {
+          action,
+          reason: reason.trim(),
+          alternativeClauseId:
+            action === "REJECT" && selected.rule === "non_standard_clause"
+              ? alternative || selected.standardAlternative
+              : undefined,
+          rateOnLine:
+            action === "REJECT" &&
+            selected.rule === "rate_below_technical_authority"
+              ? Number(rateOnLine)
+              : undefined,
+        },
       );
+      setDraft(updated);
       setSelected(null);
       setAction("APPROVE");
       setReason("");
       setAlternative("");
       setRateOnLine("");
+      if (updated.status === "READY_FOR_RELEASE") {
+        onReadyForContract?.();
+      }
     } catch (resolutionError) {
       setError(
         resolutionError instanceof Error
@@ -169,17 +172,12 @@ export function TermsDraftingView({
           <button className="button secondary" onClick={() => void load()} disabled={loading}>
             <RefreshCcw size={15} /> Refresh
           </button>
-          {draft?.documentId && (
+          {draft?.status === "READY_FOR_RELEASE" && (
             <button
               className="button secondary"
-              onClick={() =>
-                void termsService.downloadDocument(
-                  draft.id,
-                  draft.document.fileName,
-                )
-              }
+              onClick={onReadyForContract}
             >
-              <Download size={15} /> Download Word
+              <FileCheck2 size={15} /> Finalize contract
             </button>
           )}
           {draft?.status === "READY_FOR_RELEASE" && (
