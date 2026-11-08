@@ -333,6 +333,10 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'SERVICE_BUS_ORCHESTRATION_QUEUE_NAME'
           value: agentResultsQueue.name
         }
+        {
+          name: 'DATA_PROVIDER'
+          value: 'json'
+        }
       ]
       alwaysOn: true
       ftpsState: 'Disabled'

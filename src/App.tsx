@@ -858,6 +858,23 @@ export default function App() {
     void loadDrafts();
   }, [loadDrafts]);
 
+  useEffect(() => {
+    const match =
+      /^\/treaties\/([^/]+)\/(reconstruction|pricing|terms)$/.exec(path);
+    if (!match) return;
+    const treatyId = decodeURIComponent(match[1]);
+    const routeView: View =
+      match[2] === "reconstruction" ? "reconciliation" : match[2] as View;
+    setView(routeView);
+    const routeTreaty =
+      submissionRows.find((treaty) => treaty.id === treatyId) ??
+      drafts.map(draftToSubmission).find((treaty) => treaty.id === treatyId);
+    setSelectedTreaty((current) => {
+      if (routeTreaty) return routeTreaty;
+      return current.id === treatyId ? current : { ...current, id: treatyId };
+    });
+  }, [drafts, path, submissionRows]);
+
   const login = (user: DemoUser) => {
     localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(user));
     setCurrentUser(user);

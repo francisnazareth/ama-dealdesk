@@ -130,6 +130,14 @@ jobs:
           slot-name: Production
           package: deploy
 
+      - name: Configure Azure Web App data provider
+        run: |
+          az webapp config appsettings set \
+            --resource-group rg-ama-2027 \
+            --name ama-dealdesk-adafc151 \
+            --settings DATA_PROVIDER=json \
+            --output none
+
       - name: Deploy submission intake worker
         run: |
           az containerapp update \
