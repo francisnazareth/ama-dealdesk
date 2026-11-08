@@ -97,9 +97,11 @@ function LayerBreakdown({
 export function TechnicalPricingView({
   treaty,
   user,
+  onReadyForTerms,
 }: {
   treaty: TreatySubmission;
   user: DemoUser;
+  onReadyForTerms?: () => void;
 }) {
   const [result, setResult] = useState<TechnicalPricingResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,19 +145,21 @@ export function TechnicalPricingView({
     setSubmitting(true);
     setError("");
     try {
-      setResult(
-        await pricingService.decideLayer(
-          result.resultId,
-          decisionLayer.layer,
-          action,
-          reason.trim(),
-          action === "EDIT" ? Number(editedRol) : undefined,
-        ),
+      const updated = await pricingService.decideLayer(
+        result.resultId,
+        decisionLayer.layer,
+        action,
+        reason.trim(),
+        action === "EDIT" ? Number(editedRol) : undefined,
       );
+      setResult(updated);
       setDecisionLayer(null);
       setReason("");
       setEditedRol("");
       setAction("ACCEPT_RECOMMENDATION");
+      if (updated.underwriterDecision?.status === "COMPLETE") {
+        onReadyForTerms?.();
+      }
     } catch (decisionError) {
       setError(decisionError instanceof Error ? decisionError.message : "Decision could not be saved.");
     } finally {

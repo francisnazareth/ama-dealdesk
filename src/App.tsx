@@ -1119,7 +1119,17 @@ export default function App() {
                 />
               )}
               {view === "pricing" && (
-                <TechnicalPricingView treaty={selectedTreaty} user={currentUser} />
+                <TechnicalPricingView
+                  treaty={selectedTreaty}
+                  user={currentUser}
+                  onReadyForTerms={() =>
+                    navigate(
+                      `/treaties/${encodeURIComponent(selectedTreaty.id)}/terms`,
+                      "terms",
+                      true,
+                    )
+                  }
+                />
               )}
               {view === "terms" && (
                 <TermsDraftingView treaty={selectedTreaty} user={currentUser} />

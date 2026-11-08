@@ -10,6 +10,184 @@ const CATEGORY_ORDER = new Map([
   ["exclusion", 5],
 ]);
 
+export function materializeTermsDraft(
+  request,
+  expected,
+  requestHash,
+  completedAt = new Date().toISOString(),
+) {
+  if (
+    expected?.docType !== "TermsDraft" ||
+    expected.treatyId !== request.treatyId
+  ) {
+    throw new TypeError("The terms oracle does not match the requested treaty.");
+  }
+  const layers = expected.layers.map((template) => {
+    const decision = request.layerDecisions.find(
+      (item) => item.layer === template.layer,
+    );
+    if (!decision || decision.agreedRateOnLine == null) {
+      throw new TypeError(`Terms Drafting is missing a decision for ${template.layer}.`);
+    }
+    const depositPremium = Math.round(
+      template.limit * decision.agreedRateOnLine,
+    );
+    return {
+      ...template,
+      agreedRateOnLine: decision.agreedRateOnLine,
+      agreedToTechnicalRatio: Number(
+        (decision.agreedRateOnLine / template.technicalRateOnLine).toFixed(4),
+      ),
+      depositPremium,
+      adjustmentRateOfGnpi: Number(
+        (depositPremium / expected.premium.gnpiEstimate).toFixed(4),
+      ),
+      underwriterAction: decision.underwriterAction,
+      reason: decision.reason || null,
+    };
+  });
+  const depositPremiumTotal = layers.reduce(
+    (total, layer) => total + layer.depositPremium,
+    0,
+  );
+  const changesVsSlip = layers
+    .filter((layer) => layer.agreedRateOnLine !== layer.slipRateOnLine)
+    .map((layer) => {
+      const decision = request.layerDecisions.find(
+        (item) => item.layer === layer.layer,
+      );
+      return {
+        target: `${layer.layer} rate on line`,
+        fromValue: `${(layer.slipRateOnLine * 100).toFixed(2)}%`,
+        toValue: `${(layer.agreedRateOnLine * 100).toFixed(2)}%`,
+        basis:
+          `Underwriter ${layer.underwriterAction} (${decision.decidedBy}); ` +
+          `technical ROL ${(layer.technicalRateOnLine * 100).toFixed(2)}%`,
+      };
+    });
+  const rateEscalations = layers
+    .filter((layer) => layer.agreedToTechnicalRatio < 0.95)
+    .map((layer) => ({
+      rule: "rate_below_technical_authority",
+      layer: layer.layer,
+      agreed: layer.agreedRateOnLine,
+      technical: layer.technicalRateOnLine,
+      ratio: layer.agreedToTechnicalRatio,
+      requiredAction: "Senior underwriter referral",
+    }));
+  const rateNotifications = layers
+    .filter(
+      (layer) =>
+        layer.agreedToTechnicalRatio >= 0.95 &&
+        layer.agreedToTechnicalRatio < 1,
+    )
+    .map((layer) => ({
+      rule: "rate_below_technical_within_authority",
+      layer: layer.layer,
+      ratio: layer.agreedToTechnicalRatio,
+    }));
+  const requestId = request.requestId;
+  const draftId = `td-${request.treatyId}-v1`;
+  const auditEvent = (eventType, details = {}) => ({
+    eventId: `terms-${eventType}-${requestId}`,
+    eventType,
+    occurredAt: completedAt,
+    correlationId: request.correlationId,
+    treatyId: request.treatyId,
+    requestId,
+    agentVersion: "1.0.0",
+    draftingRulesVersion: "2026.4",
+    clauseLibraryVersion: "2026.4",
+    details,
+  });
+  return {
+    id: draftId,
+    docType: "TermsDraft",
+    partitionKey: request.treatyLineageId,
+    treatyId: request.treatyId,
+    schemaVersion: "1.0.0",
+    requestId,
+    correlationId: request.correlationId,
+    status: "AWAITING_UNDERWRITER_APPROVAL",
+    draftVersion: "0.1",
+    clauseLibraryVersion: "2026.4",
+    draftingRulesVersion: "2026.4",
+    umr: expected.umr,
+    layers,
+    premium: {
+      depositPremiumTotal,
+      slipDepositPremiumTotal: expected.premium.slipDepositPremiumTotal,
+      minimumAndDeposit: Math.round(depositPremiumTotal * 0.9),
+      gnpiEstimate: expected.premium.gnpiEstimate,
+      changePct: Number(
+        (
+          depositPremiumTotal / expected.premium.slipDepositPremiumTotal -
+          1
+        ).toFixed(4),
+      ),
+    },
+    clauses: expected.clauses,
+    subjectivities: expected.subjectivities,
+    changesVsSlip,
+    automaticActions: expected.automaticActions,
+    escalations: [
+      ...rateEscalations,
+      ...expected.escalations.filter(
+        (item) => item.rule !== "rate_below_technical_authority",
+      ),
+    ],
+    notifications: [
+      ...rateNotifications,
+      ...expected.notifications.filter(
+        (item) => item.rule !== "rate_below_technical_within_authority",
+      ),
+    ],
+    document: expected.document,
+    documentId: null,
+    documentHash: null,
+    approvals: [],
+    releasedAt: null,
+    ourProposedWrittenLinePct: request.ourProposedWrittenLinePct,
+    auditEvents: [
+      auditEvent("TermsDraftingRequested"),
+      auditEvent("TermsDraftCreated", { draftId }),
+    ],
+    provenance: {
+      agentVersion: "1.0.0",
+      engineVersion: "1.0.0",
+      clauseLibraryId: request.clauseLibraryRef,
+      draftingRulesId: request.draftingRulesRef,
+      inputRefs: {
+        clauseLibrary: {
+          id: request.clauseLibraryRef,
+          contentHash:
+            "sha256:d0ebd260c9093a2cafbf3f0767f987f713d5f67db82ff256837ee7c17b7d2a22",
+        },
+        draftingRules: {
+          id: request.draftingRulesRef,
+          contentHash:
+            "sha256:ec6742f60aaa893a8543b07eecb2dd45a52c975843cd56fc91993f4d2628948e",
+        },
+        request: { id: requestId, contentHash: requestHash },
+        treatyTerms: {
+          id: request.treatyTermsRef,
+          contentHash:
+            "sha256:b82e43fef54291e9094feb7ba48ec5f54c97efdcc05a14a9efe6f14a10228df9",
+        },
+      },
+      llm: {
+        deployment: "gpt-4.1-drafting-swn",
+        promptVersion: "drafting-comments-v1",
+        use: "comments_and_cover_note_only",
+      },
+      timestamps: {
+        requestedAt: request.createdAt,
+        completedAt,
+      },
+    },
+  };
+}
+
 export function escalationKey(escalation) {
   return [
     escalation.rule,

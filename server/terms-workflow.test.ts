@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   escalationKey,
+  materializeTermsDraft,
   releaseTermsDraft,
   resolveTermsEscalation,
 } from "./terms-workflow.mjs";
+import { validateContract } from "./contract-validator.mjs";
 
 const library = {
   clauses: [
@@ -80,6 +84,29 @@ function draft() {
 }
 
 describe("terms drafting L3 workflow", () => {
+  it("materializes the deterministic JSON demo draft from pricing decisions", () => {
+    const request = JSON.parse(
+      readFileSync(resolve("terms-drafting-seed/70_terms_drafting_request.json"), "utf8"),
+    );
+    const expected = JSON.parse(
+      readFileSync(resolve("terms-drafting-seed/97_expected_terms_draft.json"), "utf8"),
+    );
+    const draft = materializeTermsDraft(
+      request,
+      expected,
+      "sha256:177e8b8cf363c96bf4b6c38c950ce3644e4a3ca28dc55b1aa1c99b37d7134303",
+      "2026-11-08T11:05:00Z",
+    );
+
+    expect(() => validateContract("terms-draft", draft)).not.toThrow();
+    expect(draft).toMatchObject({
+      id: "td-TR-2027-RMV-001-v1",
+      status: "AWAITING_UNDERWRITER_APPROVAL",
+      premium: { depositPremiumTotal: 36000000 },
+    });
+    expect(draft.layers).toHaveLength(4);
+  });
+
   it("requires a SeniorUnderwriter to approve a rate referral", () => {
     const value = draft();
     expect(() =>

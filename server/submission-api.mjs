@@ -41,6 +41,7 @@ import {
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
 import {
+  materializeTermsDraft,
   releaseTermsDraft,
   resolveTermsEscalation,
 } from "./terms-workflow.mjs";
@@ -2318,6 +2319,28 @@ async function findTermsDraft(results, referenceId) {
   return latest;
 }
 
+async function findTermsDraftingRequest(results, referenceId) {
+  validateId(referenceId, "Terms draft reference");
+  for await (const blob of results.listBlobsFlat({
+    prefix: "terms-drafting/",
+  })) {
+    if (!blob.name.endsWith(".json") || blob.name.endsWith("/latest.json")) continue;
+    const candidate = await tryDownloadJson(results, blob.name);
+    if (
+      candidate?.docType === "TermsDraftingRequest" &&
+      [
+        candidate.id,
+        candidate.requestId,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 async function persistTermsPointer(results, referenceId, draft, blobName) {
   if (!referenceId) return;
   await uploadJson(results, `terms-drafting/${referenceId}/latest.json`, {
@@ -2644,6 +2667,9 @@ async function handlePricingLayerDecision(
         termsDraftingAuditEvent(updated, termsRequest),
       ],
     };
+    if (process.env.DATA_PROVIDER === "json") {
+      await materializeJsonTermsRequest(termsRequest, results);
+    }
   }
   validateContract("technical-pricing-result", updated);
   const resultBlobName =
@@ -2722,12 +2748,52 @@ async function persistTermsDraft(draft, results) {
   ]);
 }
 
+async function materializeJsonTermsRequest(termsRequest, results) {
+  const expected = await findLocalSeedDocument(
+    `td-${termsRequest.treatyId}-v1`,
+    "TermsDraft",
+  );
+  if (!expected) {
+    throw new ApiError(
+      500,
+      "The JSON demo provider is missing its Terms Drafting oracle.",
+    );
+  }
+  const draft = materializeTermsDraft(
+    termsRequest,
+    expected,
+    hashCanonicalJson(termsRequest),
+  );
+  validateContract("terms-draft", draft);
+  await persistTermsDraft(draft, results);
+  if (results && termsRequest.submissionId) {
+    const blobName =
+      `terms-drafting/${draft.treatyId}/drafts/` +
+      `${draft.draftVersion.replace(".", "-")}-${draft.id}.json`;
+    await persistTermsPointer(
+      results,
+      termsRequest.submissionId,
+      draft,
+      blobName,
+    );
+  }
+  return draft;
+}
+
 async function handleGetTermsDraft(request, response, referenceId) {
   parseActor(request);
   const results = process.env.STORAGE_BLOB_ENDPOINT
     ? getBackend().results
     : null;
-  const draft = await loadTermsDraft(referenceId, results);
+  let draft = await loadTermsDraft(referenceId, results);
+  if (!draft && process.env.DATA_PROVIDER === "json") {
+    const termsRequest = results
+      ? await findTermsDraftingRequest(results, referenceId)
+      : await findLocalDocument(referenceId, "TermsDraftingRequest");
+    if (termsRequest) {
+      draft = await materializeJsonTermsRequest(termsRequest, results);
+    }
+  }
   if (!draft) throw new ApiError(404, "No terms draft was found.");
   validateContract("terms-draft", draft);
   await ensureGovernedResult({
