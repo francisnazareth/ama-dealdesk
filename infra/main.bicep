@@ -757,6 +757,10 @@ resource orchestratorContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
               name: 'INTAKE_RESULTS_CONTAINER_NAME'
               value: intakeResultsContainerName
             }
+            {
+              name: 'DATA_PROVIDER'
+              value: 'json'
+            }
           ]
           resources: {
             cpu: json('0.5')

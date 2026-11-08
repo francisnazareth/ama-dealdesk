@@ -5,6 +5,8 @@ import pytest
 
 from reconstruction_consumer import (
     ReconstructionRequestError,
+    execute_local_reconstruction_if_configured,
+    persist_reconstruction_result,
     validate_and_build_pending_state,
 )
 
@@ -125,3 +127,69 @@ def test_rejects_tampered_handoff() -> None:
             envelope,
             request_bytes + b" ",
         )
+
+
+def test_service_bus_state_remains_pending_without_explicit_local_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TREATY_DATA_PROVIDER", raising=False)
+    monkeypatch.delenv("DATA_PROVIDER", raising=False)
+    state = {"requestId": "REQ-1", "state": "pending_implementation"}
+
+    assert execute_local_reconstruction_if_configured(state) is state
+
+
+class FakeBlob:
+    def __init__(self, name: str, uploads: dict[str, tuple[str, bool]]) -> None:
+        self.name = name
+        self.uploads = uploads
+
+    def upload_blob(
+        self,
+        value: str,
+        *,
+        overwrite: bool,
+        content_settings: object,
+    ) -> None:
+        del content_settings
+        self.uploads[self.name] = (value, overwrite)
+
+
+class FakeContainer:
+    def __init__(self) -> None:
+        self.uploads: dict[str, tuple[str, bool]] = {}
+
+    def get_blob_client(self, name: str) -> FakeBlob:
+        return FakeBlob(name, self.uploads)
+
+
+def test_persists_result_and_latest_pointers_at_api_convention() -> None:
+    container = FakeContainer()
+    result = {
+        "resultId": "reconstruction-TR-1-intake-v3",
+        "resultVersion": 3,
+        "treatyId": "TR-1",
+        "submissionId": "SUB-1",
+        "createdAt": "2026-11-08T06:00:00Z",
+        "completedAt": "2026-11-08T06:01:00Z",
+    }
+
+    names = persist_reconstruction_result(container, result)
+
+    blob_name = (
+        "exposure-reconstruction/TR-1/results/"
+        "3-reconstruction-TR-1-intake-v3.json"
+    )
+    treaty_latest = "exposure-reconstruction/TR-1/latest.json"
+    submission_latest = "exposure-reconstruction/SUB-1/latest.json"
+    assert names == [blob_name, treaty_latest, submission_latest]
+    assert container.uploads[blob_name][1] is False
+    pointer = {
+        "resultId": "reconstruction-TR-1-intake-v3",
+        "resultVersion": 3,
+        "blobName": blob_name,
+        "updatedAt": "2026-11-08T06:01:00Z",
+    }
+    assert json.loads(container.uploads[treaty_latest][0]) == pointer
+    assert json.loads(container.uploads[submission_latest][0]) == pointer
+    assert container.uploads[treaty_latest][1] is True

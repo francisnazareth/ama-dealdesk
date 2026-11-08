@@ -1,0 +1,73 @@
+{
+  "id": "result-1",
+  "docType": "ExposureReconstructionResult",
+  "partitionKey": "TR-2027-001",
+  "schemaVersion": "1.0.0",
+  "resultId": "result-1",
+  "resultVersion": 1,
+  "requestId": "request-1",
+  "treatyId": "TR-2027-001",
+  "underwritingYear": 2027,
+  "submissionId": "submission-1",
+  "intakeResultId": "intake-1",
+  "intakeResultVersion": 1,
+  "supersedesResultId": null,
+  "status": "AWAITING_UNDERWRITER_REVIEW",
+  "blockedReason": null,
+  "createdAt": "2027-01-02T10:00:00Z",
+  "completedAt": "2027-01-02T10:00:00Z",
+  "inputRefs": {
+    "exposure": "exposure-1"
+  },
+  "summary": {
+    "currency": "EUR",
+    "currentTiv": 110,
+    "priorBoundTiv": 100,
+    "brokerStatedPriorTiv": 101,
+    "deltaPct": 0.1,
+    "findingCount": 1,
+    "escalationCount": 1,
+    "openEscalationCount": 1
+  },
+  "findings": [
+    {
+      "findingId": "finding-1",
+      "rule": "R2",
+      "category": "exposure_delta",
+      "level": "programme",
+      "dimension": "programme",
+      "severity": "warning",
+      "title": "Exposure increased",
+      "detail": "Current exposure is above the configured threshold.",
+      "baseline": 100,
+      "current": 110,
+      "brokerStated": null,
+      "bound": null,
+      "deltaPct": 0.1,
+      "thresholdPct": 0.1,
+      "currency": "EUR",
+      "escalate": true,
+      "status": "OPEN",
+      "sourceRefs": [
+        "exposure-1"
+      ]
+    }
+  ],
+  "actions": [],
+  "auditEvents": [
+    {
+      "eventId": "event-1",
+      "eventType": "result_saved",
+      "occurredAt": "2027-01-02T10:00:00Z",
+      "treatyId": "TR-2027-001",
+      "requestId": "request-1",
+      "findingId": null,
+      "agent": {
+        "name": "Exposure Reconstruction Agent",
+        "version": "1.0.0"
+      },
+      "details": {}
+    }
+  ],
+  "pricingHandoffRef": null
+}

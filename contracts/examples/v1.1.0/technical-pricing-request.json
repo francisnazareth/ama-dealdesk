@@ -1,0 +1,18 @@
+{
+  "id": "pricing-request-1",
+  "docType": "TechnicalPricingRequest",
+  "partitionKey": "TR-2027-001",
+  "schemaVersion": "1.0.0",
+  "requestId": "pricing-request-1",
+  "treatyId": "TR-2027-001",
+  "exposureReconstructionResultRef": "result-1",
+  "createdAt": "2027-01-02T10:00:00Z",
+  "status": "PENDING_IMPLEMENTATION",
+  "context": {
+    "currentTiv": 110,
+    "priorBoundTiv": 100,
+    "exposureDeltaPct": 0.1,
+    "layerChanges": [],
+    "rateOnLineContext": []
+  }
+}

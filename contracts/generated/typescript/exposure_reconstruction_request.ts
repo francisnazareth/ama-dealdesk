@@ -37,7 +37,7 @@ export interface ExposureReconstructionRequest {
   catModelResults: ArtifactReference;
 };
   exposureSummary: {
-  totals: Record<string, never>;
+  totals: Record<string, number | boolean>;
 };
   priorYear: {
   treatyId: string | null;

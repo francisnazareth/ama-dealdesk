@@ -1,0 +1,224 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TreatyTerms"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
+    },
+    "umr": {
+      "type": "string"
+    },
+    "cedent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "country",
+        "city"
+      ]
+    },
+    "broker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "city"
+      ]
+    },
+    "status": {
+      "type": "string"
+    },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inception": {
+          "type": "string"
+        },
+        "expiry": {
+          "type": "string"
+        },
+        "basis": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "inception",
+        "expiry",
+        "basis"
+      ]
+    },
+    "currency": {
+      "type": "string"
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "attachment": {
+            "type": "integer"
+          },
+          "exhaustion": {
+            "type": "integer"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "expiringRateOnLineBrokerStated": {
+            "type": "number"
+          },
+          "depositPremium100Pct": {
+            "type": "integer"
+          },
+          "reinstatements": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "limit",
+          "attachment",
+          "exhaustion",
+          "proposedRateOnLine",
+          "expiringRateOnLineBrokerStated",
+          "depositPremium100Pct",
+          "reinstatements"
+        ]
+      }
+    },
+    "programmeLimit": {
+      "type": "integer"
+    },
+    "programmeAttachment": {
+      "type": "integer"
+    },
+    "programmeTop": {
+      "type": "integer"
+    },
+    "gnpiEstimate": {
+      "type": "integer"
+    },
+    "depositPremiumTotal100Pct": {
+      "type": "integer"
+    },
+    "hoursClauses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "windstorm": {
+          "type": "integer"
+        },
+        "hail": {
+          "type": "integer"
+        },
+        "tornado": {
+          "type": "integer"
+        },
+        "flood": {
+          "type": "integer"
+        },
+        "earthquake": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "windstorm",
+        "hail",
+        "tornado",
+        "flood",
+        "earthquake"
+      ]
+    },
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileName",
+        "section"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "umr",
+    "cedent",
+    "broker",
+    "status",
+    "period",
+    "currency",
+    "layers",
+    "programmeLimit",
+    "programmeAttachment",
+    "programmeTop",
+    "gnpiEstimate",
+    "depositPremiumTotal100Pct",
+    "hoursClauses",
+    "sourceRef"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.1.0/treaty-terms.schema.json",
+  "title": "TreatyTerms",
+  "description": "Atlas TreatyTerms document contract."
+}

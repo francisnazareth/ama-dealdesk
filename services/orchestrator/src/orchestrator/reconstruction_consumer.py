@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from azure.core.exceptions import ResourceExistsError
 from azure.identity import DefaultAzureCredential
 from azure.servicebus import NEXT_AVAILABLE_SESSION, ServiceBusClient
 from azure.servicebus.exceptions import ServiceBusError
@@ -14,6 +15,13 @@ from azure.storage.blob import BlobClient, BlobServiceClient, ContentSettings
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
+from exposure_reconstruction import (
+    DocumentNotFoundError,
+    ExposureReconstructionEngine,
+    ReconstructionResult,
+    TreatyDataRepository,
+    create_repository,
+)
 from settings import Settings
 
 
@@ -128,6 +136,26 @@ class ReconstructionConsumer:
             credential=self._credential,
         ).download_blob(max_concurrency=1).readall()
         state = validate_and_build_pending_state(envelope, request_bytes)
+        provider = (
+            os.getenv("DATA_PROVIDER")
+            or os.getenv("TREATY_DATA_PROVIDER")
+            or ""
+        ).casefold()
+        if provider in {"json", "local", "file"}:
+            try:
+                reconstruction = ExposureReconstructionEngine(
+                    create_repository(provider)
+                ).reconstruct(state["requestId"])
+            except DocumentNotFoundError:
+                state["reason"] = (
+                    "The validated handoff is not yet materialized in the "
+                    "configured treaty data repository."
+                )
+            else:
+                persist_reconstruction_result(
+                    self._output, reconstruction.document
+                )
+                state = _completed_reconstruction_state(state, reconstruction)
         state_blob.upload_blob(
             json.dumps(state, separators=(",", ":"), sort_keys=True),
             overwrite=False,
@@ -192,6 +220,129 @@ def validate_and_build_pending_state(
             "the validated handoff has been retained without fabricated output."
         ),
     }
+
+
+def execute_local_reconstruction_if_configured(
+    state: dict[str, Any],
+    repository: TreatyDataRepository | None = None,
+) -> dict[str, Any]:
+    """Run the deterministic engine only for an explicitly selected local provider.
+
+    The deployed Service Bus path retains its existing pending state unless
+    ``TREATY_DATA_PROVIDER`` is explicitly set to a local JSON provider.
+    """
+
+    provider = (
+        os.getenv("DATA_PROVIDER")
+        or os.getenv("TREATY_DATA_PROVIDER")
+        or ""
+    ).casefold()
+    if repository is None and provider not in {"json", "local", "file"}:
+        return state
+    selected_repository = repository or create_repository(provider)
+    result = ExposureReconstructionEngine(selected_repository).reconstruct(
+        state["requestId"]
+    )
+    return _completed_reconstruction_state(state, result)
+
+
+def _completed_reconstruction_state(
+    state: dict[str, Any],
+    result: ReconstructionResult,
+) -> dict[str, Any]:
+    completed = dict(state)
+    completed.update(
+        {
+            "state": result.document["status"],
+            "resultId": result.document["id"],
+            "escalationCount": result.document["summary"][
+                "escalationCount"
+            ],
+            "reason": (
+                "Deterministic exposure reconstruction completed using the "
+                "local JSON provider."
+            ),
+        }
+    )
+    return completed
+
+
+def persist_reconstruction_result(
+    container: Any,
+    result: dict[str, Any],
+) -> list[str]:
+    """Persist an immutable result and mutable latest pointers for API reads."""
+
+    treaty_id = _path_component(result["treatyId"])
+    result_id = _path_component(result["resultId"])
+    result_version = result["resultVersion"]
+    blob_name = (
+        f"exposure-reconstruction/{treaty_id}/results/"
+        f"{result_version}-{result_id}.json"
+    )
+    serialized_result = json.dumps(
+        result,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    _upload_immutable_json(
+        container.get_blob_client(blob_name), serialized_result
+    )
+    pointer = {
+        "resultId": result["resultId"],
+        "resultVersion": result_version,
+        "blobName": blob_name,
+        "updatedAt": result.get("completedAt") or result["createdAt"],
+    }
+    serialized_pointer = json.dumps(
+        pointer,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    pointer_names = [
+        f"exposure-reconstruction/{treaty_id}/latest.json"
+    ]
+    submission_id = result.get("submissionId")
+    if submission_id:
+        submission_pointer = (
+            "exposure-reconstruction/"
+            f"{_path_component(submission_id)}/latest.json"
+        )
+        if submission_pointer not in pointer_names:
+            pointer_names.append(submission_pointer)
+    for pointer_name in pointer_names:
+        container.get_blob_client(pointer_name).upload_blob(
+            serialized_pointer,
+            overwrite=True,
+            content_settings=ContentSettings(
+                content_type="application/json"
+            ),
+        )
+    return [blob_name, *pointer_names]
+
+
+def _upload_immutable_json(blob: Any, serialized: str) -> None:
+    try:
+        blob.upload_blob(
+            serialized,
+            overwrite=False,
+            content_settings=ContentSettings(
+                content_type="application/json"
+            ),
+        )
+    except ResourceExistsError:
+        existing = blob.download_blob().readall()
+        existing_bytes = (
+            existing.encode("utf-8")
+            if isinstance(existing, str)
+            else existing
+        )
+        if existing_bytes != serialized.encode("utf-8"):
+            raise ReconstructionRequestError(
+                "Existing reconstruction result differs from deterministic output"
+            )
 
 
 def _validate_contract(contract_name: str, value: object) -> None:

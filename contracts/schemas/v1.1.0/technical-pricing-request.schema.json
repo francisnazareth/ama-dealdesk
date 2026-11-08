@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.1.0/technical-pricing-request.schema.json",
+  "title": "TechnicalPricingRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "requestId",
+    "treatyId",
+    "exposureReconstructionResultRef",
+    "createdAt",
+    "status",
+    "context"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "docType": {
+      "const": "TechnicalPricingRequest"
+    },
+    "partitionKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "treatyId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "exposureReconstructionResultRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "const": "PENDING_IMPLEMENTATION"
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currentTiv",
+        "priorBoundTiv",
+        "exposureDeltaPct",
+        "layerChanges",
+        "rateOnLineContext"
+      ],
+      "properties": {
+        "currentTiv": {
+          "type": "number"
+        },
+        "priorBoundTiv": {
+          "type": "number"
+        },
+        "exposureDeltaPct": {
+          "type": "number"
+        },
+        "layerChanges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rateOnLineContext": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}

@@ -21,6 +21,26 @@ npm test
 npm run build
 ```
 
+### Run the Exposure Reconstruction Agent locally
+
+The immutable reference inputs are in `exposure-reconstruction-data-seed`.
+The deterministic JSON repository validates every source document against the
+`v1.1.0` contracts, executes R1–R9, and writes generated documents only to
+`data/runs`.
+
+```powershell
+Set-Location services\orchestrator\src\orchestrator
+$env:PYTHONPATH = "."
+uv sync --frozen
+uv run python -m exposure_reconstruction.cli err-TR-2027-RMV-001-v1
+```
+
+Set `DATA_PROVIDER=json` (the default) for local files. `DATA_SEED_DIR`,
+`DATA_RUNS_DIR`, and `EXPOSURE_RECONSTRUCTION_SCHEMA_DIR` can override their
+repository-root defaults. `DATA_PROVIDER=cosmos` selects the interface-compatible
+Cosmos repository placeholder; it deliberately raises `NotImplementedError`
+until the production adapter is supplied.
+
 The New Submission page uses the real same-origin API. Local API execution requires `az login`,
 network access to the private endpoints, and these environment variables:
 
@@ -70,10 +90,11 @@ The selected demo identity is stored in browser local storage so refreshes prese
 
 ## Included scenarios
 
-1. **Alpine Mutual** — standard submission progressing through pricing review.
-2. **Nordstern Industrie** — missing attachment and subject premium; automation stops at intake.
-3. **Meridian Coastal** — material exposure delta and delegated-authority exception.
-4. **Bermuda Arc Re** — bind-ready scenario requiring a rationale and four-eyes approval.
+1. **Rheinland Mutual** — deterministic R1–R9 reconstruction with 27 findings and 13 escalations.
+2. **Alpine Mutual** — standard submission progressing through pricing review.
+3. **Nordstern Industrie** — missing attachment and subject premium; automation stops at intake.
+4. **Meridian Coastal** — material exposure delta and delegated-authority exception.
+5. **Bermuda Arc Re** — bind-ready scenario requiring a rationale and four-eyes approval.
 
 All cedants, brokers, documents, people, and values are fictional.
 
@@ -81,7 +102,9 @@ All cedants, brokers, documents, people, and values are fictional.
 
 - Submission queue with search and status filtering
 - Source-document and provenance-linked extracted facts
-- Prior/current exposure reconciliation with a configurable 10% threshold
+- Prior/current exposure reconstruction across programme, region, line of
+  business, region × line of business, model, layer, and loss-history checks
+- Controlled L3 restatement, imputation, reconciliation, and escalation actions
 - Deterministic scenario pricing with assumptions separated from recommendations
 - Approved clause sources, unresolved variables, and prior-year redlines
 - Human exception and approval inbox

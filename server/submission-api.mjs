@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -28,6 +29,11 @@ import {
   contractVersions,
   validateContract,
 } from "./contract-validator.mjs";
+import {
+  applyEscalationResolution,
+  assertResolutionInput,
+  buildTechnicalPricingRequest,
+} from "./reconstruction-workflow.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -1714,6 +1720,242 @@ async function handleStartUnderwriting(request, response, submissionId) {
   sendJson(response, 202, responseBody);
 }
 
+async function tryDownloadJson(container, name) {
+  try {
+    return await downloadJson(container, name);
+  } catch (error) {
+    if (error?.statusCode === 404) return null;
+    throw error;
+  }
+}
+
+async function findReconstructionResult(results, referenceId) {
+  validateId(referenceId, "Reconstruction reference");
+  const pointerNames = [
+    `exposure-reconstruction/${referenceId}/latest.json`,
+    `reconstruction/${referenceId}/latest.json`,
+  ];
+  for (const pointerName of pointerNames) {
+    const pointer = await tryDownloadJson(results, pointerName);
+    if (!pointer) continue;
+    if (pointer.docType === "ExposureReconstructionResult") return pointer;
+    if (typeof pointer.blobName === "string") {
+      const pointedResult = await tryDownloadJson(results, pointer.blobName);
+      if (pointedResult) return pointedResult;
+    }
+  }
+
+  let latest = null;
+  for await (const blob of results.listBlobsFlat({
+    prefix: "exposure-reconstruction/",
+  })) {
+    if (!blob.name.endsWith(".json") || blob.name.endsWith("/latest.json")) continue;
+    const candidate = await tryDownloadJson(results, blob.name);
+    if (
+      candidate?.docType !== "ExposureReconstructionResult" ||
+      ![
+        candidate.id,
+        candidate.resultId,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      continue;
+    }
+    if (!latest || candidate.resultVersion > latest.resultVersion) {
+      latest = candidate;
+    }
+  }
+  return latest;
+}
+
+async function findLocalReconstructionResult(referenceId) {
+  const runsDirectory = resolve(
+    process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+  );
+  let names;
+  try {
+    names = await readdir(runsDirectory);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+  let latest = null;
+  for (const name of names.filter((value) => value.endsWith(".json"))) {
+    const candidate = JSON.parse(
+      await readFile(join(runsDirectory, name), "utf8"),
+    );
+    if (
+      candidate?.docType !== "ExposureReconstructionResult" ||
+      ![
+        candidate.id,
+        candidate.resultId,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      continue;
+    }
+    if (!latest || candidate.resultVersion > latest.resultVersion) {
+      latest = candidate;
+    }
+  }
+  return latest;
+}
+
+async function persistLocalReconstructionDocument(document) {
+  const runsDirectory = resolve(
+    process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+  );
+  await mkdir(runsDirectory, { recursive: true });
+  const fileName = `${safeFileName(document.id)}.json`;
+  await writeFile(
+    join(runsDirectory, fileName),
+    `${JSON.stringify(document, null, 2)}\n`,
+    { encoding: "utf8", flag: "wx" },
+  );
+}
+
+async function persistReconstructionPointer(results, referenceId, result, blobName) {
+  if (!referenceId) return;
+  await uploadJson(
+    results,
+    `exposure-reconstruction/${referenceId}/latest.json`,
+    {
+      resultId: result.resultId,
+      resultVersion: result.resultVersion,
+      blobName,
+      updatedAt: result.completedAt ?? result.createdAt,
+    },
+  );
+}
+
+async function handleGetReconstructionResult(request, response, referenceId) {
+  parseActor(request);
+  const result = process.env.STORAGE_BLOB_ENDPOINT
+    ? await findReconstructionResult(getBackend().results, referenceId)
+    : await findLocalReconstructionResult(referenceId);
+  if (!result) throw new ApiError(404, "No exposure reconstruction result was found.");
+  validateContract("exposure-reconstruction-result", result);
+  sendJson(response, 200, result);
+}
+
+async function handleResolveReconstructionFinding(
+  request,
+  response,
+  resultId,
+  findingId,
+) {
+  const actor = parseActor(request);
+  const input = await readJsonBody(request);
+  try {
+    assertResolutionInput(input);
+  } catch (error) {
+    throw new ApiError(400, error.message);
+  }
+  const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
+  const results = useBlobStorage ? getBackend().results : null;
+  const result = useBlobStorage
+    ? await findReconstructionResult(results, resultId)
+    : await findLocalReconstructionResult(resultId);
+  if (!result) throw new ApiError(404, "The exposure reconstruction result was not found.");
+
+  let resolution;
+  let updated;
+  try {
+    ({ resolution, updated } = applyEscalationResolution({
+      result,
+      findingId,
+      action: input.action,
+      comment: input.comment,
+      actor,
+    }));
+  } catch (error) {
+    throw new ApiError(409, error.message);
+  }
+  validateContract("escalation-resolution", resolution);
+
+  if (updated.summary.openEscalationCount === 0) {
+    const pricingRequest = buildTechnicalPricingRequest(updated);
+    validateContract("technical-pricing-request", pricingRequest);
+    const pricingBlobName =
+      `technical-pricing/${updated.treatyId}/${pricingRequest.requestId}.json`;
+    if (useBlobStorage) {
+      await uploadJson(results, pricingBlobName, pricingRequest, {
+        conditions: { ifNoneMatch: "*" },
+      });
+    } else {
+      await persistLocalReconstructionDocument(pricingRequest);
+    }
+    const pricingEvent = {
+      eventId: `event-${randomUUID()}`,
+      eventType: "pricing_handoff_published",
+      occurredAt: pricingRequest.createdAt,
+      treatyId: updated.treatyId,
+      requestId: updated.requestId,
+      findingId: null,
+      agent: {
+        name: "Treaty Orchestrator",
+        version: "1.0.0",
+      },
+      details: {
+        technicalPricingRequestId: pricingRequest.requestId,
+        blobName: pricingBlobName,
+        nextAgent: "technical-pricing",
+      },
+    };
+    validateContract("reconstruction-audit-event", pricingEvent);
+    updated = {
+      ...updated,
+      pricingHandoffRef: pricingBlobName,
+      auditEvents: [...updated.auditEvents, pricingEvent],
+    };
+  }
+  validateContract("exposure-reconstruction-result", updated);
+
+  const resultBlobName =
+    `exposure-reconstruction/${updated.treatyId}/results/` +
+    `${updated.resultVersion}-${updated.resultId}.json`;
+  const resolutionBlobName =
+    `exposure-reconstruction/${updated.treatyId}/resolutions/` +
+    `${resolution.resolutionId}.json`;
+  if (useBlobStorage) {
+    await uploadJson(results, resultBlobName, updated, {
+      conditions: { ifNoneMatch: "*" },
+    });
+    await uploadJson(results, resolutionBlobName, resolution, {
+      conditions: { ifNoneMatch: "*" },
+    });
+    await Promise.all([
+      persistReconstructionPointer(results, updated.treatyId, updated, resultBlobName),
+      persistReconstructionPointer(results, updated.submissionId, updated, resultBlobName),
+    ]);
+  } else {
+    await persistLocalReconstructionDocument(updated);
+    await persistLocalReconstructionDocument({
+      ...resolution,
+      id: resolution.resolutionId,
+      docType: "EscalationResolution",
+      partitionKey: updated.treatyId,
+    });
+  }
+  if (updated.submissionId) {
+    publishSubmissionEvent(updated.submissionId, {
+      stage:
+        updated.status === "READY_FOR_PRICING"
+          ? "ready_for_pricing"
+          : "awaiting_underwriter_review",
+      status: "complete",
+      message:
+        updated.status === "READY_FOR_PRICING"
+          ? "Exposure reconstruction approved and ready for Technical Pricing"
+          : `${updated.summary.openEscalationCount} exposure escalations remain open`,
+      resultId: updated.resultId,
+    });
+  }
+  sendJson(response, 200, updated);
+}
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -1799,6 +2041,24 @@ export async function handleSubmissionApi(request, response, pathname) {
     match = /^\/api\/submissions\/([^/]+)\/start-underwriting$/.exec(pathname);
     if (request.method === "POST" && match) {
       await handleStartUnderwriting(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/exposure-reconstruction\/([^/]+)$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetReconstructionResult(request, response, match[1]);
+      return true;
+    }
+    match =
+      /^\/api\/exposure-reconstruction\/([^/]+)\/findings\/([^/]+)\/resolve$/.exec(
+        pathname,
+      );
+    if (request.method === "POST" && match) {
+      await handleResolveReconstructionFinding(
+        request,
+        response,
+        match[1],
+        match[2],
+      );
       return true;
     }
     return false;

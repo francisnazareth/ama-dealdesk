@@ -1,0 +1,49 @@
+{
+  "id": "config-exposure-reconstruction",
+  "docType": "AgentConfig",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "agentName": "exposure-reconstruction",
+  "autonomyLevel": "L3",
+  "thresholds": {
+    "exposureDeltaPct": 0.1,
+    "cellMaterialityMinTiv": 2000000000,
+    "brokerVsBoundTolerancePct": 0.005,
+    "modelVsScheduleTivTolerancePct": 0.0025,
+    "modelledLossDeltaPct": 0.1,
+    "lossDevelopmentDeltaPct": 0.1,
+    "layerStructureChange": "any"
+  },
+  "levelsCompared": [
+    "programme",
+    "region",
+    "region_x_lob",
+    "lob"
+  ],
+  "baseline": {
+    "primary": "reinsurer_records_as_bound",
+    "secondary": "broker_stated_expiring",
+    "rule": "Compute deltas against bound records. Report the broker-stated delta alongside it."
+  },
+  "indexing": {
+    "lossIndexFactor2026to2027": 1.02
+  },
+  "allowedActions": [
+    "restate prior-year values to current index basis",
+    "backfill missing accident years from prior-year records, flagged as imputed",
+    "reconcile modelled TIV to schedule TIV",
+    "compute deltas and route escalations"
+  ],
+  "mustEscalate": [
+    "any exposure delta > 10% at programme, region, LoB or material region x LoB level",
+    "broker-stated expiring differs from bound records by > 0.5%",
+    "modelled 1-in-100 OEP or AAL change > 10% yoy",
+    "layer structure change vs prior year",
+    "model version change"
+  ],
+  "neverDo": [
+    "overwrite broker-submitted values",
+    "fabricate location-level data",
+    "change treaty terms"
+  ]
+}

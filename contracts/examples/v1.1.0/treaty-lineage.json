@@ -1,0 +1,38 @@
+{
+  "id": "lineage-RMV-PROPCAT-XOL",
+  "docType": "TreatyLineage",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": null,
+  "underwritingYear": null,
+  "schemaVersion": "1.0.0",
+  "cedent": {
+    "name": "Rheinland Mutual Versicherung AG",
+    "country": "DE",
+    "city": "Cologne"
+  },
+  "programme": "Property Catastrophe Excess of Loss",
+  "territory": "DE (incidental AT, Benelux <= 5%)",
+  "currency": "EUR",
+  "treaties": [
+    {
+      "underwritingYear": 2026,
+      "treatyId": "TR-2026-RMV-001",
+      "umr": "B9999MRB2601187",
+      "status": "bound",
+      "inception": "2026-01-01",
+      "expiry": "2026-12-31",
+      "priorTreatyId": null
+    },
+    {
+      "underwritingYear": 2027,
+      "treatyId": "TR-2027-RMV-001",
+      "umr": "B9999MRB2701234",
+      "status": "in_underwriting",
+      "inception": "2027-01-01",
+      "expiry": "2027-12-31",
+      "priorTreatyId": "TR-2026-RMV-001"
+    }
+  ],
+  "notes": "Lookup path for the Exposure Reconstruction Agent: current treatyId -> priorTreatyId -> prior-year bound records."
+}

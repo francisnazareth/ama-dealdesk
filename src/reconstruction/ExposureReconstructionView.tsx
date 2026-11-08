@@ -1,0 +1,345 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  Clock3,
+  Download,
+  ExternalLink,
+  FileQuestion,
+  Gauge,
+  History,
+  RefreshCcw,
+  ShieldAlert,
+} from "lucide-react";
+import type { DemoUser, TreatySubmission } from "../domain";
+import { reconstructionService } from "./reconstructionService";
+import type {
+  EscalationResolutionAction,
+  ExposureReconstructionResult,
+  ReconstructionFinding,
+} from "./types";
+
+const severityOrder = { critical: 0, warning: 1, info: 2 };
+
+function formatCurrency(value: number, currency = "EUR") {
+  return new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency,
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
+function formatDelta(value?: number | null) {
+  if (value === null || value === undefined) return "—";
+  return `${value >= 0 ? "+" : ""}${(value * 100).toFixed(2)}%`;
+}
+
+function statusLabel(status: ExposureReconstructionResult["status"]) {
+  return {
+    AWAITING_UNDERWRITER_REVIEW: "Awaiting underwriter review",
+    COMPLETED_NO_ESCALATIONS: "Completed · no escalations",
+    BLOCKED_MISSING_PRIOR_DATA: "Blocked · missing prior data",
+    BLOCKED: "Blocked",
+    READY_FOR_PRICING: "Ready for pricing",
+  }[status];
+}
+
+function findingValue(value: number | string | null | undefined, currency?: string | null) {
+  if (typeof value === "number") {
+    return currency ? formatCurrency(value, currency) : value.toLocaleString("en-GB");
+  }
+  return value ?? "—";
+}
+
+function RegionalComparison({
+  findings,
+  currency,
+}: {
+  findings: ReconstructionFinding[];
+  currency: string;
+}) {
+  const rows = findings
+    .filter(
+      (finding) =>
+        finding.rule === "R2" &&
+        finding.level.toLowerCase().includes("region") &&
+        typeof finding.baseline === "number" &&
+        typeof finding.current === "number",
+    )
+    .slice(0, 8);
+  const maximum = Math.max(
+    1,
+    ...rows.flatMap((row) => [Number(row.baseline), Number(row.current)]),
+  );
+  if (rows.length === 0) return <p className="empty-copy">No regional comparisons were emitted.</p>;
+  return (
+    <div className="regional-chart">
+      {rows.map((row) => (
+        <div className="regional-chart-row" key={row.findingId}>
+          <strong>{row.dimension ?? row.title}</strong>
+          <div className="regional-bars">
+            <span
+              className="regional-bar prior"
+              style={{ width: `${(Number(row.baseline) / maximum) * 100}%` }}
+            >
+              {formatCurrency(Number(row.baseline), currency)}
+            </span>
+            <span
+              className={`regional-bar current ${row.escalate ? "over-threshold" : ""}`}
+              style={{ width: `${(Number(row.current) / maximum) * 100}%` }}
+            >
+              {formatCurrency(Number(row.current), currency)}
+            </span>
+          </div>
+          <em className={row.escalate ? "threshold-marker" : ""}>
+            {formatDelta(row.deltaPct)}
+            {row.escalate ? " · > threshold" : ""}
+          </em>
+        </div>
+      ))}
+      <div className="chart-legend">
+        <span><i className="legend-prior" /> Prior bound</span>
+        <span><i className="legend-current" /> Current</span>
+        <span><b /> Material threshold exceeded</span>
+      </div>
+    </div>
+  );
+}
+
+export function ExposureReconstructionView({
+  treaty,
+  user,
+  onOpenTimeline,
+  onResultUpdated,
+}: {
+  treaty: TreatySubmission;
+  user: DemoUser;
+  onOpenTimeline: () => void;
+  onResultUpdated?: (result: ExposureReconstructionResult) => void;
+}) {
+  const [result, setResult] = useState<ExposureReconstructionResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
+  const [selectedFinding, setSelectedFinding] = useState<ReconstructionFinding | null>(null);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const resultUpdatedRef = useRef(onResultUpdated);
+  useEffect(() => {
+    resultUpdatedRef.current = onResultUpdated;
+  }, [onResultUpdated]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const loaded = await reconstructionService.getResult(treaty.id);
+      setResult(loaded);
+      if (loaded) resultUpdatedRef.current?.(loaded);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "The result could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [treaty.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const findings = useMemo(
+    () =>
+      [...(result?.findings ?? [])]
+        .filter((finding) => filter === "all" || finding.severity === filter)
+        .sort(
+          (left, right) =>
+            severityOrder[left.severity] - severityOrder[right.severity] ||
+            Number(right.escalate) - Number(left.escalate) ||
+            left.rule.localeCompare(right.rule),
+        ),
+    [filter, result],
+  );
+  const brokerComparisons = result?.findings.filter((finding) => finding.rule === "R1") ?? [];
+  const currency = result?.summary.currency ?? treaty.currency;
+
+  const resolve = async (action: EscalationResolutionAction) => {
+    if (!result || !selectedFinding || !comment.trim()) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const updated = await reconstructionService.resolveFinding(
+        result.resultId,
+        selectedFinding.findingId,
+        action,
+        comment.trim(),
+      );
+      setResult(updated);
+      resultUpdatedRef.current?.(updated);
+      setSelectedFinding(null);
+      setComment("");
+    } catch (resolutionError) {
+      setError(
+        resolutionError instanceof Error
+          ? resolutionError.message
+          : "The escalation could not be updated.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const exportResult = () => {
+    if (!result) return;
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(result, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${result.resultId}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <>
+      <div className="section-header">
+        <div>
+          <span className="eyebrow">{treaty.id} / Exposure Reconstruction Agent · L3</span>
+          <h1>Exposure & loss reconstruction</h1>
+          <p>Deterministic comparisons against bound prior-year records, with controlled actions and material-change escalation.</p>
+        </div>
+        <div className="section-actions">
+          <button className="button secondary" onClick={() => void load()} disabled={loading}>
+            <RefreshCcw size={15} /> Refresh
+          </button>
+          <button className="button secondary" disabled={!result} onClick={exportResult}>
+            <Download size={16} /> Export result
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
+      {loading && <section className="panel reconstruction-empty"><Clock3 /><h2>Loading reconstruction result…</h2></section>}
+      {!loading && !result && (
+        <section className="panel reconstruction-empty">
+          <FileQuestion />
+          <h2>No reconstruction result yet</h2>
+          <p>The typed intake handoff has not produced a persisted Exposure Reconstruction result for this treaty.</p>
+        </section>
+      )}
+      {result && (
+        <>
+          <div className="reconstruction-status">
+            <div>
+              {result.status === "READY_FOR_PRICING" ? <CheckCircle2 /> : <ShieldAlert />}
+              <span>Status</span>
+              <strong>{statusLabel(result.status)}</strong>
+            </div>
+            <div><Gauge /><span>Current TIV</span><strong>{formatCurrency(result.summary.currentTiv, currency)}</strong></div>
+            <div><ArrowRight /><span>Prior bound TIV</span><strong>{formatCurrency(result.summary.priorBoundTiv, currency)}</strong></div>
+            <div className={Math.abs(result.summary.deltaPct) > 0.1 ? "material-stat" : ""}>
+              <AlertTriangle />
+              <span>Programme delta</span>
+              <strong>{formatDelta(result.summary.deltaPct)}</strong>
+            </div>
+            <div><Bot /><span>Open escalations</span><strong>{result.summary.openEscalationCount} / {result.summary.escalationCount}</strong></div>
+          </div>
+
+          <section className="panel reconstruction-findings">
+            <div className="panel-heading">
+              <div><span className="eyebrow">{result.summary.findingCount} checks</span><h2>Findings & escalations</h2></div>
+              <div className="finding-filters">
+                {(["all", "critical", "warning", "info"] as const).map((value) => (
+                  <button className={filter === value ? "active" : ""} onClick={() => setFilter(value)} key={value}>
+                    {value}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="findings-table">
+              <div className="finding-row finding-head"><span>Severity</span><span>Rule / finding</span><span>Comparison</span><span>Delta</span><span>Status</span><span /></div>
+              {findings.map((finding) => (
+                <div className={`finding-row severity-${finding.severity}`} key={finding.findingId}>
+                  <span><i className={`severity-dot ${finding.severity}`} /> {finding.severity}</span>
+                  <span><strong>{finding.rule} · {finding.title}</strong><small>{finding.detail}</small></span>
+                  <span>{findingValue(finding.baseline, finding.currency)} → {findingValue(finding.current, finding.currency)}</span>
+                  <span>{formatDelta(finding.deltaPct)}</span>
+                  <span className={`finding-status status-${finding.status.toLowerCase()}`}>{finding.status.replaceAll("_", " ")}</span>
+                  <span>
+                    <button className="source-button" onClick={onOpenTimeline}><History size={14} /> Audit</button>
+                    {finding.escalate && (finding.status === "OPEN" || finding.status === "QUERY_BROKER") && (
+                      <button className="button secondary compact" onClick={() => setSelectedFinding(finding)}>Review</button>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="two-columns reconstruction-columns">
+            <section className="panel">
+              <div className="panel-heading"><div><span className="eyebrow">R1</span><h2>Broker-stated vs. bound baseline</h2></div></div>
+              <div className="comparison-list">
+                {brokerComparisons.map((finding) => (
+                  <div key={finding.findingId}>
+                    <strong>{finding.dimension ?? finding.level}</strong>
+                    <span>Broker {findingValue(finding.brokerStated, currency)}</span>
+                    <span>Bound {findingValue(finding.bound, currency)}</span>
+                    <em className={finding.escalate ? "threshold-marker" : ""}>{formatDelta(finding.deltaPct)}</em>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-heading"><div><span className="eyebrow">R2 · non-colour threshold labels</span><h2>Regional exposure comparison</h2></div></div>
+              <RegionalComparison findings={result.findings} currency={currency} />
+            </section>
+          </div>
+
+          <section className="panel action-ledger">
+            <div className="panel-heading">
+              <div><span className="eyebrow">Controlled L3 actions</span><h2>Agent action ledger</h2></div>
+              <span>{result.actions.length} actions · source values preserved</span>
+            </div>
+            <div className="action-list">
+              {result.actions.map((action) => (
+                <div key={action.actionId}>
+                  <span className={`action-tag action-${action.actionType.toLowerCase()}`}>{action.actionType === "IMPUTED" ? "Imputed" : action.actionType === "RESTATED" ? "Restated" : action.actionType}</span>
+                  <strong>{action.rule}</strong>
+                  <p>{action.description}</p>
+                  {action.outputRef && <small><ExternalLink size={12} /> {action.outputRef}</small>}
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      {selectedFinding && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="modal resolution-modal" role="dialog" aria-modal="true" aria-labelledby="resolution-title">
+            <span className="eyebrow">{selectedFinding.rule} · {selectedFinding.severity}</span>
+            <h2 id="resolution-title">{selectedFinding.title}</h2>
+            <p>{selectedFinding.detail}</p>
+            <label>
+              Review comment
+              <textarea value={comment} onChange={(event) => setComment(event.target.value)} placeholder={`Record ${user.name}'s evidence and rationale…`} />
+            </label>
+            <p className="resolution-note">A comment is mandatory. The original finding and source evidence remain immutable in the audit trail.</p>
+            <div className="button-row resolution-actions">
+              <button className="button secondary" onClick={() => setSelectedFinding(null)} disabled={submitting}>Cancel</button>
+              <button className="button secondary" onClick={() => void resolve("QUERY_BROKER")} disabled={!comment.trim() || submitting}>Query broker</button>
+              <button className="button secondary" onClick={() => void resolve("OVERRIDDEN")} disabled={!comment.trim() || submitting}>Override</button>
+              <button className="button primary" onClick={() => void resolve("ACCEPTED")} disabled={!comment.trim() || submitting}>Accept with comment</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

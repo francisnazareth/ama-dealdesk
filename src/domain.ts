@@ -2,6 +2,8 @@ export type TreatyStatus =
   | "Draft"
   | "Pricing review"
   | "Exposure reconstruction"
+  | "Awaiting review"
+  | "Ready for pricing"
   | "Intake exception"
   | "Authority review"
   | "Ready for bind";

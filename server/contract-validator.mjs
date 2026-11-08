@@ -9,21 +9,28 @@ const contractsRoot = resolve(
   "..",
   "contracts",
 );
-const schemaRoot = join(contractsRoot, "schemas", "v1.0.0");
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 addFormats(ajv);
-for (const fileName of readdirSync(schemaRoot).filter((name) =>
-  name.endsWith(".schema.json"),
-)) {
-  ajv.addSchema(
-    JSON.parse(readFileSync(join(schemaRoot, fileName), "utf8")),
-  );
+for (const version of readdirSync(join(contractsRoot, "schemas"), {
+  withFileTypes: true,
+}).filter((entry) => entry.isDirectory())) {
+  const schemaRoot = join(contractsRoot, "schemas", version.name);
+  for (const fileName of readdirSync(schemaRoot).filter((name) =>
+    name.endsWith(".schema.json"),
+  )) {
+    ajv.addSchema(
+      JSON.parse(readFileSync(join(schemaRoot, fileName), "utf8")),
+    );
+  }
 }
 
 export function validateContract(contractName, value) {
-  const validator = ajv.getSchema(
-    `https://atlas.example/contracts/schemas/v1.0.0/${contractName}.schema.json`,
-  );
+  const registry = contractVersions();
+  const entry = registry.contracts[contractName];
+  const schema = entry
+    ? JSON.parse(readFileSync(join(contractsRoot, entry.schema), "utf8"))
+    : null;
+  const validator = schema ? ajv.getSchema(schema.$id) : null;
   if (!validator) {
     throw new Error(`Unknown contract: ${contractName}`);
   }

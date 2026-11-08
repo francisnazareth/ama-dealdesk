@@ -1,0 +1,197 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TestExpectations"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "brokerStated": {
+            "type": "integer"
+          },
+          "bound": {
+            "type": "integer"
+          },
+          "deltaPct": {
+            "type": "number"
+          },
+          "escalate": {
+            "type": "boolean"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "priorBound": {
+            "type": "integer"
+          },
+          "deltaPctVsBrokerStated": {
+            "type": "number"
+          },
+          "lineOfBusiness": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "tivModelled": {
+            "type": "integer"
+          },
+          "scheduleTiv": {
+            "type": "integer"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "prior": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "tivDeltaPct": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "priorLimit": {
+            "type": "integer"
+          },
+          "currentLimit": {
+            "type": "integer"
+          },
+          "programmeTopPrior": {
+            "type": "integer"
+          },
+          "programmeTopCurrent": {
+            "type": "integer"
+          },
+          "event": {
+            "type": "string"
+          },
+          "priorIndexedRestated": {
+            "type": "integer"
+          },
+          "currentIndexed": {
+            "type": "integer"
+          },
+          "accidentYear": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string"
+          },
+          "priorIncurredLatest": {
+            "type": "integer"
+          },
+          "restated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule",
+          "escalate"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyId",
+    "findings"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.1.0/test-expectations.schema.json",
+  "title": "TestExpectations",
+  "description": "Atlas TestExpectations document contract."
+}

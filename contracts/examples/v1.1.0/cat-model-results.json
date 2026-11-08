@@ -1,0 +1,294 @@
+{
+  "id": "catmodel-TR-2026-RMV-001-pricing",
+  "docType": "CatModelResults",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2026-RMV-001",
+  "underwritingYear": 2026,
+  "schemaVersion": "1.0.0",
+  "usedForPricing": true,
+  "blendWeightVendorA": 0.5,
+  "lossPerspective": "gross_of_reinsurance_net_of_policy_terms",
+  "currency": "EUR",
+  "runs": [
+    {
+      "vendor": "Vendor A",
+      "product": "Europe Multi-Peril Cat Model",
+      "version": "22.0.1",
+      "floodModuleVersion": "2.3",
+      "runId": "VA-RMV-2026-0377",
+      "runDate": "2025-10-09",
+      "exposureSnapshot": "2025-09-30",
+      "tivModelled": 405900000000,
+      "locationsModelled": 2781500,
+      "perilsModelled": [
+        "windstorm",
+        "flood",
+        "hail",
+        "earthquake",
+        "storm_surge"
+      ],
+      "demandSurge": true,
+      "secondaryUncertainty": true
+    },
+    {
+      "vendor": "Vendor B",
+      "product": "EU Wind and Hail Cat Model",
+      "version": "10.4.0",
+      "runId": "VB-RMV-2026-0071",
+      "runDate": "2025-10-13",
+      "exposureSnapshot": "2025-09-30",
+      "tivModelled": 403100000000,
+      "locationsModelled": 2759800,
+      "perilsModelled": [
+        "windstorm",
+        "hail",
+        "earthquake",
+        "storm_surge"
+      ],
+      "floodTreatment": "broker load 12% of windstorm",
+      "demandSurge": true,
+      "secondaryUncertainty": true
+    }
+  ],
+  "oep": [
+    {
+      "returnPeriod": 2,
+      "exceedanceProbability": 0.5,
+      "vendorA": 20000000,
+      "vendorB": 22000000,
+      "blended": 21000000
+    },
+    {
+      "returnPeriod": 5,
+      "exceedanceProbability": 0.2,
+      "vendorA": 52000000,
+      "vendorB": 58000000,
+      "blended": 55000000
+    },
+    {
+      "returnPeriod": 10,
+      "exceedanceProbability": 0.1,
+      "vendorA": 83000000,
+      "vendorB": 92000000,
+      "blended": 87500000
+    },
+    {
+      "returnPeriod": 25,
+      "exceedanceProbability": 0.04,
+      "vendorA": 132000000,
+      "vendorB": 142000000,
+      "blended": 137000000
+    },
+    {
+      "returnPeriod": 50,
+      "exceedanceProbability": 0.02,
+      "vendorA": 204000000,
+      "vendorB": 224000000,
+      "blended": 214000000
+    },
+    {
+      "returnPeriod": 100,
+      "exceedanceProbability": 0.01,
+      "vendorA": 298000000,
+      "vendorB": 338000000,
+      "blended": 318000000
+    },
+    {
+      "returnPeriod": 200,
+      "exceedanceProbability": 0.005,
+      "vendorA": 410000000,
+      "vendorB": 476000000,
+      "blended": 443000000
+    },
+    {
+      "returnPeriod": 250,
+      "exceedanceProbability": 0.004,
+      "vendorA": 452000000,
+      "vendorB": 524000000,
+      "blended": 488000000
+    },
+    {
+      "returnPeriod": 500,
+      "exceedanceProbability": 0.002,
+      "vendorA": 570000000,
+      "vendorB": 668000000,
+      "blended": 619000000
+    },
+    {
+      "returnPeriod": 1000,
+      "exceedanceProbability": 0.001,
+      "vendorA": 700000000,
+      "vendorB": 822000000,
+      "blended": 761000000
+    }
+  ],
+  "aep": [
+    {
+      "returnPeriod": 2,
+      "exceedanceProbability": 0.5,
+      "vendorA": 25000000,
+      "vendorB": 28000000,
+      "blended": 26500000
+    },
+    {
+      "returnPeriod": 5,
+      "exceedanceProbability": 0.2,
+      "vendorA": 60000000,
+      "vendorB": 67000000,
+      "blended": 63500000
+    },
+    {
+      "returnPeriod": 10,
+      "exceedanceProbability": 0.1,
+      "vendorA": 91000000,
+      "vendorB": 101000000,
+      "blended": 96000000
+    },
+    {
+      "returnPeriod": 25,
+      "exceedanceProbability": 0.04,
+      "vendorA": 140000000,
+      "vendorB": 151000000,
+      "blended": 145500000
+    },
+    {
+      "returnPeriod": 50,
+      "exceedanceProbability": 0.02,
+      "vendorA": 212000000,
+      "vendorB": 233000000,
+      "blended": 222500000
+    },
+    {
+      "returnPeriod": 100,
+      "exceedanceProbability": 0.01,
+      "vendorA": 307000000,
+      "vendorB": 348000000,
+      "blended": 327500000
+    },
+    {
+      "returnPeriod": 200,
+      "exceedanceProbability": 0.005,
+      "vendorA": 418000000,
+      "vendorB": 486000000,
+      "blended": 452000000
+    },
+    {
+      "returnPeriod": 250,
+      "exceedanceProbability": 0.004,
+      "vendorA": 461000000,
+      "vendorB": 534000000,
+      "blended": 497500000
+    },
+    {
+      "returnPeriod": 500,
+      "exceedanceProbability": 0.002,
+      "vendorA": 576000000,
+      "vendorB": 675000000,
+      "blended": 625500000
+    },
+    {
+      "returnPeriod": 1000,
+      "exceedanceProbability": 0.001,
+      "vendorA": 707000000,
+      "vendorB": 830000000,
+      "blended": 768500000
+    }
+  ],
+  "aalByPeril": [
+    {
+      "peril": "windstorm",
+      "vendorA": 22000000,
+      "vendorB": 30000000,
+      "blended": 26000000,
+      "vendorBBasis": "modelled"
+    },
+    {
+      "peril": "flood",
+      "vendorA": 7000000,
+      "vendorB": 3600000,
+      "blended": 5300000,
+      "vendorBBasis": "broker_load_12pct_of_windstorm"
+    },
+    {
+      "peril": "hail",
+      "vendorA": 5400000,
+      "vendorB": 7400000,
+      "blended": 6400000,
+      "vendorBBasis": "modelled"
+    },
+    {
+      "peril": "earthquake",
+      "vendorA": 900000,
+      "vendorB": 1200000,
+      "blended": 1050000,
+      "vendorBBasis": "modelled"
+    },
+    {
+      "peril": "storm_surge",
+      "vendorA": 900000,
+      "vendorB": 500000,
+      "blended": 700000,
+      "vendorBBasis": "modelled"
+    }
+  ],
+  "aalTotal": {
+    "vendorA": 36200000,
+    "vendorB": 42700000,
+    "blended": 39450000
+  },
+  "layerLossCost": [
+    {
+      "layer": "Layer 1",
+      "limit": 50000000,
+      "attachment": 50000000,
+      "expectedLossVendorA": 6600000,
+      "expectedLossVendorB": 7600000,
+      "expectedLossBlended": 7100000,
+      "lossOnLineBlended": 0.142,
+      "probAttachVendorA": 0.21,
+      "probAttachVendorB": 0.24,
+      "probExhaustVendorA": 0.08,
+      "probExhaustVendorB": 0.092
+    },
+    {
+      "layer": "Layer 2",
+      "limit": 100000000,
+      "attachment": 100000000,
+      "expectedLossVendorA": 4500000,
+      "expectedLossVendorB": 5300000,
+      "expectedLossBlended": 4900000,
+      "lossOnLineBlended": 0.049,
+      "probAttachVendorA": 0.08,
+      "probAttachVendorB": 0.092,
+      "probExhaustVendorA": 0.022,
+      "probExhaustVendorB": 0.027
+    },
+    {
+      "layer": "Layer 3",
+      "limit": 150000000,
+      "attachment": 200000000,
+      "expectedLossVendorA": 2100000,
+      "expectedLossVendorB": 2500000,
+      "expectedLossBlended": 2300000,
+      "lossOnLineBlended": 0.0153,
+      "probAttachVendorA": 0.022,
+      "probAttachVendorB": 0.027,
+      "probExhaustVendorA": 0.008,
+      "probExhaustVendorB": 0.0098
+    },
+    {
+      "layer": "Layer 4",
+      "limit": 200000000,
+      "attachment": 350000000,
+      "expectedLossVendorA": 900000,
+      "expectedLossVendorB": 1250000,
+      "expectedLossBlended": 1075000,
+      "lossOnLineBlended": 0.0054,
+      "probAttachVendorA": 0.008,
+      "probAttachVendorB": 0.0098,
+      "probExhaustVendorA": 0.0025,
+      "probExhaustVendorB": 0.0035
+    }
+  ]
+}

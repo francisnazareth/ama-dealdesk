@@ -1,0 +1,9 @@
+{
+  "resolutionId": "resolution-1",
+  "resultId": "result-1",
+  "findingId": "finding-1",
+  "action": "ACCEPTED",
+  "comment": "Reviewed against the broker schedule.",
+  "resolvedBy": "underwriter@example.com",
+  "resolvedAt": "2027-01-02T10:00:00Z"
+}

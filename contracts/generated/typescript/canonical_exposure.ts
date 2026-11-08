@@ -13,7 +13,7 @@ export interface SourceReference {
   sheet?: string;
   rowRange?: string;
   cellRange?: string;
-  originalValues?: Record<string, never>;
+  originalValues?: Record<string, string | number | null>;
 }
 
 export interface Region {

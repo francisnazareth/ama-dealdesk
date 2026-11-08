@@ -11,7 +11,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY services/orchestrator/src/orchestrator/ ./
 COPY contracts/ /app/contracts/
+COPY exposure-reconstruction-data-seed/ /app/data/seed/
 ENV ATLAS_CONTRACTS_DIR=/app/contracts
+ENV DATA_SEED_DIR=/app/data/seed
+ENV DATA_RUNS_DIR=/app/data/runs
+ENV EXPOSURE_RECONSTRUCTION_SCHEMA_DIR=/app/contracts/schemas/v1.1.0
 
 EXPOSE 8088
 

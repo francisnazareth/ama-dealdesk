@@ -1,0 +1,246 @@
+{
+  "id": "expected-findings-TR-2027-RMV-001",
+  "docType": "TestExpectations",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2027-RMV-001",
+  "findings": [
+    {
+      "rule": "broker_vs_bound",
+      "level": "programme",
+      "brokerStated": 409400000000,
+      "bound": 405900000000,
+      "deltaPct": 0.0086,
+      "escalate": true
+    },
+    {
+      "rule": "broker_vs_bound",
+      "level": "region",
+      "regionCode": "DE-NW",
+      "brokerStated": 98400000000,
+      "bound": 97100000000,
+      "deltaPct": 0.0134,
+      "escalate": true
+    },
+    {
+      "rule": "broker_vs_bound",
+      "level": "region",
+      "regionCode": "DE-BY",
+      "brokerStated": 81300000000,
+      "bound": 79100000000,
+      "deltaPct": 0.0278,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "programme",
+      "current": 434000000000,
+      "priorBound": 405900000000,
+      "deltaPct": 0.0692,
+      "deltaPctVsBrokerStated": 0.0601,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-NW",
+      "current": 104200000000,
+      "priorBound": 97100000000,
+      "deltaPct": 0.0731,
+      "deltaPctVsBrokerStated": 0.0589,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-BY",
+      "current": 92900000000,
+      "priorBound": 79100000000,
+      "deltaPct": 0.1745,
+      "deltaPctVsBrokerStated": 0.1427,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-BW",
+      "current": 77100000000,
+      "priorBound": 74600000000,
+      "deltaPct": 0.0335,
+      "deltaPctVsBrokerStated": 0.0335,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-NI",
+      "current": 42300000000,
+      "priorBound": 41200000000,
+      "deltaPct": 0.0267,
+      "deltaPctVsBrokerStated": 0.0267,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-HE",
+      "current": 40100000000,
+      "priorBound": 38900000000,
+      "deltaPct": 0.0308,
+      "deltaPctVsBrokerStated": 0.0308,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-RP",
+      "current": 23500000000,
+      "priorBound": 22700000000,
+      "deltaPct": 0.0352,
+      "deltaPctVsBrokerStated": 0.0352,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-OTH",
+      "current": 53900000000,
+      "priorBound": 52300000000,
+      "deltaPct": 0.0306,
+      "deltaPctVsBrokerStated": 0.0306,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "residential",
+      "current": 233612000000,
+      "priorBound": 224032000000,
+      "deltaPct": 0.0428,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "commercial",
+      "current": 103331000000,
+      "priorBound": 98669000000,
+      "deltaPct": 0.0472,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "industrial",
+      "current": 58424000000,
+      "priorBound": 55785000000,
+      "deltaPct": 0.0473,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "agricultural",
+      "current": 38633000000,
+      "priorBound": 27414000000,
+      "deltaPct": 0.4092,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region_x_lob",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "agricultural",
+      "current": 18407000000,
+      "priorBound": 7910000000,
+      "deltaPct": 1.3271,
+      "escalate": true
+    },
+    {
+      "rule": "model_vs_schedule_tiv",
+      "vendor": "Vendor A",
+      "tivModelled": 434000000000,
+      "scheduleTiv": 434000000000,
+      "deltaPct": 0,
+      "escalate": false
+    },
+    {
+      "rule": "model_vs_schedule_tiv",
+      "vendor": "Vendor B",
+      "tivModelled": 431800000000,
+      "scheduleTiv": 434000000000,
+      "deltaPct": -0.0051,
+      "escalate": true
+    },
+    {
+      "rule": "modelled_loss_delta",
+      "metric": "OEP 1-in-100 blended",
+      "current": 365000000,
+      "prior": 318000000,
+      "deltaPct": 0.1478,
+      "tivDeltaPct": 0.0692,
+      "escalate": true,
+      "note": "Modelled loss growth outpaces TIV growth"
+    },
+    {
+      "rule": "modelled_loss_delta",
+      "metric": "AAL blended",
+      "current": 44000000,
+      "prior": 39450000,
+      "deltaPct": 0.1153,
+      "escalate": true
+    },
+    {
+      "rule": "model_version_change",
+      "vendor": "Vendor A",
+      "prior": "22.0.1 (flood 2.3)",
+      "current": "23.1.4 (flood 3.0)",
+      "escalate": true
+    },
+    {
+      "rule": "model_version_change",
+      "vendor": "Vendor B",
+      "prior": "10.4.0",
+      "current": "11.0.2",
+      "escalate": true
+    },
+    {
+      "rule": "layer_structure_change",
+      "layer": "Layer 4",
+      "priorLimit": 200000000,
+      "currentLimit": 250000000,
+      "deltaPct": 0.25,
+      "programmeTopPrior": 550000000,
+      "programmeTopCurrent": 600000000,
+      "escalate": true
+    },
+    {
+      "rule": "loss_development",
+      "event": "Flood Bernd 2021",
+      "priorIndexedRestated": 271000000,
+      "currentIndexed": 288000000,
+      "deltaPct": 0.0627,
+      "escalate": false
+    },
+    {
+      "rule": "loss_development",
+      "event": "Flood, June 2024",
+      "priorIndexedRestated": 118500000,
+      "currentIndexed": 143000000,
+      "deltaPct": 0.2065,
+      "escalate": true
+    },
+    {
+      "rule": "backfill_missing_year",
+      "accidentYear": 2019,
+      "action": "backfill from prior-year records, restated x1.02, flagged imputed",
+      "priorIncurredLatest": 38000000,
+      "restated": 38760000,
+      "escalate": false
+    },
+    {
+      "rule": "rate_vs_exposure",
+      "note": "Proposed ROL down 4.8-7.7% on all layers while bound exposure +6.9% and modelled 1-in-100 +14.8%. Pass to Technical Pricing, no escalation by this agent.",
+      "escalate": false
+    }
+  ]
+}

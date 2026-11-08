@@ -12,6 +12,8 @@ vite.config.d.ts
 .venv/
 __pycache__/
 .pytest_cache/
+data/runs/
+exposure-reconstruction-runs/
 
 *.log
 .DS_Store

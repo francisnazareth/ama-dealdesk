@@ -105,6 +105,29 @@ export const treaties: TreatySubmission[] = [
       { label: "Brokerage", value: "7.5%", confidence: 97, source: { artifact: "Final Slip.pdf", locator: "Page 8", capturedAt: provenanceDate } },
     ],
   },
+  {
+    id: "TR-2027-RMV-001",
+    insured: "Rheinland Mutual Versicherung AG",
+    broker: "Meridian Re Brokers Ltd",
+    territory: "Germany",
+    peril: "Property Cat",
+    structure: "EUR 600m xs 50m",
+    owner: "Maya Chen",
+    status: "Exposure reconstruction",
+    premium: 32_500_000,
+    premiumDisplay: "€32.50m",
+    currency: "EUR",
+    confidence: 98,
+    exceptions: 13,
+    renewalDate: "01 Jan 2027",
+    updatedAt: "just now",
+    fields: [
+      { label: "Cedant", value: "Rheinland Mutual Versicherung AG", confidence: 99, source: { artifact: "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx", locator: "Section 1: Risk Details", capturedAt: provenanceDate } },
+      { label: "Treaty type", value: "Property Catastrophe XoL", confidence: 98, source: { artifact: "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx", locator: "Section 1: Risk Details", capturedAt: provenanceDate } },
+      { label: "Programme top", value: "EUR 600,000,000", confidence: 97, source: { artifact: "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx", locator: "Layer table", capturedAt: provenanceDate } },
+      { label: "Total insured value", value: "EUR 434,000,000,000", confidence: 99, source: { artifact: "Rheinland Mutual 2027 - Exposure Schedule.xlsx", locator: "Calculated workbook values", capturedAt: provenanceDate } },
+    ],
+  },
 ];
 
 export const pricingScenarios: PricingScenario[] = [

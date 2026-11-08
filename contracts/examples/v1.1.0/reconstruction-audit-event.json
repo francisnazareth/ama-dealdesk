@@ -1,0 +1,13 @@
+{
+  "eventId": "event-1",
+  "eventType": "er_request_received",
+  "occurredAt": "2027-01-02T10:00:00Z",
+  "treatyId": "TR-2027-001",
+  "requestId": "request-1",
+  "findingId": null,
+  "agent": {
+    "name": "Exposure Reconstruction Agent",
+    "version": "1.0.0"
+  },
+  "details": {}
+}

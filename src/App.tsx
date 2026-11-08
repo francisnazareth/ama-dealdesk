@@ -24,7 +24,6 @@ import {
   FileText,
   Filter,
   Fingerprint,
-  Gauge,
   HelpCircle,
   History,
   LayoutDashboard,
@@ -75,6 +74,9 @@ import type {
 } from "./domain";
 import { LanguageSwitcher, useI18n } from "./i18n";
 import { recordBindDecision } from "./orchestration";
+import { ExposureReconstructionView } from "./reconstruction/ExposureReconstructionView";
+import { reconstructionService } from "./reconstruction/reconstructionService";
+import type { ExposureReconstructionResult } from "./reconstruction/types";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
 import { submissionService } from "./submission/submissionService";
 import type {
@@ -257,6 +259,8 @@ function QueueView({
                   <option value="Draft">{t("Draft")}</option>
                   <option value="Pricing review">{t("Pricing review")}</option>
                   <option value="Exposure reconstruction">{t("Exposure reconstruction")}</option>
+                  <option value="Awaiting review">{t("Awaiting review")}</option>
+                  <option value="Ready for pricing">{t("Ready for pricing")}</option>
                   <option value="Intake exception">{t("Intake exception")}</option>
                   <option value="Authority review">{t("Authority review")}</option>
                   <option value="Ready for bind">{t("Ready for bind")}</option>
@@ -431,70 +435,6 @@ function WorkspaceView({ treaty }: { treaty: TreatySubmission }) {
   );
 }
 
-const reconciliationRows = [
-  { label: "Total insured value", prior: "EUR 18.46bn", current: "EUR 19.64bn", delta: "+6.4%", material: false, source: "124 matched records" },
-  { label: "Location count", prior: "12,418", current: "12,906", delta: "+3.9%", material: false, source: "Exposure schedule" },
-  { label: "Germany TIV", prior: "EUR 8.20bn", current: "EUR 9.66bn", delta: "+17.8%", material: true, source: "48 DE records" },
-  { label: "Switzerland TIV", prior: "EUR 6.74bn", current: "EUR 6.92bn", delta: "+2.7%", material: false, source: "39 CH records" },
-  { label: "Austria TIV", prior: "EUR 3.52bn", current: "EUR 3.06bn", delta: "−13.1%", material: true, source: "37 AT records" },
-  { label: "5-year incurred loss", prior: "EUR 142.3m", current: "EUR 150.8m", delta: "+6.0%", material: false, source: "Loss triangle AY20–24" },
-];
-
-function ReconciliationView({ treaty }: { treaty: TreatySubmission }) {
-  const { t } = useI18n();
-  return (
-    <>
-      <SectionHeader
-        eyebrow={`${treaty.id} / Exposure reconstruction`}
-        title="Exposure & loss reconciliation"
-        description="Transparent comparison of current submission records against prior-year facts."
-        actions={<button className="button secondary"><Download size={16} /> {t("Export reconciliation")}</button>}
-      />
-      <div className="summary-strip">
-        <div><CheckCircle2 className="text-good" /><span>{t("Records matched")}</span><strong>124 / 127</strong></div>
-        <div><AlertTriangle className="text-medium" /><span>{t("Material deltas")}</span><strong>2</strong></div>
-        <div><FileSearch className="text-blue" /><span>{t("Unresolved records")}</span><strong>3</strong></div>
-        <div><Gauge className="text-good" /><span>{t("Aggregate confidence")}</span><strong>97%</strong></div>
-      </div>
-      <section className="panel">
-        <div className="panel-heading">
-          <div><span className="eyebrow">10%</span><h2>{t("Prior year vs. current submission")}</h2></div>
-          <StatusPill tone="warning"><AlertTriangle size={13} /> {t("Human review required")}</StatusPill>
-        </div>
-        <div className="reconciliation-table">
-          <div className="recon-row recon-head"><span>{t("Measure")}</span><span>{t("Prior year")}</span><span>{t("Current")}</span><span>{t("Delta")}</span><span>{t("Evidence")}</span></div>
-          {reconciliationRows.map((row) => (
-            <div className={`recon-row ${row.material ? "material" : ""}`} key={row.label}>
-              <span><strong>{row.label}</strong>{row.material && <small><AlertTriangle size={12} /> Above 10% threshold</small>}</span>
-              <span>{row.prior}</span>
-              <span>{row.current}</span>
-              <span><StatusPill tone={row.material ? "danger" : "neutral"}>{row.delta}</StatusPill></span>
-              <span><button className="source-button"><Fingerprint size={14} /> {row.source}</button></span>
-            </div>
-          ))}
-        </div>
-      </section>
-      <div className="two-columns">
-        <section className="panel">
-          <div className="panel-heading"><div><span className="eyebrow">{t("AI agents analyse")}</span><h2>{t("Reconstruction rationale")}</h2></div><Bot size={20} /></div>
-          <ul className="rationale-list">
-            <li><Check size={15} /> Exact address and policy keys matched 121 records.</li>
-            <li><Check size={15} /> Three records matched by normalized location identifiers.</li>
-            <li><AlertTriangle size={15} /> Germany manufacturing accumulation increased by EUR 1.46bn.</li>
-            <li><AlertTriangle size={15} /> Three new Austrian records have incompatible area units.</li>
-          </ul>
-        </section>
-        <section className="panel review-card">
-          <div className="panel-heading"><div><span className="eyebrow">{t("Your expert review")}</span><h2>{t("Resolve material changes")}</h2></div><UserCheck size={20} /></div>
-          <p>Confirm whether the German accumulation and Austrian reduction reflect intended portfolio changes.</p>
-          <textarea aria-label={t("Decision rationale")} placeholder={t("Add your review rationale…")} />
-          <div className="button-row"><button className="button secondary">{t("Request clarification")}</button><button className="button primary">{t("Accept & continue")}</button></div>
-        </section>
-      </div>
-    </>
-  );
-}
-
 function PricingView({ treaty }: { treaty: TreatySubmission }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState("Base case");
@@ -643,10 +583,83 @@ function SeverityIcon({ severity }: { severity: Severity }) {
   return severity === "critical" ? <XCircle /> : severity === "warning" ? <AlertTriangle /> : <HelpCircle />;
 }
 
-function InboxView({ onOpen, badgeCount }: { onOpen: (treaty: TreatySubmission) => void; badgeCount: number }) {
+type InboxItem = ExceptionCase & {
+  findingId?: string;
+  resultId?: string;
+  generated?: boolean;
+};
+
+function InboxView({
+  onOpen,
+  onOpenReconstruction,
+  badgeCount,
+  submissions,
+}: {
+  onOpen: (treaty: TreatySubmission) => void;
+  onOpenReconstruction: (treaty: TreatySubmission) => void;
+  badgeCount: number;
+  submissions: TreatySubmission[];
+}) {
   const { t } = useI18n();
-  const [selected, setSelected] = useState<ExceptionCase>(exceptions[0]);
-  const treaty = treaties.find((item) => item.id === selected.treatyId)!;
+  const [items, setItems] = useState<InboxItem[]>(exceptions);
+  const [selected, setSelected] = useState<InboxItem>(exceptions[0]);
+  useEffect(() => {
+    let active = true;
+    void Promise.all(
+      submissions
+        .filter((submission) =>
+          ["Exposure reconstruction", "Awaiting review", "Ready for pricing"].includes(
+            submission.status,
+          ),
+        )
+        .map(async (submission) => ({
+          submission,
+          result: await reconstructionService.getResult(submission.id),
+        })),
+    ).then((values) => {
+      if (!active) return;
+      const generated = values.flatMap(({ submission, result }) =>
+        (result?.findings ?? [])
+          .filter(
+            (finding) =>
+              finding.escalate &&
+              (finding.status === "OPEN" || finding.status === "QUERY_BROKER"),
+          )
+          .map<InboxItem>((finding) => ({
+            id: finding.findingId,
+            treatyId: submission.id,
+            title: finding.title,
+            detail: finding.detail ?? `${finding.rule} requires underwriter review.`,
+            severity: finding.severity,
+            owner: submission.owner,
+            due: "Before pricing",
+            status: finding.status === "QUERY_BROKER" ? "In review" : "Open",
+            findingId: finding.findingId,
+            resultId: result?.resultId,
+            generated: true,
+          })),
+      );
+      const next = [...generated, ...exceptions].sort(
+        (left, right) =>
+          ({ critical: 0, warning: 1, info: 2, success: 3 }[left.severity] -
+            { critical: 0, warning: 1, info: 2, success: 3 }[right.severity]) ||
+          left.treatyId.localeCompare(right.treatyId),
+      );
+      setItems(next);
+      setSelected((current) =>
+        next.find((item) => item.id === current.id) ?? next[0],
+      );
+    }).catch(() => {
+      if (active) setItems(exceptions);
+    });
+    return () => {
+      active = false;
+    };
+  }, [submissions]);
+  const treaty =
+    submissions.find((item) => item.id === selected.treatyId) ??
+    treaties.find((item) => item.id === selected.treatyId) ??
+    submissions[0];
   return (
     <>
       <SectionHeader
@@ -658,7 +671,13 @@ function InboxView({ onOpen, badgeCount }: { onOpen: (treaty: TreatySubmission) 
       <div className="inbox-layout">
         <section className="panel inbox-list">
           <div className="inbox-tabs"><button className="active">{t("Assigned to me")} <span>{badgeCount}</span></button><button>{t("Team")} <span>9</span></button><button>{t("Resolved")}</button></div>
-          {exceptions.map((item) => (
+          {items.map((item, index) => (
+            <div className="exception-group" key={item.id}>
+            {(index === 0 || items[index - 1].treatyId !== item.treatyId) && (
+              <span className="exception-group-label">
+                {item.treatyId} · {submissions.find((row) => row.id === item.treatyId)?.insured}
+              </span>
+            )}
             <button className={`exception-item ${selected.id === item.id ? "active" : ""}`} onClick={() => setSelected(item)} key={item.id}>
               <span className={`severity-icon severity-${item.severity}`}><SeverityIcon severity={item.severity} /></span>
               <span className="exception-copy">
@@ -669,6 +688,7 @@ function InboxView({ onOpen, badgeCount }: { onOpen: (treaty: TreatySubmission) 
               </span>
               <ChevronRight size={17} />
             </button>
+            </div>
           ))}
         </section>
         <section className="panel exception-detail">
@@ -695,7 +715,15 @@ function InboxView({ onOpen, badgeCount }: { onOpen: (treaty: TreatySubmission) 
           <h3>{t("Required action")}</h3>
           <p>Review the source evidence and record a reasoned decision. This item cannot be resolved by an agent.</p>
           <textarea placeholder={t("Decision rationale (required)…")} aria-label={t("Decision rationale")} />
-          <div className="button-row end"><button className="button secondary">{t("Request information")}</button><button className="button primary">{t("Approve & resolve")}</button></div>
+          <div className="button-row end">
+            {selected.generated ? (
+              <button className="button primary" onClick={() => onOpenReconstruction(treaty)}>
+                Review escalation <ArrowRight size={14} />
+              </button>
+            ) : (
+              <><button className="button secondary">{t("Request information")}</button><button className="button primary">{t("Approve & resolve")}</button></>
+            )}
+          </div>
         </section>
       </div>
     </>
@@ -704,8 +732,46 @@ function InboxView({ onOpen, badgeCount }: { onOpen: (treaty: TreatySubmission) 
 
 function AuditView({ treaty, events }: { treaty: TreatySubmission; events: AuditEvent[] }) {
   const { t } = useI18n();
+  const [reconstructionEvents, setReconstructionEvents] = useState<AuditEvent[]>([]);
+  useEffect(() => {
+    let active = true;
+    void reconstructionService.getResult(treaty.id).then((result) => {
+      if (!active) return;
+      setReconstructionEvents(
+        (result?.auditEvents ?? []).map((event) => ({
+          id: event.eventId,
+          treatyId: event.treatyId,
+          actor: event.agent.name,
+          actorType:
+            event.agent.name === "Atlas Workbench" ? "Human" : "Agent",
+          action: event.eventType.replaceAll("_", " "),
+          detail: Object.entries(event.details)
+            .map(([key, value]) => `${key}: ${String(value)}`)
+            .join(" · ") || "Deterministic reconstruction audit event.",
+          timestamp: new Date(event.occurredAt).toLocaleString("en-GB", {
+            day: "2-digit",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          agentName: event.agent.name,
+          agentVersion: event.agent.version,
+          modelVersion: event.agent.version,
+        })),
+      );
+    }).catch(() => {
+      if (active) setReconstructionEvents([]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [treaty.id]);
+  const timelineEvents = [
+    ...reconstructionEvents,
+    ...events.filter((event) => event.treatyId === treaty.id),
+  ];
   const exportAudit = () => {
-    const payload = JSON.stringify({ contractVersion: "1.0", treaty, events }, null, 2);
+    const payload = JSON.stringify({ contractVersion: "1.1", treaty, events: timelineEvents }, null, 2);
     const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -725,7 +791,7 @@ function AuditView({ treaty, events }: { treaty: TreatySubmission; events: Audit
         <section className="panel timeline-panel">
           <div className="panel-heading"><div><span className="eyebrow">28 September 2026</span><h2>{t("Workflow activity")}</h2></div><StatusPill tone="success"><ShieldCheck size={12} /> {t("Chain verified")}</StatusPill></div>
           <div className="timeline">
-            {events.map((event: AuditEvent) => (
+            {timelineEvents.map((event: AuditEvent) => (
               <div className="timeline-event" key={event.id}>
                 <span className={`timeline-icon actor-${event.actorType.toLowerCase()}`}>{event.actorType === "Human" ? <UserCheck /> : event.actorType === "Agent" ? <Bot /> : <Boxes />}</span>
                 <div className="timeline-content">
@@ -1121,6 +1187,30 @@ export default function App() {
     navigate("/", "queue", true);
   };
 
+  const handleReconstructionUpdated = (
+    result: ExposureReconstructionResult,
+  ) => {
+      const status: TreatySubmission["status"] =
+        result.status === "READY_FOR_PRICING"
+          ? "Ready for pricing"
+          : result.status === "AWAITING_UNDERWRITER_REVIEW"
+            ? "Awaiting review"
+            : "Exposure reconstruction";
+      const references = new Set(
+        [result.treatyId, result.submissionId].filter(Boolean),
+      );
+      const update = (treaty: TreatySubmission) =>
+        references.has(treaty.id)
+          ? {
+              ...treaty,
+              status,
+              exceptions: result.summary.openEscalationCount,
+            }
+          : treaty;
+      setSelectedTreaty(update);
+      setSubmissionRows((current) => current.map(update));
+  };
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
@@ -1201,10 +1291,27 @@ export default function App() {
                 />
               )}
               {view === "deal" && <WorkspaceView treaty={selectedTreaty} />}
-              {view === "reconciliation" && <ReconciliationView treaty={selectedTreaty} />}
+              {view === "reconciliation" && (
+                <ExposureReconstructionView
+                  treaty={selectedTreaty}
+                  user={currentUser}
+                  onOpenTimeline={() => navigate("/", "audit")}
+                  onResultUpdated={handleReconstructionUpdated}
+                />
+              )}
               {view === "pricing" && <PricingView treaty={selectedTreaty} />}
               {view === "terms" && <TermsView treaty={selectedTreaty} />}
-              {view === "inbox" && <InboxView onOpen={openTreaty} badgeCount={exceptionBadgeCount} />}
+              {view === "inbox" && (
+                <InboxView
+                  onOpen={openTreaty}
+                  onOpenReconstruction={(treaty) => {
+                    setSelectedTreaty(treaty);
+                    navigate("/", "reconciliation");
+                  }}
+                  badgeCount={exceptionBadgeCount}
+                  submissions={submissionRows}
+                />
+              )}
               {view === "audit" && <AuditView treaty={selectedTreaty} events={auditLog} />}
               {view === "governance" && <GovernanceView />}
             </>

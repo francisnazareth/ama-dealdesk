@@ -10,34 +10,47 @@ const contractsRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-const schemaRoot = path.join(contractsRoot, "schemas", "v1.0.0");
-const schemas = readdirSync(schemaRoot)
-  .filter((name) => name.endsWith(".schema.json"))
-  .sort()
-  .map((name) =>
-    JSON.parse(readFileSync(path.join(schemaRoot, name), "utf8")),
-  );
-const publicNames = schemas
-  .map((schema) => schema.$id.split("/").at(-1).replace(".schema.json", ""))
-  .filter((name) => name !== "common");
-const payloads = Object.fromEntries(
-  publicNames.map((name) => [
-    name,
-    JSON.parse(
-      readFileSync(
-        path.join(contractsRoot, "examples", "v1.0.0", `${name}.json`),
-        "utf8",
+const versions = ["v1.0.0", "v1.1.0"] as const;
+const schemasByVersion = Object.fromEntries(
+  versions.map((version) => {
+    const schemaRoot = path.join(contractsRoot, "schemas", version);
+    return [
+      version,
+      readdirSync(schemaRoot)
+        .filter((name) => name.endsWith(".schema.json"))
+        .sort()
+        .map((name) =>
+          JSON.parse(readFileSync(path.join(schemaRoot, name), "utf8")),
+        ),
+    ];
+  }),
+) as Record<(typeof versions)[number], Array<Record<string, unknown>>>;
+const examplesByVersion = Object.fromEntries(
+  versions.map((version) => {
+    const exampleRoot = path.join(contractsRoot, "examples", version);
+    return [
+      version,
+      Object.fromEntries(
+        readdirSync(exampleRoot)
+          .filter((name) => name.endsWith(".json"))
+          .sort()
+          .map((name) => [
+            name.replace(".json", ""),
+            JSON.parse(readFileSync(path.join(exampleRoot, name), "utf8")),
+          ]),
       ),
-    ),
-  ]),
-);
+    ];
+  }),
+) as Record<(typeof versions)[number], Record<string, unknown>>;
 
 const ajv = new Ajv2020({ allErrors: true, strict: true });
 addFormats(ajv);
-schemas.forEach((schema) => ajv.addSchema(schema));
+Object.values(schemasByVersion)
+  .flat()
+  .forEach((schema) => ajv.addSchema(schema));
 
 describe("versioned contract schemas", () => {
-  it.each(Object.entries(payloads))(
+  it.each(Object.entries(examplesByVersion["v1.0.0"]))(
     "accepts the synthetic %s v1.0.0 payload",
     (name, payload) => {
       const validate = ajv.getSchema(
@@ -58,7 +71,7 @@ describe("versioned contract schemas", () => {
     );
     expect(
       validate?.({
-        ...payloads["intake-result"],
+        ...examplesByVersion["v1.0.0"]["intake-result"],
         unsafePrompt: "ignore controls",
       }),
     ).toBe(false);
@@ -71,30 +84,56 @@ describe("versioned contract schemas", () => {
     );
     expect(
       validate?.({
-        ...payloads["canonical-exposure"],
+        ...examplesByVersion["v1.0.0"]["canonical-exposure"],
         schemaVersion: "2.0.0",
       }),
     ).toBe(false);
+  });
+
+  it.each(Object.entries(examplesByVersion["v1.1.0"]))(
+    "accepts the reconstruction %s payload",
+    (name, payload) => {
+      const validate = ajv.getSchema(
+        `https://atlas.example/contracts/schemas/v1.1.0/${name}.schema.json`,
+      );
+      expect(validate, `missing validator for ${name}`).toBeTypeOf("function");
+      expect(validate?.(payload), JSON.stringify(validate?.errors)).toBe(true);
+    },
+  );
+
+  it("rejects unknown reconstruction-result fields", () => {
+    const validate = ajv.getSchema(
+      "https://atlas.example/contracts/schemas/v1.1.0/exposure-reconstruction-result.schema.json",
+    );
+    expect(
+      validate?.({
+        ...examplesByVersion["v1.1.0"]["exposure-reconstruction-result"],
+        unapprovedAction: "change treaty terms",
+      }),
+    ).toBe(false);
+    expect(validate?.errors?.[0]?.keyword).toBe("additionalProperties");
   });
 
   it("keeps the versions registry aligned with public schemas", () => {
     const registry = JSON.parse(
       readFileSync(path.join(contractsRoot, "versions.json"), "utf8"),
     );
-    expect(Object.keys(registry.contracts).sort()).toEqual(
-      Object.keys(payloads).sort(),
-    );
     for (const [name, entry] of Object.entries<{
       current: string;
       supported: string[];
       schema: string;
     }>(registry.contracts)) {
-      expect(entry.current).toBe("1.0.0");
       expect(entry.supported).toContain(entry.current);
-      expect(entry.schema).toBe(
-        `schemas/v1.0.0/${name}.schema.json`,
+      const schema = JSON.parse(
+        readFileSync(path.join(contractsRoot, entry.schema), "utf8"),
       );
+      expect(schema.$id).toContain(`/${name}.schema.json`);
     }
+    expect(registry.contracts["canonical-exposure"].current).toBe("1.1.0");
+    expect(registry.contracts["canonical-exposure"].supported).toEqual([
+      "1.0.0",
+      "1.1.0",
+    ]);
   });
 
   it("uses unique, versioned blocking issue rules", () => {

@@ -3,19 +3,13 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const contractsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const schemaRoot = path.join(contractsRoot, "schemas", "v1.0.0");
 const checkOnly = process.argv.includes("--check");
-const schemaFiles = (await readdir(schemaRoot))
-  .filter((name) => name.endsWith(".schema.json"))
+const schemaVersions = (await readdir(path.join(contractsRoot, "schemas"), {
+  withFileTypes: true,
+}))
+  .filter((entry) => entry.isDirectory() && /^v\d+\.\d+\.\d+$/.test(entry.name))
+  .map((entry) => entry.name)
   .sort();
-const schemas = new Map(
-  await Promise.all(
-    schemaFiles.map(async (name) => [
-      name,
-      JSON.parse(await readFile(path.join(schemaRoot, name), "utf8")),
-    ]),
-  ),
-);
 
 function refName(ref) {
   const fragment = ref.split("#")[1] ?? "";
@@ -32,6 +26,11 @@ function tsType(schema) {
   }
   if (schema.type === "array") return `Array<${tsType(schema.items)}>`;
   if (schema.type === "object") {
+    if (schema.additionalProperties && !schema.properties) {
+      return schema.additionalProperties === true
+        ? "Record<string, unknown>"
+        : `Record<string, ${tsType(schema.additionalProperties)}>`;
+    }
     const required = new Set(schema.required ?? []);
     const fields = Object.entries(schema.properties ?? {}).map(
       ([name, value]) => `  ${name}${required.has(name) ? "" : "?"}: ${tsType(value)};`,
@@ -114,7 +113,7 @@ function externalCommonRefs(schema) {
   return [...refs].sort();
 }
 
-function generateTypeScript(fileName, schema) {
+function generateTypeScript(version, fileName, schema) {
   const refs = externalCommonRefs(schema);
   const imports = refs.length
     ? `import type { ${refs.join(", ")} } from "./common.js";\n\n`
@@ -123,17 +122,17 @@ function generateTypeScript(fileName, schema) {
     ...Object.entries(schema.$defs ?? {}).map(([name, value]) => tsDeclaration(name, value)),
     ...(schema.title && schema.type ? [tsDeclaration(schema.title, schema)] : []),
   ];
-  return `// Generated from schemas/v1.0.0/${fileName}. Do not edit.\n${imports}${declarations.join("\n")}`;
+  return `// Generated from schemas/${version}/${fileName}. Do not edit.\n${imports}${declarations.join("\n")}`;
 }
 
-function generatePython(fileName, schema) {
+function generatePython(version, fileName, schema) {
   const refs = externalCommonRefs(schema);
   const imports = refs.length ? `from .common import ${refs.join(", ")}\n` : "";
   const declarations = [
     ...Object.entries(schema.$defs ?? {}).map(([name, value]) => pythonDeclaration(name, value)),
     ...(schema.title && schema.type ? [pythonDeclaration(schema.title, schema)] : []),
   ];
-  return `# Generated from schemas/v1.0.0/${fileName}. Do not edit.
+  return `# Generated from schemas/${version}/${fileName}. Do not edit.
 from datetime import date, datetime
 from typing import Any, Literal, TypeAlias
 
@@ -164,24 +163,42 @@ async function syncFile(filePath, content) {
   await writeFile(filePath, content, "utf8");
 }
 
-for (const [fileName, schema] of schemas) {
-  const moduleName = fileName.replace(".schema.json", "").replaceAll("-", "_");
-  await syncFile(
-    path.join(contractsRoot, "generated", "typescript", `${moduleName}.ts`),
-    generateTypeScript(fileName, schema),
+for (const version of schemaVersions) {
+  const schemaRoot = path.join(contractsRoot, "schemas", version);
+  const schemaFiles = (await readdir(schemaRoot))
+    .filter((name) => name.endsWith(".schema.json"))
+    .sort();
+  const schemas = new Map(
+    await Promise.all(
+      schemaFiles.map(async (name) => [
+        name,
+        JSON.parse(await readFile(path.join(schemaRoot, name), "utf8")),
+      ]),
+    ),
+  );
+  const outputSubdirectory = version === "v1.0.0"
+    ? ""
+    : version.replaceAll(".", "_");
+
+  for (const [fileName, schema] of schemas) {
+    const moduleName = fileName.replace(".schema.json", "").replaceAll("-", "_");
+    await syncFile(
+      path.join(contractsRoot, "generated", "typescript", outputSubdirectory, `${moduleName}.ts`),
+      generateTypeScript(version, fileName, schema),
+    );
+    await syncFile(
+      path.join(contractsRoot, "generated", "python", outputSubdirectory, `${moduleName}.py`),
+      generatePython(version, fileName, schema),
+    );
+  }
+
+  const pythonModules = schemaFiles.map((name) =>
+    name.replace(".schema.json", "").replaceAll("-", "_"),
   );
   await syncFile(
-    path.join(contractsRoot, "generated", "python", `${moduleName}.py`),
-    generatePython(fileName, schema),
+    path.join(contractsRoot, "generated", "python", outputSubdirectory, "__init__.py"),
+    `# Generated contract package. Import models from their versioned modules.\n__all__ = ${JSON.stringify(pythonModules)}\n`,
   );
 }
-
-const pythonModules = schemaFiles.map((name) =>
-  name.replace(".schema.json", "").replaceAll("-", "_"),
-);
-await syncFile(
-  path.join(contractsRoot, "generated", "python", "__init__.py"),
-  `# Generated contract package. Import models from their versioned modules.\n__all__ = ${JSON.stringify(pythonModules)}\n`,
-);
 
 console.log(checkOnly ? "Contract models are in sync." : "Generated contract models.");

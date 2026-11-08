@@ -1,0 +1,221 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "ExposureReconstructionRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "submissionId": {
+      "type": "string"
+    },
+    "intakeResultId": {
+      "type": "string"
+    },
+    "intakeResultVersion": {
+      "type": "integer"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "treatyTermsRef": {
+      "type": "string"
+    },
+    "exposureRef": {
+      "type": "string"
+    },
+    "lossHistoryRef": {
+      "type": "string"
+    },
+    "catModelResultsRef": {
+      "type": "string"
+    },
+    "priorYear": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "treatyId": {
+          "type": "null"
+        },
+        "exposureDatasetId": {
+          "type": "null"
+        },
+        "lookup": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "treatyId",
+        "exposureDatasetId",
+        "lookup"
+      ]
+    },
+    "exposureSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tivTotal": {
+          "type": "integer"
+        },
+        "tivTotalBrokerStatedPrior": {
+          "type": "integer"
+        },
+        "granularity": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tivTotal",
+        "tivTotalBrokerStatedPrior",
+        "granularity"
+      ]
+    },
+    "issuesCarriedForward": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "escalationThresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposureDeltaPct": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "exposureDeltaPct"
+      ]
+    },
+    "confidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "overall": {
+          "type": "number"
+        },
+        "byComponent": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "treatyTerms": {
+              "type": "number"
+            },
+            "exposure": {
+              "type": "number"
+            },
+            "lossHistory": {
+              "type": "number"
+            },
+            "catModel": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "treatyTerms",
+            "exposure",
+            "lossHistory",
+            "catModel"
+          ]
+        }
+      },
+      "required": [
+        "overall",
+        "byComponent"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "modelDeployments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "promptVersions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "parserVersions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "modelDeployments",
+        "promptVersions",
+        "parserVersions"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "requestId",
+    "submissionId",
+    "intakeResultId",
+    "intakeResultVersion",
+    "correlationId",
+    "createdAt",
+    "treatyTermsRef",
+    "exposureRef",
+    "lossHistoryRef",
+    "catModelResultsRef",
+    "priorYear",
+    "exposureSummary",
+    "issuesCarriedForward",
+    "escalationThresholds",
+    "confidence",
+    "provenance"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.1.0/exposure-reconstruction-request.schema.json",
+  "title": "ExposureReconstructionRequest",
+  "description": "Atlas ExposureReconstructionRequest document contract."
+}

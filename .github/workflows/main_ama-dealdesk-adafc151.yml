@@ -38,6 +38,8 @@ jobs:
 
       - name: Validate and build
         run: |
+          npm run contracts:check
+          npm run test:contracts
           npm run lint
           npm test
           npm run build
@@ -57,6 +59,11 @@ jobs:
         run: |
           uv sync --frozen
           uv run pytest tests
+          DATA_PROVIDER=json \
+          DATA_RUNS_DIR="${RUNNER_TEMP}/exposure-reconstruction-runs" \
+          uv run python -m exposure_reconstruction.cli \
+            err-TR-2027-RMV-001-v1 > /dev/null
+          test -f "${RUNNER_TEMP}/exposure-reconstruction-runs/reconstruction-TR-2027-RMV-001-intake-v3.json"
 
       - name: Create deployment package
         run: |
@@ -113,6 +120,7 @@ jobs:
             --resource-group rg-ama-2027 \
             --name aca-ama-dealdesk-orchestrator-01 \
             --image "${ORCHESTRATOR_IMAGE}" \
+            --set-env-vars DATA_PROVIDER=json \
             --output none
 
       - name: Verify submission intake revision
@@ -173,4 +181,4 @@ jobs:
             grep -q '"status":"healthy"'
           curl --fail --retry 3 --retry-delay 5 --retry-all-errors \
             "${base_url}/api/contracts/versions" |
-            grep -q '"registryVersion":"1.0.0"'
+            grep -q '"registryVersion":"1.1.0"'
