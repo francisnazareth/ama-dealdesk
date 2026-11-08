@@ -41,10 +41,6 @@ class ReconstructionConsumer:
         self._credential = credential
         self._stop_event = stop_event
         self._logger = logger
-        self._client = ServiceBusClient(
-            fully_qualified_namespace=settings.service_bus_namespace_fqdn,
-            credential=credential,
-        )
         self._output = BlobServiceClient(
             account_url=settings.storage_blob_endpoint,
             credential=credential,
@@ -66,51 +62,55 @@ class ReconstructionConsumer:
                 self._stop_event.wait(5)
 
     def close(self) -> None:
-        self._client.close()
+        return None
 
     def _receive_session(self) -> None:
-        with self._client.get_queue_receiver(
-            queue_name=self._settings.orchestration_queue_name,
-            session_id=NEXT_AVAILABLE_SESSION,
-            max_wait_time=30,
-        ) as receiver:
-            while not self._stop_event.is_set():
-                messages = receiver.receive_messages(
-                    max_message_count=1,
-                    max_wait_time=5,
-                )
-                if not messages:
-                    return
-                message = messages[0]
-                try:
-                    payload = json.loads(str(message))
-                    if payload.get("message_type") == "submission.intake.result":
+        with ServiceBusClient(
+            fully_qualified_namespace=self._settings.service_bus_namespace_fqdn,
+            credential=self._credential,
+        ) as client:
+            with client.get_queue_receiver(
+                queue_name=self._settings.orchestration_queue_name,
+                session_id=NEXT_AVAILABLE_SESSION,
+                max_wait_time=30,
+            ) as receiver:
+                while not self._stop_event.is_set():
+                    messages = receiver.receive_messages(
+                        max_message_count=1,
+                        max_wait_time=5,
+                    )
+                    if not messages:
+                        return
+                    message = messages[0]
+                    try:
+                        payload = json.loads(str(message))
+                        if payload.get("message_type") == "submission.intake.result":
+                            receiver.complete_message(message)
+                            continue
+                        state = self._process(payload)
                         receiver.complete_message(message)
-                        continue
-                    state = self._process(payload)
-                    receiver.complete_message(message)
-                    self._logger.info(
-                        "Accepted exposure reconstruction request %s",
-                        state["requestId"],
-                    )
-                except (
-                    ReconstructionRequestError,
-                    json.JSONDecodeError,
-                ) as error:
-                    receiver.dead_letter_message(
-                        message,
-                        reason=type(error).__name__,
-                        error_description=str(error)[:4096],
-                    )
-                    self._logger.warning(
-                        "Rejected orchestration message: %s",
-                        error,
-                    )
-                except Exception:
-                    receiver.abandon_message(message)
-                    self._logger.exception(
-                        "Orchestration message processing failed"
-                    )
+                        self._logger.info(
+                            "Accepted exposure reconstruction request %s",
+                            state["requestId"],
+                        )
+                    except (
+                        ReconstructionRequestError,
+                        json.JSONDecodeError,
+                    ) as error:
+                        receiver.dead_letter_message(
+                            message,
+                            reason=type(error).__name__,
+                            error_description=str(error)[:4096],
+                        )
+                        self._logger.warning(
+                            "Rejected orchestration message: %s",
+                            error,
+                        )
+                    except Exception:
+                        receiver.abandon_message(message)
+                        self._logger.exception(
+                            "Orchestration message processing failed"
+                        )
 
     def _process(self, envelope: dict[str, Any]) -> dict[str, Any]:
         _validate_contract("agent-message-envelope", envelope)
