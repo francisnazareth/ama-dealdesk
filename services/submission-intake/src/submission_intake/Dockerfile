@@ -1,7 +1,8 @@
 FROM ghcr.io/astral-sh/uv:0.11.7 AS uv
 FROM python:3.13-slim
 
-ENV PYTHONNOUSERSITE=1
+ENV PYTHONNOUSERSITE=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/atlas-venv
 
 COPY --from=uv /uv /uvx /bin/
 
@@ -15,7 +16,7 @@ ENV ATLAS_CONTRACTS_DIR=/app/contracts
 
 EXPOSE 8089
 
-RUN PYTHONDONTWRITEBYTECODE= .venv/bin/python -m compileall -q $(.venv/bin/python -c "import sysconfig as s; print(s.get_paths()['stdlib'], s.get_paths()['purelib'])") || true; \
-    PYTHONDONTWRITEBYTECODE= .venv/bin/python -m compileall -q -x '[.]venv' .
+RUN PYTHONDONTWRITEBYTECODE= /opt/atlas-venv/bin/python -m compileall -q $(/opt/atlas-venv/bin/python -c "import sysconfig as s; print(s.get_paths()['stdlib'], s.get_paths()['purelib'])") || true; \
+    PYTHONDONTWRITEBYTECODE= /opt/atlas-venv/bin/python -m compileall -q .
 
-CMD ["/app/submission_intake/.venv/bin/python", "main.py"]
+CMD ["/opt/atlas-venv/bin/python", "main.py"]
