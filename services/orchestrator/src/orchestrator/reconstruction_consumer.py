@@ -72,7 +72,7 @@ class ReconstructionConsumer:
         with self._client.get_queue_receiver(
             queue_name=self._settings.orchestration_queue_name,
             session_id=NEXT_AVAILABLE_SESSION,
-            max_wait_time=5,
+            max_wait_time=30,
         ) as receiver:
             while not self._stop_event.is_set():
                 messages = receiver.receive_messages(

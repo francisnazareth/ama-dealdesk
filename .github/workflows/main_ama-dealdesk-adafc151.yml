@@ -143,7 +143,6 @@ jobs:
             --resource-group rg-ama-2027 \
             --name aca-ama-dealdesk-orchestrator-01 \
             --image "${ORCHESTRATOR_IMAGE}" \
-            --set-env-vars DATA_PROVIDER=json \
             --output none
 
       - name: Verify submission intake revision
@@ -193,6 +192,33 @@ jobs:
             --output tsv)"
           if [ -z "${active_revision}" ]; then
             echo "No active revision uses ${ORCHESTRATOR_IMAGE}."
+            exit 1
+          fi
+
+          for setting in \
+            SERVICE_BUS_NAMESPACE_FQDN \
+            SERVICE_BUS_INPUT_QUEUE_NAME \
+            STORAGE_BLOB_ENDPOINT \
+            INTAKE_RESULTS_CONTAINER_NAME \
+            DATA_PROVIDER; do
+            configured="$(az containerapp show \
+              --resource-group rg-ama-2027 \
+              --name aca-ama-dealdesk-orchestrator-01 \
+              --query "properties.template.containers[0].env[?name=='${setting}'] | length(@)" \
+              --output tsv)"
+            if [ "${configured}" != "1" ]; then
+              echo "Required orchestrator setting ${setting} is missing."
+              exit 1
+            fi
+          done
+
+          scale_queue="$(az containerapp show \
+            --resource-group rg-ama-2027 \
+            --name aca-ama-dealdesk-orchestrator-01 \
+            --query "properties.template.scale.rules[?name=='orchestration-service-bus'].custom.metadata.queueName | [0]" \
+            --output tsv)"
+          if [ "${scale_queue}" != "agent-results" ]; then
+            echo "Expected the orchestrator to scale from agent-results, got '${scale_queue}'."
             exit 1
           fi
 
