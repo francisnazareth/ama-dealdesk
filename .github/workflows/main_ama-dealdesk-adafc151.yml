@@ -199,9 +199,10 @@ jobs:
       - name: Smoke test deployed contracts and health
         run: |
           base_url="https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net"
+          expected_registry_version="$(node -p "require('./contracts/versions.json').registryVersion")"
           curl --fail --retry 6 --retry-delay 10 --retry-all-errors \
             "${base_url}/api/health" |
             grep -q '"status":"healthy"'
           curl --fail --retry 3 --retry-delay 5 --retry-all-errors \
             "${base_url}/api/contracts/versions" |
-            grep -q '"registryVersion":"1.1.0"'
+            grep -q "\"registryVersion\":\"${expected_registry_version}\""
