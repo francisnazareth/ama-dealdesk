@@ -1092,6 +1092,13 @@ export default function App() {
                   user={currentUser}
                   onOpenTimeline={() => navigate("/", "audit")}
                   onResultUpdated={handleReconstructionUpdated}
+                  onReadyForPricing={() =>
+                    navigate(
+                      `/treaties/${encodeURIComponent(selectedTreaty.id)}/pricing`,
+                      "pricing",
+                      true,
+                    )
+                  }
                 />
               )}
               {view === "pricing" && (

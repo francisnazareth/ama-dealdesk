@@ -113,11 +113,13 @@ export function ExposureReconstructionView({
   user,
   onOpenTimeline,
   onResultUpdated,
+  onReadyForPricing,
 }: {
   treaty: TreatySubmission;
   user: DemoUser;
   onOpenTimeline: () => void;
   onResultUpdated?: (result: ExposureReconstructionResult) => void;
+  onReadyForPricing?: () => void;
 }) {
   const [result, setResult] = useState<ExposureReconstructionResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -191,6 +193,9 @@ export function ExposureReconstructionView({
       resultUpdatedRef.current?.(updated);
       setSelectedFinding(null);
       setComment("");
+      if (updated.status === "READY_FOR_PRICING") {
+        onReadyForPricing?.();
+      }
     } catch (resolutionError) {
       setError(
         resolutionError instanceof Error
