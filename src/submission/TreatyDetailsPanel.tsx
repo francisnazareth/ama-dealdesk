@@ -312,7 +312,7 @@ export function TreatyDetailsPanel({
             </span>
             <button
               type="button"
-              className="button secondary treaty-confirm-button"
+              className="button primary treaty-confirm-button"
               disabled={
                 confirming ||
                 saving ||

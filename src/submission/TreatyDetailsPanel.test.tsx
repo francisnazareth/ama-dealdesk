@@ -129,6 +129,11 @@ describe("TreatyDetailsPanel", () => {
       "4 fields auto-filled by AI · check before confirming",
     );
     expect(container.textContent).toContain("Confirm details");
+    expect(
+      [...container.querySelectorAll("button")]
+        .find((button) => button.textContent?.includes("Confirm details"))
+        ?.classList.contains("primary"),
+    ).toBe(true);
 
     await act(async () => root.unmount());
   });
