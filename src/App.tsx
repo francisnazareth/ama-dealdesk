@@ -29,6 +29,7 @@ import {
   Menu,
   MoreHorizontal,
   PanelLeftClose,
+  PanelLeftOpen,
   Search,
   ShieldCheck,
   TrendingUp,
@@ -122,6 +123,10 @@ function StatusPill({ children, tone = "neutral" }: { children: React.ReactNode;
   return <span className={`pill pill-${tone}`}>{typeof children === "string" ? t(children) : children}</span>;
 }
 
+function AtlasMark({ className = "" }: { className?: string }) {
+  return <span className={`brand-mark ${className}`.trim()}><TrendingUp /></span>;
+}
+
 function SectionHeader({
   eyebrow,
   title,
@@ -161,16 +166,17 @@ function QueueView({
   onOpenTimeline,
   onNewSubmission,
   submissions,
+  query,
   draftError,
 }: {
   onOpen: (treaty: TreatySubmission) => void;
   onOpenTimeline: (treaty: TreatySubmission) => void;
   onNewSubmission: () => void;
   submissions: TreatySubmission[];
+  query: string;
   draftError?: string;
 }) {
   const { t } = useI18n();
-  const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All statuses");
   const [queueOpen, setQueueOpen] = useState(true);
   const rows = submissions.filter(
@@ -214,10 +220,6 @@ function QueueView({
         {queueOpen && (
           <>
             <div className="table-toolbar">
-              <div className="search-box">
-                <Search size={17} />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search treaties, cedants, brokers…")} aria-label={t("Search submissions")} />
-              </div>
               <div className="toolbar-actions">
                 <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t("Filter by status")}>
                   <option value="All statuses">{t("All statuses")}</option>
@@ -662,7 +664,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
       <div className="login-language"><LanguageSwitcher /></div>
       <section className="login-brand-panel">
         <div className="login-brand">
-          <span className="brand-mark"><TrendingUp /></span>
+          <AtlasMark />
           <div><strong>ATLAS</strong></div>
         </div>
         <div className="login-message">
@@ -795,22 +797,34 @@ export default function App() {
   const [auditLog, setAuditLog] = useState<AuditEvent[]>(auditEvents);
   const [exceptionBadgeCount, setExceptionBadgeCount] = useState(4);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem("atlas.sidebarCollapsed") === "true",
+  );
   const [bindOpen, setBindOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
   const submissionDirtyRef = useRef(false);
   const isNewSubmission = path === "/submissions/new";
   const draftRoute = /^\/submissions\/(SUB-[A-Za-z0-9._-]+)\/edit$/.exec(path);
   const editingDraftId = draftRoute?.[1];
   const isSubmissionEditor = isNewSubmission || Boolean(editingDraftId);
-  const title = useMemo(
-    () =>
-      isSubmissionEditor
-        ? editingDraftId ? "Edit submission" : "New submission"
-        : view === "contract"
-          ? "Contract finalization"
-        : t(nav.find((item) => item.id === view)?.label ?? "Workbench"),
-    [editingDraftId, isSubmissionEditor, t, view],
+  const searchableTreaties = useMemo(
+    () => [...drafts.map(draftToSubmission), ...submissionRows],
+    [drafts, submissionRows],
   );
+  const searchResults = useMemo(() => {
+    const query = globalQuery.trim().toLowerCase();
+    if (!query) return [];
+    return searchableTreaties
+      .filter((treaty) =>
+        `${treaty.id} ${treaty.insured} ${treaty.broker}`
+          .toLowerCase()
+          .includes(query),
+      )
+      .slice(0, 7);
+  }, [globalQuery, searchableTreaties]);
 
   const navigate = useCallback((nextPath: string, nextView: View = "queue", force = false) => {
     if (
@@ -863,6 +877,16 @@ export default function App() {
   }, [loadDrafts]);
 
   useEffect(() => {
+    const closeSearch = (event: MouseEvent) => {
+      if (!searchRef.current?.contains(event.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeSearch);
+    return () => document.removeEventListener("mousedown", closeSearch);
+  }, []);
+
+  useEffect(() => {
     const match =
       /^\/treaties\/([^/]+)\/(reconstruction|pricing|terms|contract)$/.exec(path);
     if (!match) return;
@@ -890,17 +914,43 @@ export default function App() {
     setCurrentUser(null);
   };
 
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      localStorage.setItem("atlas.sidebarCollapsed", String(!collapsed));
+      return !collapsed;
+    });
+  };
+
   if (!currentUser) {
     return <LoginScreen onLogin={login} />;
   }
 
   const openTreaty = (treaty: TreatySubmission) => {
+    setGlobalQuery("");
+    setSearchOpen(false);
     if (treaty.status === "Draft") {
       navigate(`/submissions/${treaty.id}/edit`, "queue");
       return;
     }
     setSelectedTreaty(treaty);
     navigate("/", "deal");
+  };
+
+  const navigateFromSidebar = (nextView: View) => {
+    const stage =
+      nextView === "reconciliation"
+        ? "reconstruction"
+        : nextView === "pricing" || nextView === "terms"
+          ? nextView
+          : null;
+    if (stage) {
+      navigate(
+        `/treaties/${encodeURIComponent(selectedTreaty.id)}/${stage}`,
+        nextView,
+      );
+      return;
+    }
+    navigate("/", nextView);
   };
 
   const completeSubmission = (result: SubmissionResult) => {
@@ -1006,19 +1056,93 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
+    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      <header className="topbar">
+        <div className="topbar-identity">
+          <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label={t("Primary navigation")}><Menu /></button>
+          <button className="atlas-wordmark" onClick={() => navigate("/", "queue")} aria-label={t("Home")}>
+            <AtlasMark className="header-brand-mark" />
+            <strong>Atlas</strong>
+            <span>Workbench</span>
+          </button>
+        </div>
+        <div className="global-search" ref={searchRef}>
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            value={globalQuery}
+            onChange={(event) => {
+              setGlobalQuery(event.target.value);
+              setSearchOpen(true);
+            }}
+            onFocus={() => setSearchOpen(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setSearchOpen(false);
+              if (event.key === "Enter" && searchResults[0]) openTreaty(searchResults[0]);
+            }}
+            placeholder={t("Search treaties, cedants, brokers…")}
+            aria-label={t("Search submissions")}
+            aria-expanded={searchOpen && globalQuery.trim().length > 0}
+            aria-controls="global-search-results"
+          />
+          {searchOpen && globalQuery.trim() && (
+            <div className="global-search-results" id="global-search-results" role="listbox">
+              {searchResults.length > 0 ? searchResults.map((treaty) => (
+                <button key={treaty.id} type="button" role="option" onClick={() => openTreaty(treaty)}>
+                  <span className="global-search-result-icon"><FileText /></span>
+                  <span>
+                    <strong>{treaty.insured}</strong>
+                    <small>{treaty.id} · {treaty.broker}</small>
+                  </span>
+                  <StatusPill tone={treaty.status === "Draft" ? "info" : "neutral"}>{treaty.status}</StatusPill>
+                </button>
+              )) : (
+                <div className="global-search-empty">
+                  <FileSearch />
+                  <span><strong>{t("No submissions found")}</strong><small>{t("Try changing your search or status filter.")}</small></span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="topbar-actions">
+          <GovernanceBadge treatyId={selectedTreaty.id} />
+          <LanguageSwitcher />
+          <button className="icon-button notification" aria-label={t("Notifications")}><Bell /><i /></button>
+          {selectedTreaty.status === "Ready for bind" && canRecordBindDecision(currentUser) && <button className="button bind-button" onClick={() => setBindOpen(true)}><UserCheck size={16} /> {t("Final bind decision")}</button>}
+          <div className="profile-menu">
+            <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.initials}</span><ChevronDown /></button>
+            {profileOpen && (
+              <div className="profile-popover" role="menu">
+                <div><span>{currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
+                <button role="menuitem" onClick={logout}><LogOut size={15} /> {t("Sign out")}</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+      <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`}>
         <button className="sidebar-close sidebar-close-standalone" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")}><PanelLeftClose /></button>
+        <button
+          className="sidebar-collapse"
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+        >
+          {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </button>
         <nav aria-label={t("Primary navigation")}>
           <span className="nav-label">{t("WORKBENCH")}</span>
           {nav.slice(0, 6).map(({ id, label, icon: Icon }) => (
-            <button className={(view === id && !isSubmissionEditor) || (id === "queue" && isSubmissionEditor) ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
+            <button className={(view === id && !isSubmissionEditor) || (id === "queue" && isSubmissionEditor) ? "active" : ""} onClick={() => navigateFromSidebar(id)} key={id} title={sidebarCollapsed ? t(label) : undefined}>
               <Icon /><span>{t(label)}</span>{id === "inbox" && <em>{exceptionBadgeCount}</em>}
             </button>
           ))}
           <span className="nav-label">{t("OVERSIGHT")}</span>
           {nav.slice(6).map(({ id, label, icon: Icon }) => (
-            <button className={view === id && !isSubmissionEditor ? "active" : ""} onClick={() => navigate("/", id)} key={id}>
+            <button className={view === id && !isSubmissionEditor ? "active" : ""} onClick={() => navigateFromSidebar(id)} key={id} title={sidebarCollapsed ? t(label) : undefined}>
               <Icon /><span>{t(label)}</span>
             </button>
           ))}
@@ -1029,30 +1153,6 @@ export default function App() {
         </div>
       </aside>
       <main>
-        <header className="topbar">
-          <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label={t("Primary navigation")}><Menu /></button>
-          <div className="breadcrumbs">
-            <span>Atlas</span><ChevronRight />
-            {isNewSubmission && <><span>Home</span><ChevronRight /></>}
-            <strong>{title}</strong>
-          </div>
-          <div className="topbar-actions">
-            <GovernanceBadge treatyId={selectedTreaty.id} />
-            <LanguageSwitcher />
-            <button className="icon-button" aria-label={t("Search")}><Search /></button>
-            <button className="icon-button notification" aria-label={t("Notifications")}><Bell /><i /></button>
-            {selectedTreaty.status === "Ready for bind" && canRecordBindDecision(currentUser) && <button className="button bind-button" onClick={() => setBindOpen(true)}><UserCheck size={16} /> {t("Final bind decision")}</button>}
-            <div className="profile-menu">
-              <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.initials}</span><ChevronDown /></button>
-              {profileOpen && (
-                <div className="profile-popover" role="menu">
-                  <div><span>{currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
-                  <button role="menuitem" onClick={logout}><LogOut size={15} /> {t("Sign out")}</button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
         <div className={`content ${view === "queue" && !isSubmissionEditor ? "home-content" : ""} ${isSubmissionEditor ? "submission-content" : ""}`}>
           {isSubmissionEditor ? (
             <NewSubmissionPage
@@ -1104,6 +1204,7 @@ export default function App() {
                     ...drafts.map(draftToSubmission),
                     ...submissionRows,
                   ]}
+                  query={globalQuery}
                   draftError={draftError}
                 />
               )}
@@ -1180,6 +1281,10 @@ export default function App() {
             </>
           )}
         </div>
+        <footer className="app-footer">
+          <strong>Atlas Workbench</strong>
+          <span>© 2026 Microsoft Corp.</span>
+        </footer>
       </main>
       {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")} />}
       {bindOpen && <BindModal treaty={selectedTreaty} user={currentUser} onClose={() => setBindOpen(false)} />}
