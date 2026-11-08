@@ -43,11 +43,14 @@ function statusIcon(status: ActivityStatus, file = false) {
   return file ? <FileText aria-hidden="true" /> : <LoaderCircle className="spin" aria-hidden="true" />;
 }
 
-function eventTime(activity: SubmissionActivityEvent) {
-  return new Date(activity.timestamp).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function formatDateTime(value: string | Date) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const hour = date.getHours();
+  const displayHour = hour % 12 || 12;
+  const period = hour >= 12 ? "PM" : "AM";
+  const month = date.toLocaleString("en-GB", { month: "short" });
+  return `${date.getDate()}-${month}-${date.getFullYear()} ${displayHour}.${String(date.getMinutes()).padStart(2, "0")}${period}`;
 }
 
 function fileStepLabel(activity: SubmissionActivityEvent) {
@@ -57,11 +60,11 @@ function fileStepLabel(activity: SubmissionActivityEvent) {
     case "extracting_contents":
       return activity.extractionMethod === "spreadsheet_cached_values"
         ? "Reading spreadsheet"
-        : "Extracting with Document Intelligence";
+        : "Understanding Document";
     case "contents_extracted":
       return activity.message ?? "Content extraction complete";
     case "analysing":
-      return "Cross-document checks";
+      return "Performing cross-document checks";
     case "classified":
       return activity.documentType
         ? `Classified as ${DOCUMENT_LABELS[activity.documentType]}`
@@ -136,7 +139,7 @@ export function SubmissionActivity({
         sortedEvents.find((event) => event.fileName)?.fileName ?? "Document",
       status,
       currentStage: latestEvent ? fileStepLabel(latestEvent) : "Queued",
-      timestamp: latestEvent ? eventTime(latestEvent) : "",
+      timestamp: latestEvent ? formatDateTime(latestEvent.timestamp) : "",
       completedChecks,
       steps: visibleSteps.map((event, index) => {
         const status: ActivityStatus =
@@ -207,7 +210,7 @@ export function SubmissionActivity({
             <strong>Submission processing</strong>
             <span>
               {processingComplete
-                ? `${files.length} ${files.length === 1 ? "document" : "documents"} processed · ${issueCount} ${issueCount === 1 ? "issue" : "issues"} found · ${latestTimestamp?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ?? ""}`
+                ? `${files.length} ${files.length === 1 ? "document" : "documents"} processed · ${issueCount} ${issueCount === 1 ? "issue" : "issues"} found · ${latestTimestamp ? formatDateTime(latestTimestamp) : ""}`
                 : `${files.length} ${files.length === 1 ? "document" : "documents"} in progress`}
             </span>
           </div>
@@ -304,7 +307,7 @@ export function SubmissionActivity({
                 .map((event) => (
                   <div key={event.id}>
                     <span>{event.message}</span>
-                    <time>{eventTime(event)}</time>
+                    <time>{formatDateTime(event.timestamp)}</time>
                   </div>
                 ))}
             </div>

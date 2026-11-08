@@ -72,9 +72,12 @@ import { GovernanceBadge } from "./governance/GovernanceBadge";
 import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
 import { submissionService } from "./submission/submissionService";
-import type {
-  SubmissionDraftSummary,
-  SubmissionResult,
+import {
+  DOCUMENT_LABELS,
+  REQUIRED_DOCUMENT_TYPES,
+  type SubmissionDraftSummary,
+  type SubmissionIssueNotification,
+  type SubmissionResult,
 } from "./submission/types";
 import {
   UnderwritingWizard,
@@ -802,9 +805,14 @@ export default function App() {
   );
   const [bindOpen, setBindOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [intakeIssues, setIntakeIssues] = useState<
+    SubmissionIssueNotification[]
+  >([]);
   const [globalQuery, setGlobalQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const notificationsRef = useRef<HTMLDivElement>(null);
   const submissionDirtyRef = useRef(false);
   const isNewSubmission = path === "/submissions/new";
   const draftRoute = /^\/submissions\/(SUB-[A-Za-z0-9._-]+)\/edit$/.exec(path);
@@ -885,6 +893,29 @@ export default function App() {
     document.addEventListener("mousedown", closeSearch);
     return () => document.removeEventListener("mousedown", closeSearch);
   }, []);
+
+  useEffect(() => {
+    if (!profileOpen && !notificationsOpen) return;
+    const closeOverlays = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+        setNotificationsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", closeOverlays);
+    return () => window.removeEventListener("keydown", closeOverlays);
+  }, [notificationsOpen, profileOpen]);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+    const closeNotifications = (event: MouseEvent) => {
+      if (!notificationsRef.current?.contains(event.target as Node)) {
+        setNotificationsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeNotifications);
+    return () => document.removeEventListener("mousedown", closeNotifications);
+  }, [notificationsOpen]);
 
   useEffect(() => {
     const match =
@@ -1108,7 +1139,62 @@ export default function App() {
         <div className="topbar-actions">
           <GovernanceBadge treatyId={selectedTreaty.id} />
           <LanguageSwitcher />
-          <button className="icon-button notification" aria-label={t("Notifications")}><Bell /><i /></button>
+          <div className="notifications-menu" ref={notificationsRef}>
+            <button
+              className="icon-button notification"
+              onClick={() => {
+                setNotificationsOpen((open) => !open);
+                setProfileOpen(false);
+              }}
+              aria-label={`Document processing issues: ${intakeIssues.length}`}
+              aria-expanded={notificationsOpen}
+              aria-haspopup="dialog"
+            >
+              <Bell />
+              {intakeIssues.length > 0 && <i aria-hidden="true">{intakeIssues.length}</i>}
+            </button>
+            {notificationsOpen && (
+              <div className="notifications-popover" role="dialog" aria-label="Document processing issues">
+                <header>
+                  <div>
+                    <strong>Document processing issues</strong>
+                    <small>{intakeIssues.length} critical/warning {intakeIssues.length === 1 ? "issue" : "issues"}</small>
+                  </div>
+                  <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close document processing issues"><X /></button>
+                </header>
+                <div className="notifications-sections">
+                  {REQUIRED_DOCUMENT_TYPES.map((documentType) => {
+                    const issues = intakeIssues.filter(
+                      (issue) => issue.documentType === documentType,
+                    );
+                    return (
+                      <section key={documentType}>
+                        <div className="notification-section-heading">
+                          <h3>{DOCUMENT_LABELS[documentType]}</h3>
+                          <span>{issues.length}</span>
+                        </div>
+                        {issues.length > 0 ? (
+                          <ul>
+                            {issues.map((issue) => (
+                              <li className={`notification-issue notification-issue-${issue.severity}`} key={issue.id}>
+                                {issue.severity === "critical" ? <XCircle /> : <AlertTriangle />}
+                                <span>
+                                  <strong>{issue.message}</strong>
+                                  <small>{issue.fileName} · {issue.severity}</small>
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p>No critical issues or warnings</p>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           {selectedTreaty.status === "Ready for bind" && canRecordBindDecision(currentUser) && <button className="button bind-button" onClick={() => setBindOpen(true)}><UserCheck size={16} /> {t("Final bind decision")}</button>}
           <div className="profile-menu">
             <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.initials}</span><ChevronDown /></button>
@@ -1166,6 +1252,7 @@ export default function App() {
                 navigate("/", "queue", true);
               }}
               onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
+              onIssuesChange={setIntakeIssues}
               onSubmitted={completeSubmission}
             />
           ) : (

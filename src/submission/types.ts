@@ -22,6 +22,12 @@ export interface SubmissionIssue {
   evidenceRefs?: string[];
 }
 
+export interface SubmissionIssueNotification extends SubmissionIssue {
+  id: string;
+  documentType: DocumentType;
+  fileName: string;
+}
+
 export type IntakeStatus =
   | "INCOMPLETE_AWAITING_DOCUMENTS"
   | "BLOCKED_HUMAN_REVIEW"
@@ -220,6 +226,7 @@ export interface NewSubmissionPageProps {
   onCancel: () => void;
   onSaved?: () => void;
   onDirtyChange: (dirty: boolean) => void;
+  onIssuesChange?: (issues: SubmissionIssueNotification[]) => void;
   onSubmitted: (result: SubmissionResult) => void;
 }
 

@@ -5,6 +5,7 @@ import { demoUsers } from "../auth";
 import { NewSubmissionPage } from "./NewSubmissionPage";
 import { createTestSubmissionService } from "./submissionService";
 import type { SubmissionService } from "./submissionService";
+import type { SubmissionIssueNotification } from "./types";
 
 let id = 0;
 Object.defineProperty(globalThis, "crypto", {
@@ -230,6 +231,7 @@ describe("NewSubmissionPage", () => {
       },
     };
     const container = document.createElement("div");
+    const onIssuesChange = vi.fn();
     containers.push(container);
     document.body.append(container);
     const root = createRoot(container);
@@ -239,6 +241,7 @@ describe("NewSubmissionPage", () => {
           currentUser={demoUsers[0]}
           onCancel={vi.fn()}
           onDirtyChange={vi.fn()}
+          onIssuesChange={onIssuesChange}
           onSubmitted={vi.fn()}
           service={service}
         />,
@@ -283,6 +286,16 @@ describe("NewSubmissionPage", () => {
       container.textContent!.indexOf("Flood-zone data is missing"),
     );
     expect(container.textContent).not.toContain("Regional split supplied");
+    const notifications: SubmissionIssueNotification[] =
+      onIssuesChange.mock.calls.at(-1)?.[0] ?? [];
+    expect(notifications).toHaveLength(4);
+    expect(notifications.every((issue) => issue.severity !== "info")).toBe(true);
+    expect(notifications.map((issue) => issue.documentType)).toEqual([
+      "exposure_schedule",
+      "exposure_schedule",
+      "loss_triangles",
+      "cat_model_outputs",
+    ]);
     await act(async () => issuesButton!.click());
     expect(container.textContent).toContain("Regional split supplied");
     await act(async () => root.unmount());
@@ -358,7 +371,7 @@ describe("NewSubmissionPage", () => {
     expect(container.textContent).toContain("Processing 1 document…");
     expect(container.textContent).toContain("Sample Broker Slip.docx");
     expect(container.textContent).toContain(
-      "Extracting with Document Intelligence",
+      "Understanding Document",
     );
     expect(container.textContent).not.toContain("Extracting ZIP bundle...");
     expect(
@@ -399,6 +412,9 @@ describe("NewSubmissionPage", () => {
     });
     expect(container.querySelector(".activity-content")).toBeNull();
     expect(container.textContent).toContain("1 document processed");
+    expect(container.textContent).toMatch(
+      /\d{1,2}-[A-Z][a-z]{2}-\d{4} \d{1,2}\.\d{2}(AM|PM)/,
+    );
 
     await act(async () => {
       container

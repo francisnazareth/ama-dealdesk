@@ -692,7 +692,7 @@ async function waitForAnalysis(
             fileId: file.fileId,
             fileName: file.fileName,
             message: spreadsheet
-              ? "Cached spreadsheet values loaded"
+              ? "Reading spreadsheet values"
               : "Document Intelligence extraction complete",
             ...provenance,
           });
@@ -1345,7 +1345,7 @@ async function handleClassify(request, response, submissionId, fileId) {
     fileName: metadata.fileName,
     message:
       metadata.provenance.extractionMethod === "spreadsheet_cached_values"
-        ? "Cached spreadsheet values loaded"
+        ? "Reading spreadsheet values"
         : "Document Intelligence extraction complete",
     ...metadata.provenance,
   });
@@ -1408,7 +1408,7 @@ async function handleClassifyBundle(
       fileId: file.fileId,
       fileName: file.fileName,
       message: [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName))
-        ? `Reading cached spreadsheet values from ${file.fileName}`
+        ? `Reading spreadsheet values from ${file.fileName}`
         : `Extracting contents from ${file.fileName} with Document Intelligence`,
       fileHash: file.sha256,
     });
@@ -1465,7 +1465,7 @@ async function handleClassifyBundle(
       fileName: file.fileName,
       message:
         file.provenance.extractionMethod === "spreadsheet_cached_values"
-          ? "Cached spreadsheet values loaded"
+          ? "Reading spreadsheet values"
           : "Document Intelligence extraction complete",
       ...file.provenance,
     });

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Globe2 } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
 export type Language = "en" | "fr" | "it" | "de";
 
@@ -695,7 +695,6 @@ export function LanguageSwitcher() {
         aria-expanded={open}
         aria-haspopup="listbox"
       >
-        <Globe2 />
         <span>{language.toUpperCase()}</span>
         <ChevronDown />
       </button>

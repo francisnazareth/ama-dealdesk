@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { BundleDropZone } from "./BundleDropZone";
 import { DocumentCard } from "./DocumentCard";
 import { SubmissionFooter } from "./SubmissionFooter";
@@ -31,6 +31,7 @@ export function NewSubmissionPage({
   onCancel,
   onSaved,
   onDirtyChange,
+  onIssuesChange,
   onSubmitted,
   service,
 }: NewSubmissionPageProps & { service?: SubmissionService }) {
@@ -81,6 +82,23 @@ export function NewSubmissionPage({
       REQUIRED_DOCUMENT_TYPES.includes(file.documentType) &&
       file.state === "needs_review",
   ).length;
+  const issueNotifications = useMemo(
+    () =>
+      upload.state.files.flatMap((file) =>
+        file.issues
+          .filter(
+            (issue) =>
+              issue.severity === "critical" || issue.severity === "warning",
+          )
+          .map((issue, index) => ({
+            ...issue,
+            id: `${file.localId}-${issue.severity}-${index}`,
+            documentType: file.documentType,
+            fileName: file.displayName ?? file.file.name,
+          })),
+      ),
+    [upload.state.files],
+  );
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -95,6 +113,10 @@ export function NewSubmissionPage({
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
   }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    onIssuesChange?.(issueNotifications);
+  }, [issueNotifications, onIssuesChange]);
 
   const cancel = () => {
     if (
@@ -158,7 +180,7 @@ export function NewSubmissionPage({
           <p>Upload the broker bundle. Our AI agents will classify, validate and prepare a draft for your review.</p>
         </div>
         <button type="button" className="inline-link cancel-submission" onClick={cancel}>
-          <ArrowLeft /> Cancel
+          Cancel
         </button>
       </header>
       {upload.creationError && (
