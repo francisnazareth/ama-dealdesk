@@ -686,6 +686,15 @@ export function LanguageSwitcher() {
   const { language, setLanguage, t } = useI18n();
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const closeMenu = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", closeMenu);
+    return () => window.removeEventListener("keydown", closeMenu);
+  }, [open]);
+
   return (
     <div className="language-switcher">
       <button

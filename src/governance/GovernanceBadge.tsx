@@ -98,7 +98,7 @@ export function GovernanceBadge({ treatyId }: { treatyId: string }) {
         onClick={() => setOpen(true)}
         aria-label={`Governance status ${status}`}
       >
-        <StatusIcon status={status} />
+        <span className="governance-status-dot" aria-hidden="true" />
         <span>{status === "RED" ? "RED HOLD" : status}</span>
         {state && <em>{state.openFindings.length}</em>}
       </button>
