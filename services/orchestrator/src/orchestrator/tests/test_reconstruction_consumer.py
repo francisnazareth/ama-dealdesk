@@ -1,8 +1,14 @@
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
+from exposure_reconstruction.engine import (
+    ExposureReconstructionEngine,
+    _result_id,
+)
+from exposure_reconstruction.repository import JsonFileTreatyDataRepository
 from reconstruction_consumer import (
     ReconstructionRequestError,
     _materialize_json_handoff,
@@ -175,8 +181,22 @@ def test_materialized_handoffs_use_submission_specific_identity() -> None:
         "correlationId": "SUB-NEW:exposure-reconstruction:3",
         "requestedAt": "2026-11-08T21:40:00Z",
         "issuesCarriedForward": [],
-        "confidence": {"overall": 0.98},
-        "provenance": {"agentName": "submission-intake"},
+        "confidence": {
+            "overall": 0.98,
+            "byComponent": {
+                "treatyTerms": 1,
+                "exposure": 1,
+                "lossHistory": 1,
+                "catModel": 1,
+            },
+        },
+        "provenance": {
+            "agentName": "submission-intake",
+            "agentVersion": "intake-3.0",
+            "modelDeployments": ["test-model"],
+            "promptVersions": ["submission-intake-v2"],
+            "parserVersions": ["deterministic-normalizers-v1.0.0"],
+        },
     }
     second_handoff = {
         **first_handoff,
@@ -192,12 +212,59 @@ def test_materialized_handoffs_use_submission_specific_identity() -> None:
 
     assert first_request_id == "REQ-NEW"
     assert second_request_id == "REQ-OTHER"
-    assert repository.saved[0]["treatyId"] == "SUB-NEW"
-    assert repository.saved[0]["partitionKey"] == "SUB-NEW"
+    assert repository.saved[0]["treatyId"] == "TR-2027-RMV-001"
+    assert repository.saved[0]["partitionKey"] == "rheinland-mutual"
     assert repository.saved[0]["submissionId"] == "SUB-NEW"
-    assert repository.saved[1]["treatyId"] == "SUB-OTHER"
-    assert repository.saved[1]["partitionKey"] == "SUB-OTHER"
+    assert repository.saved[1]["treatyId"] == "TR-2027-RMV-001"
+    assert repository.saved[1]["partitionKey"] == "rheinland-mutual"
     assert repository.saved[1]["submissionId"] == "SUB-OTHER"
+    assert _result_id(repository.saved[0]) == "reconstruction-SUB-NEW-intake-v3"
+    assert _result_id(repository.saved[1]) == "reconstruction-SUB-OTHER-intake-v3"
+
+
+def test_materialized_handoff_preserves_prior_lineage_with_unique_result(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[5]
+    repository = JsonFileTreatyDataRepository(
+        data_seed_dir=root / "exposure-reconstruction-data-seed",
+        data_runs_dir=tmp_path,
+    )
+    handoff = {
+        "requestId": "REQ-E2E",
+        "submissionId": "SUB-E2E",
+        "treatyId": "SUB-E2E",
+        "intakeResultId": "INTAKE-E2E",
+        "intakeResultVersion": 6,
+        "correlationId": "SUB-E2E:exposure-reconstruction:6",
+        "requestedAt": "2026-11-08T22:00:00Z",
+        "issuesCarriedForward": [],
+        "confidence": {
+            "overall": 0.98,
+            "byComponent": {
+                "treatyTerms": 1,
+                "exposure": 1,
+                "lossHistory": 1,
+                "catModel": 1,
+            },
+        },
+        "provenance": {
+            "agentName": "submission-intake",
+            "agentVersion": "intake-3.0",
+            "modelDeployments": ["test-model"],
+            "promptVersions": ["submission-intake-v2"],
+            "parserVersions": ["deterministic-normalizers-v1.0.0"],
+        },
+    }
+
+    request_id = _materialize_json_handoff(repository, handoff)
+    result = ExposureReconstructionEngine(repository).reconstruct(request_id)
+
+    assert result.document["resultId"] == "reconstruction-SUB-E2E-intake-v6"
+    assert result.document["submissionId"] == "SUB-E2E"
+    assert result.document["treatyId"] == "TR-2027-RMV-001"
+    assert result.document["status"] == "AWAITING_UNDERWRITER_REVIEW"
+    assert result.document["summary"]["priorBoundTiv"] > 0
 
 
 class FakeBlob:

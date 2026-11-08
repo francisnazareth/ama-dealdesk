@@ -446,8 +446,9 @@ class ExposureReconstructionEngine:
 
 
 def _result_id(request: Mapping[str, Any]) -> str:
+    result_scope = request.get("submissionId") or request["treatyId"]
     return (
-        f"reconstruction-{request['treatyId']}-"
+        f"reconstruction-{result_scope}-"
         f"intake-v{request['intakeResultVersion']}"
     )
 
