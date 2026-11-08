@@ -124,16 +124,24 @@ describe("TreatyDetailsPanel", () => {
       cedentInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(onChange).toHaveBeenCalledWith("cedent", "Edited cedent");
-    expect(container.textContent).toContain("Draft saved");
-    expect(container.textContent).toContain(
+    expect(container.querySelector("header")?.textContent).not.toContain(
+      "Draft saved",
+    );
+    const footer = container.querySelector(".treaty-details-footer");
+    expect(footer?.textContent).toContain(
       "4 fields auto-filled by AI · check before confirming",
     );
-    expect(container.textContent).toContain("Confirm details");
+    const confirmButton = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.includes("Confirm details"),
+    );
+    expect(confirmButton?.parentElement).toBe(footer);
+    expect(confirmButton?.classList.contains("primary")).toBe(true);
     expect(
-      [...container.querySelectorAll("button")]
-        .find((button) => button.textContent?.includes("Confirm details"))
-        ?.classList.contains("primary"),
+      confirmButton?.querySelector("svg")?.classList.contains("lucide-check"),
     ).toBe(true);
+    expect(
+      container.querySelector(".treaty-details-body .treaty-details-footer"),
+    ).toBeNull();
 
     await act(async () => root.unmount());
   });
@@ -164,9 +172,12 @@ describe("TreatyDetailsPanel", () => {
       );
     });
 
-    expect(container.textContent).toContain(
-      "Details confirmed by Sofia Weber",
+    const footer = container.querySelector(".treaty-details-footer");
+    expect(footer?.textContent).toMatch(
+      /Confirmed by Sofia Weber · \d{2}:\d{2}/,
     );
+    expect(footer?.textContent).toContain("Edit");
+    expect(container.querySelector("header")?.textContent).not.toContain("Edit");
     expect(container.querySelector(".treaty-form")).toBeNull();
 
     await act(async () => {

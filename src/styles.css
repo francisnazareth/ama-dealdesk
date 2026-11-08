@@ -217,22 +217,19 @@ main { grid-column: 2; grid-row: 2; min-width: 0; min-height: calc(100vh - 48px)
 .app-footer strong { color: #253247; font-size: 13px; }
 .content.home-content { max-width: none; padding: 0 24px 42px; overflow: hidden; background: var(--content-bg); }
 .home-page { max-width: 1510px; margin: 0 auto; }
-.home-hero { position: relative; min-height: 430px; margin: 0 -24px; padding: 55px 32px 20px; overflow: hidden; background: var(--content-bg); }
+.home-hero { position: relative; min-height: 400px; margin: 0 -24px; padding: 48px 32px 16px; overflow: hidden; background: var(--content-bg); }
 .home-hero::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(244,246,249,.28), rgba(255,255,255,.72) 36%, rgba(244,246,249,.62) 67%, rgba(244,246,249,.15)); pointer-events: none; }
-.mountain { position: absolute; left: 0; right: 0; bottom: 44px; pointer-events: none; }
+.mountain { position: absolute; left: 0; right: 0; bottom: 36px; pointer-events: none; }
 .mountain-back { height: 250px; opacity: .58; background: linear-gradient(145deg, #c6d6e3, #e7eef3 65%); clip-path: polygon(0 79%, 7% 59%, 12% 67%, 20% 37%, 27% 66%, 35% 52%, 43% 76%, 53% 55%, 61% 70%, 68% 43%, 74% 62%, 83% 32%, 91% 65%, 100% 45%, 100% 100%, 0 100%); }
 .mountain-front { height: 205px; opacity: .62; background: linear-gradient(150deg, #afc4d5 0%, #dae5ec 56%, #c1d2df 100%); clip-path: polygon(0 69%, 10% 23%, 17% 59%, 25% 38%, 32% 73%, 43% 47%, 51% 77%, 61% 50%, 69% 68%, 77% 35%, 84% 59%, 91% 39%, 100% 66%, 100% 100%, 0 100%); }
 .home-hero-copy { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.home-kicker { margin-bottom: 14px; color: #6d7f9a; font-size: 9px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; }
 .home-hero h1 { margin-bottom: 10px; font-family: Manrope, sans-serif; color: #101828; font-size: clamp(28px, 3vw, 39px); line-height: 1.12; }
 .home-hero-copy > p { margin-bottom: 23px; color: #6b7789; font-size: 13px; line-height: 1.65; }
 .home-cta { width: 308px; height: 62px; padding: 0 21px; display: grid; grid-template-columns: 25px 1fr 22px; align-items: center; gap: 12px; border: 0; border-radius: 12px; background: var(--accent); color: white; box-shadow: 0 10px 24px var(--accent-shadow); cursor: pointer; transition: transform .15s, box-shadow .15s; }
 .home-cta:hover { transform: translateY(-1px); filter: brightness(.92); }
 .home-cta input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .home-cta strong { font-size: 14px; letter-spacing: 0; }
-.home-hero-copy > small { display: flex; align-items: center; gap: 9px; margin-top: 14px; color: #6e7d91; font-size: 9px; }
-.home-hero-copy > small i { width: 3px; height: 3px; border-radius: 50%; background: #9aa7b6; }
-.workflow-assurances { position: absolute; z-index: 3; left: 50%; bottom: 21px; width: min(850px, calc(100% - 64px)); transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 38px; }
+.workflow-assurances { position: absolute; z-index: 3; left: 50%; bottom: 28px; width: min(850px, calc(100% - 64px)); transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 38px; }
 .workflow-assurances > div { min-width: 0; display: flex; align-items: center; gap: 12px; }
 .workflow-assurances > div > span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--content-icon-bg); color: var(--content-icon); }
 .workflow-assurances > div:last-child > span { background: rgba(232,247,241,.9); color: var(--green); }
@@ -961,8 +958,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .document-failure svg { width: 13px; }
 .treaty-details-panel { position: sticky; top: 82px; display: flex; max-height: calc(100vh - 174px); flex-direction: column; overflow: hidden; }
 .treaty-details-panel > header { display: flex; justify-content: space-between; gap: 10px; padding: 16px; border-bottom: 1px solid var(--border); }
-.treaty-details-panel > header > span { color: var(--text-muted-readable); font-size: var(--font-size-caption); white-space: nowrap; }
-.treaty-details-body { min-height: 0; overflow-y: auto; }
+.treaty-details-body { min-height: 0; flex: 1; overflow-y: auto; }
 .treaty-extraction-summary { display: flex; align-items: flex-start; gap: 7px; margin: 12px 16px 0; padding: 12px; border: 1px solid #dfe8f3; border-radius: 6px; background: #f7f9fc; color: var(--text-muted-readable); font-size: var(--font-size-body-small); line-height: var(--line-height-body); }
 .treaty-extraction-summary > svg { width: 12px; flex: 0 0 12px; margin-top: 1px; color: #738ca9; }
 .treaty-extraction-summary strong { color: #52657d; font-weight: 700; }
@@ -988,13 +984,16 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .field-provenance-tooltip span { display: block; }
 .field-provenance-tooltip span + span { margin-top: 4px; }
 .field-provenance-marker:hover + .field-provenance-tooltip, .field-provenance-marker:focus + .field-provenance-tooltip, .field-provenance-tooltip:hover { display: block; }
-.treaty-confirmation-action { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 16px; color: var(--text-muted-readable); font-size: var(--font-size-body-small); line-height: var(--line-height-body); }
-.treaty-confirm-button { width: 100%; }
+.treaty-details-footer { flex: 0 0 auto; display: flex; flex-direction: column; gap: 9px; padding: 12px 16px 16px; border-top: 1px solid var(--border); background: var(--card-bg); color: var(--text-muted-readable); font-size: var(--font-size-body-small); line-height: var(--line-height-body); }
+.treaty-confirm-button { width: 100%; height: 40px; min-height: 40px; font-size: 14px; font-weight: var(--font-weight-semibold); }
+.treaty-confirm-button svg { width: 16px; height: 16px; }
+.treaty-confirmed-footer { min-height: 28px; display: flex; align-items: center; gap: 12px; }
+.treaty-confirmed-footer > span { display: inline-flex; align-items: center; gap: 6px; color: #28644f; font-weight: var(--font-weight-semibold); }
+.treaty-confirmed-footer > span svg { width: 16px; height: 16px; }
 .treaty-edit-link { align-self: flex-start; border: 0; background: transparent; color: #155fcf; font-size: var(--font-size-body-small); font-weight: 700; }
-.treaty-confirmed-summary { min-height: 0; overflow-y: auto; padding: 16px; }
-.treaty-confirmed-status { display: flex; align-items: flex-start; gap: 8px; padding: 12px; border: 1px solid #b7daca; border-radius: 7px; background: var(--green-soft); color: #28644f; font-size: var(--font-size-body-small); line-height: var(--line-height-body); }
-.treaty-confirmed-status svg { width: 18px; }
-.treaty-confirmed-summary dl { margin: 14px 0 0; }
+.treaty-confirmed-footer .treaty-edit-link { margin-left: auto; align-self: center; }
+.treaty-confirmed-summary { min-height: 0; flex: 1; overflow-y: auto; padding: 16px; }
+.treaty-confirmed-summary dl { margin: 0; }
 .treaty-confirmed-summary dl > div { display: grid; grid-template-columns: minmax(110px, .75fr) 1.25fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid #edf0f4; }
 .treaty-confirmed-summary dt { color: var(--text-muted-readable); font-size: var(--font-size-caption); }
 .treaty-confirmed-summary dd { margin: 0; color: #2f3b4e; font-size: var(--font-size-body-small); font-weight: var(--font-weight-medium); text-align: right; }
@@ -1079,9 +1078,8 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .content { padding: 20px 14px 40px; }
   .app-footer { padding: 16px 14px; }
   .content.home-content { padding: 0 14px 36px; }
-  .home-hero { min-height: 505px; margin: 0 -14px; padding: 45px 18px 18px; }
-  .home-hero-copy > p br { display: none; }
-  .workflow-assurances { bottom: 20px; width: calc(100% - 36px); grid-template-columns: 1fr 1fr; gap: 18px 12px; }
+  .home-hero { min-height: 470px; margin: 0 -14px; padding: 42px 18px 16px; }
+  .workflow-assurances { bottom: 24px; width: calc(100% - 36px); grid-template-columns: 1fr 1fr; gap: 18px 12px; }
   .workflow-assurances > div { gap: 8px; }
   .workflow-assurances strong, .workflow-assurances small { white-space: normal; }
   .home-queue-header { min-height: 70px; }
@@ -1146,7 +1144,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 }
 
 @media (max-width: 460px) {
-  .home-hero { min-height: 565px; padding-top: 38px; }
+  .home-hero { min-height: 530px; padding-top: 34px; }
   .home-hero h1 { font-size: 27px; }
   .home-hero-copy > p { font-size: 11px; }
   .home-cta { width: min(100%, 300px); }

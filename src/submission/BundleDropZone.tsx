@@ -63,7 +63,7 @@ export function BundleDropZone({
           <span className="bundle-drop-icon"><FolderUp /></span>
           <div>
             <strong>Drop the whole broker bundle here, or <u>browse</u></strong>
-            <span>PDF, DOCX, XLSX, XLS, CSV or ZIP · Maximum 50 MB per file</span>
+            <span>Supported formats: PDF, Word, Excel, CSV, ZIP · All data is processed securely · Maximum 50 MB per file</span>
           </div>
           <Upload size={19} />
         </div>

@@ -1,4 +1,4 @@
-import { CheckCircle2, Pencil, Sparkles } from "lucide-react";
+import { Check, CheckCircle2, Pencil, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type {
   TreatyDetails,
@@ -172,10 +172,9 @@ export function TreatyDetailsPanel({
   const showConfirmedSummary = Boolean(confirmation) && !editingConfirmed;
   const confirmationTime = confirmation
     ? new Intl.DateTimeFormat("en-GB", {
-        day: "numeric",
-        month: "short",
         hour: "2-digit",
         minute: "2-digit",
+        hour12: false,
       }).format(new Date(confirmation.at))
     : "";
 
@@ -190,26 +189,9 @@ export function TreatyDetailsPanel({
               : "Review extracted details before routing the submission."}
           </p>
         </div>
-        {showConfirmedSummary ? (
-          <button
-            type="button"
-            className="inline-link treaty-edit-link"
-            onClick={() => setEditingConfirmed(true)}
-          >
-            Edit
-          </button>
-        ) : (
-          <span>{saving ? "Saving..." : "Draft saved"}</span>
-        )}
       </header>
       {showConfirmedSummary ? (
         <div className="treaty-confirmed-summary">
-          <div className="treaty-confirmed-status">
-            <CheckCircle2 aria-hidden="true" />
-            <strong>
-              Details confirmed by {confirmation?.by} · {confirmationTime}
-            </strong>
-          </div>
           <dl>
             {fields.slice(0, 3).map(({ field, label }) => (
               <div key={field}>
@@ -234,7 +216,7 @@ export function TreatyDetailsPanel({
           </dl>
         </div>
       ) : (
-        <div className="treaty-details-body">
+        <>
           {extractedFields.length > 0 && (
             <div className="treaty-extraction-summary">
               <Sparkles />
@@ -246,6 +228,7 @@ export function TreatyDetailsPanel({
               </span>
             </div>
           )}
+          <div className="treaty-details-body">
           <div className="treaty-form">
         {fields.slice(0, 3).map(({ field, label, type }) => (
           <TreatyFieldControl
@@ -305,28 +288,47 @@ export function TreatyDetailsPanel({
           </TreatyFieldControl>
         ))}
           </div>
-          <div className="treaty-confirmation-action">
-            <span>
-              {extractedFields.length} fields auto-filled by AI · check before
-              confirming
-            </span>
-            <button
-              type="button"
-              className="button primary treaty-confirm-button"
-              disabled={
-                confirming ||
-                saving ||
-                extractionRunning ||
-                !detailsValid
-              }
-              onClick={onConfirm}
-            >
-              <CheckCircle2 aria-hidden="true" />
-              {confirming ? "Confirming..." : "Confirm details"}
-            </button>
           </div>
-        </div>
+        </>
       )}
+      <footer className="treaty-details-footer">
+        {showConfirmedSummary ? (
+          <div className="treaty-confirmed-footer">
+        <span>
+          <Check aria-hidden="true" />
+          Confirmed by {confirmation?.by} · {confirmationTime}
+        </span>
+        <button
+          type="button"
+          className="inline-link treaty-edit-link"
+          onClick={() => setEditingConfirmed(true)}
+        >
+          Edit
+        </button>
+          </div>
+        ) : (
+          <>
+        <span>
+          {extractedFields.length} fields auto-filled by AI · check before
+          confirming
+        </span>
+        <button
+          type="button"
+          className="button primary treaty-confirm-button"
+          disabled={
+            confirming ||
+            saving ||
+            extractionRunning ||
+            !detailsValid
+          }
+          onClick={onConfirm}
+        >
+          <Check aria-hidden="true" />
+          {confirming ? "Confirming..." : "Confirm details"}
+        </button>
+          </>
+        )}
+      </footer>
     </aside>
   );
 }

@@ -194,15 +194,13 @@ function QueueView({
         <div className="mountain mountain-back" aria-hidden="true" />
         <div className="mountain mountain-front" aria-hidden="true" />
         <div className="home-hero-copy">
-          <div className="home-kicker">{t("Faster insights. Stronger decisions.")}</div>
           <h1>Atlas</h1>
-          <p>{t("Upload broker slips, exposure schedules, loss triangles and model outputs.")}<br />{t("Our AI agents will process, analyse and prepare a draft for your review.")}</p>
+          <p>{t("Upload a broker bundle. AI agents prepare a draft for your review.")}</p>
           <button className="home-cta" onClick={onNewSubmission}>
             <Upload size={21} />
-            <strong>{t("New Submission")}</strong>
+            <strong>{t("New submission")}</strong>
             <ArrowRight size={18} />
           </button>
-          <small>{t("Supported formats: PDF, Word, Excel, CSV, ZIP")} <i /> {t("All data is processed securely")}</small>
         </div>
         <div className="workflow-assurances">
           <div><span><FileText /></span><p><strong>{t("Ingest & normalise")}</strong><small>{t("Multiple formats, one view")}</small></p></div>
