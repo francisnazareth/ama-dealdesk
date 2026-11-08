@@ -183,6 +183,8 @@ def _materialize_json_handoff(
             "id": request_id,
             "requestId": request_id,
             "submissionId": handoff["submissionId"],
+            "treatyId": handoff["treatyId"],
+            "partitionKey": handoff["treatyId"],
             "intakeResultId": handoff["intakeResultId"],
             "intakeResultVersion": handoff["intakeResultVersion"],
             "correlationId": handoff["correlationId"],

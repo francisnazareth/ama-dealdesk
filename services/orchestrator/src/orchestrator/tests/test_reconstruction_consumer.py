@@ -5,6 +5,7 @@ import pytest
 
 from reconstruction_consumer import (
     ReconstructionRequestError,
+    _materialize_json_handoff,
     execute_local_reconstruction_if_configured,
     persist_reconstruction_result,
     validate_and_build_pending_state,
@@ -137,6 +138,66 @@ def test_service_bus_state_remains_pending_without_explicit_local_provider(
     state = {"requestId": "REQ-1", "state": "pending_implementation"}
 
     assert execute_local_reconstruction_if_configured(state) is state
+
+
+class FakeRepository:
+    def __init__(self) -> None:
+        self.saved: list[dict[str, object]] = []
+
+    def get_by_id(self, document_id: str) -> dict[str, object]:
+        assert document_id == "err-TR-2027-RMV-001-v1"
+        return {
+            "id": document_id,
+            "requestId": document_id,
+            "submissionId": "SEED-SUBMISSION",
+            "treatyId": "TR-2027-RMV-001",
+            "partitionKey": "rheinland-mutual",
+            "intakeResultId": "SEED-INTAKE",
+            "intakeResultVersion": 1,
+            "correlationId": "SEED-CORRELATION",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "issuesCarriedForward": [],
+        }
+
+    def save(self, document: dict[str, object]) -> dict[str, object]:
+        self.saved.append(document)
+        return document
+
+
+def test_materialized_handoffs_use_submission_specific_identity() -> None:
+    repository = FakeRepository()
+    first_handoff = {
+        "requestId": "REQ-NEW",
+        "submissionId": "SUB-NEW",
+        "treatyId": "SUB-NEW",
+        "intakeResultId": "INTAKE-NEW",
+        "intakeResultVersion": 3,
+        "correlationId": "SUB-NEW:exposure-reconstruction:3",
+        "requestedAt": "2026-11-08T21:40:00Z",
+        "issuesCarriedForward": [],
+        "confidence": {"overall": 0.98},
+        "provenance": {"agentName": "submission-intake"},
+    }
+    second_handoff = {
+        **first_handoff,
+        "requestId": "REQ-OTHER",
+        "submissionId": "SUB-OTHER",
+        "treatyId": "SUB-OTHER",
+        "intakeResultId": "INTAKE-OTHER",
+        "correlationId": "SUB-OTHER:exposure-reconstruction:3",
+    }
+
+    first_request_id = _materialize_json_handoff(repository, first_handoff)
+    second_request_id = _materialize_json_handoff(repository, second_handoff)
+
+    assert first_request_id == "REQ-NEW"
+    assert second_request_id == "REQ-OTHER"
+    assert repository.saved[0]["treatyId"] == "SUB-NEW"
+    assert repository.saved[0]["partitionKey"] == "SUB-NEW"
+    assert repository.saved[0]["submissionId"] == "SUB-NEW"
+    assert repository.saved[1]["treatyId"] == "SUB-OTHER"
+    assert repository.saved[1]["partitionKey"] == "SUB-OTHER"
+    assert repository.saved[1]["submissionId"] == "SUB-OTHER"
 
 
 class FakeBlob:
