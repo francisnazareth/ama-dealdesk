@@ -2377,7 +2377,9 @@ async function findClauseLibrary(results, referenceId) {
     const candidate = await tryDownloadJson(results, name);
     if (candidate?.docType === "ClauseLibrary") return candidate;
   }
-  return null;
+  return process.env.DATA_PROVIDER === "json"
+    ? findLocalSeedDocument(referenceId, "ClauseLibrary")
+    : null;
 }
 
 async function persistReconstructionPointer(results, referenceId, result, blobName) {
