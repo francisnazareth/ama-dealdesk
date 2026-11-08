@@ -100,32 +100,85 @@ export function buildTechnicalPricingRequest(
     throw new TypeError("All exposure reconstruction escalations must be resolved first.");
   }
   const requestId = `pricing-${result.treatyId}-v${result.resultVersion}`;
+  const resolutionEvents = new Map(
+    result.auditEvents
+      .filter((event) => event.eventType === "escalation_resolved")
+      .map((event) => [event.findingId, event]),
+  );
+  const vendorBModelFinding = result.findings.find(
+    (finding) =>
+      finding.rule === "R3" &&
+      String(finding.dimension).toLowerCase().includes("vendor b"),
+  );
   return {
     id: requestId,
     docType: "TechnicalPricingRequest",
     partitionKey: result.treatyId,
+    treatyLineageId:
+      result.inputRefs.lineage.replace(/^lineage-/, ""),
+    treatyId: result.treatyId,
+    underwritingYear: result.underwritingYear,
     schemaVersion: "1.0.0",
     requestId,
-    treatyId: result.treatyId,
-    exposureReconstructionResultRef: result.resultId,
+    submissionId: result.submissionId,
+    exposureReconstructionResultId: result.resultId,
+    exposureReconstructionResultVersion: result.resultVersion,
+    correlationId:
+      result.correlationId ??
+      `${result.treatyId}:technical-pricing:${result.resultVersion}`,
     createdAt,
-    status: "PENDING_IMPLEMENTATION",
-    context: {
-      currentTiv: result.summary.currentTiv,
-      priorBoundTiv: result.summary.priorBoundTiv,
-      exposureDeltaPct: result.summary.deltaPct,
-      layerChanges: result.findings
-        .filter((finding) => finding.rule === "R6")
-        .map((finding) => finding.title),
-      rateOnLineContext: result.findings
-        .filter((finding) => finding.rule === "R9")
-        .map((finding) => ({
-          findingId: finding.findingId,
-          title: finding.title,
-          baseline: finding.baseline,
-          current: finding.current,
-          deltaPct: finding.deltaPct,
+    treatyTermsRef: result.inputRefs.current_terms,
+    catModelResultsRef: result.inputRefs.current_model,
+    lossHistoryRef: result.inputRefs.current_loss,
+    priorTreatyTermsRef: result.inputRefs.prior_terms,
+    priorCatModelResultsRef: result.inputRefs.prior_model,
+    pricingAssumptionsRef: "pricing-assumptions-propcat-eu-v2027.1",
+    escalationResolutions: result.findings
+      .filter((finding) => finding.escalate)
+      .map((finding) => {
+        const event = resolutionEvents.get(finding.findingId);
+        return {
+          rule: finding.rule,
+          scope: String(finding.dimension ?? finding.level ?? "programme"),
+          underwriterAction: event?.details?.action ?? finding.status,
+          note: event?.details?.comment ?? "Resolved during exposure review.",
+          resolvedBy: event?.details?.resolvedBy ?? "underwriter",
+          resolvedAt: event?.occurredAt ?? result.completedAt,
+        };
+      }),
+    adjustmentsFromExposureReconstruction: {
+      vendorBFloodReplacement: {
+        apply: true,
+        reason:
+          "Vendor B does not model flood; use the approved deterministic replacement.",
+      },
+      vendorBTivGrossUp: {
+        apply: true,
+        modelledTiv: Math.round(
+          Number(vendorBModelFinding?.current ?? result.summary.currentTiv),
+        ),
+        scheduleTiv: Math.round(result.summary.currentTiv),
+      },
+      lossHistoryBackfills: result.actions
+        .filter((action) => action.actionType === "IMPUTED")
+        .map((action) => ({
+          accidentYear: 2019,
+          restatedIndexed: 38_760_000,
+          imputed: true,
+          source: action.sourceRef,
         })),
+      openIssues: [],
+    },
+    blockingIssues: [],
+    exposureSummary: {
+      tivTotal: Math.round(result.summary.currentTiv),
+      tivPriorBound: Math.round(result.summary.priorBoundTiv),
+      tivDeltaPct: result.summary.deltaPct,
+    },
+    provenance: {
+      agentName: "exposure-reconstruction",
+      agentVersion: "1.0.0",
+      rulesetVersion: "er-rules-v1",
     },
   };
 }

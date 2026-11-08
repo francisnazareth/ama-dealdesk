@@ -4,6 +4,7 @@ import {
   assertResolutionInput,
   buildTechnicalPricingRequest,
 } from "./reconstruction-workflow.mjs";
+import { validateContract } from "./contract-validator.mjs";
 
 function result() {
   return {
@@ -11,8 +12,19 @@ function result() {
     resultId: "result-v1",
     resultVersion: 1,
     treatyId: "TR-1",
+    underwritingYear: 2027,
+    submissionId: "SUB-1",
     requestId: "request-1",
     status: "AWAITING_UNDERWRITER_REVIEW",
+    inputRefs: {
+      lineage: "lineage-RMV-PROPCAT-XOL",
+      current_terms: "terms-current",
+      current_model: "cat-current",
+      current_loss: "loss-current",
+      prior_terms: "terms-prior",
+      prior_model: "cat-prior",
+    },
+    actions: [],
     findings: [
       {
         findingId: "finding-1",
@@ -97,12 +109,33 @@ describe("reconstruction escalation workflow", () => {
       actor: { email: "maya.chen@atlas.ch" },
     });
     const request = buildTechnicalPricingRequest(updated, "2027-01-03T10:05:00Z");
+    expect(() => validateContract("technical-pricing-request", request)).not.toThrow();
     expect(request).toMatchObject({
       docType: "TechnicalPricingRequest",
-      status: "PENDING_IMPLEMENTATION",
-      context: {
-        currentTiv: 110,
-        layerChanges: ["Layer changed"],
+      treatyLineageId: "RMV-PROPCAT-XOL",
+      treatyId: "TR-1",
+      underwritingYear: 2027,
+      submissionId: "SUB-1",
+      exposureReconstructionResultId: "result-v1-review-v2",
+      exposureReconstructionResultVersion: 2,
+      treatyTermsRef: "terms-current",
+      catModelResultsRef: "cat-current",
+      lossHistoryRef: "loss-current",
+      priorTreatyTermsRef: "terms-prior",
+      priorCatModelResultsRef: "cat-prior",
+      pricingAssumptionsRef: "pricing-assumptions-propcat-eu-v2027.1",
+      escalationResolutions: [
+        {
+          rule: "R6",
+          underwriterAction: "OVERRIDDEN",
+          note: "Approved exception.",
+          resolvedBy: "maya.chen@atlas.ch",
+        },
+      ],
+      exposureSummary: {
+        tivTotal: 110,
+        tivPriorBound: 100,
+        tivDeltaPct: 0.1,
       },
     });
   });
