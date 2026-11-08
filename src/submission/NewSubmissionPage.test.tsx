@@ -48,6 +48,7 @@ describe("NewSubmissionPage", () => {
     containers.push(container);
     document.body.append(container);
     const root = createRoot(container);
+    const onSubmitted = vi.fn();
 
     await act(async () => {
       root.render(
@@ -55,7 +56,7 @@ describe("NewSubmissionPage", () => {
           currentUser={demoUsers[0]}
           onCancel={vi.fn()}
           onDirtyChange={vi.fn()}
-          onSubmitted={vi.fn()}
+          onSubmitted={onSubmitted}
           service={createTestSubmissionService()}
         />,
       );
@@ -119,11 +120,23 @@ describe("NewSubmissionPage", () => {
       start?.click();
     });
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(container.textContent).toContain("Continue with document issues?");
+    expect(container.textContent).toContain(
+      "Continue to Exposure Reconstruction?",
+    );
     expect(container.textContent).toContain("Go back and fix");
     expect(container.textContent).toContain(
-      "Continue to Exceptions & approvals",
+      "Continue to Exposure Reconstruction",
     );
+    await act(async () => {
+      [...container.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) =>
+          button.textContent?.includes("Continue to Exposure Reconstruction"),
+        )
+        ?.click();
+    });
+    await waitFor(() => {
+      expect(onSubmitted).toHaveBeenCalledOnce();
+    });
 
     await act(async () => root.unmount());
   });

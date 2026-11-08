@@ -265,12 +265,14 @@ export function NewSubmissionPage({
             <span className="modal-icon warning">
               <AlertTriangle aria-hidden="true" />
             </span>
-            <h2 id="submission-issues-title">Continue with document issues?</h2>
+            <h2 id="submission-issues-title">
+              Continue to Exposure Reconstruction?
+            </h2>
             <p id="submission-issues-description">
               {needsReviewCount}{" "}
               {needsReviewCount === 1 ? "document has" : "documents have"} issues
-              that need review. Continuing will route them to Exceptions &amp;
-              approvals before underwriting can proceed.
+              that need review. They will remain tracked in Exceptions &amp;
+              approvals while the Exposure Reconstruction Agent runs.
             </p>
             <div className="submission-issues-summary">
               <strong>Nothing will be approved automatically.</strong>
@@ -290,7 +292,7 @@ export function NewSubmissionPage({
                 className="button primary"
                 onClick={() => void continueWithIssues()}
               >
-                Continue to Exceptions &amp; approvals
+                Continue to Exposure Reconstruction
               </button>
             </div>
           </section>
