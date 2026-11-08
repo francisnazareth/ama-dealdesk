@@ -352,13 +352,6 @@ describe("NewSubmissionPage", () => {
       container.querySelector('[aria-label="Upload the whole broker bundle"]'),
     ).toBeNull();
     expect(container.querySelector(".activity-document")).not.toBeNull();
-    expect(container.querySelector(".activity-step-list")).toBeNull();
-
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>(".activity-document-toggle")
-        ?.click();
-    });
     expect(container.querySelector(".activity-step-list")).not.toBeNull();
     expect(container.textContent).not.toContain(
       "Prepared for document extraction",

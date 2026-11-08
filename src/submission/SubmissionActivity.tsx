@@ -91,6 +91,7 @@ export function SubmissionActivity({
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
   const [technicalDetails, setTechnicalDetails] = useState(false);
   const wasComplete = useRef(false);
+  const seenFiles = useRef<Set<string>>(new Set());
 
   const rootStages = latestByStage(
     activities.filter((activity) => !activity.fileId),
@@ -168,6 +169,15 @@ export function SubmissionActivity({
     if (processingComplete && !wasComplete.current) setExpanded(false);
     wasComplete.current = processingComplete;
   }, [processingComplete]);
+
+  useEffect(() => {
+    const newFileIds = files
+      .map((file) => file.fileId)
+      .filter((fileId) => !seenFiles.current.has(fileId));
+    if (newFileIds.length === 0) return;
+    newFileIds.forEach((fileId) => seenFiles.current.add(fileId));
+    setExpandedFiles((current) => new Set([...current, ...newFileIds]));
+  }, [files]);
 
   const toggleFile = (fileId: string) => {
     setExpandedFiles((current) => {
