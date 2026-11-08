@@ -46,6 +46,7 @@ export function ContractFinalizationView({
   const [text, setText] = useState("");
   const [reason, setReason] = useState("Updated final contract wording.");
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -135,6 +136,23 @@ export function ContractFinalizationView({
     }
   };
 
+  const exportWord = async () => {
+    if (!draft) return;
+    setExporting(true);
+    setError("");
+    try {
+      await exportContractWord(draft);
+    } catch (exportError) {
+      setError(
+        exportError instanceof Error
+          ? exportError.message
+          : "The Word document could not be generated.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (loading) {
     return <section className="panel contract-empty"><FileText /><h2>Loading final contract…</h2></section>;
   }
@@ -164,9 +182,10 @@ export function ContractFinalizationView({
           <span className="contract-saved"><CheckCircle2 size={16} /> Draft v{draft.draftVersion} saved</span>
           <button
             className="button primary"
-            onClick={() => void exportContractWord(draft)}
+            onClick={() => void exportWord()}
+            disabled={exporting}
           >
-            <Download size={15} /> Export Word
+            <Download size={15} /> {exporting ? "Generating Word…" : "Export Word"}
           </button>
         </div>
       </div>
