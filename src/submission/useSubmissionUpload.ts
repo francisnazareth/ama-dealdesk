@@ -19,6 +19,7 @@ import {
   type IntakeResult,
   type SubmissionActivityEvent,
   type SubmissionAuditRecord,
+  type SubmissionDraft,
   type SubmissionFile,
   type SavedSubmissionFile,
   type TreatyDetails,
@@ -88,6 +89,8 @@ export function useSubmissionUpload({
   const [details, setDetails] = useState<TreatyDetails>(() => EMPTY_TREATY_DETAILS(user));
   const [fieldExtractions, setFieldExtractions] =
     useState<TreatyFieldExtractions>({});
+  const [detailsConfirmation, setDetailsConfirmation] =
+    useState<SubmissionDraft["detailsConfirmed"]>();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toasts, setToasts] = useState<SubmissionToast[]>([]);
   const [saving, setSaving] = useState(false);
@@ -168,6 +171,7 @@ export function useSubmissionUpload({
         });
         const restoredExtractions = draft.fieldExtractions ?? {};
         setFieldExtractions(restoredExtractions);
+        setDetailsConfirmation(draft.detailsConfirmed);
         manuallyEditedFieldsRef.current = new Set(
           (Object.keys(draft.treatyDetails) as TreatyField[]).filter(
             (field) =>
@@ -781,6 +785,7 @@ export function useSubmissionUpload({
   const updateField = useCallback(
     (field: TreatyField, value: string) => {
       setDetails((current) => ({ ...current, [field]: value }));
+      setDetailsConfirmation(undefined);
       manuallyEditedFieldsRef.current.add(field);
       const extraction = fieldExtractionsRef.current[field];
       if (extraction?.state === "ai") {
@@ -916,8 +921,12 @@ export function useSubmissionUpload({
       return next;
     });
     try {
-      const response = await service.confirmTreatyDetails(submissionId);
+      const response = await service.confirmTreatyDetails(
+        submissionId,
+        user.name,
+      );
       setIntakeResult(response.intakeResult);
+      setDetailsConfirmation(response.detailsConfirmed);
       recordAudit("Confirmed treaty details for downstream handoff");
     } catch (error) {
       setErrors((current) => ({
@@ -930,7 +939,7 @@ export function useSubmissionUpload({
     } finally {
       setConfirming(false);
     }
-  }, [ensureSubmission, recordAudit, service]);
+  }, [ensureSubmission, recordAudit, service, user.name]);
 
   const filesByType = useMemo(
     () =>
@@ -972,6 +981,7 @@ export function useSubmissionUpload({
     details,
     autoFilledFields,
     fieldExtractions,
+    detailsConfirmation,
     errors,
     toasts,
     activities,

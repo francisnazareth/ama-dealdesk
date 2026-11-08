@@ -74,7 +74,10 @@ describe("TreatyDetailsPanel", () => {
           details={details}
           fieldExtractions={fieldExtractions}
           saving={false}
+          confirming={false}
+          extractionRunning={false}
           onChange={onChange}
+          onConfirm={vi.fn()}
         />,
       );
     });
@@ -122,6 +125,51 @@ describe("TreatyDetailsPanel", () => {
     });
     expect(onChange).toHaveBeenCalledWith("cedent", "Edited cedent");
     expect(container.textContent).toContain("Draft saved");
+    expect(container.textContent).toContain(
+      "4 fields auto-filled by AI · check before confirming",
+    );
+    expect(container.textContent).toContain("Confirm details");
+
+    await act(async () => root.unmount());
+  });
+
+  it("shows a compact confirmed summary and allows editing", async () => {
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <TreatyDetailsPanel
+          details={details}
+          fieldExtractions={fieldExtractions}
+          saving={false}
+          confirming={false}
+          extractionRunning={false}
+          confirmation={{
+            by: "Sofia Weber",
+            at: "2026-11-08T08:30:00Z",
+            fieldsAiFilled: ["cedent", "broker", "umr"],
+            fieldsEdited: ["inceptionDate"],
+          }}
+          onChange={vi.fn()}
+          onConfirm={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container.textContent).toContain(
+      "Details confirmed by Sofia Weber",
+    );
+    expect(container.querySelector(".treaty-form")).toBeNull();
+
+    await act(async () => {
+      [...container.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent === "Edit")
+        ?.click();
+    });
+    expect(container.querySelector(".treaty-form")).not.toBeNull();
 
     await act(async () => root.unmount());
   });
@@ -139,6 +187,7 @@ describe("TreatyDetailsPanel", () => {
           submitEnabled
           saving={false}
           submitting={false}
+          detailsConfirmed
           onSave={vi.fn()}
           onSubmit={vi.fn()}
         />,
@@ -150,6 +199,7 @@ describe("TreatyDetailsPanel", () => {
     );
     expect(action).toBeDefined();
     expect(action?.disabled).toBe(false);
+    expect(container.textContent).toContain("Treaty details confirmed");
 
     await act(async () => root.unmount());
   });

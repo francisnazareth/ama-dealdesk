@@ -8,6 +8,7 @@ import type {
   SubmissionDraft,
   SubmissionDraftSummary,
   TreatyDetails,
+  TreatyDetailsConfirmation,
   TreatyFieldExtractions,
 } from "./types";
 
@@ -49,7 +50,11 @@ export interface SubmissionService {
   ): Promise<void>;
   confirmTreatyDetails?(
     submissionId: string,
-  ): Promise<{ intakeResult: IntakeResult }>;
+    confirmedBy: string,
+  ): Promise<{
+    intakeResult: IntakeResult;
+    detailsConfirmed: TreatyDetailsConfirmation;
+  }>;
   startUnderwriting?(
     submissionId: string,
     intakeResult: IntakeResult,
@@ -450,18 +455,25 @@ export function createRealSubmissionService(): SubmissionService {
       };
       return payload.intakeResult;
     },
-    async confirmTreatyDetails(submissionId) {
+    async confirmTreatyDetails(submissionId, confirmedBy) {
       const response = await assertOk(
         await fetch(
           `/api/submissions/${submissionId}/confirm-treaty-details`,
           {
             method: "POST",
             credentials: "same-origin",
-            headers: requestHeaders(),
+            headers: {
+              "Content-Type": "application/json",
+              ...requestHeaders(),
+            },
+            body: JSON.stringify({ confirmedBy }),
           },
         ),
       );
-      return response.json() as Promise<{ intakeResult: IntakeResult }>;
+      return response.json() as Promise<{
+        intakeResult: IntakeResult;
+        detailsConfirmed: TreatyDetailsConfirmation;
+      }>;
     },
     async startUnderwriting(submissionId, intakeResult) {
       const response = await assertOk(

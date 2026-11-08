@@ -100,6 +100,31 @@ describe("NewSubmissionPage", () => {
     expect(container.textContent).toContain("6 fields auto-filled from");
     expect(container.querySelectorAll(".required-tag")).toHaveLength(0);
 
+    const confirmDetails = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.includes("Confirm treaty details"),
+    );
+    await act(async () => {
+      confirmDetails?.click();
+    });
+    await waitFor(() => {
+      const start = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+        (button) => button.textContent?.includes("Start underwriting"),
+      );
+      expect(start?.disabled).toBe(false);
+    });
+    const start = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent?.includes("Start underwriting"),
+    );
+    await act(async () => {
+      start?.click();
+    });
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(container.textContent).toContain("Continue with document issues?");
+    expect(container.textContent).toContain("Go back and fix");
+    expect(container.textContent).toContain(
+      "Continue to Exceptions & approvals",
+    );
+
     await act(async () => root.unmount());
   });
 
@@ -317,17 +342,34 @@ describe("NewSubmissionPage", () => {
       });
     });
     expect(container.textContent).toContain("Submission processing");
-    expect(container.textContent).toContain("Extracting ZIP bundle...");
-    expect(container.textContent).toContain("Validating and extracting documents");
+    expect(container.textContent).toContain("Processing 1 document…");
     expect(container.textContent).toContain("Sample Broker Slip.docx");
     expect(container.textContent).toContain(
-      "Extracting contents from Sample Broker Slip.docx with Document Intelligence",
+      "Extracting with Document Intelligence",
     );
+    expect(container.textContent).not.toContain("Extracting ZIP bundle...");
     expect(
       container.querySelector('[aria-label="Upload the whole broker bundle"]'),
     ).toBeNull();
-    expect(container.querySelector(".activity-file-tree")).not.toBeNull();
-    expect(container.querySelector(".activity-step-tree")).not.toBeNull();
+    expect(container.querySelector(".activity-document")).not.toBeNull();
+    expect(container.querySelector(".activity-step-list")).toBeNull();
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>(".activity-document-toggle")
+        ?.click();
+    });
+    expect(container.querySelector(".activity-step-list")).not.toBeNull();
+    expect(container.textContent).not.toContain(
+      "Prepared for document extraction",
+    );
+
+    await act(async () => {
+      [...container.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent?.includes("Technical details"))
+        ?.click();
+    });
+    expect(container.textContent).toContain("Extracting ZIP bundle...");
 
     await act(async () => {
       emitEvent({
@@ -349,7 +391,7 @@ describe("NewSubmissionPage", () => {
         container.querySelector('[aria-label="Expand submission processing"]'),
       ).not.toBeNull();
     });
-    expect(container.querySelector(".activity-tree")).toBeNull();
+    expect(container.querySelector(".activity-content")).toBeNull();
     expect(container.textContent).toContain("1 document processed");
 
     await act(async () => {
@@ -359,7 +401,7 @@ describe("NewSubmissionPage", () => {
         )!
         .click();
     });
-    expect(container.querySelector(".activity-tree")).not.toBeNull();
+    expect(container.querySelector(".activity-content")).not.toBeNull();
     expect(
       container.querySelector('[aria-label="Collapse submission processing"]'),
     ).not.toBeNull();

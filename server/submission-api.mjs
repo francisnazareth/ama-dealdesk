@@ -1098,6 +1098,7 @@ async function handleGetDraft(request, response, submissionId) {
     missingDocuments: draft.missingDocuments ?? [],
     fieldExtractions: draft.fieldExtractions ?? {},
     treatyDetailsConfirmed: Boolean(draft.treatyDetailsConfirmed),
+    detailsConfirmed: draft.detailsConfirmed ?? null,
     intakeResult,
     exposureReconstructionRequest: draft.exposureReconstructionRequest ?? null,
   });
@@ -1260,6 +1261,7 @@ async function handleUpload(request, response, submissionId) {
     createdAt: new Date().toISOString(),
   });
   draft.treatyDetailsConfirmed = false;
+  delete draft.detailsConfirmed;
   draft.normalizedArtifacts = {};
   draft.normalizedArtifactSummaries = {};
   draft.schemaValidationErrors = [];
@@ -1590,6 +1592,7 @@ async function handleDelete(request, response, submissionId, fileId) {
     await results.deleteBlob(blob.name, { deleteSnapshots: "include" });
   }
   draft.treatyDetailsConfirmed = false;
+  delete draft.detailsConfirmed;
   draft.normalizedArtifacts = {};
   draft.normalizedArtifactSummaries = {};
   draft.schemaValidationErrors = [];
@@ -1625,6 +1628,7 @@ async function handleFilePatch(request, response, submissionId, fileId) {
   const draft = await downloadJson(submissions, draftBlobName(submissionId));
   assertDraftAccess(draft, actor);
   draft.treatyDetailsConfirmed = false;
+  delete draft.detailsConfirmed;
   draft.exposureReconstructionRequest = null;
   await persistNextIntakeResult({
     submissions,
@@ -1680,7 +1684,13 @@ async function handlePatch(request, response, submissionId) {
     draft.savedAt = draft.updatedAt;
   }
   if (treatyDetailsChanged) {
+    const previousConfirmation = draft.detailsConfirmed;
+    const previousValues = JSON.parse(previousTreatyDetails);
+    const changedFields = Object.keys(draft.treatyDetails).filter(
+      (field) => previousValues[field] !== draft.treatyDetails[field],
+    );
     draft.treatyDetailsConfirmed = false;
+    delete draft.detailsConfirmed;
     draft.exposureReconstructionRequest = null;
     const intakeResult = await persistNextIntakeResult({
       submissions,
@@ -1690,6 +1700,21 @@ async function handlePatch(request, response, submissionId) {
       actor,
       trigger: "treaty_details_edited",
     });
+    if (previousConfirmation) {
+      await publishGovernanceEvent(
+        createAuditEvent({
+          treatyId: submissionId,
+          correlationId: submissionId,
+          type: "TreatyDetailsConfirmationReset",
+          actor: governanceActor(actor),
+          payload: {
+            changedFields,
+            previousConfirmation,
+            valuesHash: hashCanonicalJson(draft.treatyDetails),
+          },
+        }),
+      );
+    }
     sendJson(response, 200, { intakeResult });
   } else {
     await uploadJson(submissions, draftBlobName(submissionId), draft);
@@ -1705,6 +1730,7 @@ async function handleConfirmTreatyDetails(request, response, submissionId) {
   const draft = await downloadJson(submissions, draftBlobName(submissionId));
   assertDraftAccess(draft, actor);
   const files = await listSubmissionFiles(submissions, submissionId);
+  const requested = await readJsonBody(request);
   const requiredTreatyFields = [
     "cedent",
     "broker",
@@ -1732,7 +1758,36 @@ async function handleConfirmTreatyDetails(request, response, submissionId) {
       latest,
     );
   }
+  const confirmedBy =
+    typeof requested.confirmedBy === "string" &&
+    requested.confirmedBy.trim().length > 0 &&
+    requested.confirmedBy.length <= 120
+      ? requested.confirmedBy.trim()
+      : actor.email;
+  const fieldExtractions = draft.fieldExtractions ?? {};
+  const detailsConfirmed = {
+    by: confirmedBy,
+    at: new Date().toISOString(),
+    fieldsAiFilled: Object.entries(fieldExtractions)
+      .filter(([, extraction]) => extraction?.state === "ai")
+      .map(([field]) => field),
+    fieldsEdited: Object.entries(fieldExtractions)
+      .filter(([, extraction]) => extraction?.state === "edited")
+      .map(([field]) => field),
+  };
+  for (const [field, value] of Object.entries(draft.treatyDetails)) {
+    if (
+      field !== "assignedUnderwriter" &&
+      typeof value === "string" &&
+      value.trim() &&
+      !fieldExtractions[field] &&
+      !detailsConfirmed.fieldsEdited.includes(field)
+    ) {
+      detailsConfirmed.fieldsEdited.push(field);
+    }
+  }
   draft.treatyDetailsConfirmed = true;
+  draft.detailsConfirmed = detailsConfirmed;
   const intakeResult = await persistNextIntakeResult({
     submissions,
     results,
@@ -1741,7 +1796,20 @@ async function handleConfirmTreatyDetails(request, response, submissionId) {
     actor,
     trigger: "treaty_details_confirmed",
   });
-  sendJson(response, 200, { intakeResult });
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: submissionId,
+      correlationId: submissionId,
+      type: "TreatyDetailsConfirmed",
+      actor: governanceActor(actor),
+      payload: {
+        fieldsAiFilled: detailsConfirmed.fieldsAiFilled,
+        fieldsEdited: detailsConfirmed.fieldsEdited,
+        valuesHash: hashCanonicalJson(draft.treatyDetails),
+      },
+    }),
+  );
+  sendJson(response, 200, { intakeResult, detailsConfirmed });
 }
 
 async function handleStartUnderwriting(request, response, submissionId) {

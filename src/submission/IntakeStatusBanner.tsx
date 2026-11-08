@@ -2,15 +2,21 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock3,
+  LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
-import type { IntakeResult } from "./types";
+import {
+  DOCUMENT_LABELS,
+  type DocumentType,
+  type IntakeResult,
+} from "./types";
 
 interface IntakeStatusBannerProps {
   intakeResult?: IntakeResult;
-  confirming: boolean;
-  saving: boolean;
-  onConfirm: () => void;
+  processingDocumentCount?: number;
+  processing?: boolean;
+  classificationComplete?: boolean;
+  missingTypes?: DocumentType[];
 }
 
 const labels = {
@@ -20,12 +26,35 @@ const labels = {
   READY_FOR_EXPOSURE_RECONSTRUCTION: "Ready for exposure reconstruction",
 } as const;
 
+function displayStatusReason(message: string): string {
+  return Object.entries(DOCUMENT_LABELS).reduce(
+    (displayMessage, [documentType, displayName]) =>
+      displayMessage.replaceAll(documentType, displayName),
+    message,
+  );
+}
+
 export function IntakeStatusBanner({
   intakeResult,
-  confirming,
-  saving,
-  onConfirm,
+  processingDocumentCount = 0,
+  processing = false,
+  classificationComplete = false,
+  missingTypes = [],
 }: IntakeStatusBannerProps) {
+  if (processing) {
+    return (
+      <section className="intake-status-banner pending" aria-live="polite">
+        <LoaderCircle className="spin" aria-hidden="true" />
+        <div>
+          <strong>
+            Processing {processingDocumentCount}{" "}
+            {processingDocumentCount === 1 ? "document" : "documents"}…
+          </strong>
+        </div>
+      </section>
+    );
+  }
+
   if (!intakeResult) {
     return (
       <section
@@ -65,26 +94,20 @@ export function IntakeStatusBanner({
     >
       <Icon aria-hidden="true" />
       <div>
-        <strong>
-          {labels[intakeResult.status]} · v{intakeResult.version}
-        </strong>
+        <strong>{labels[intakeResult.status]}</strong>
         <ul>
-          {intakeResult.statusReasons.map((reason) => (
-            <li key={reason.code}>{reason.message}</li>
-          ))}
+          {classificationComplete && missingTypes.length > 0 ? (
+            <li>
+              Missing:{" "}
+              {missingTypes.map((type) => DOCUMENT_LABELS[type]).join(", ")}
+            </li>
+          ) : (
+            intakeResult.statusReasons.map((reason) => (
+              <li key={reason.code}>{displayStatusReason(reason.message)}</li>
+            ))
+          )}
         </ul>
       </div>
-      {complete && !intakeResult.treatyDetailsConfirmed && (
-        <button
-          type="button"
-          className="button secondary compact"
-          onClick={onConfirm}
-          disabled={confirming || saving}
-        >
-          <CheckCircle2 />
-          {confirming ? "Confirming..." : "Confirm treaty details"}
-        </button>
-      )}
       {complete && intakeResult.treatyDetailsConfirmed && (
         <span className="intake-confirmed">
           <ShieldCheck /> Treaty details confirmed

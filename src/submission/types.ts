@@ -92,6 +92,13 @@ export type TreatyFieldExtractions = Partial<
   Record<TreatyField, TreatyFieldExtraction>
 >;
 
+export interface TreatyDetailsConfirmation {
+  by: string;
+  at: string;
+  fieldsAiFilled: TreatyField[];
+  fieldsEdited: TreatyField[];
+}
+
 export interface SubmissionFile {
   localId: string;
   fileId?: string;
@@ -148,6 +155,7 @@ export interface SubmissionDraft extends SubmissionDraftSummary {
   missingDocuments?: string[];
   fieldExtractions?: TreatyFieldExtractions;
   treatyDetailsConfirmed?: boolean;
+  detailsConfirmed?: TreatyDetailsConfirmation;
   intakeResult?: IntakeResult;
   exposureReconstructionRequest?: ExposureReconstructionState | null;
 }

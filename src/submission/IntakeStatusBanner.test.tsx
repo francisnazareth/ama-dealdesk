@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { IntakeStatusBanner } from "./IntakeStatusBanner";
 import type { IntakeResult } from "./types";
 
@@ -36,10 +36,7 @@ describe("IntakeStatusBanner", () => {
     containers.splice(0).forEach((container) => container.remove());
   });
 
-  function renderBanner(
-    result: IntakeResult,
-    onConfirm = vi.fn(),
-  ): HTMLDivElement {
+  function renderBanner(result: IntakeResult): HTMLDivElement {
     const container = document.createElement("div");
     containers.push(container);
     document.body.appendChild(container);
@@ -47,9 +44,6 @@ describe("IntakeStatusBanner", () => {
       createRoot(container).render(
         <IntakeStatusBanner
           intakeResult={result}
-          confirming={false}
-          saving={false}
-          onConfirm={onConfirm}
         />,
       );
     });
@@ -61,7 +55,8 @@ describe("IntakeStatusBanner", () => {
       intakeResult("BLOCKED_HUMAN_REVIEW"),
     );
 
-    expect(container.textContent).toContain("Human review required · v3");
+    expect(container.textContent).toContain("Human review required");
+    expect(container.textContent).not.toContain("v3");
     expect(container.textContent).toContain("Deterministic status reason");
     expect(
       [...container.querySelectorAll("button")].some((button) =>
@@ -70,20 +65,30 @@ describe("IntakeStatusBanner", () => {
     ).toBe(false);
   });
 
-  it("allows completed intake details to be confirmed", () => {
-    const onConfirm = vi.fn();
-    const container = renderBanner(
-      intakeResult("INTAKE_COMPLETE"),
-      onConfirm,
-    );
-    const button = [...container.querySelectorAll("button")].find(
-      (candidate) =>
-        candidate.textContent?.includes("Confirm treaty details"),
-    );
+  it("uses document display names instead of internal keys", () => {
+    const result = intakeResult("INCOMPLETE_AWAITING_DOCUMENTS");
+    result.statusReasons = [
+      {
+        code: "missing_documents",
+        message: "Missing broker_slip and cat_model_outputs",
+        evidenceRefs: [],
+      },
+    ];
 
-    act(() => button?.click());
+    const container = renderBanner(result);
 
-    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain(
+      "Missing Broker slip and Cat model outputs",
+    );
+    expect(container.textContent).not.toContain("broker_slip");
+    expect(container.textContent).not.toContain("cat_model_outputs");
+  });
+
+  it("leaves confirmation actions to the Treaty details panel", () => {
+    const container = renderBanner(intakeResult("INTAKE_COMPLETE"));
+
+    expect(container.textContent).toContain("Intake complete");
+    expect(container.querySelector("button")).toBeNull();
   });
 
   it("shows confirmed state without a second confirmation action", () => {

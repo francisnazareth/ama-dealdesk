@@ -1,10 +1,11 @@
-import { Save, Send } from "lucide-react";
+import { CheckCircle2, Save, Send } from "lucide-react";
 
 interface SubmissionFooterProps {
   satisfiedCount: number;
   submitEnabled: boolean;
   saving: boolean;
   submitting: boolean;
+  detailsConfirmed: boolean;
   disabledReason?: string;
   onSave: () => void;
   onSubmit: () => void;
@@ -15,6 +16,7 @@ export function SubmissionFooter({
   submitEnabled,
   saving,
   submitting,
+  detailsConfirmed,
   disabledReason,
   onSave,
   onSubmit,
@@ -22,7 +24,16 @@ export function SubmissionFooter({
   return (
     <footer className="submission-footer">
       <div>
-        <strong>{satisfiedCount} of 4 required documents ready</strong>
+        <strong aria-live="polite">
+          {satisfiedCount} of 4 documents ready
+          {detailsConfirmed && (
+            <span className="footer-confirmed">
+              {" · "}
+              <CheckCircle2 aria-hidden="true" />
+              Treaty details confirmed
+            </span>
+          )}
+        </strong>
         <div className="submission-progress" aria-label={`${satisfiedCount} of 4 required documents ready`}>
           <span style={{ width: `${(satisfiedCount / 4) * 100}%` }} />
         </div>

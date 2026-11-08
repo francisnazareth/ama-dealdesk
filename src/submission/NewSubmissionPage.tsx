@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { BundleDropZone } from "./BundleDropZone";
 import { DocumentCard } from "./DocumentCard";
 import { SubmissionFooter } from "./SubmissionFooter";
@@ -38,12 +38,48 @@ export function NewSubmissionPage({
     service,
     submissionId,
   });
+  const [showIssueDialog, setShowIssueDialog] = useState(false);
   const dirty = upload.state.files.length > 0;
   const manualAssignmentFiles = upload.filesByType.unassigned.filter(
     (file) =>
       typeof file.confidence === "number" &&
       file.confidence < 0.7,
   );
+  const processingFileEvents = upload.activities.filter(
+    (activity) => activity.fileId,
+  );
+  const processingFileIds = new Set(
+    processingFileEvents.map((activity) => activity.fileId),
+  );
+  const completedProcessingFileIds = new Set(
+    processingFileEvents
+      .filter(
+        (activity) =>
+          activity.stage === "classified" || activity.status === "error",
+      )
+      .map((activity) => activity.fileId),
+  );
+  const classificationComplete =
+    processingFileIds.size > 0 &&
+    [...processingFileIds].every((fileId) =>
+      completedProcessingFileIds.has(fileId),
+    );
+  const processing =
+    processingFileIds.size > 0 && !classificationComplete;
+  const missingTypes = classificationComplete
+    ? REQUIRED_DOCUMENT_TYPES.filter(
+        (documentType) =>
+          !upload.filesByType[documentType].some(
+            (file) =>
+              file.state === "ready" || file.state === "needs_review",
+          ),
+      )
+    : [];
+  const needsReviewCount = upload.state.files.filter(
+    (file) =>
+      REQUIRED_DOCUMENT_TYPES.includes(file.documentType) &&
+      file.state === "needs_review",
+  ).length;
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -79,20 +115,17 @@ export function NewSubmissionPage({
     }
   };
 
-  const submit = async () => {
-    const needsReviewCount = upload.state.files.filter(
-      (file) =>
-        REQUIRED_DOCUMENT_TYPES.includes(file.documentType) &&
-        file.state === "needs_review",
-    ).length;
-    if (
-      needsReviewCount > 0 &&
-      !window.confirm(
-        `${needsReviewCount} documents have issues. They will be routed to Exceptions & approvals. Continue?`,
-      )
-    ) {
+  const startUnderwriting = async () => {
+    if (needsReviewCount > 0) {
+      setShowIssueDialog(true);
       return;
     }
+    const result = await upload.submit();
+    if (result) onSubmitted(result);
+  };
+
+  const continueWithIssues = async () => {
+    setShowIssueDialog(false);
     const result = await upload.submit();
     if (result) onSubmitted(result);
   };
@@ -139,9 +172,10 @@ export function NewSubmissionPage({
       )}
       <IntakeStatusBanner
         intakeResult={upload.intakeResult}
-        confirming={upload.confirming}
-        saving={upload.saving}
-        onConfirm={() => void upload.confirmTreatyDetails()}
+        processingDocumentCount={processingFileIds.size}
+        processing={processing}
+        classificationComplete={classificationComplete}
+        missingTypes={missingTypes}
       />
 
       <BundleDropZone
@@ -153,6 +187,10 @@ export function NewSubmissionPage({
           upload.activities.length > 0 ? (
             <SubmissionActivity
               activities={upload.activities}
+              issueCount={upload.state.files.reduce(
+                (count, file) => count + file.issues.length,
+                0,
+              )}
             />
           ) : undefined
         }
@@ -190,7 +228,11 @@ export function NewSubmissionPage({
           details={upload.details}
           fieldExtractions={upload.fieldExtractions}
           saving={upload.saving}
+          confirming={upload.confirming}
+          extractionRunning={processing}
+          confirmation={upload.detailsConfirmation}
           onChange={upload.updateField}
+          onConfirm={() => void upload.confirmTreatyDetails()}
         />
       </div>
 
@@ -199,10 +241,59 @@ export function NewSubmissionPage({
         submitEnabled={upload.submitEnabled}
         saving={upload.saving}
         submitting={upload.submitting}
+        detailsConfirmed={Boolean(upload.detailsConfirmation)}
         disabledReason={disabledReason}
         onSave={() => void saveAndClose()}
-        onSubmit={() => void submit()}
+        onSubmit={() => void startUnderwriting()}
       />
+      {showIssueDialog && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setShowIssueDialog(false)}
+        >
+          <section
+            className="modal submission-issues-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="submission-issues-title"
+            aria-describedby="submission-issues-description"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <span className="modal-icon warning">
+              <AlertTriangle aria-hidden="true" />
+            </span>
+            <h2 id="submission-issues-title">Continue with document issues?</h2>
+            <p id="submission-issues-description">
+              {needsReviewCount}{" "}
+              {needsReviewCount === 1 ? "document has" : "documents have"} issues
+              that need review. Continuing will route them to Exceptions &amp;
+              approvals before underwriting can proceed.
+            </p>
+            <div className="submission-issues-summary">
+              <strong>Nothing will be approved automatically.</strong>
+              <span>You can return now to review or replace the documents.</span>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                autoFocus
+                onClick={() => setShowIssueDialog(false)}
+              >
+                Go back and fix
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => void continueWithIssues()}
+              >
+                Continue to Exceptions &amp; approvals
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       <div className="submission-toasts" aria-live="polite" aria-label="Upload notifications">
         {upload.errors.draft && <div role="alert">{upload.errors.draft}</div>}
         {upload.errors.workflow && <div role="alert">{upload.errors.workflow}</div>}

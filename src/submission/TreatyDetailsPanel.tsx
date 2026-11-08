@@ -1,17 +1,22 @@
-import { Pencil, Sparkles } from "lucide-react";
+import { CheckCircle2, Pencil, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type {
   TreatyDetails,
   TreatyField,
   TreatyFieldExtraction,
   TreatyFieldExtractions,
+  TreatyDetailsConfirmation,
 } from "./types";
 
 interface TreatyDetailsPanelProps {
   details: TreatyDetails;
   fieldExtractions: TreatyFieldExtractions;
   saving: boolean;
+  confirming: boolean;
+  extractionRunning: boolean;
+  confirmation?: TreatyDetailsConfirmation;
   onChange: (field: TreatyField, value: string) => void;
+  onConfirm: () => void;
 }
 
 const fields: Array<{
@@ -66,10 +71,12 @@ function ProvenanceMarker({
   field,
   label,
   extraction,
+  confirmed,
 }: {
   field: TreatyField;
   label: string;
   extraction: TreatyFieldExtraction;
+  confirmed?: boolean;
 }) {
   const edited = extraction.state === "edited";
   const needsCheck =
@@ -79,11 +86,11 @@ function ProvenanceMarker({
     <>
       <button
         type="button"
-        className={`field-provenance-marker${edited ? " is-edited" : ""}${needsCheck ? " needs-check" : ""}`}
+        className={`field-provenance-marker${edited ? " is-edited" : ""}${needsCheck ? " needs-check" : ""}${confirmed ? " is-confirmed" : ""}`}
         aria-label={`${label} ${edited ? "was edited after AI extraction" : "AI extraction details"}`}
         aria-describedby={tooltipId}
       >
-        {edited ? <Pencil /> : <Sparkles />}
+        {confirmed ? <CheckCircle2 /> : edited ? <Pencil /> : <Sparkles />}
         {(edited || needsCheck) && <span>{edited ? "Edited" : "Check"}</span>}
       </button>
       <span className="field-provenance-tooltip" id={tooltipId} role="tooltip">
@@ -102,11 +109,13 @@ function TreatyFieldControl({
   label,
   extraction,
   children,
+  confirmed,
 }: {
   field: TreatyField;
   label: string;
   extraction?: TreatyFieldExtraction;
   children: ReactNode;
+  confirmed?: boolean;
 }) {
   const edited = extraction?.state === "edited";
   const needsCheck =
@@ -125,6 +134,7 @@ function TreatyFieldControl({
             field={field}
             label={label}
             extraction={extraction}
+            confirmed={confirmed}
           />
         )}
       </div>
@@ -136,8 +146,13 @@ export function TreatyDetailsPanel({
   details,
   fieldExtractions,
   saving,
+  confirming,
+  extractionRunning,
+  confirmation,
   onChange,
+  onConfirm,
 }: TreatyDetailsPanelProps) {
+  const [editingConfirmed, setEditingConfirmed] = useState(false);
   const extractedFields = Object.values(fieldExtractions).filter(Boolean);
   const sourceFiles = Array.from(
     new Set(extractedFields.map((extraction) => extraction.sourceFile)),
@@ -146,32 +161,99 @@ export function TreatyDetailsPanel({
     sourceFiles.length === 1
       ? sourceFiles[0]
       : `${sourceFiles.length} source documents`;
+  const requiredValues = Object.values(details);
+  const detailsValid =
+    requiredValues.every((value) => value.trim().length > 0) &&
+    [details.inceptionDate, details.quoteDeadline].every(
+      (value) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(`${value}T00:00:00Z`)),
+    );
+  const showConfirmedSummary = Boolean(confirmation) && !editingConfirmed;
+  const confirmationTime = confirmation
+    ? new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(confirmation.at))
+    : "";
 
   return (
-    <aside className="panel treaty-details-panel">
+    <aside className={`panel treaty-details-panel${confirmation ? " is-confirmed" : ""}`}>
       <header>
         <div>
           <h2>Treaty details</h2>
-          <p>Review extracted details before routing the submission.</p>
+          <p>
+            {showConfirmedSummary
+              ? "Confirmed and ready for underwriting."
+              : "Review extracted details before routing the submission."}
+          </p>
         </div>
-        <span>{saving ? "Saving..." : "Draft saved"}</span>
+        {showConfirmedSummary ? (
+          <button
+            type="button"
+            className="inline-link treaty-edit-link"
+            onClick={() => setEditingConfirmed(true)}
+          >
+            Edit
+          </button>
+        ) : (
+          <span>{saving ? "Saving..." : "Draft saved"}</span>
+        )}
       </header>
-      {extractedFields.length > 0 && (
-        <div className="treaty-extraction-summary">
-          <Sparkles />
-          <span>
-            <strong>{extractedFields.length} fields auto-filled from {sourceSummary}</strong>
-            {" · "}Review before submitting.
-          </span>
+      {showConfirmedSummary ? (
+        <div className="treaty-confirmed-summary">
+          <div className="treaty-confirmed-status">
+            <CheckCircle2 aria-hidden="true" />
+            <strong>
+              Details confirmed by {confirmation?.by} · {confirmationTime}
+            </strong>
+          </div>
+          <dl>
+            {fields.slice(0, 3).map(({ field, label }) => (
+              <div key={field}>
+                <dt>{label}</dt>
+                <dd>{details[field]}</dd>
+              </div>
+            ))}
+            <div>
+              <dt>Line of business</dt>
+              <dd>{details.lineOfBusiness}</dd>
+            </div>
+            {fields.slice(3).map(({ field, label }) => (
+              <div key={field}>
+                <dt>{label}</dt>
+                <dd>
+                  {field === "inceptionDate" || field === "quoteDeadline"
+                    ? formatDate(details[field])
+                    : details[field]}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      )}
-      <div className="treaty-form">
+      ) : (
+        <div className="treaty-details-body">
+          {extractedFields.length > 0 && (
+            <div className="treaty-extraction-summary">
+              <Sparkles />
+              <span>
+                <strong>
+                  {extractedFields.length} fields auto-filled from {sourceSummary}
+                </strong>
+                {" · "}Review before submitting.
+              </span>
+            </div>
+          )}
+          <div className="treaty-form">
         {fields.slice(0, 3).map(({ field, label, type }) => (
           <TreatyFieldControl
             key={field}
             field={field}
             label={label}
             extraction={fieldExtractions[field]}
+            confirmed={Boolean(confirmation)}
           >
             <input
               id={`treaty-${field}`}
@@ -185,6 +267,7 @@ export function TreatyDetailsPanel({
           field="lineOfBusiness"
           label="Line of business"
           extraction={fieldExtractions.lineOfBusiness}
+          confirmed={Boolean(confirmation)}
         >
           <select
             id="treaty-lineOfBusiness"
@@ -203,6 +286,7 @@ export function TreatyDetailsPanel({
             field={field}
             label={label}
             extraction={fieldExtractions[field]}
+            confirmed={Boolean(confirmation)}
           >
             {type === "date" ? (
               <LocalizedDateInput
@@ -220,7 +304,29 @@ export function TreatyDetailsPanel({
             )}
           </TreatyFieldControl>
         ))}
-      </div>
+          </div>
+          <div className="treaty-confirmation-action">
+            <span>
+              {extractedFields.length} fields auto-filled by AI · check before
+              confirming
+            </span>
+            <button
+              type="button"
+              className="button secondary treaty-confirm-button"
+              disabled={
+                confirming ||
+                saving ||
+                extractionRunning ||
+                !detailsValid
+              }
+              onClick={onConfirm}
+            >
+              <CheckCircle2 aria-hidden="true" />
+              {confirming ? "Confirming..." : "Confirm details"}
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

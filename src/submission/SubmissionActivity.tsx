@@ -14,6 +14,7 @@ import {
 
 interface SubmissionActivityProps {
   activities: SubmissionActivityEvent[];
+  issueCount: number;
 }
 
 type ActivityStatus = NonNullable<SubmissionActivityEvent["status"]>;
@@ -26,6 +27,8 @@ const fileStageOrder = [
   "classified",
 ];
 
+const technicalStages = new Set(["parsing_documents"]);
+
 function latestByStage(activities: SubmissionActivityEvent[]) {
   const stages = new Map<string, SubmissionActivityEvent>();
   activities.forEach((activity) => {
@@ -35,16 +38,15 @@ function latestByStage(activities: SubmissionActivityEvent[]) {
 }
 
 function statusIcon(status: ActivityStatus, file = false) {
-  if (status === "complete") return <CheckCircle2 />;
-  if (status === "error") return <AlertTriangle />;
-  return file ? <FileText /> : <LoaderCircle className="spin" />;
+  if (status === "complete") return <CheckCircle2 aria-hidden="true" />;
+  if (status === "error") return <AlertTriangle aria-hidden="true" />;
+  return file ? <FileText aria-hidden="true" /> : <LoaderCircle className="spin" aria-hidden="true" />;
 }
 
 function eventTime(activity: SubmissionActivityEvent) {
   return new Date(activity.timestamp).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
   });
 }
 
@@ -53,11 +55,13 @@ function fileStepLabel(activity: SubmissionActivityEvent) {
     case "parsing_documents":
       return "Prepared for document extraction";
     case "extracting_contents":
-      return activity.message ?? "Extracting document contents";
+      return activity.extractionMethod === "spreadsheet_cached_values"
+        ? "Reading spreadsheet"
+        : "Extracting with Document Intelligence";
     case "contents_extracted":
       return activity.message ?? "Content extraction complete";
     case "analysing":
-      return "Analysing extracted content with Azure OpenAI";
+      return "Cross-document checks";
     case "classified":
       return activity.documentType
         ? `Classified as ${DOCUMENT_LABELS[activity.documentType]}`
@@ -67,21 +71,25 @@ function fileStepLabel(activity: SubmissionActivityEvent) {
   }
 }
 
-function elapsedTime(activities: SubmissionActivityEvent[]): string {
-  const times = activities
-    .map((activity) => new Date(activity.timestamp).getTime())
-    .filter(Number.isFinite);
-  if (times.length < 2) return "under 1s";
-  const seconds = Math.max(1, Math.round((Math.max(...times) - Math.min(...times)) / 1000));
+function formatDuration(start: string, end?: string): string {
+  if (!end) return "In progress";
+  const milliseconds = Math.max(
+    0,
+    new Date(end).getTime() - new Date(start).getTime(),
+  );
+  const seconds = Math.max(1, Math.round(milliseconds / 1000));
+  if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return minutes > 0 ? `${minutes}m ${remainder}s` : `${seconds}s`;
+  return `${minutes}m ${seconds % 60}s`;
 }
 
 export function SubmissionActivity({
   activities,
+  issueCount,
 }: SubmissionActivityProps) {
   const [expanded, setExpanded] = useState(true);
+  const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
+  const [technicalDetails, setTechnicalDetails] = useState(false);
   const wasComplete = useRef(false);
 
   const rootStages = latestByStage(
@@ -96,7 +104,11 @@ export function SubmissionActivity({
   });
 
   const files = Array.from(fileGroups.entries()).map(([fileId, events]) => {
-    const stages = latestByStage(events);
+    const sortedEvents = [...events].sort(
+      (left, right) =>
+        new Date(left.timestamp).getTime() - new Date(right.timestamp).getTime(),
+    );
+    const stages = latestByStage(sortedEvents);
     const steps = fileStageOrder
       .map((stage) => stages.get(stage))
       .filter((event): event is SubmissionActivityEvent => Boolean(event));
@@ -108,57 +120,76 @@ export function SubmissionActivity({
       : stages.has("classified")
         ? "complete"
         : "active";
+    const visibleSteps = steps.filter(
+      (event) => technicalDetails || !technicalStages.has(event.stage ?? ""),
+    );
+    const completedChecks = visibleSteps.filter(
+      (event) =>
+        event.status === "complete" ||
+        fileStageOrder.indexOf(event.stage ?? "") < highestStage,
+    ).length;
+    const latestEvent = steps.at(-1) ?? sortedEvents.at(-1);
     return {
       fileId,
       fileName:
-        events.find((event) => event.fileName)?.fileName ?? "Document",
+        sortedEvents.find((event) => event.fileName)?.fileName ?? "Document",
       status,
-      steps: steps.map((event) => {
+      currentStage: latestEvent ? fileStepLabel(latestEvent) : "Queued",
+      timestamp: latestEvent ? eventTime(latestEvent) : "",
+      completedChecks,
+      steps: visibleSteps.map((event, index) => {
         const status: ActivityStatus =
           event.status === "error"
             ? "error"
             : fileStageOrder.indexOf(event.stage ?? "") < highestStage
               ? "complete"
               : (event.status ?? "active");
-        return { event, status };
+        return {
+          event,
+          status,
+          duration: formatDuration(
+            event.timestamp,
+            steps[steps.indexOf(event) + 1]?.timestamp,
+          ),
+          key: `${event.id}-${index}`,
+        };
       }),
     };
   });
 
-  const processingEvent = rootStages.get("parsing_documents");
-  const processingStatus: ActivityStatus = files.some(
-    (file) => file.status === "error",
-  )
-    ? "error"
-    : files.length > 0 && files.every((file) => file.status === "complete")
-      ? "complete"
-      : "active";
-  const rootItems = [
-    rootStages.get("uploading"),
-    rootStages.get("extracting_archive"),
-  ].filter((event): event is SubmissionActivityEvent => Boolean(event));
-  const submittedEvent = rootStages.get("bundle_submitted");
-  const reconciliationEvent = rootStages.get("reconciling_bundle");
   const processingComplete =
-    files.length > 0 && files.every((file) => file.status === "complete");
+    files.length > 0 && files.every((file) => file.status !== "active");
+  const latestTimestamp = activities
+    .map((activity) => new Date(activity.timestamp))
+    .filter((timestamp) => Number.isFinite(timestamp.getTime()))
+    .sort((left, right) => right.getTime() - left.getTime())[0];
 
   useEffect(() => {
     if (processingComplete && !wasComplete.current) setExpanded(false);
     wasComplete.current = processingComplete;
   }, [processingComplete]);
 
+  const toggleFile = (fileId: string) => {
+    setExpandedFiles((current) => {
+      const next = new Set(current);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  };
+
   return (
     <section
       className={`submission-activity panel ${expanded ? "expanded" : "collapsed"}`}
       aria-live="polite"
-      aria-label="Submission processing tree"
+      aria-label="Submission processing"
     >
       <header>
         <button
           type="button"
           className="activity-toggle"
           aria-expanded={expanded}
-          aria-controls="submission-activity-tree"
+          aria-controls="submission-activity-content"
           aria-label={`${expanded ? "Collapse" : "Expand"} submission processing`}
           onClick={() => setExpanded((current) => !current)}
         >
@@ -166,113 +197,110 @@ export function SubmissionActivity({
             <strong>Submission processing</strong>
             <span>
               {processingComplete
-                ? `${files.length} ${files.length === 1 ? "document" : "documents"} processed in ${elapsedTime(activities)}${expanded ? "" : " · View log"}`
-                : "Live updates from the upload API and intake agent"}
+                ? `${files.length} ${files.length === 1 ? "document" : "documents"} processed · ${issueCount} ${issueCount === 1 ? "issue" : "issues"} found · ${latestTimestamp?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) ?? ""}`
+                : `${files.length} ${files.length === 1 ? "document" : "documents"} in progress`}
             </span>
           </div>
-          {expanded ? <ChevronUp /> : <ChevronDown />}
+          {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
         </button>
       </header>
-      {expanded && <ol className="activity-tree" id="submission-activity-tree">
-        {rootItems.map((activity) => {
-          const status = activity.status ?? "active";
-          return (
-            <li className={`activity-node activity-${status}`} key={activity.id}>
-              <span className="activity-marker">{statusIcon(status)}</span>
-              <div className="activity-copy">
-                <strong>{activity.message}</strong>
-                <small>{eventTime(activity)}</small>
-              </div>
-            </li>
-          );
-        })}
-        {(processingEvent || files.length > 0) && (
-          <li className={`activity-node activity-${processingStatus}`}>
-            <span className="activity-marker">{statusIcon(processingStatus)}</span>
-            <div className="activity-copy">
-              <strong>Validating and extracting documents</strong>
-              {processingEvent && <small>{eventTime(processingEvent)}</small>}
-              {files.length > 0 && (
-                <ol className="activity-file-tree">
-                  {files.map((file) => (
-                    <li
-                      className={`activity-file activity-${file.status}`}
-                      key={file.fileId}
-                    >
-                      <span className="activity-marker">
-                        {statusIcon(file.status, file.status === "active")}
-                      </span>
-                      <div className="activity-copy">
-                        <strong>{file.fileName}</strong>
-                        <ol className="activity-step-tree">
-                          {file.steps.map(({ event, status }) => (
-                            <li
-                              className={`activity-step activity-${status}`}
-                              key={event.id}
-                            >
-                              <span className="activity-marker">
-                                {statusIcon(status)}
-                              </span>
-                              <div className="activity-copy">
-                                <span>{fileStepLabel(event)}</span>
-                                <small>
-                                  {eventTime(event)}
-                                  {event.confidence !== undefined &&
-                                    ` · ${Math.round(event.confidence * 100)}% confidence`}
+
+      {expanded && (
+        <div className="activity-content" id="submission-activity-content">
+          <div className="activity-file-list">
+            {files.map((file) => {
+              const fileExpanded = expandedFiles.has(file.fileId);
+              return (
+                <article
+                  className={`activity-document activity-${file.status}`}
+                  key={file.fileId}
+                >
+                  <button
+                    type="button"
+                    className="activity-document-toggle"
+                    aria-expanded={fileExpanded}
+                    aria-controls={`activity-document-${file.fileId}`}
+                    onClick={() => toggleFile(file.fileId)}
+                  >
+                    <span className="activity-marker">
+                      {statusIcon(file.status, file.status === "active")}
+                    </span>
+                    <span className="activity-document-copy">
+                      <strong>{file.fileName}</strong>
+                      <span>{file.currentStage}</span>
+                    </span>
+                    <span className="activity-check-count">
+                      {file.completedChecks} of 4
+                    </span>
+                    <time>{file.timestamp}</time>
+                    {fileExpanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                  </button>
+
+                  {fileExpanded && (
+                    <ol className="activity-step-list" id={`activity-document-${file.fileId}`}>
+                      {file.steps.map(({ event, status, duration, key }) => (
+                        <li className={`activity-step activity-${status}`} key={key}>
+                          <span className="activity-marker">{statusIcon(status)}</span>
+                          <span className="activity-step-copy">
+                            <span>{fileStepLabel(event)}</span>
+                            <small>{duration}</small>
+                            {technicalDetails &&
+                              (event.agentName ||
+                                event.agentVersion ||
+                                event.modelDeployment ||
+                                event.fileHash) && (
+                                <small className="activity-provenance">
+                                  {[
+                                    event.agentName,
+                                    event.agentVersion,
+                                    event.modelDeployment,
+                                    event.fileHash
+                                      ? `SHA-256 ${event.fileHash.slice(0, 12)}…`
+                                      : undefined,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                 </small>
-                                {(event.agentName ||
-                                  event.agentVersion ||
-                                  event.modelDeployment ||
-                                  event.fileHash) && (
-                                  <small className="activity-provenance">
-                                    {[
-                                      event.agentName,
-                                      event.agentVersion,
-                                      event.modelDeployment,
-                                      event.fileHash
-                                        ? `SHA-256 ${event.fileHash.slice(0, 12)}…`
-                                        : undefined,
-                                    ].filter(Boolean).join(" · ")}
-                                  </small>
-                                )}
-                              </div>
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {reconciliationEvent && (
-                <li className="activity-node activity-complete">
-                  <span className="activity-marker">{statusIcon("complete")}</span>
-                  <div className="activity-copy">
-                    <strong>{reconciliationEvent.message}</strong>
-                    <small>{eventTime(reconciliationEvent)}</small>
-                    <small className="activity-provenance">
-                      {[
-                        reconciliationEvent.agentName,
-                        reconciliationEvent.agentVersion,
-                        reconciliationEvent.modelDeployment,
-                      ].filter(Boolean).join(" · ")}
-                    </small>
+                              )}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className="technical-details-toggle"
+            aria-expanded={technicalDetails}
+            onClick={() => setTechnicalDetails((current) => !current)}
+          >
+            Technical details
+            {technicalDetails ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          </button>
+          {technicalDetails && (
+            <div className="activity-technical-details">
+              {[
+                rootStages.get("uploading"),
+                rootStages.get("extracting_archive"),
+                rootStages.get("parsing_documents"),
+                rootStages.get("reconciling_bundle"),
+                rootStages.get("bundle_submitted"),
+              ]
+                .filter((event): event is SubmissionActivityEvent => Boolean(event))
+                .map((event) => (
+                  <div key={event.id}>
+                    <span>{event.message}</span>
+                    <time>{eventTime(event)}</time>
                   </div>
-                </li>
-              )}
+                ))}
             </div>
-          </li>
-        )}
-        {submittedEvent && (
-          <li className="activity-node activity-complete">
-            <span className="activity-marker">{statusIcon("complete")}</span>
-            <div className="activity-copy">
-              <strong>{submittedEvent.message}</strong>
-              <small>{eventTime(submittedEvent)}</small>
-            </div>
-          </li>
-        )}
-      </ol>}
+          )}
+        </div>
+      )}
     </section>
   );
 }
