@@ -71,7 +71,7 @@ h1, h2, h3, strong { letter-spacing: -0.015em; }
 .user-card small { font-size: 9px; color: #71889e; margin-top: 2px; }
 .user-card svg { width: 15px; color: #60788e; }
 
-main { min-width: 0; }
+main { min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { height: 64px; background: white; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 28px; position: sticky; top: 0; z-index: 30; }
 .breadcrumbs { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .breadcrumbs span { color: #8791a0; }
@@ -113,7 +113,9 @@ main { min-width: 0; }
 .button.compact { min-height: 34px; padding: 0 11px; }
 .button.full { width: 100%; }
 .bind-button { background: #eaf2ff; color: #0f5ed6; border-color: #cfe0ff; }
-.content { padding: 28px 30px 50px; max-width: 1660px; margin: auto; }
+.content { width: 100%; flex: 1 0 auto; padding: 28px 30px 50px; max-width: 1660px; margin: auto; }
+.app-footer { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 30px; border-top: 1px solid var(--border); background: white; color: #536176; font-size: 12px; }
+.app-footer strong { color: #253247; font-size: 13px; }
 .content.home-content { max-width: none; padding: 0 24px 42px; overflow: hidden; background: #f8f7f4; }
 .home-page { max-width: 1510px; margin: 0 auto; }
 .home-hero { position: relative; min-height: 430px; margin: 0 -24px; padding: 55px 32px 20px; overflow: hidden; background: linear-gradient(180deg, #fcfbf9 0%, #f8f7f4 68%, #f8f7f4 100%); }
@@ -963,6 +965,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .login-form-heading { margin-bottom: 18px; }
   .demo-account-list { grid-template-columns: 1fr; }
   .content { padding: 20px 14px 40px; }
+  .app-footer { padding: 16px 14px; }
   .content.home-content { padding: 0 14px 36px; }
   .home-hero { min-height: 505px; margin: 0 -14px; padding: 45px 18px 18px; }
   .home-hero-copy > p br { display: none; }

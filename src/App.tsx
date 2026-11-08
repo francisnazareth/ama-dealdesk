@@ -1180,6 +1180,10 @@ export default function App() {
             </>
           )}
         </div>
+        <footer className="app-footer">
+          <strong>Atlas Workbench</strong>
+          <span>© 2026 Microsoft Corp.</span>
+        </footer>
       </main>
       {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")} />}
       {bindOpen && <BindModal treaty={selectedTreaty} user={currentUser} onClose={() => setBindOpen(false)} />}
