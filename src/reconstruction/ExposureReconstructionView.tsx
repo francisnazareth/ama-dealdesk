@@ -7,7 +7,6 @@ import {
   Clock3,
   Download,
   ExternalLink,
-  FileQuestion,
   Gauge,
   History,
   RefreshCcw,
@@ -127,13 +126,16 @@ export function ExposureReconstructionView({
   const [selectedFinding, setSelectedFinding] = useState<ReconstructionFinding | null>(null);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const requestInFlight = useRef(false);
   const resultUpdatedRef = useRef(onResultUpdated);
   useEffect(() => {
     resultUpdatedRef.current = onResultUpdated;
   }, [onResultUpdated]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    if (!silent) setLoading(true);
     setError("");
     try {
       const loaded = await reconstructionService.getResult(treaty.id);
@@ -142,13 +144,22 @@ export function ExposureReconstructionView({
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "The result could not be loaded.");
     } finally {
-      setLoading(false);
+      requestInFlight.current = false;
+      if (!silent) setLoading(false);
     }
   }, [treaty.id]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (loading || result) return;
+    const timer = window.setInterval(() => {
+      void load(true);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [load, loading, result]);
 
   const findings = useMemo(
     () =>
@@ -224,12 +235,12 @@ export function ExposureReconstructionView({
       </div>
 
       {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
-      {loading && <section className="panel reconstruction-empty"><Clock3 /><h2>Loading reconstruction result…</h2></section>}
+      {loading && <section className="panel reconstruction-empty"><Clock3 /><h2>Exposure Reconstruction Agent is starting…</h2><p>The page will update automatically when reconstructed values are available.</p></section>}
       {!loading && !result && (
         <section className="panel reconstruction-empty">
-          <FileQuestion />
-          <h2>No reconstruction result yet</h2>
-          <p>The typed intake handoff has not produced a persisted Exposure Reconstruction result for this treaty.</p>
+          <Clock3 className="spin" />
+          <h2>Exposure Reconstruction Agent is running</h2>
+          <p>Reconciling current schedules against prior-year exposure, loss history and catastrophe-model results. Values will appear here automatically.</p>
         </section>
       )}
       {result && (

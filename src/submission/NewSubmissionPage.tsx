@@ -13,6 +13,7 @@ import {
   type NewSubmissionPageProps,
 } from "./types";
 import { useSubmissionUpload } from "./useSubmissionUpload";
+import { UnderwritingWizard } from "../workflow/UnderwritingWizard";
 
 const cardDetails: Array<{
   documentType: DocumentType;
@@ -143,6 +144,7 @@ export function NewSubmissionPage({
 
   return (
     <div className="new-submission-page">
+      <UnderwritingWizard currentStep="intake" />
       <header className="page-header submission-page-header">
         <div>
           <div className="submission-draft-id">

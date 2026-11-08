@@ -74,6 +74,10 @@ import type {
   SubmissionDraftSummary,
   SubmissionResult,
 } from "./submission/types";
+import {
+  UnderwritingWizard,
+  type UnderwritingWizardStep,
+} from "./workflow/UnderwritingWizard";
 
 type View =
   | "queue"
@@ -949,7 +953,11 @@ export default function App() {
     setExceptionBadgeCount((current) => current + result.needsReviewCount);
     setAuditLog((current) => [...newAuditEvents, ...current]);
     submissionDirtyRef.current = false;
-    navigate("/", "queue", true);
+    navigate(
+      `/treaties/${encodeURIComponent(result.submissionId)}/reconstruction`,
+      "reconciliation",
+      true,
+    );
   };
 
   const handleReconstructionUpdated = (
@@ -1041,6 +1049,27 @@ export default function App() {
             />
           ) : (
             <>
+              {(view === "reconciliation" ||
+                view === "pricing" ||
+                view === "terms") && (
+                <UnderwritingWizard
+                  currentStep={
+                    view === "reconciliation"
+                      ? "reconstruction"
+                      : view
+                  }
+                  onStepSelect={(step: UnderwritingWizardStep) => {
+                    if (step === "intake") return;
+                    const nextView =
+                      step === "reconstruction" ? "reconciliation" : step;
+                    navigate(
+                      `/treaties/${encodeURIComponent(selectedTreaty.id)}/${step}`,
+                      nextView,
+                      true,
+                    );
+                  }}
+                />
+              )}
               {view === "queue" && (
                 <QueueView
                   onOpen={openTreaty}
