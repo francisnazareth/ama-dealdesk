@@ -2043,6 +2043,7 @@ async function findReconstructionResult(results, referenceId) {
       ![
         candidate.id,
         candidate.resultId,
+        candidate.requestId,
         candidate.treatyId,
         candidate.submissionId,
       ].includes(referenceId)
@@ -2339,6 +2340,19 @@ async function findTermsDraftingRequest(results, referenceId) {
     }
   }
   return null;
+}
+
+async function findTermsDraftingRequestForReference(results, referenceId) {
+  const direct = await findTermsDraftingRequest(results, referenceId);
+  if (direct) return direct;
+  const pricingRequest = await findTechnicalPricingRequest(results, referenceId);
+  if (!pricingRequest) return null;
+  const pricingResult = await findTechnicalPricingResult(
+    results,
+    pricingRequest.requestId,
+  );
+  if (typeof pricingResult?.termsDraftingRequestRef !== "string") return null;
+  return tryDownloadJson(results, pricingResult.termsDraftingRequestRef);
 }
 
 async function persistTermsPointer(results, referenceId, draft, blobName) {
@@ -2640,10 +2654,23 @@ async function handlePricingLayerDecision(
   }
 
   if (complete) {
-    const termsTemplate = await findLocalSeedDocument(
+    const seedTermsTemplate = await findLocalSeedDocument(
       `tdr-${updated.treatyId}-v1`,
       "TermsDraftingRequest",
     );
+    const sourcePricingRequest = useBlobStorage
+      ? await findTechnicalPricingRequest(results, updated.requestId)
+      : await findLocalDocument(updated.requestId, "TechnicalPricingRequest");
+    const termsTemplate = seedTermsTemplate
+      ? {
+          ...seedTermsTemplate,
+          submissionId:
+            sourcePricingRequest?.submissionId ??
+            seedTermsTemplate.submissionId,
+        }
+      : {
+          submissionId: sourcePricingRequest?.submissionId,
+        };
     const termsRequest = buildTermsDraftingRequest(
       updated,
       undefined,
@@ -2788,7 +2815,7 @@ async function handleGetTermsDraft(request, response, referenceId) {
   let draft = await loadTermsDraft(referenceId, results);
   if (!draft && process.env.DATA_PROVIDER === "json") {
     const termsRequest = results
-      ? await findTermsDraftingRequest(results, referenceId)
+      ? await findTermsDraftingRequestForReference(results, referenceId)
       : await findLocalDocument(referenceId, "TermsDraftingRequest");
     if (termsRequest) {
       draft = await materializeJsonTermsRequest(termsRequest, results);
