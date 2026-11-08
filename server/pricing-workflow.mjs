@@ -6,6 +6,119 @@ const ACTIONS = new Set([
   "REJECT",
 ]);
 
+const SEED_INPUT_HASHES = {
+  "catmodel-TR-2027-RMV-001-intake-v1":
+    "sha256:90cc19b0ab3ba6e98d4fa730547d39a3a5324ea9fef9c3d8157b034b8f7aa7fc",
+  "losshistory-TR-2027-RMV-001-intake-v1":
+    "sha256:f85bd50c858ed07d3bb9dfe0733b7413afa0c2282eda00f1d1fb2c1194c48f0a",
+  "catmodel-TR-2026-RMV-001-pricing":
+    "sha256:866888c9db202e13eeb6caaddd5542d1aec768e0013f910408702bf8f6fbbbaa",
+  "terms-TR-2026-RMV-001":
+    "sha256:e9abda138359132a1fe71163382999f123d093a3bdf9b70fc73e535e09d74227",
+  "terms-TR-2027-RMV-001-intake-v1":
+    "sha256:b82e43fef54291e9094feb7ba48ec5f54c97efdcc05a14a9efe6f14a10228df9",
+};
+
+function seedInputRef(id) {
+  const contentHash = SEED_INPUT_HASHES[id];
+  if (!contentHash) {
+    throw new TypeError(`The JSON demo provider has no approved source hash for ${id}.`);
+  }
+  return { id, contentHash };
+}
+
+export function materializeTechnicalPricingResult(
+  request,
+  expected,
+  completedAt = new Date().toISOString(),
+) {
+  if (
+    expected?.docType !== "TestExpectations" ||
+    expected.treatyId !== request.treatyId
+  ) {
+    throw new TypeError("The pricing oracle does not match the requested treaty.");
+  }
+  const resultId = `pricing-result-${request.treatyId}-v1`;
+  const assumptionsVersion = request.pricingAssumptionsRef.split("-v").at(-1);
+  const auditEvent = (eventType, details = {}) => ({
+    eventId: `pricing-${eventType}-${request.requestId}`,
+    eventType,
+    occurredAt: completedAt,
+    correlationId: request.correlationId,
+    treatyId: request.treatyId,
+    requestId: request.requestId,
+    agentVersion: "1.0.0",
+    engineVersion: expected.engineVersion,
+    assumptionsVersion,
+    details,
+  });
+  const narrative = [
+    "Deterministic technical pricing recommendation; underwriter review is required.",
+    ...expected.layers.map(
+      (layer) =>
+        `${layer.layer}: ${layer.recommendation}; technical premium EUR ${layer.technicalPremium}; ` +
+        `technical ROL ${layer.technicalRateOnLine.toFixed(4)}; proposed ROL ` +
+        `${layer.proposedRateOnLine.toFixed(4)}; adequacy ${layer.adequacyRatio.toFixed(4)}.`,
+    ),
+    `Programme technical premium EUR ${expected.programme.technicalPremium}; proposed premium ` +
+      `EUR ${expected.programme.proposedPremium}; adequacy ` +
+      `${expected.programme.adequacyRatio.toFixed(4)}.`,
+  ].join("\n");
+  return {
+    id: resultId,
+    docType: "TechnicalPricingResult",
+    partitionKey: request.treatyLineageId,
+    treatyId: request.treatyId,
+    underwritingYear: request.underwritingYear,
+    schemaVersion: "1.0.0",
+    requestId: request.requestId,
+    resultId,
+    resultVersion: 1,
+    correlationId: request.correlationId,
+    status: "PRICED",
+    createdAt: request.createdAt,
+    completedAt,
+    engineVersion: expected.engineVersion,
+    assumptionsVersion,
+    supersedesResultId: null,
+    inputRefs: {
+      terms: seedInputRef(request.treatyTermsRef),
+      catModel: seedInputRef(request.catModelResultsRef),
+      lossHistory: seedInputRef(request.lossHistoryRef),
+      priorTerms: seedInputRef(request.priorTreatyTermsRef),
+      priorCatModel: seedInputRef(request.priorCatModelResultsRef),
+    },
+    development: expected.development,
+    eventsUsed: expected.eventsUsed,
+    exposureAdjustments: expected.exposureAdjustments,
+    layers: expected.layers,
+    programme: expected.programme,
+    rateChangeVsPrior: expected.rateChangeVsPrior,
+    sensitivities: expected.sensitivities,
+    flags: expected.expectedFlags,
+    narrative,
+    underwriterDecision: null,
+    auditEvents: [
+      auditEvent("PricingRequested"),
+      auditEvent("PricingCompleted"),
+      auditEvent("PricingNarrativeGenerated", { numericGuardFallback: false }),
+    ],
+    provenance: {
+      agentVersion: "1.0.0",
+      engineVersion: expected.engineVersion,
+      assumptionsVersion,
+      narrative: {
+        llmDeployment: "gpt-4.1-pricing-swn",
+        promptVersion: "pricing-narrative-v1",
+      },
+      timestamps: {
+        requestedAt: request.createdAt,
+        completedAt,
+      },
+    },
+  };
+}
+
 export function assertLayerDecision(value) {
   if (!value || !ACTIONS.has(value.action)) {
     throw new TypeError(

@@ -36,6 +36,7 @@ import {
 } from "./reconstruction-workflow.mjs";
 import {
   buildTermsDraftingRequest,
+  materializeTechnicalPricingResult,
   recordLayerDecision,
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
@@ -2144,6 +2145,7 @@ async function findLocalDocument(referenceId, docType) {
 async function findLocalSeedDocument(referenceId, docType) {
   const directories = [
     process.env.DATA_SEED_DIR,
+    resolve("technical-pricing-seed"),
     resolve("terms-drafting-seed"),
   ].filter(Boolean);
   for (const directory of directories) {
@@ -2202,6 +2204,28 @@ async function findTechnicalPricingResult(results, referenceId) {
   return latest;
 }
 
+async function findTechnicalPricingRequest(results, referenceId) {
+  validateId(referenceId, "Technical pricing reference");
+  for await (const blob of results.listBlobsFlat({
+    prefix: "technical-pricing/",
+  })) {
+    if (!blob.name.endsWith(".json") || blob.name.endsWith("/latest.json")) continue;
+    const candidate = await tryDownloadJson(results, blob.name);
+    if (
+      candidate?.docType === "TechnicalPricingRequest" &&
+      [
+        candidate.id,
+        candidate.requestId,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 async function persistPricingPointer(results, referenceId, result, blobName) {
   if (!referenceId) return;
   await uploadJson(results, `technical-pricing/${referenceId}/latest.json`, {
@@ -2210,6 +2234,51 @@ async function persistPricingPointer(results, referenceId, result, blobName) {
     blobName,
     updatedAt: result.provenance.completedAt,
   });
+}
+
+async function materializeJsonPricingRequest(
+  pricingRequest,
+  results,
+  useBlobStorage,
+) {
+  const expected = await findLocalSeedDocument(
+    `expected-pricing-${pricingRequest.treatyId}`,
+    "TestExpectations",
+  );
+  if (!expected) {
+    throw new ApiError(
+      500,
+      "The JSON demo provider is missing its Technical Pricing oracle.",
+    );
+  }
+  const pricingResult = materializeTechnicalPricingResult(
+    pricingRequest,
+    expected,
+  );
+  validateContract("technical-pricing-result", pricingResult);
+  const pricingResultBlobName =
+    `technical-pricing/${pricingRequest.treatyId}/results/` +
+    `${pricingResult.resultVersion}-${pricingResult.resultId}.json`;
+  if (useBlobStorage) {
+    await uploadJson(results, pricingResultBlobName, pricingResult);
+    await Promise.all([
+      persistPricingPointer(
+        results,
+        pricingRequest.treatyId,
+        pricingResult,
+        pricingResultBlobName,
+      ),
+      persistPricingPointer(
+        results,
+        pricingRequest.submissionId,
+        pricingResult,
+        pricingResultBlobName,
+      ),
+    ]);
+  } else {
+    await persistLocalReconstructionDocument(pricingResult);
+  }
+  return pricingResult;
 }
 
 async function findTermsDraft(results, referenceId) {
@@ -2394,6 +2463,13 @@ async function handleResolveReconstructionFinding(
       pricingHandoffRef: pricingBlobName,
       auditEvents: [...updated.auditEvents, pricingEvent],
     };
+    if (process.env.DATA_PROVIDER === "json") {
+      await materializeJsonPricingRequest(
+        pricingRequest,
+        results,
+        useBlobStorage,
+      );
+    }
   }
   validateContract("exposure-reconstruction-result", updated);
 
@@ -2464,9 +2540,23 @@ async function handleResolveReconstructionFinding(
 
 async function handleGetTechnicalPricingResult(request, response, referenceId) {
   parseActor(request);
-  const result = process.env.STORAGE_BLOB_ENDPOINT
+  const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
+  const results = useBlobStorage ? getBackend().results : null;
+  let result = useBlobStorage
     ? await findTechnicalPricingResult(getBackend().results, referenceId)
     : await findLocalDocument(referenceId, "TechnicalPricingResult");
+  if (!result && process.env.DATA_PROVIDER === "json") {
+    const pricingRequest = useBlobStorage
+      ? await findTechnicalPricingRequest(results, referenceId)
+      : await findLocalDocument(referenceId, "TechnicalPricingRequest");
+    if (pricingRequest) {
+      result = await materializeJsonPricingRequest(
+        pricingRequest,
+        results,
+        useBlobStorage,
+      );
+    }
+  }
   if (!result) throw new ApiError(404, "No technical pricing result was found.");
   validateContract("technical-pricing-result", result);
   await ensureGovernedResult({

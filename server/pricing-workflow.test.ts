@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertLayerDecision,
   buildTermsDraftingRequest,
+  materializeTechnicalPricingResult,
   recordLayerDecision,
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
@@ -52,6 +55,37 @@ function result() {
 }
 
 describe("technical pricing L2 workflow", () => {
+  it("materializes the deterministic JSON demo result", () => {
+    const request = JSON.parse(
+      readFileSync(
+        resolve("technical-pricing-seed/50_technical_pricing_request.json"),
+        "utf8",
+      ),
+    );
+    const expected = JSON.parse(
+      readFileSync(
+        resolve("technical-pricing-seed/95_expected_pricing_result.json"),
+        "utf8",
+      ),
+    );
+    const priced = materializeTechnicalPricingResult(
+      request,
+      expected,
+      "2026-11-08T08:40:00Z",
+    );
+
+    expect(() => validateContract("technical-pricing-result", priced)).not.toThrow();
+    expect(priced).toMatchObject({
+      status: "PRICED",
+      resultId: "pricing-result-TR-2027-RMV-001-v1",
+      programme: {
+        technicalPremium: 35692721,
+        adequacyRatio: 0.9105,
+      },
+    });
+    expect(priced.layers).toHaveLength(4);
+  });
+
   it("requires actions, reasons, and an edited ROL", () => {
     expect(() => assertLayerDecision({ action: "EDIT", reason: "Changed" })).toThrow(
       "rate-on-line",

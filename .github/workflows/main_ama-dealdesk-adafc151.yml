@@ -89,11 +89,12 @@ jobs:
       - name: Create deployment package
         run: |
           mkdir deploy
-          cp -r contracts dist server terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
+          cp -r contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
           npm ci --omit=dev --prefix deploy
           test -f deploy/server/submission-api.mjs
           test -f deploy/server/submission-websocket.mjs
           test -f deploy/contracts/versions.json
+          test -f "deploy/technical-pricing-seed/95_expected_pricing_result.json"
           test -f "deploy/terms-drafting-seed/70_terms_drafting_request.json"
           test -f "deploy/model-governance-seed/85_governance_policies.json"
           node --check deploy/server.mjs
