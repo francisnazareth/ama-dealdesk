@@ -47,6 +47,7 @@ export function ContractFinalizationView({
   const [reason, setReason] = useState("Updated final contract wording.");
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportedVersion, setExportedVersion] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -142,6 +143,7 @@ export function ContractFinalizationView({
     setError("");
     try {
       await exportContractWord(draft);
+      setExportedVersion(draft.draftVersion);
     } catch (exportError) {
       setError(
         exportError instanceof Error
@@ -187,6 +189,11 @@ export function ContractFinalizationView({
           >
             <Download size={15} /> {exporting ? "Generating Word…" : "Export Word"}
           </button>
+          {exportedVersion && (
+            <span className="contract-exported" role="status">
+              Word export created from draft v{exportedVersion}
+            </span>
+          )}
         </div>
       </div>
       {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}

@@ -1108,6 +1108,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 
 .contract-empty { display: grid; min-height: 260px; place-items: center; align-content: center; gap: 10px; text-align: center; }
 .contract-saved { display: inline-flex; align-items: center; gap: 6px; color: var(--green); font-size: 13px; font-weight: 600; }
+.contract-exported { flex-basis: 100%; color: var(--green); font-size: 12px; text-align: right; }
 .contract-preview { max-width: 920px; margin: 0 auto; padding: 48px 64px 72px; color: #252d38; font-family: Georgia, "Times New Roman", serif; font-size: 13px; line-height: 1.65; }
 .contract-preview > header { margin-bottom: 36px; padding-bottom: 24px; border-bottom: 2px solid #253247; text-align: center; }
 .contract-preview > header span { color: #66758a; font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }

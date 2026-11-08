@@ -12,12 +12,11 @@ function rate(value: number) {
   return `${(value * 100).toFixed(2)}%`;
 }
 
-export async function exportContractWord(draft: TermsDraft) {
+export async function buildContractDocument(draft: TermsDraft) {
   const {
     AlignmentType,
     Document,
     HeadingLevel,
-    Packer,
     Paragraph,
     Table,
     TableCell,
@@ -124,6 +123,14 @@ export async function exportContractWord(draft: TermsDraft) {
       },
     ],
   });
+  return document;
+}
+
+export async function exportContractWord(draft: TermsDraft) {
+  const [{ Packer }, document] = await Promise.all([
+    import("docx"),
+    buildContractDocument(draft),
+  ]);
   const blob = await Packer.toBlob(document);
   const url = URL.createObjectURL(blob);
   const anchor = window.document.createElement("a");
