@@ -1,0 +1,497 @@
+{
+  "id": "exposure-TR-2026-RMV-001-bound",
+  "docType": "CanonicalExposureDataset",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2026-RMV-001",
+  "underwritingYear": 2026,
+  "schemaVersion": "1.0.0",
+  "datasetId": "exposure-TR-2026-RMV-001-bound",
+  "source": "reinsurer_records_as_bound",
+  "granularity": "aggregate_region",
+  "currency": "EUR",
+  "unitMultiplier": 1,
+  "asAtDate": "2025-09-30",
+  "inforceBasis": "actual",
+  "sourceFiles": [
+    {
+      "fileName": "Rheinland Mutual 2026 - Exposure Schedule (bound).xlsx",
+      "sha256": "58df1de69e42a95bd5f0ad69eb89bc72357d6f661b9fc876b4acea77e5a9a7c4",
+      "documentType": "exposure_schedule"
+    }
+  ],
+  "records": [
+    {
+      "recordId": "2026-DE-NW-RES",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 151044,
+      "locationCount": 157086,
+      "tivTotal": 54376000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-COM",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 10519,
+      "locationCount": 16830,
+      "tivTotal": 25246000000,
+      "floodZoneShareHigh": 0.059,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-IND",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 1004,
+      "locationCount": 3213,
+      "tivTotal": 14565000000,
+      "floodZoneShareHigh": 0.052,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-AGR",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 2533,
+      "locationCount": 5319,
+      "tivTotal": 2913000000,
+      "floodZoneShareHigh": 0.091,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-RES",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 116453,
+      "locationCount": 121111,
+      "tivTotal": 41923000000,
+      "floodZoneShareHigh": 0.08,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-COM",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 7910,
+      "locationCount": 12656,
+      "tivTotal": 18984000000,
+      "floodZoneShareHigh": 0.072,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-IND",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 709,
+      "locationCount": 2269,
+      "tivTotal": 10283000000,
+      "floodZoneShareHigh": 0.064,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-AGR",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 6878,
+      "locationCount": 14444,
+      "tivTotal": 7910000000,
+      "floodZoneShareHigh": 0.112,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BW-RES",
+      "country": "DE",
+      "region": "Baden-Wuerttemberg",
+      "regionCode": "DE-BW",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 111900,
+      "locationCount": 116376,
+      "tivTotal": 40284000000,
+      "floodZoneShareHigh": 0.05,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BW-COM",
+      "country": "DE",
+      "region": "Baden-Wuerttemberg",
+      "regionCode": "DE-BW",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 7771,
+      "locationCount": 12434,
+      "tivTotal": 18650000000,
+      "floodZoneShareHigh": 0.045,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BW-IND",
+      "country": "DE",
+      "region": "Baden-Wuerttemberg",
+      "regionCode": "DE-BW",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 823,
+      "locationCount": 2634,
+      "tivTotal": 11936000000,
+      "floodZoneShareHigh": 0.04,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BW-AGR",
+      "country": "DE",
+      "region": "Baden-Wuerttemberg",
+      "regionCode": "DE-BW",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 3243,
+      "locationCount": 6810,
+      "tivTotal": 3730000000,
+      "floodZoneShareHigh": 0.07,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-RES",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 62944,
+      "locationCount": 65462,
+      "tivTotal": 22660000000,
+      "floodZoneShareHigh": 0.045,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-COM",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 3605,
+      "locationCount": 5768,
+      "tivTotal": 8652000000,
+      "floodZoneShareHigh": 0.041,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-IND",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 341,
+      "locationCount": 1091,
+      "tivTotal": 4944000000,
+      "floodZoneShareHigh": 0.036,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-AGR",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 4299,
+      "locationCount": 9028,
+      "tivTotal": 4944000000,
+      "floodZoneShareHigh": 0.063,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-HE-RES",
+      "country": "DE",
+      "region": "Hesse",
+      "regionCode": "DE-HE",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 62672,
+      "locationCount": 65179,
+      "tivTotal": 22562000000,
+      "floodZoneShareHigh": 0.04,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-HE-COM",
+      "country": "DE",
+      "region": "Hesse",
+      "regionCode": "DE-HE",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 4214,
+      "locationCount": 6742,
+      "tivTotal": 10114000000,
+      "floodZoneShareHigh": 0.036,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-HE-IND",
+      "country": "DE",
+      "region": "Hesse",
+      "regionCode": "DE-HE",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 349,
+      "locationCount": 1117,
+      "tivTotal": 5057000000,
+      "floodZoneShareHigh": 0.032,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-HE-AGR",
+      "country": "DE",
+      "region": "Hesse",
+      "regionCode": "DE-HE",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 1015,
+      "locationCount": 2132,
+      "tivTotal": 1167000000,
+      "floodZoneShareHigh": 0.056,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-RP-RES",
+      "country": "DE",
+      "region": "Rhineland-Palatinate",
+      "regionCode": "DE-RP",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 35942,
+      "locationCount": 37380,
+      "tivTotal": 12939000000,
+      "floodZoneShareHigh": 0.075,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-RP-COM",
+      "country": "DE",
+      "region": "Rhineland-Palatinate",
+      "regionCode": "DE-RP",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 2081,
+      "locationCount": 3330,
+      "tivTotal": 4994000000,
+      "floodZoneShareHigh": 0.068,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-RP-IND",
+      "country": "DE",
+      "region": "Rhineland-Palatinate",
+      "regionCode": "DE-RP",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 188,
+      "locationCount": 602,
+      "tivTotal": 2724000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-RP-AGR",
+      "country": "DE",
+      "region": "Rhineland-Palatinate",
+      "regionCode": "DE-RP",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 1777,
+      "locationCount": 3732,
+      "tivTotal": 2043000000,
+      "floodZoneShareHigh": 0.105,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-RES",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "residential",
+      "geocodeQuality": "region",
+      "policyCount": 81356,
+      "locationCount": 84610,
+      "tivTotal": 29288000000,
+      "floodZoneShareHigh": 0.055,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-COM",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "commercial",
+      "geocodeQuality": "region",
+      "policyCount": 5012,
+      "locationCount": 8019,
+      "tivTotal": 12029000000,
+      "floodZoneShareHigh": 0.05,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-IND",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "industrial",
+      "geocodeQuality": "region",
+      "policyCount": 433,
+      "locationCount": 1386,
+      "tivTotal": 6276000000,
+      "floodZoneShareHigh": 0.044,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-AGR",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "agricultural",
+      "geocodeQuality": "region",
+      "policyCount": 4093,
+      "locationCount": 8595,
+      "tivTotal": 4707000000,
+      "floodZoneShareHigh": 0.077,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    }
+  ],
+  "totals": {
+    "tivTotal": 405900000000,
+    "byRegion": [
+      {
+        "regionCode": "DE-NW",
+        "tivTotal": 97100000000
+      },
+      {
+        "regionCode": "DE-BY",
+        "tivTotal": 79100000000
+      },
+      {
+        "regionCode": "DE-BW",
+        "tivTotal": 74600000000
+      },
+      {
+        "regionCode": "DE-NI",
+        "tivTotal": 41200000000
+      },
+      {
+        "regionCode": "DE-HE",
+        "tivTotal": 38900000000
+      },
+      {
+        "regionCode": "DE-RP",
+        "tivTotal": 22700000000
+      },
+      {
+        "regionCode": "DE-OTH",
+        "tivTotal": 52300000000
+      }
+    ],
+    "byLineOfBusiness": [
+      {
+        "lineOfBusiness": "residential",
+        "tivTotal": 224032000000
+      },
+      {
+        "lineOfBusiness": "commercial",
+        "tivTotal": 98669000000
+      },
+      {
+        "lineOfBusiness": "industrial",
+        "tivTotal": 55785000000
+      },
+      {
+        "lineOfBusiness": "agricultural",
+        "tivTotal": 27414000000
+      }
+    ],
+    "reconciledToSourceTotal": true,
+    "reconciliationDelta": 0
+  },
+  "gnpi": {
+    "period": 2026,
+    "total": 1168000000,
+    "byLineOfBusiness": [
+      {
+        "lineOfBusiness": "residential",
+        "gnpi": 605000000
+      },
+      {
+        "lineOfBusiness": "commercial",
+        "gnpi": 318000000
+      },
+      {
+        "lineOfBusiness": "industrial",
+        "gnpi": 184000000
+      },
+      {
+        "lineOfBusiness": "agricultural",
+        "gnpi": 61000000
+      }
+    ]
+  },
+  "dataQuality": {
+    "completenessScore": 0.99,
+    "geocodingScore": 0.95,
+    "issues": []
+  }
+}

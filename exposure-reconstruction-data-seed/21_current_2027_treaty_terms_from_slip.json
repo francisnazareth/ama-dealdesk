@@ -1,0 +1,84 @@
+{
+  "id": "terms-TR-2027-RMV-001-intake-v1",
+  "docType": "TreatyTerms",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2027-RMV-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "umr": "B9999MRB2701234",
+  "cedent": {
+    "name": "Rheinland Mutual Versicherung AG",
+    "country": "DE",
+    "city": "Cologne"
+  },
+  "broker": {
+    "name": "Meridian Re Brokers Ltd",
+    "city": "London"
+  },
+  "status": "submitted",
+  "period": {
+    "inception": "2027-01-01",
+    "expiry": "2027-12-31",
+    "basis": "losses_occurring"
+  },
+  "currency": "EUR",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "limit": 50000000,
+      "attachment": 50000000,
+      "exhaustion": 100000000,
+      "proposedRateOnLine": 0.18,
+      "expiringRateOnLineBrokerStated": 0.195,
+      "depositPremium100Pct": 9000000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 2",
+      "limit": 100000000,
+      "attachment": 100000000,
+      "exhaustion": 200000000,
+      "proposedRateOnLine": 0.095,
+      "expiringRateOnLineBrokerStated": 0.1,
+      "depositPremium100Pct": 9500000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 3",
+      "limit": 150000000,
+      "attachment": 200000000,
+      "exhaustion": 350000000,
+      "proposedRateOnLine": 0.05,
+      "expiringRateOnLineBrokerStated": 0.0525,
+      "depositPremium100Pct": 7500000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 4",
+      "limit": 250000000,
+      "attachment": 350000000,
+      "exhaustion": 600000000,
+      "proposedRateOnLine": 0.026,
+      "expiringRateOnLineBrokerStated": 0.0275,
+      "depositPremium100Pct": 6500000,
+      "reinstatements": "1 @ 100%"
+    }
+  ],
+  "programmeLimit": 550000000,
+  "programmeAttachment": 50000000,
+  "programmeTop": 600000000,
+  "gnpiEstimate": 1250000000,
+  "depositPremiumTotal100Pct": 32500000,
+  "hoursClauses": {
+    "windstorm": 72,
+    "hail": 72,
+    "tornado": 72,
+    "flood": 168,
+    "earthquake": 72
+  },
+  "sourceRef": {
+    "fileName": "Sample Broker Slip - Property Catastrophe XoL Treaty 2027.docx",
+    "section": "Section 1: Risk Details"
+  }
+}

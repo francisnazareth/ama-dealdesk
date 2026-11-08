@@ -1,0 +1,63 @@
+{
+  "id": "err-TR-2027-RMV-001-v1",
+  "docType": "ExposureReconstructionRequest",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2027-RMV-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "requestId": "err-TR-2027-RMV-001-v1",
+  "submissionId": "SUB-20261105-9F1C7DCC",
+  "intakeResultId": "intake-SUB-20261105-9F1C7DCC",
+  "intakeResultVersion": 3,
+  "correlationId": "corr-7d2a1c94",
+  "createdAt": "2026-11-05T12:10:00Z",
+  "treatyTermsRef": "terms-TR-2027-RMV-001-intake-v1",
+  "exposureRef": "exposure-TR-2027-RMV-001-intake-v1",
+  "lossHistoryRef": "losshistory-TR-2027-RMV-001-intake-v1",
+  "catModelResultsRef": "catmodel-TR-2027-RMV-001-intake-v1",
+  "priorYear": {
+    "treatyId": null,
+    "exposureDatasetId": null,
+    "lookup": "resolve via TreatyLineage.priorTreatyId"
+  },
+  "exposureSummary": {
+    "tivTotal": 434000000000,
+    "tivTotalBrokerStatedPrior": 409400000000,
+    "granularity": "aggregate_region"
+  },
+  "issuesCarriedForward": [
+    "EXP-001",
+    "EXP-002",
+    "EXP-003",
+    "LH-001 Accident year 2019 missing",
+    "CM-001 Vendor B does not model flood",
+    "CM-002 Vendor B dropped 24,300 locations (EUR 2,200m TIV)"
+  ],
+  "escalationThresholds": {
+    "exposureDeltaPct": 0.1
+  },
+  "confidence": {
+    "overall": 0.91,
+    "byComponent": {
+      "treatyTerms": 0.97,
+      "exposure": 0.9,
+      "lossHistory": 0.88,
+      "catModel": 0.9
+    }
+  },
+  "provenance": {
+    "agentName": "submission-intake",
+    "agentVersion": "1.4.0",
+    "modelDeployments": [
+      "gpt-4.1-intake-swn"
+    ],
+    "promptVersions": [
+      "intake-extract-v7"
+    ],
+    "parserVersions": [
+      "openpyxl-3.1",
+      "docintel-layout-2024-11-30"
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "id": "terms-TR-2026-RMV-001",
+  "docType": "BoundTreatyTerms",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2026-RMV-001",
+  "underwritingYear": 2026,
+  "schemaVersion": "1.0.0",
+  "umr": "B9999MRB2601187",
+  "cedent": {
+    "name": "Rheinland Mutual Versicherung AG",
+    "country": "DE",
+    "city": "Cologne"
+  },
+  "broker": {
+    "name": "Meridian Re Brokers Ltd",
+    "city": "London"
+  },
+  "status": "bound",
+  "boundDate": "2025-12-17",
+  "leadReinsurer": "Matterhorn Re AG",
+  "ourSignedLinePct": 0.35,
+  "period": {
+    "inception": "2026-01-01",
+    "expiry": "2026-12-31",
+    "basis": "losses_occurring"
+  },
+  "currency": "EUR",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "limit": 50000000,
+      "attachment": 50000000,
+      "exhaustion": 100000000,
+      "rateOnLine": 0.195,
+      "depositPremium100Pct": 9750000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 2",
+      "limit": 100000000,
+      "attachment": 100000000,
+      "exhaustion": 200000000,
+      "rateOnLine": 0.1,
+      "depositPremium100Pct": 10000000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 3",
+      "limit": 150000000,
+      "attachment": 200000000,
+      "exhaustion": 350000000,
+      "rateOnLine": 0.0525,
+      "depositPremium100Pct": 7875000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 4",
+      "limit": 200000000,
+      "attachment": 350000000,
+      "exhaustion": 550000000,
+      "rateOnLine": 0.0275,
+      "depositPremium100Pct": 5500000,
+      "reinstatements": "1 @ 100%"
+    }
+  ],
+  "programmeLimit": 500000000,
+  "programmeAttachment": 50000000,
+  "programmeTop": 550000000,
+  "gnpi": {
+    "estimateAtBinding": 1150000000,
+    "actualFinal": 1168000000
+  },
+  "depositPremiumTotal100Pct": 33125000,
+  "hoursClauses": {
+    "windstorm": 72,
+    "hail": 72,
+    "tornado": 72,
+    "flood": 168,
+    "earthquake": 72
+  },
+  "pricingBasis": {
+    "exposureDatasetId": "exposure-TR-2026-RMV-001-bound",
+    "catModelResultsId": "catmodel-TR-2026-RMV-001-pricing",
+    "lossHistoryId": "losshistory-TR-2026-RMV-001-at-renewal"
+  }
+}
