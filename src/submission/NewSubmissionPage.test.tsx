@@ -583,6 +583,120 @@ describe("NewSubmissionPage", () => {
     await act(async () => root.unmount());
   });
 
+  it("starts underwriting from a reopened confirmed draft without rewriting it", async () => {
+    const intakeResult = {
+      schemaName: "intake-result" as const,
+      schemaVersion: "1.0.0" as const,
+      intakeResultId: "INTAKE-SAVED001-v5",
+      submissionId: "SUB-20261105-SAVED001",
+      version: 5,
+      status: "INTAKE_COMPLETE" as const,
+      statusReasons: [],
+      createdAt: "2026-11-08T20:25:00.000Z",
+      treatyDetailsConfirmed: true,
+      overallConfidence: 0.96,
+      sha256: "saved-intake-hash",
+    };
+    const patchSubmission = vi.fn(async () => undefined);
+    const startUnderwriting = vi.fn(async () => ({
+      status: "exposure_reconstruction" as const,
+      orchestrationId: "ORCH-SAVED001",
+      intakeResult,
+    }));
+    const onSubmitted = vi.fn();
+    const baseService = createTestSubmissionService();
+    const service: SubmissionService = {
+      ...baseService,
+      async getDraft(submissionId) {
+        return {
+          submissionId,
+          status: "draft",
+          treatyDetails: {
+            cedent: "Saved Mutual",
+            broker: "Saved Broker",
+            umr: "B9999SAVED001",
+            lineOfBusiness: "Property Cat",
+            inceptionDate: "2027-01-01",
+            quoteDeadline: "2026-12-01",
+            assignedUnderwriter: "Maya Chen",
+          },
+          fileCount: 4,
+          createdAt: "2026-11-05T10:00:00.000Z",
+          updatedAt: "2026-11-08T20:25:00.000Z",
+          files: [
+            ["saved-slip", "Saved Broker Slip.pdf", "broker_slip"],
+            ["saved-exposure", "Saved Exposure.xlsx", "exposure_schedule"],
+            ["saved-losses", "Saved Loss Triangles.xlsx", "loss_triangles"],
+            ["saved-model", "Saved Cat Model.xlsx", "cat_model_outputs"],
+          ].map(([fileId, fileName, documentType]) => ({
+            fileId,
+            fileName,
+            size: 2048,
+            contentType: "application/octet-stream",
+            sha256: `${fileId}-hash`,
+            documentType: documentType as
+              | "broker_slip"
+              | "exposure_schedule"
+              | "loss_triangles"
+              | "cat_model_outputs",
+            state: "ready" as const,
+            confidence: 0.99,
+            facts: ["Saved fact"],
+            issues: [],
+          })),
+          treatyDetailsConfirmed: true,
+          detailsConfirmed: {
+            by: "Maya Chen",
+            at: "2026-11-08T20:25:00.000Z",
+            fieldsAiFilled: ["cedent", "broker", "umr"],
+            fieldsEdited: [],
+          },
+          intakeResult,
+        };
+      },
+      patchSubmission,
+      startUnderwriting,
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <NewSubmissionPage
+          currentUser={demoUsers[0]}
+          submissionId="SUB-20261105-SAVED001"
+          onCancel={vi.fn()}
+          onDirtyChange={vi.fn()}
+          onSubmitted={onSubmitted}
+          service={service}
+        />,
+      );
+    });
+
+    let startButton: HTMLButtonElement | undefined;
+    await waitFor(() => {
+      startButton = [...container.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent?.includes("Start underwriting"));
+      expect(startButton?.disabled).toBe(false);
+    });
+    expect(patchSubmission).not.toHaveBeenCalled();
+
+    await act(async () => {
+      startButton?.click();
+    });
+    await waitFor(() => {
+      expect(startUnderwriting).toHaveBeenCalledWith(
+        "SUB-20261105-SAVED001",
+        intakeResult,
+      );
+      expect(onSubmitted).toHaveBeenCalledOnce();
+    });
+
+    await act(async () => root.unmount());
+  });
+
   it("does not overwrite a manually filled field when AI extraction finishes later", async () => {
     let finishExtraction:
       | ((status: Awaited<ReturnType<SubmissionService["getFileStatus"]>>) => void)

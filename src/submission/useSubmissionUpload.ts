@@ -109,6 +109,7 @@ export function useSubmissionUpload({
   const auditRef = useRef<SubmissionAuditRecord[]>([]);
   const patchTimerRef = useRef<number>();
   const resumedFileIdsRef = useRef(new Set<string>());
+  const skipHydratedDraftPatchRef = useRef(Boolean(existingSubmissionId));
   stateRef.current = state;
   fieldExtractionsRef.current = fieldExtractions;
   intakeResultRef.current = intakeResult;
@@ -163,6 +164,7 @@ export function useSubmissionUpload({
     try {
       if (existingSubmissionId) {
         const draft = await service.getDraft(existingSubmissionId);
+        skipHydratedDraftPatchRef.current = true;
         submissionIdRef.current = draft.submissionId;
         setSubmissionId(draft.submissionId);
         setDetails({
@@ -811,6 +813,10 @@ export function useSubmissionUpload({
 
   useEffect(() => {
     if (!loaded || !submissionIdRef.current) return;
+    if (skipHydratedDraftPatchRef.current) {
+      skipHydratedDraftPatchRef.current = false;
+      return;
+    }
     window.clearTimeout(patchTimerRef.current);
     patchTimerRef.current = window.setTimeout(async () => {
       setSaving(true);
@@ -821,7 +827,12 @@ export function useSubmissionUpload({
           false,
           fieldExtractions,
         );
-        if (nextIntakeResult) setIntakeResult(nextIntakeResult);
+        if (nextIntakeResult) {
+          setIntakeResult(nextIntakeResult);
+          if (!nextIntakeResult.treatyDetailsConfirmed) {
+            setDetailsConfirmation(undefined);
+          }
+        }
       } finally {
         setSaving(false);
       }
