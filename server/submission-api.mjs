@@ -34,6 +34,25 @@ import {
   assertResolutionInput,
   buildTechnicalPricingRequest,
 } from "./reconstruction-workflow.mjs";
+import {
+  buildTermsDraftingRequest,
+  recordLayerDecision,
+  termsDraftingAuditEvent,
+} from "./pricing-workflow.mjs";
+import {
+  releaseTermsDraft,
+  resolveTermsEscalation,
+} from "./terms-workflow.mjs";
+import {
+  GovernanceWorker,
+  InProcessEventBus,
+  calculatePortfolioMetrics,
+  createAuditEvent,
+  hashCanonicalJson,
+  loadAuditEvents,
+  loadGovernanceSeeds,
+  scheduleDailyPortfolioMonitoring,
+} from "./governance-workflow.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -65,6 +84,123 @@ const MANUAL_DOCUMENT_TYPES = new Set([
 
 let backend;
 const submissionSubscribers = new Map();
+let governanceRuntimePromise;
+
+const GOVERNANCE_USER_IDS = {
+  "usr-underwriter": "uw.anna.keller",
+  "usr-manager": "uw.markus.brunner",
+  "usr-model-risk": "mrm.lukas.huber",
+};
+
+async function getGovernanceRuntime() {
+  if (!governanceRuntimePromise) {
+    governanceRuntimePromise = (async () => {
+      const seedDirectory = resolve(
+        process.env.MODEL_GOVERNANCE_SEED_DIR ?? "model-governance-seed",
+      );
+      const runsDirectory = resolve(
+        process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+      );
+      const { register, policies, config } =
+        await loadGovernanceSeeds(seedDirectory);
+      const bus = new InProcessEventBus({ runsDirectory });
+      const worker = new GovernanceWorker({
+        bus,
+        register,
+        policies,
+        runsDirectory,
+      });
+      scheduleDailyPortfolioMonitoring({
+        worker,
+        config,
+        runsDirectory,
+      });
+      try {
+        const fixture = await loadAuditEvents(
+          join(seedDirectory, "87_event_stream.jsonl"),
+        );
+        for (const event of fixture) await worker.process(event);
+        for (const treatyId of worker.engines.keys()) {
+          bus.sequences.set(
+            treatyId,
+            worker.state(treatyId).checkpoint.lastSeq,
+          );
+        }
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+      }
+      return { bus, worker, register, policies, config };
+    })();
+  }
+  return governanceRuntimePromise;
+}
+
+function governanceActor(actor) {
+  return {
+    type: "user",
+    userId: GOVERNANCE_USER_IDS[actor.userId] ?? actor.userId,
+  };
+}
+
+async function publishGovernanceEvent(event) {
+  const { bus } = await getGovernanceRuntime();
+  return bus.publish(event);
+}
+
+async function assertGovernanceCanProceed(treatyId) {
+  const { worker } = await getGovernanceRuntime();
+  const state = worker.state(treatyId);
+  if (state.status === "RED") {
+    const error = new ApiError(
+      409,
+      `Treaty is on governance HOLD: ${state.openFindings
+        .map((finding) => finding.message)
+        .join("; ")}`,
+    );
+    error.governance = state;
+    throw error;
+  }
+  return state;
+}
+
+async function ensureGovernedResult({
+  treatyId,
+  correlationId,
+  eventId,
+  type,
+  actor,
+  agent,
+  payload,
+  versions,
+  catModels,
+  llm,
+  document,
+  reference,
+}) {
+  const { worker } = await getGovernanceRuntime();
+  const documentHash = hashCanonicalJson(document);
+  if (
+    worker.state(treatyId).checkpoint.processedEventIds.includes(eventId) ||
+    worker.engines.get(treatyId)?.outputs[reference] === documentHash
+  ) {
+    return;
+  }
+  await publishGovernanceEvent(
+    createAuditEvent({
+      eventId,
+      treatyId,
+      correlationId,
+      type,
+      actor,
+      agent,
+      payload,
+      versions,
+      catModels,
+      llm,
+      outputs: [{ ref: reference, hash: documentHash }],
+    }),
+  );
+}
 
 export function validateSerializedSession(serialized) {
   try {
@@ -163,6 +299,16 @@ function parseActor(request) {
   const actor = validateSerializedSession(serialized);
   if (!actor) throw new ApiError(401, "The Atlas session is invalid.");
   return actor;
+}
+
+function termsActor(actor) {
+  return {
+    ...actor,
+    role:
+      actor.userId === "usr-manager"
+        ? "SeniorUnderwriter"
+        : "TreatyUnderwriter",
+  };
 }
 
 function validateId(value, label) {
@@ -743,6 +889,20 @@ async function appendAuditEvent(
     event,
     { conditions: { ifNoneMatch: "*" } },
   );
+  await publishGovernanceEvent(
+    createAuditEvent({
+      eventId: event.eventId,
+      treatyId: submissionId,
+      correlationId:
+        details.correlationId ?? `${submissionId}:submission-lifecycle`,
+      type: eventType,
+      actor: actor
+        ? governanceActor(actor)
+        : { type: "system", name: "atlas-api" },
+      payload: details,
+      timestamp: event.occurredAt,
+    }),
+  );
   return event;
 }
 
@@ -799,6 +959,40 @@ async function persistNextIntakeResult({
       status: intakeResult.status,
       sha256: intakeResult.sha256,
     },
+  );
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: draft.submissionId,
+      correlationId: `${draft.submissionId}:intake:${version}`,
+      type: "IntakeCompleted",
+      actor: {
+        type: "agent",
+        agent: "submission-intake",
+        version: "1.4.0",
+        autonomyLevel: "L4",
+      },
+      agent: "submission-intake",
+      payload: {
+        intakeResultId: intakeResult.intakeResultId,
+        status: intakeResult.status,
+        confidence: {
+          overall: intakeResult.overallConfidence,
+          byComponent: draft.normalizedArtifactSummaries
+            ? Object.fromEntries(
+                Object.entries(draft.normalizedArtifactSummaries).map(
+                  ([key, value]) => [key, value.confidence ?? 1],
+                ),
+              )
+            : {},
+        },
+      },
+      outputs: [
+        {
+          ref: intakeResult.intakeResultId,
+          hash: `sha256:${intakeResult.sha256}`,
+        },
+      ],
+    }),
   );
   return intakeResult;
 }
@@ -1289,6 +1483,7 @@ async function handleClassifyBundle(
 
   const draft = await downloadJson(submissions, draftBlobName(submissionId));
   assertDraftAccess(draft, actor);
+  await assertGovernanceCanProceed(submissionId);
   draft.missingDocuments = analysis.missing_documents ?? [];
   draft.crossDocumentChecks = analysis.cross_document_checks ?? [];
   draft.fieldExtractions = files.reduce(
@@ -1559,6 +1754,7 @@ async function handleStartUnderwriting(request, response, submissionId) {
   } = getBackend();
   const draft = await downloadJson(submissions, draftBlobName(submissionId));
   assertDraftAccess(draft, actor);
+  await assertGovernanceCanProceed(submissionId);
   const requested = await readJsonBody(request);
   const idempotencyKey = request.headers["idempotency-key"];
   if (typeof idempotencyKey !== "string") {
@@ -1678,6 +1874,27 @@ async function handleStartUnderwriting(request, response, submissionId) {
       eventId: event.messageId,
       nextAgent: event.payload.nextAgent,
     },
+  );
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: handoff.treatyId,
+      correlationId: handoff.correlationId,
+      type: "ExposureReconstructionRequested",
+      actor: { type: "system", name: "orchestrator" },
+      payload: { requestId: handoff.requestId },
+      inputs: [
+        {
+          ref: latest.intakeResultId,
+          hash: `sha256:${latest.sha256}`,
+        },
+      ],
+      outputs: [
+        {
+          ref: handoff.requestId,
+          hash: `sha256:${handoff.sha256}`,
+        },
+      ],
+    }),
   );
   draft.exposureReconstructionRequest = {
     requestId: handoff.requestId,
@@ -1816,6 +2033,178 @@ async function persistLocalReconstructionDocument(document) {
   );
 }
 
+function documentVersion(document) {
+  if (Number.isFinite(document?.resultVersion)) return document.resultVersion;
+  const draftVersion = Number(document?.draftVersion?.replace(".", ""));
+  return Number.isFinite(draftVersion) ? draftVersion : 1;
+}
+
+async function findLocalDocument(referenceId, docType) {
+  const runsDirectory = resolve(
+    process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+  );
+  let names;
+  try {
+    names = await readdir(runsDirectory);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+  let latest = null;
+  for (const name of names.filter((value) => value.endsWith(".json"))) {
+    const candidate = JSON.parse(
+      await readFile(join(runsDirectory, name), "utf8"),
+    );
+    if (
+      candidate?.docType !== docType ||
+      ![
+        candidate.id,
+        candidate.resultId,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      continue;
+    }
+    if (!latest || documentVersion(candidate) > documentVersion(latest)) {
+      latest = candidate;
+    }
+  }
+  return latest;
+}
+
+async function findLocalSeedDocument(referenceId, docType) {
+  const directories = [
+    process.env.DATA_SEED_DIR,
+    resolve("terms-drafting-seed"),
+  ].filter(Boolean);
+  for (const directory of directories) {
+    let names;
+    try {
+      names = await readdir(directory);
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      throw error;
+    }
+    for (const name of names.filter((value) => value.endsWith(".json"))) {
+      const candidate = JSON.parse(
+        await readFile(join(directory, name), "utf8"),
+      );
+      if (candidate?.docType === docType && candidate.id === referenceId) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+async function findTechnicalPricingResult(results, referenceId) {
+  validateId(referenceId, "Technical pricing reference");
+  for (const pointerName of [
+    `technical-pricing/${referenceId}/latest.json`,
+    `pricing/${referenceId}/latest.json`,
+  ]) {
+    const pointer = await tryDownloadJson(results, pointerName);
+    if (!pointer) continue;
+    if (pointer.docType === "TechnicalPricingResult") return pointer;
+    if (typeof pointer.blobName === "string") {
+      const pointed = await tryDownloadJson(results, pointer.blobName);
+      if (pointed) return pointed;
+    }
+  }
+  let latest = null;
+  for await (const blob of results.listBlobsFlat({
+    prefix: "technical-pricing/",
+  })) {
+    if (!blob.name.endsWith(".json") || blob.name.endsWith("/latest.json")) continue;
+    const candidate = await tryDownloadJson(results, blob.name);
+    if (
+      candidate?.docType !== "TechnicalPricingResult" ||
+      ![
+        candidate.id,
+        candidate.resultId,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      continue;
+    }
+    if (!latest || candidate.resultVersion > latest.resultVersion) latest = candidate;
+  }
+  return latest;
+}
+
+async function persistPricingPointer(results, referenceId, result, blobName) {
+  if (!referenceId) return;
+  await uploadJson(results, `technical-pricing/${referenceId}/latest.json`, {
+    resultId: result.resultId,
+    resultVersion: result.resultVersion,
+    blobName,
+    updatedAt: result.provenance.completedAt,
+  });
+}
+
+async function findTermsDraft(results, referenceId) {
+  validateId(referenceId, "Terms draft reference");
+  for (const pointerName of [
+    `terms-drafting/${referenceId}/latest.json`,
+    `terms/${referenceId}/latest.json`,
+  ]) {
+    const pointer = await tryDownloadJson(results, pointerName);
+    if (!pointer) continue;
+    if (pointer.docType === "TermsDraft") return pointer;
+    if (typeof pointer.blobName === "string") {
+      const pointed = await tryDownloadJson(results, pointer.blobName);
+      if (pointed) return pointed;
+    }
+  }
+  let latest = null;
+  for await (const blob of results.listBlobsFlat({
+    prefix: "terms-drafting/",
+  })) {
+    if (!blob.name.endsWith(".json") || blob.name.endsWith("/latest.json")) continue;
+    const candidate = await tryDownloadJson(results, blob.name);
+    if (
+      candidate?.docType !== "TermsDraft" ||
+      ![
+        candidate.id,
+        candidate.treatyId,
+        candidate.submissionId,
+      ].includes(referenceId)
+    ) {
+      continue;
+    }
+    const candidateVersion = Number(candidate.draftVersion?.replace(".", "")) || 1;
+    const latestVersion = Number(latest?.draftVersion?.replace(".", "")) || 1;
+    if (!latest || candidateVersion > latestVersion) latest = candidate;
+  }
+  return latest;
+}
+
+async function persistTermsPointer(results, referenceId, draft, blobName) {
+  if (!referenceId) return;
+  await uploadJson(results, `terms-drafting/${referenceId}/latest.json`, {
+    draftId: draft.id,
+    draftVersion: draft.draftVersion,
+    blobName,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+async function findClauseLibrary(results, referenceId) {
+  if (!results) {
+    return findLocalSeedDocument(referenceId, "ClauseLibrary");
+  }
+  for (const name of [
+    `terms-drafting/config/${referenceId}.json`,
+    `config/${referenceId}.json`,
+  ]) {
+    const candidate = await tryDownloadJson(results, name);
+    if (candidate?.docType === "ClauseLibrary") return candidate;
+  }
+  return null;
+}
+
 async function persistReconstructionPointer(results, referenceId, result, blobName) {
   if (!referenceId) return;
   await uploadJson(
@@ -1837,6 +2226,33 @@ async function handleGetReconstructionResult(request, response, referenceId) {
     : await findLocalReconstructionResult(referenceId);
   if (!result) throw new ApiError(404, "No exposure reconstruction result was found.");
   validateContract("exposure-reconstruction-result", result);
+  await ensureGovernedResult({
+    treatyId: result.treatyId,
+    correlationId:
+      result.correlationId ?? `${result.treatyId}:exposure-reconstruction`,
+    eventId: `governance-exposure-${result.resultId}`,
+    type: "ExposureReconstructionCompleted",
+    actor: {
+      type: "agent",
+      agent: "exposure-reconstruction",
+      version: result.provenance?.agentVersion ?? "1.0.0",
+      autonomyLevel: "L3",
+    },
+    agent: "exposure-reconstruction",
+    payload: {
+      resultId: result.resultId,
+      escalations: result.summary?.openEscalationCount ?? 0,
+    },
+    versions: {
+      ExposureRules:
+        result.provenance?.rulesetVersion ??
+        result.rulesetVersion ??
+        "er-rules-v1",
+    },
+    catModels: result.catModels,
+    document: result,
+    reference: result.resultId,
+  });
   sendJson(response, 200, result);
 }
 
@@ -1953,7 +2369,553 @@ async function handleResolveReconstructionFinding(
       resultId: updated.resultId,
     });
   }
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: updated.treatyId,
+      correlationId:
+        updated.correlationId ??
+        `${updated.treatyId}:exposure-reconstruction`,
+      type: "ExposureEscalationResolved",
+      actor: governanceActor(actor),
+      payload: {
+        rule: result.findings.find((finding) => finding.findingId === findingId)
+          ?.rule,
+        underwriterAction: input.action,
+        reason: input.comment,
+      },
+      inputs: [
+        { ref: result.resultId, hash: hashCanonicalJson(result) },
+      ],
+      outputs: [
+        { ref: updated.resultId, hash: hashCanonicalJson(updated) },
+      ],
+    }),
+  );
   sendJson(response, 200, updated);
+}
+
+async function handleGetTechnicalPricingResult(request, response, referenceId) {
+  parseActor(request);
+  const result = process.env.STORAGE_BLOB_ENDPOINT
+    ? await findTechnicalPricingResult(getBackend().results, referenceId)
+    : await findLocalDocument(referenceId, "TechnicalPricingResult");
+  if (!result) throw new ApiError(404, "No technical pricing result was found.");
+  validateContract("technical-pricing-result", result);
+  await ensureGovernedResult({
+    treatyId: result.treatyId,
+    correlationId: result.correlationId,
+    eventId: `governance-pricing-${result.resultId}`,
+    type: "PricingCompleted",
+    actor: {
+      type: "agent",
+      agent: "technical-pricing",
+      version: result.provenance.agentVersion,
+      autonomyLevel: "L2",
+    },
+    agent: "technical-pricing",
+    payload: {
+      resultId: result.resultId,
+      programmeAdequacy: result.programme?.adequacyRatio,
+      llmNumericOutput: false,
+    },
+    versions: {
+      PricingEngine: result.engineVersion,
+      PricingAssumptions: result.assumptionsVersion,
+    },
+    catModels: result.catModels,
+    document: result,
+    reference: result.resultId,
+  });
+  sendJson(response, 200, result);
+}
+
+async function handlePricingLayerDecision(
+  request,
+  response,
+  resultId,
+  layerName,
+) {
+  const actor = parseActor(request);
+  const input = await readJsonBody(request);
+  const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
+  const results = useBlobStorage ? getBackend().results : null;
+  const result = useBlobStorage
+    ? await findTechnicalPricingResult(results, resultId)
+    : await findLocalDocument(resultId, "TechnicalPricingResult");
+  if (!result) throw new ApiError(404, "The technical pricing result was not found.");
+  await assertGovernanceCanProceed(result.treatyId);
+
+  let updated;
+  let complete;
+  try {
+    ({ updated, complete } = recordLayerDecision({
+      result,
+      layerName,
+      decision: input,
+      actor,
+    }));
+  } catch (error) {
+    throw new ApiError(409, error.message);
+  }
+
+  if (complete) {
+    const termsTemplate = await findLocalSeedDocument(
+      `tdr-${updated.treatyId}-v1`,
+      "TermsDraftingRequest",
+    );
+    const termsRequest = buildTermsDraftingRequest(
+      updated,
+      undefined,
+      termsTemplate ?? {},
+    );
+    validateContract("terms-drafting-request", termsRequest);
+    const termsBlobName =
+      `terms-drafting/${updated.treatyId}/${termsRequest.requestId}.json`;
+    if (useBlobStorage) {
+      await uploadJson(results, termsBlobName, termsRequest, {
+        conditions: { ifNoneMatch: "*" },
+      });
+    } else {
+      await persistLocalReconstructionDocument(termsRequest);
+    }
+    updated = {
+      ...updated,
+      termsDraftingRequestRef: termsBlobName,
+      auditEvents: [
+        ...updated.auditEvents,
+        termsDraftingAuditEvent(updated, termsRequest),
+      ],
+    };
+  }
+  validateContract("technical-pricing-result", updated);
+  const resultBlobName =
+    `technical-pricing/${updated.treatyId}/results/` +
+    `${updated.resultVersion}-${updated.resultId}.json`;
+  if (useBlobStorage) {
+    await uploadJson(results, resultBlobName, updated, {
+      conditions: { ifNoneMatch: "*" },
+    });
+    await Promise.all([
+      persistPricingPointer(results, updated.treatyId, updated, resultBlobName),
+      persistPricingPointer(results, updated.submissionId, updated, resultBlobName),
+    ]);
+  } else {
+    await persistLocalReconstructionDocument(updated);
+  }
+  if (updated.submissionId) {
+    publishSubmissionEvent(updated.submissionId, {
+      stage: complete ? "terms_drafting" : "technical_pricing_review",
+      status: "complete",
+      message: complete
+        ? "All layer decisions recorded; Terms Drafting requested"
+        : `${updated.underwriterDecision.layers.length} of ${updated.layers.length} layer decisions recorded`,
+      resultId: updated.resultId,
+    });
+  }
+  const decidedLayer = updated.layers.find((layer) => layer.layer === layerName);
+  const recordedDecision = updated.underwriterDecision.layers.find(
+    (decision) => decision.layer === layerName,
+  );
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: updated.treatyId,
+      correlationId: updated.correlationId,
+      type: "LayerDecisionRecorded",
+      actor: governanceActor(actor),
+      payload: {
+        layer: layerName,
+        underwriterAction: input.action,
+        reason: input.reason,
+        agreedRateOnLine: recordedDecision?.agreedRateOnLine,
+        technicalRateOnLine: decidedLayer?.technicalRateOnLine,
+      },
+      inputs: [
+        { ref: result.resultId, hash: hashCanonicalJson(result) },
+      ],
+      outputs: [
+        { ref: updated.resultId, hash: hashCanonicalJson(updated) },
+      ],
+    }),
+  );
+  sendJson(response, 200, updated);
+}
+
+async function loadTermsDraft(referenceId, results) {
+  return results
+    ? findTermsDraft(results, referenceId)
+    : findLocalDocument(referenceId, "TermsDraft");
+}
+
+async function persistTermsDraft(draft, results) {
+  if (!results) {
+    await persistLocalReconstructionDocument(draft);
+    return;
+  }
+  const blobName =
+    `terms-drafting/${draft.treatyId}/drafts/` +
+    `${draft.draftVersion.replace(".", "-")}-${draft.id}.json`;
+  await uploadJson(results, blobName, draft, {
+    conditions: { ifNoneMatch: "*" },
+  });
+  await Promise.all([
+    persistTermsPointer(results, draft.treatyId, draft, blobName),
+    persistTermsPointer(results, draft.submissionId, draft, blobName),
+    persistTermsPointer(results, draft.id, draft, blobName),
+  ]);
+}
+
+async function handleGetTermsDraft(request, response, referenceId) {
+  parseActor(request);
+  const results = process.env.STORAGE_BLOB_ENDPOINT
+    ? getBackend().results
+    : null;
+  const draft = await loadTermsDraft(referenceId, results);
+  if (!draft) throw new ApiError(404, "No terms draft was found.");
+  validateContract("terms-draft", draft);
+  await ensureGovernedResult({
+    treatyId: draft.treatyId,
+    correlationId: draft.correlationId,
+    eventId: `governance-terms-${draft.id}`,
+    type: "TermsDraftCreated",
+    actor: {
+      type: "agent",
+      agent: "terms-drafting",
+      version: draft.provenance.agentVersion,
+      autonomyLevel: "L3",
+    },
+    agent: "terms-drafting",
+    payload: {
+      draftId: draft.id,
+      status: draft.status,
+      llmClauseWordingChanged: false,
+    },
+    versions: {
+      ClauseLibrary: draft.clauseLibraryVersion,
+      DraftingRules: draft.draftingRulesVersion,
+    },
+    document: draft,
+    reference: draft.id,
+  });
+  sendJson(response, 200, draft);
+}
+
+async function handleResolveTermsEscalation(
+  request,
+  response,
+  draftId,
+  requestedEscalationKey,
+) {
+  const actor = termsActor(parseActor(request));
+  const input = await readJsonBody(request);
+  const results = process.env.STORAGE_BLOB_ENDPOINT
+    ? getBackend().results
+    : null;
+  const draft = await loadTermsDraft(draftId, results);
+  if (!draft) throw new ApiError(404, "The terms draft was not found.");
+  await assertGovernanceCanProceed(draft.treatyId);
+  const library = await findClauseLibrary(
+    results,
+    draft.provenance.clauseLibraryId,
+  );
+  if (!library) throw new ApiError(409, "The approved clause library was not found.");
+  let updated;
+  try {
+    ({ updated } = resolveTermsEscalation({
+      draft,
+      escalationKey: requestedEscalationKey,
+      input,
+      actor,
+      clauseLibrary: library,
+    }));
+  } catch (error) {
+    throw new ApiError(409, error.message);
+  }
+  validateContract("terms-draft", updated);
+  await persistTermsDraft(updated, results);
+  const resolvedEscalation = draft.escalations.find(
+    (escalation) => [
+      escalation.rule,
+      escalation.layer ?? "",
+      escalation.clauseId ?? "",
+      escalation.parameter ?? "",
+    ].join(":") === requestedEscalationKey,
+  );
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: updated.treatyId,
+      correlationId: updated.correlationId,
+      type: "TermsEscalationResolved",
+      actor: governanceActor(actor),
+      payload: {
+        escalationKey: requestedEscalationKey,
+        underwriterAction: input.action,
+        reason: input.reason,
+        requiredRole:
+          resolvedEscalation?.rule === "rate_below_technical_authority"
+            ? "SeniorUnderwriter"
+            : undefined,
+      },
+      inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
+      outputs: [{ ref: updated.id, hash: hashCanonicalJson(updated) }],
+    }),
+  );
+  sendJson(response, 200, updated);
+}
+
+async function handleReleaseTermsDraft(request, response, draftId) {
+  const actor = termsActor(parseActor(request));
+  const results = process.env.STORAGE_BLOB_ENDPOINT
+    ? getBackend().results
+    : null;
+  const draft = await loadTermsDraft(draftId, results);
+  if (!draft) throw new ApiError(404, "The terms draft was not found.");
+  await ensureGovernedResult({
+    treatyId: draft.treatyId,
+    correlationId: draft.correlationId,
+    eventId: `governance-terms-${draft.id}`,
+    type: "TermsDraftCreated",
+    actor: {
+      type: "agent",
+      agent: "terms-drafting",
+      version: draft.provenance.agentVersion,
+      autonomyLevel: "L3",
+    },
+    agent: "terms-drafting",
+    payload: {
+      draftId: draft.id,
+      status: draft.status,
+      llmClauseWordingChanged: false,
+    },
+    versions: {
+      ClauseLibrary: draft.clauseLibraryVersion,
+      DraftingRules: draft.draftingRulesVersion,
+    },
+    document: draft,
+    reference: draft.id,
+  });
+  const requestedAt = new Date().toISOString();
+  const releaseRequest = await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: draft.treatyId,
+      correlationId: draft.correlationId,
+      type: "TermsReleaseRequested",
+      actor: governanceActor(actor),
+      payload: {
+        draftId: draft.id,
+        status: draft.status,
+        reason: "Authenticated underwriter requested release.",
+      },
+      inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
+      timestamp: requestedAt,
+    }),
+  );
+  const { worker } = await getGovernanceRuntime();
+  const governanceState = worker.state(draft.treatyId);
+  const gate = governanceState.releaseGate.find(
+    (decision) => decision.eventId === releaseRequest.eventId,
+  );
+  if (gate?.decision !== "ALLOWED") {
+    const error = new ApiError(
+      409,
+      "Release blocked by Model Governance.",
+    );
+    error.governance = governanceState;
+    throw error;
+  }
+  let updated;
+  try {
+    ({ updated } = releaseTermsDraft({ draft, actor }));
+  } catch (error) {
+    throw new ApiError(409, error.message);
+  }
+  validateContract("terms-draft", updated);
+  await persistTermsDraft(updated, results);
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId: updated.treatyId,
+      correlationId: updated.correlationId,
+      type: "TermsReleased",
+      actor: governanceActor(actor),
+      payload: {
+        draftId: updated.id,
+        releasedBy: actor.email,
+      },
+      inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
+      outputs: [{ ref: updated.id, hash: hashCanonicalJson(updated) }],
+    }),
+  );
+  sendJson(response, 200, updated);
+}
+
+async function handleGetTermsDocument(request, response, draftId) {
+  parseActor(request);
+  const results = process.env.STORAGE_BLOB_ENDPOINT
+    ? getBackend().results
+    : null;
+  const draft = await loadTermsDraft(draftId, results);
+  if (!draft?.documentId || !draft?.document?.fileName) {
+    throw new ApiError(404, "No current Word document exists for this draft.");
+  }
+  let body;
+  if (results) {
+    const candidates = [
+      `terms-drafting/${draft.treatyId}/documents/${draft.documentId}.docx`,
+      `terms-drafting/${draft.treatyId}/documents/${draft.document.fileName}`,
+    ];
+    for (const name of candidates) {
+      const blob = results.getBlobClient(name);
+      if (await blob.exists()) {
+        body = await blob.downloadToBuffer();
+        break;
+      }
+    }
+  } else {
+    const runsDirectory = resolve(
+      process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+    );
+    const filePath = resolve(runsDirectory, draft.document.fileName);
+    if (!filePath.startsWith(`${runsDirectory}${sep}`)) {
+      throw new ApiError(400, "The terms document path is invalid.");
+    }
+    try {
+      body = await readFile(filePath);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+  }
+  if (!body) throw new ApiError(404, "The terms Word document was not found.");
+  response.writeHead(200, {
+    "Content-Type": contentTypeFor(draft.document.fileName),
+    "Content-Length": body.length,
+    "Content-Disposition":
+      `attachment; filename="${draft.document.fileName.replaceAll('"', "")}"`,
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(body);
+}
+
+function governanceResponse(state, policies) {
+  const enrich = (finding) => ({
+    ...finding,
+    regulatoryBasis:
+      policies.policies.find((policy) => policy.policyId === finding.policyId)
+        ?.regulatoryBasis ?? [],
+  });
+  return {
+    ...state,
+    findings: state.findings.map(enrich),
+    openFindings: state.openFindings.map(enrich),
+  };
+}
+
+async function handleGetGovernance(request, response, treatyId) {
+  parseActor(request);
+  validateId(treatyId, "Treaty ID");
+  const { worker, policies } = await getGovernanceRuntime();
+  sendJson(response, 200, governanceResponse(worker.state(treatyId), policies));
+}
+
+async function handleGovernanceEvents(request, response, treatyId) {
+  parseActor(request);
+  validateId(treatyId, "Treaty ID");
+  const { worker, policies } = await getGovernanceRuntime();
+  response.writeHead(200, {
+    "Cache-Control": "no-cache, no-transform",
+    "Content-Type": "text/event-stream",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  const send = (state) => {
+    response.write(
+      `event: governance\ndata: ${JSON.stringify(governanceResponse(state, policies))}\n\n`,
+    );
+  };
+  send(worker.state(treatyId));
+  const unsubscribe = worker.subscribe(treatyId, send);
+  const heartbeat = setInterval(() => response.write(": heartbeat\n\n"), 25_000);
+  request.on("close", () => {
+    clearInterval(heartbeat);
+    unsubscribe();
+  });
+}
+
+async function handleAcknowledgeGovernanceFinding(
+  request,
+  response,
+  treatyId,
+  findingId,
+) {
+  const actor = parseActor(request);
+  const input = await readJsonBody(request);
+  if (typeof input.reason !== "string" || !input.reason.trim()) {
+    throw new ApiError(400, "An acknowledgement reason is required.");
+  }
+  const { worker, policies } = await getGovernanceRuntime();
+  const state = worker.state(treatyId);
+  const finding = state.findings.find((item) => item.findingId === findingId);
+  if (!finding || finding.state !== "OPEN" || finding.severity !== "AMBER") {
+    throw new ApiError(409, "Only an open AMBER finding can be acknowledged.");
+  }
+  await publishGovernanceEvent(
+    createAuditEvent({
+      treatyId,
+      correlationId:
+        state.checkpoint.processedEventIds[0] ?? `${treatyId}:governance`,
+      type:
+        finding.policyId === "GOV-009" && finding.key
+          ? "LowConfidenceAcknowledged"
+          : "GovernanceFindingAcknowledged",
+      actor: governanceActor(actor),
+      payload: {
+        acknowledges:
+          finding.policyId === "GOV-009" && finding.key
+            ? `${finding.policyId}:${finding.key}`
+            : finding.findingId,
+        reason: input.reason.trim(),
+      },
+    }),
+  );
+  sendJson(
+    response,
+    200,
+    governanceResponse(worker.state(treatyId), policies),
+  );
+}
+
+async function handleDownloadGovernanceRecord(request, response, treatyId) {
+  parseActor(request);
+  const { worker } = await getGovernanceRuntime();
+  const record = worker.state(treatyId).governanceRecord;
+  if (!record) throw new ApiError(404, "The governance record is not final yet.");
+  response.writeHead(200, {
+    "Cache-Control": "no-store",
+    "Content-Disposition": `attachment; filename="${treatyId}-governance-record.json"`,
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(`${JSON.stringify(record, null, 2)}\n`);
+}
+
+async function handleGovernancePortfolio(request, response) {
+  const actor = parseActor(request);
+  if (actor.userId !== "usr-model-risk") {
+    throw new ApiError(403, "The Model Risk page requires the ModelRiskOfficer role.");
+  }
+  const { worker, config } = await getGovernanceRuntime();
+  const states = [...worker.engines.keys()].map((treatyId) =>
+    worker.state(treatyId),
+  );
+  const events = [...worker.engines.values()].flatMap((engine) => engine.events);
+  sendJson(response, 200, {
+    ...calculatePortfolioMetrics(states, events, config),
+    treaties: states.map((state) => ({
+      treatyId: state.treatyId,
+      status: state.status,
+      hold: state.hold,
+      openFindings: state.openFindings.length,
+    })),
+    doraIncidents: states.flatMap((state) => state.doraIncidents),
+  });
 }
 
 export class ApiError extends Error {
@@ -2061,6 +3023,82 @@ export async function handleSubmissionApi(request, response, pathname) {
       );
       return true;
     }
+    match = /^\/api\/technical-pricing\/([^/]+)$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetTechnicalPricingResult(request, response, match[1]);
+      return true;
+    }
+    match =
+      /^\/api\/technical-pricing\/([^/]+)\/layers\/([^/]+)\/decision$/.exec(
+        pathname,
+      );
+    if (request.method === "POST" && match) {
+      await handlePricingLayerDecision(
+        request,
+        response,
+        match[1],
+        decodeURIComponent(match[2]),
+      );
+      return true;
+    }
+    match = /^\/api\/terms-drafts\/([^/]+)\/document$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetTermsDocument(request, response, match[1]);
+      return true;
+    }
+    match =
+      /^\/api\/terms-drafts\/([^/]+)\/escalations\/([^/]+)$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleResolveTermsEscalation(
+        request,
+        response,
+        match[1],
+        decodeURIComponent(match[2]),
+      );
+      return true;
+    }
+    match = /^\/api\/terms-drafts\/([^/]+)\/release$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleReleaseTermsDraft(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/terms-drafts\/([^/]+)$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetTermsDraft(request, response, match[1]);
+      return true;
+    }
+    if (request.method === "GET" && pathname === "/api/governance") {
+      await handleGovernancePortfolio(request, response);
+      return true;
+    }
+    match = /^\/api\/governance\/([^/]+)\/events$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGovernanceEvents(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/governance\/([^/]+)\/record$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleDownloadGovernanceRecord(request, response, match[1]);
+      return true;
+    }
+    match =
+      /^\/api\/governance\/([^/]+)\/findings\/([^/]+)\/acknowledge$/.exec(
+        pathname,
+      );
+    if (request.method === "POST" && match) {
+      await handleAcknowledgeGovernanceFinding(
+        request,
+        response,
+        match[1],
+        decodeURIComponent(match[2]),
+      );
+      return true;
+    }
+    match = /^\/api\/governance\/([^/]+)$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetGovernance(request, response, match[1]);
+      return true;
+    }
     return false;
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 500;
@@ -2074,6 +3112,7 @@ export async function handleSubmissionApi(request, response, pathname) {
       ...(error instanceof IntakeConflict
         ? { intakeResult: error.intakeResult }
         : {}),
+      ...(error?.governance ? { governance: error.governance } : {}),
     });
     return true;
   }

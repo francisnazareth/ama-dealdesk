@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import {
+  escalationKey,
+  releaseTermsDraft,
+  resolveTermsEscalation,
+} from "./terms-workflow.mjs";
+
+const library = {
+  clauses: [
+    {
+      clauseId: "CL-EXC-020",
+      version: "2.1",
+      title: "Standard terrorism exclusion",
+      category: "exclusion",
+      status: "approved",
+      standard: true,
+      text: "Approved standard wording.",
+    },
+  ],
+};
+
+function draft() {
+  return {
+    id: "td-TR-1-v1",
+    partitionKey: "TR-1",
+    treatyId: "TR-1",
+    requestId: "TDR-1",
+    correlationId: "corr-1",
+    status: "AWAITING_UNDERWRITER_APPROVAL",
+    draftVersion: "0.1",
+    clauseLibraryVersion: "2026.4",
+    draftingRulesVersion: "2026.4",
+    layers: [
+      {
+        layer: "Layer 1",
+        limit: 50_000_000,
+        slipRateOnLine: 0.18,
+        agreedRateOnLine: 0.225,
+        technicalRateOnLine: 0.2397,
+        agreedToTechnicalRatio: 0.9387,
+        depositPremium: 11_250_000,
+        adjustmentRateOfGnpi: 0.009,
+      },
+    ],
+    premium: {
+      depositPremiumTotal: 11_250_000,
+      slipDepositPremiumTotal: 9_000_000,
+      minimumAndDeposit: 10_125_000,
+      gnpiEstimate: 1_250_000_000,
+    },
+    clauses: [
+      {
+        clauseId: "CL-EXC-021",
+        version: "1.0",
+        source: "slip",
+        title: "Non-standard terrorism exclusion",
+        text: "Broker wording.",
+      },
+    ],
+    escalations: [
+      {
+        rule: "rate_below_technical_authority",
+        layer: "Layer 1",
+        agreed: 0.225,
+        technical: 0.2397,
+        ratio: 0.9387,
+      },
+      {
+        rule: "non_standard_clause",
+        clauseId: "CL-EXC-021",
+        standardAlternative: "CL-EXC-020",
+      },
+    ],
+    approvals: [],
+    automaticActions: [],
+    changesVsSlip: [],
+    auditEvents: [],
+    provenance: { agentVersion: "1.0.0" },
+  };
+}
+
+describe("terms drafting L3 workflow", () => {
+  it("requires a SeniorUnderwriter to approve a rate referral", () => {
+    const value = draft();
+    expect(() =>
+      resolveTermsEscalation({
+        draft: value,
+        escalationKey: escalationKey(value.escalations[0]),
+        input: { action: "APPROVE", reason: "Commercially justified." },
+        actor: {
+          email: "maya.chen@atlas.ch",
+          role: "TreatyUnderwriter",
+        },
+        clauseLibrary: library,
+      }),
+    ).toThrow("SeniorUnderwriter");
+  });
+
+  it("rejects the non-standard clause and creates draft v0.2", () => {
+    const value = draft();
+    const { updated } = resolveTermsEscalation({
+      draft: value,
+      escalationKey: escalationKey(value.escalations[1]),
+      input: {
+        action: "REJECT",
+        reason: "Use the approved house wording.",
+        alternativeClauseId: "CL-EXC-020",
+      },
+      actor: {
+        email: "maya.chen@atlas.ch",
+        role: "TreatyUnderwriter",
+      },
+      clauseLibrary: library,
+      occurredAt: "2026-11-08T12:00:00Z",
+    });
+    expect(updated.draftVersion).toBe("0.2");
+    expect(updated.escalations).toHaveLength(1);
+    expect(updated.clauses.map((clause) => clause.clauseId)).toEqual([
+      "CL-EXC-020",
+    ]);
+  });
+
+  it("blocks release until all escalations resolve", () => {
+    expect(() =>
+      releaseTermsDraft({
+        draft: draft(),
+        actor: { email: "maya.chen@atlas.ch", role: "TreatyUnderwriter" },
+      }),
+    ).toThrow("unresolved");
+    const ready = {
+      ...draft(),
+      status: "READY_FOR_RELEASE",
+      approvals: draft().escalations.map((escalation) => ({
+        kind: "ESCALATION",
+        escalationKey: escalationKey(escalation),
+      })),
+      documentId: "terms.docx",
+      documentHash: "sha256:abc",
+    };
+    const { updated } = releaseTermsDraft({
+      draft: ready,
+      actor: { email: "maya.chen@atlas.ch", role: "TreatyUnderwriter" },
+      occurredAt: "2026-11-08T12:30:00Z",
+    });
+    expect(updated.status).toBe("RELEASED");
+    expect(updated.draftVersion).toBe("0.2");
+  });
+});

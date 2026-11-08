@@ -1,0 +1,99 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "ModelGovernanceRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0"
+      ]
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "resultId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "documentHash": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "agent",
+          "resultId",
+          "version",
+          "hash",
+          "documentId",
+          "documentHash"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "treatyId",
+    "correlationId",
+    "createdAt",
+    "status",
+    "results"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/model-governance-request.schema.json",
+  "title": "ModelGovernanceRequest",
+  "description": "Atlas ModelGovernanceRequest contract for deterministic terms drafting."
+}

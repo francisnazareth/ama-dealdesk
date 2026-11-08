@@ -64,15 +64,38 @@ jobs:
           uv run python -m exposure_reconstruction.cli \
             err-TR-2027-RMV-001-v1 > /dev/null
           test -f "${RUNNER_TEMP}/exposure-reconstruction-runs/reconstruction-TR-2027-RMV-001-intake-v3.json"
+          DATA_PROVIDER=json \
+          uv run python -m technical_pricing.cli price \
+            --request tpr-TR-2027-RMV-001-v1 \
+            --seed ../../../../exposure-reconstruction-data-seed \
+            --seed ../../../../technical-pricing-seed \
+            --out "${RUNNER_TEMP}/technical-pricing-runs" > /dev/null
+          test -f "${RUNNER_TEMP}/technical-pricing-runs/pricing-result-TR-2027-RMV-001-v1.json"
+          DATA_PROVIDER=json \
+          uv run python -m terms_drafting.cli draft-terms \
+            --request tdr-TR-2027-RMV-001-v1 \
+            --seed ../../../../exposure-reconstruction-data-seed \
+            --seed ../../../../terms-drafting-seed \
+            --out "${RUNNER_TEMP}/terms-drafting-runs" > /dev/null
+          test -f "${RUNNER_TEMP}/terms-drafting-runs/td-TR-2027-RMV-001-v1.json"
+          test -f "${RUNNER_TEMP}/terms-drafting-runs/Rheinland Mutual 2027 - Draft Contract Wording.docx"
+          DATA_PROVIDER=json \
+          uv run governance-replay \
+            --events ../../../../model-governance-seed/87_event_stream.jsonl \
+            --seed ../../../../model-governance-seed \
+            --out "${RUNNER_TEMP}/model-governance-runs" > /dev/null
+          test -f "${RUNNER_TEMP}/model-governance-runs/governance_result.json"
 
       - name: Create deployment package
         run: |
           mkdir deploy
-          cp -r contracts dist server server.mjs package.json package-lock.json deploy/
+          cp -r contracts dist server terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
           npm ci --omit=dev --prefix deploy
           test -f deploy/server/submission-api.mjs
           test -f deploy/server/submission-websocket.mjs
           test -f deploy/contracts/versions.json
+          test -f "deploy/terms-drafting-seed/70_terms_drafting_request.json"
+          test -f "deploy/model-governance-seed/85_governance_policies.json"
           node --check deploy/server.mjs
           node --check deploy/server/submission-api.mjs
           node --check deploy/server/submission-websocket.mjs

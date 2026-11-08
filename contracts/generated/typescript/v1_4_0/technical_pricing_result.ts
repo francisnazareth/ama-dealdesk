@@ -1,0 +1,207 @@
+// Generated from schemas/v1.4.0/technical-pricing-result.schema.json. Do not edit.
+export interface TechnicalPricingResult {
+  assumptionsVersion: string;
+  auditEvents: Array<{
+  agentVersion: string;
+  assumptionsVersion: string;
+  correlationId: string;
+  details: {
+  numericGuardFallback?: boolean;
+  layer?: string;
+  action?: string;
+  agreedRateOnLine?: number;
+  decidedBy?: string;
+  reason?: string;
+  termsDraftingRequestId?: string;
+  nextAgent?: string;
+};
+  engineVersion: string;
+  eventId: string;
+  eventType: string;
+  occurredAt: string;
+  requestId: string;
+  treatyId: string;
+  resultId?: string;
+}>;
+  completedAt: string;
+  correlationId: string;
+  createdAt: string;
+  development: {
+  cumulativeToUltimate: Array<number>;
+  incurredAgeToAgeFactors: Array<number>;
+};
+  docType: "TechnicalPricingResult";
+  engineVersion: string;
+  eventsUsed: Array<{
+  accidentYear: number;
+  ageMonths: number | number | number | number | number | number | number | null;
+  cdf: number;
+  event: string;
+  imputed: boolean;
+  indexed: number;
+  ultimate: number;
+}>;
+  exposureAdjustments: Array<{
+  basis: string;
+  factor: number;
+  id: string;
+  vendor: string;
+}>;
+  flags: Array<{
+  adequacyRatio?: number;
+  flag: string;
+  layer?: string;
+  riskAdjustedRateChangePct?: number;
+  rolChangePct?: number;
+  issue?: string;
+  loadPct?: number;
+  accidentYear?: number;
+  layerImpact?: string;
+  base?: string;
+  sensitivity?: string;
+  sensitivity_result?: string;
+}>;
+  id: string;
+  inputRefs: {
+  catModel: {
+  contentHash: string;
+  id: string;
+};
+  lossHistory: {
+  contentHash: string;
+  id: string;
+};
+  priorCatModel: {
+  contentHash: string;
+  id: string;
+};
+  priorTerms: {
+  contentHash: string;
+  id: string;
+};
+  terms: {
+  contentHash: string;
+  id: string;
+};
+};
+  layers: Array<{
+  adequacyRatio: number;
+  attachment: number;
+  capital: {
+  allocatedCapital: number;
+  groundUpLoss: number;
+  layerLoss: number;
+  returnPeriod: number;
+};
+  counterOfferRateOnLine: number | number | null | null;
+  credibilityZ: number;
+  expectedLoss: number;
+  experience: {
+  burningCost: number;
+  eventsHittingLayer: number;
+  recoveries: Array<{
+  accidentYear: number;
+  event: string;
+  recovery: number;
+}>;
+  years: number;
+};
+  exposure: {
+  dataQualityLoadPct: number;
+  elBlendedAdjusted: number;
+  elVendorA: number;
+  elVendorB: number;
+};
+  layer: string;
+  limit: number;
+  lossOnLine: number;
+  proposedPremium: number;
+  proposedRateOnLine: number;
+  recommendation: string;
+  riskLoad: number;
+  technicalPremium: number;
+  technicalRateOnLine: number;
+}>;
+  narrative: string;
+  partitionKey: string;
+  programme: {
+  adequacyRatio: number;
+  proposedPremium: number;
+  technicalPremium: number;
+};
+  provenance: {
+  agentVersion: string;
+  assumptionsVersion: string;
+  engineVersion: string;
+  narrative: {
+  llmDeployment: string;
+  promptVersion: string;
+};
+  timestamps: {
+  completedAt: string;
+  requestedAt: string;
+};
+};
+  rateChangeVsPrior: Array<{
+  currentLossOnLine: number;
+  layer: string;
+  lossOnLineChangePct: number;
+  priorLossOnLine: number;
+  priorRateOnLine: number;
+  proposedRateOnLine: number;
+  riskAdjustedRateChangePct: number;
+  rolChangePct: number;
+  structureChanged: boolean;
+}>;
+  requestId: string;
+  resultId: string;
+  resultVersion: number;
+  schemaVersion: "1.0.0" | "1.1.0" | "1.2.0";
+  sensitivities: Array<{
+  id: string;
+  label: string;
+  programmeAdequacyRatio: number;
+  recommendation: {
+  "Layer 1": string;
+  "Layer 2": string;
+  "Layer 3": string;
+  "Layer 4": string;
+};
+  technicalRateOnLine: {
+  "Layer 1": number;
+  "Layer 2": number;
+  "Layer 3": number;
+  "Layer 4": number;
+};
+}>;
+  status: string;
+  supersedesResultId: null | string | string;
+  treatyId: string;
+  underwriterDecision: null | {
+  status: string;
+  layers: Array<{
+  decisionId: string;
+  layer: string;
+  action: string;
+  agreedRateOnLine: number;
+  reason: string;
+  decidedBy: string;
+  decidedAt: string;
+}>;
+  completedAt: null;
+} | {
+  status: string;
+  layers: Array<{
+  decisionId: string;
+  layer: string;
+  action: string;
+  agreedRateOnLine: number;
+  reason: string;
+  decidedBy: string;
+  decidedAt: string;
+}>;
+  completedAt: string;
+};
+  underwritingYear: number;
+  termsDraftingRequestRef?: string;
+}

@@ -1,0 +1,246 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TermsDraftingRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0"
+      ]
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "submissionId": {
+      "type": "string"
+    },
+    "technicalPricingResultId": {
+      "type": "string"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "treatyTermsRef": {
+      "type": "string"
+    },
+    "clauseLibraryRef": {
+      "type": "string"
+    },
+    "draftingRulesRef": {
+      "type": "string"
+    },
+    "slipClauseReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "slipClauseParameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    "layerDecisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "technicalRateOnLine": {
+            "type": "number"
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "counterOfferRateOnLine": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "underwriterAction": {
+            "type": "string"
+          },
+          "agreedRateOnLine": {
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer",
+          "proposedRateOnLine",
+          "technicalRateOnLine",
+          "recommendation",
+          "counterOfferRateOnLine",
+          "underwriterAction",
+          "agreedRateOnLine",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ]
+      }
+    },
+    "openIssues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "imputedAccidentYears": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "ourProposedWrittenLinePct": {
+      "type": "number"
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "redlineBaseline": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileName",
+        "redlineBaseline",
+        "author"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "assumptionsVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "engineVersion",
+        "assumptionsVersion"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "requestId",
+    "submissionId",
+    "technicalPricingResultId",
+    "correlationId",
+    "createdAt",
+    "treatyTermsRef",
+    "clauseLibraryRef",
+    "draftingRulesRef",
+    "slipClauseReferences",
+    "slipClauseParameters",
+    "layerDecisions",
+    "openIssues",
+    "imputedAccidentYears",
+    "ourProposedWrittenLinePct",
+    "output",
+    "provenance"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/terms-drafting-request.schema.json",
+  "title": "TermsDraftingRequest",
+  "description": "Atlas TermsDraftingRequest contract for deterministic terms drafting."
+}

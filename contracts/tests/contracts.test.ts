@@ -10,7 +10,13 @@ const contractsRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-const versions = ["v1.0.0", "v1.1.0"] as const;
+const versions = [
+  "v1.0.0",
+  "v1.1.0",
+  "v1.2.0",
+  "v1.3.0",
+  "v1.4.0",
+] as const;
 const schemasByVersion = Object.fromEntries(
   versions.map((version) => {
     const schemaRoot = path.join(contractsRoot, "schemas", version);
@@ -95,6 +101,39 @@ describe("versioned contract schemas", () => {
     (name, payload) => {
       const validate = ajv.getSchema(
         `https://atlas.example/contracts/schemas/v1.1.0/${name}.schema.json`,
+      );
+      expect(validate, `missing validator for ${name}`).toBeTypeOf("function");
+      expect(validate?.(payload), JSON.stringify(validate?.errors)).toBe(true);
+    },
+  );
+
+  it.each(Object.entries(examplesByVersion["v1.2.0"]))(
+    "accepts the technical pricing %s payload",
+    (name, payload) => {
+      const validate = ajv.getSchema(
+        `https://atlas.example/contracts/schemas/v1.2.0/${name}.schema.json`,
+      );
+      expect(validate, `missing validator for ${name}`).toBeTypeOf("function");
+      expect(validate?.(payload), JSON.stringify(validate?.errors)).toBe(true);
+    },
+  );
+
+  it.each(Object.entries(examplesByVersion["v1.3.0"]))(
+    "accepts the terms drafting %s payload",
+    (name, payload) => {
+      const validate = ajv.getSchema(
+        `https://atlas.example/contracts/schemas/v1.3.0/${name}.schema.json`,
+      );
+      expect(validate, `missing validator for ${name}`).toBeTypeOf("function");
+      expect(validate?.(payload), JSON.stringify(validate?.errors)).toBe(true);
+    },
+  );
+
+  it.each(Object.entries(examplesByVersion["v1.4.0"]))(
+    "accepts the governance-era %s payload",
+    (name, payload) => {
+      const validate = ajv.getSchema(
+        `https://atlas.example/contracts/schemas/v1.4.0/${name}.schema.json`,
       );
       expect(validate, `missing validator for ${name}`).toBeTypeOf("function");
       expect(validate?.(payload), JSON.stringify(validate?.errors)).toBe(true);

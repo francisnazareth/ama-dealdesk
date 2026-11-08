@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -42,7 +42,33 @@ class TreatyDataRepository(Protocol):
         self, partition_key: str, doc_type: str
     ) -> list[Document]: ...
 
-    def saveDocument(self, document: Mapping[str, Any]) -> Document: ...
+    def saveDocument(
+        self,
+        blob: Mapping[str, Any] | bytes,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> Document: ...
+
+    def getPricingAssumptions(self, version: str) -> Document: ...
+
+    def getTechnicalPricingRequest(self, request_id: str) -> Document: ...
+
+    def savePricingResult(self, result: Mapping[str, Any]) -> Document: ...
+
+    def getClauseLibrary(self, version: str) -> Document: ...
+
+    def getDraftingRules(self, version: str) -> Document: ...
+
+    def getTermsDraftingRequest(self, request_id: str) -> Document: ...
+
+    def saveTermsDraft(self, draft: Mapping[str, Any]) -> Document: ...
+
+    def getGovernancePolicies(self, version: str) -> Document: ...
+
+    def getApprovedRegister(self, version: str) -> Document: ...
+
+    def getGovernanceAgentConfig(self) -> Document: ...
+
+    def saveGovernanceState(self, state: Mapping[str, Any]) -> Document: ...
 
 
 def _project_root() -> Path:
@@ -54,17 +80,26 @@ class JsonFileTreatyDataRepository:
 
     def __init__(
         self,
-        data_seed_dir: str | Path | None = None,
+        data_seed_dir: str | Path | Iterable[str | Path] | None = None,
         data_runs_dir: str | Path | None = None,
         schema_dir: str | Path | None = None,
         *,
         validator: DocumentValidator | None = None,
     ) -> None:
-        self.data_seed_dir = Path(
-            data_seed_dir
-            or os.getenv("DATA_SEED_DIR")
-            or _project_root() / "exposure-reconstruction-data-seed"
-        )
+        configured_seed = data_seed_dir or os.getenv("DATA_SEED_DIR")
+        if configured_seed is None:
+            seed_directories = [
+                _project_root() / "exposure-reconstruction-data-seed",
+                _project_root() / "technical-pricing-seed",
+                _project_root() / "terms-drafting-seed",
+                _project_root() / "model-governance-seed",
+            ]
+        elif isinstance(configured_seed, (str, Path)):
+            seed_directories = [Path(configured_seed)]
+        else:
+            seed_directories = [Path(directory) for directory in configured_seed]
+        self.data_seed_dirs = tuple(seed_directories)
+        self.data_seed_dir = self.data_seed_dirs[0]
         self.data_runs_dir = Path(
             data_runs_dir
             or os.getenv("DATA_RUNS_DIR")
@@ -78,7 +113,8 @@ class JsonFileTreatyDataRepository:
         self._validator = validator or self._build_schema_validator()
         self._by_id: dict[str, Document] = {}
         self._by_partition_doc_type: dict[tuple[str, str], list[str]] = {}
-        self._load_directory(self.data_seed_dir, required=True)
+        for directory in self.data_seed_dirs:
+            self._load_directory(directory, required=True)
         self._load_directory(self.data_runs_dir, required=False)
 
     def _build_schema_validator(self) -> DocumentValidator:
@@ -140,6 +176,36 @@ class JsonFileTreatyDataRepository:
 
         def validate(document: Mapping[str, Any]) -> None:
             doc_type = document.get("docType")
+            pricing_only = {
+                "TechnicalPricingRequest",
+                "PricingAssumptions",
+                "TechnicalPricingResult",
+                "TermsDraftingRequest",
+                "ClauseLibrary",
+                "DraftingRules",
+                "TermsDraft",
+                "GovernancePolicies",
+                "ApprovedRegister",
+                "GovernanceState",
+                "GovernanceRecord",
+            }
+            is_pricing_auxiliary = (
+                doc_type == "AgentConfig"
+                and document.get("agentName")
+                in {
+                    "technical-pricing",
+                    "terms-drafting",
+                    "model-governance",
+                }
+            ) or (
+                doc_type == "TestExpectations"
+                and str(document.get("id", "")).startswith(
+                    ("expected-pricing-", "expected-governance-")
+                )
+            )
+            if doc_type in pricing_only or is_pricing_auxiliary:
+                _validate_pricing_document(document)
+                return
             validator = validators.get(doc_type) if isinstance(doc_type, str) else None
             if validator is None:
                 raise DocumentValidationError(
@@ -169,6 +235,8 @@ class JsonFileTreatyDataRepository:
         if not directory.is_dir():
             raise RepositoryError(f"Data path is not a directory: {directory}")
         for path in sorted(directory.glob("*.json")):
+            if path.name.endswith("_expected_terms_draft.json"):
+                continue
             try:
                 document = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as error:
@@ -256,8 +324,146 @@ class JsonFileTreatyDataRepository:
     ) -> list[Document]:
         return self.find_by_partition_and_doc_type(partition_key, doc_type)
 
-    def saveDocument(self, document: Mapping[str, Any]) -> Document:
-        return self.save(document)
+    def saveDocument(
+        self,
+        blob: Mapping[str, Any] | bytes,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> Document:
+        if isinstance(blob, Mapping):
+            if metadata is not None:
+                raise DocumentValidationError(
+                    "JSON document metadata must be part of the document"
+                )
+            return self.save(blob)
+        if metadata is None:
+            raise DocumentValidationError("Binary document requires metadata")
+        document = deepcopy(dict(metadata))
+        document_id = document.get("id")
+        file_name = document.get("fileName")
+        if not isinstance(document_id, str) or not document_id:
+            raise DocumentValidationError(
+                "Binary document metadata requires a non-empty id"
+            )
+        if not isinstance(file_name, str) or not file_name:
+            raise DocumentValidationError(
+                "Binary document metadata requires a non-empty fileName"
+            )
+        from hashlib import sha256
+
+        digest = f"sha256:{sha256(blob).hexdigest()}"
+        if document.get("contentHash") not in (None, digest):
+            raise DocumentValidationError("Binary document hash mismatch")
+        self.data_runs_dir.mkdir(parents=True, exist_ok=True)
+        if Path(file_name).name != file_name:
+            raise DocumentValidationError(
+                "Binary document fileName must not contain a path"
+            )
+        target = self.data_runs_dir / file_name
+        temporary = target.with_suffix(target.suffix + ".new")
+        if target.exists() and target.read_bytes() != blob:
+            raise RepositoryError(
+                f"Refusing to overwrite non-identical binary document: "
+                f"{document_id}"
+            )
+        temporary.write_bytes(blob)
+        temporary.replace(target)
+        document.update(
+            contentHash=digest,
+            sizeBytes=len(blob),
+            path=str(target),
+        )
+        return document
+
+    def getPricingAssumptions(self, version: str) -> Document:
+        matches = [
+            document
+            for document in self._by_id.values()
+            if document.get("docType") == "PricingAssumptions"
+            and document.get("version") == version
+        ]
+        if len(matches) != 1:
+            raise DocumentNotFoundError(
+                f"Expected one PricingAssumptions version {version!r}, "
+                f"found {len(matches)}"
+            )
+        return deepcopy(matches[0])
+
+    def getTechnicalPricingRequest(self, request_id: str) -> Document:
+        document = self.get_by_id(request_id)
+        if document.get("docType") != "TechnicalPricingRequest":
+            raise DocumentNotFoundError(
+                f"{request_id} is not a TechnicalPricingRequest"
+            )
+        return document
+
+    def savePricingResult(self, result: Mapping[str, Any]) -> Document:
+        if result.get("docType") != "TechnicalPricingResult":
+            raise DocumentValidationError(
+                "savePricingResult requires a TechnicalPricingResult"
+            )
+        return self.save(result)
+
+    def getClauseLibrary(self, version: str) -> Document:
+        return self._get_versioned("ClauseLibrary", version)
+
+    def getDraftingRules(self, version: str) -> Document:
+        return self._get_versioned("DraftingRules", version)
+
+    def getTermsDraftingRequest(self, request_id: str) -> Document:
+        document = self.get_by_id(request_id)
+        if document.get("docType") != "TermsDraftingRequest":
+            raise DocumentNotFoundError(
+                f"{request_id} is not a TermsDraftingRequest"
+            )
+        return document
+
+    def saveTermsDraft(self, draft: Mapping[str, Any]) -> Document:
+        if draft.get("docType") != "TermsDraft":
+            raise DocumentValidationError(
+                "saveTermsDraft requires a TermsDraft"
+            )
+        return self.save(draft)
+
+    def getGovernancePolicies(self, version: str) -> Document:
+        return self._get_versioned("GovernancePolicies", version)
+
+    def getApprovedRegister(self, version: str) -> Document:
+        return self._get_versioned("ApprovedRegister", version)
+
+    def getGovernanceAgentConfig(self) -> Document:
+        matches = [
+            document
+            for document in self._by_id.values()
+            if document.get("docType") == "AgentConfig"
+            and document.get("agentName") == "model-governance"
+        ]
+        if len(matches) != 1:
+            raise DocumentNotFoundError(
+                "Expected one model-governance AgentConfig, "
+                f"found {len(matches)}"
+            )
+        return deepcopy(matches[0])
+
+    def saveGovernanceState(self, state: Mapping[str, Any]) -> Document:
+        if state.get("docType") not in {"GovernanceState", "GovernanceRecord"}:
+            raise DocumentValidationError(
+                "saveGovernanceState requires GovernanceState or GovernanceRecord"
+            )
+        return self.save(state)
+
+    def _get_versioned(self, doc_type: str, version: str) -> Document:
+        matches = [
+            document
+            for document in self._by_id.values()
+            if document.get("docType") == doc_type
+            and document.get("version") == version
+        ]
+        if len(matches) != 1:
+            raise DocumentNotFoundError(
+                f"Expected one {doc_type} version {version!r}, "
+                f"found {len(matches)}"
+            )
+        return deepcopy(matches[0])
 
 
 class CosmosTreatyDataRepository:
@@ -285,8 +491,47 @@ class CosmosTreatyDataRepository:
     ) -> list[Document]:
         return self.find_by_partition_and_doc_type(partition_key, doc_type)
 
-    def saveDocument(self, document: Mapping[str, Any]) -> Document:
-        return self.save(document)
+    def saveDocument(
+        self,
+        blob: Mapping[str, Any] | bytes,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> Document:
+        if isinstance(blob, Mapping) and metadata is None:
+            return self.save(blob)
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getPricingAssumptions(self, version: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getTechnicalPricingRequest(self, request_id: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def savePricingResult(self, result: Mapping[str, Any]) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getClauseLibrary(self, version: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getDraftingRules(self, version: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getTermsDraftingRequest(self, request_id: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def saveTermsDraft(self, draft: Mapping[str, Any]) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getGovernancePolicies(self, version: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getApprovedRegister(self, version: str) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def getGovernanceAgentConfig(self) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
+
+    def saveGovernanceState(self, state: Mapping[str, Any]) -> Document:
+        raise NotImplementedError("Cosmos repository is not implemented")
 
 
 def create_repository(
@@ -313,3 +558,27 @@ def _safe_filename(value: str) -> str:
     if not safe:
         raise RepositoryError("Document id cannot be used as a filename")
     return safe[:180]
+
+
+def _validate_pricing_document(document: Mapping[str, Any]) -> None:
+    required = {"id", "docType", "partitionKey"}
+    missing = required - set(document)
+    if missing:
+        raise DocumentValidationError(
+            f"{document.get('docType')} missing required fields: {sorted(missing)}"
+        )
+    doc_type = document["docType"]
+    type_required = {
+        "TechnicalPricingRequest": {
+            "requestId", "treatyId", "createdAt", "pricingAssumptionsRef",
+        },
+        "PricingAssumptions": {"version", "approvedBy", "effectiveFrom"},
+        "TechnicalPricingResult": {
+            "resultId", "resultVersion", "requestId", "status",
+        },
+    }.get(str(doc_type), set())
+    missing = type_required - set(document)
+    if missing:
+        raise DocumentValidationError(
+            f"{doc_type} missing required fields: {sorted(missing)}"
+        )

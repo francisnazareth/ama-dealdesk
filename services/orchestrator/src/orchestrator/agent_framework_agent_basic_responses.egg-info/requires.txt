@@ -1,0 +1,9 @@
+agent-framework-foundry
+agent-framework-foundry-hosting>=1.0.0b260813
+azure-identity>=1.25.1
+azure-monitor-opentelemetry>=1.8.11
+azure-servicebus>=7.14.3
+azure-storage-blob>=12.27.1
+debugpy
+jsonschema>=4.26.0
+python-docx==1.2.0

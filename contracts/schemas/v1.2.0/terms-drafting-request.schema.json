@@ -1,0 +1,129 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TermsDraftingRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0"
+      ]
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "technicalPricingResultRef": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "agreedRateOnLine": {
+            "type": "number"
+          },
+          "technicalRateOnLine": {
+            "type": "number"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "deviationFromTechnical": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer",
+          "action",
+          "agreedRateOnLine",
+          "technicalRateOnLine",
+          "proposedRateOnLine",
+          "deviationFromTechnical",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ]
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "assumptionsVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "engineVersion",
+        "assumptionsVersion"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "requestId",
+    "treatyId",
+    "correlationId",
+    "technicalPricingResultRef",
+    "createdAt",
+    "status",
+    "layers",
+    "provenance"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/terms-drafting-request.schema.json",
+  "title": "TermsDraftingRequest",
+  "description": "Atlas TermsDraftingRequest contract for deterministic technical pricing."
+}

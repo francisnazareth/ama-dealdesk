@@ -1,0 +1,152 @@
+export type PricingRecommendation =
+  | "ACCEPT"
+  | "ACCEPT_WITH_NOTE"
+  | "COUNTER_OFFER";
+
+export type PricingLayerAction =
+  | "ACCEPT_RECOMMENDATION"
+  | "EDIT"
+  | "REJECT";
+
+export interface PricingRecovery {
+  event: string;
+  accidentYear: number;
+  recovery: number;
+}
+
+export interface PricingLayer {
+  layer: string;
+  limit: number;
+  attachment: number;
+  exposure: {
+    elVendorA: number;
+    elVendorB: number;
+    elBlendedAdjusted: number;
+    dataQualityLoadPct: number;
+  };
+  experience: {
+    years: number;
+    eventsHittingLayer: number;
+    recoveries: PricingRecovery[];
+    burningCost: number;
+  };
+  credibilityZ: number;
+  expectedLoss: number;
+  lossOnLine: number;
+  capital: {
+    returnPeriod: number;
+    groundUpLoss: number;
+    layerLoss: number;
+    allocatedCapital: number;
+  };
+  riskLoad: number;
+  technicalPremium: number;
+  technicalRateOnLine: number;
+  proposedRateOnLine: number;
+  proposedPremium: number;
+  adequacyRatio: number;
+  recommendation: PricingRecommendation;
+  counterOfferRateOnLine: number | null;
+}
+
+export interface PricingLayerDecision {
+  decisionId: string;
+  layer: string;
+  action: PricingLayerAction;
+  agreedRateOnLine: number | null;
+  reason: string;
+  decidedBy: string;
+  decidedAt: string;
+}
+
+export interface TechnicalPricingResult {
+  id: string;
+  docType: "TechnicalPricingResult";
+  partitionKey: string;
+  resultId: string;
+  resultVersion: number;
+  treatyId: string;
+  requestId: string;
+  correlationId: string;
+  status: "PRICED" | "BLOCKED_PRECONDITION" | "ERROR";
+  blockedReasons?: string[];
+  engineVersion: string;
+  assumptionsVersion: string;
+  inputRefs: Record<string, { id: string; contentHash: string }>;
+  development: {
+    incurredAgeToAgeFactors: number[];
+    cumulativeToUltimate: number[];
+  };
+  eventsUsed: Array<{
+    event: string;
+    accidentYear: number;
+    indexed: number;
+    ageMonths: number | null;
+    cdf: number;
+    ultimate: number;
+    imputed: boolean;
+  }>;
+  exposureAdjustments: Array<{
+    id: string;
+    vendor: string;
+    factor: number;
+    basis: string;
+  }>;
+  layers: PricingLayer[];
+  programme: {
+    technicalPremium: number;
+    proposedPremium: number;
+    adequacyRatio: number;
+  };
+  rateChangeVsPrior: Array<{
+    layer: string;
+    priorRateOnLine: number;
+    proposedRateOnLine: number;
+    rolChangePct: number;
+    priorLossOnLine: number;
+    currentLossOnLine: number;
+    lossOnLineChangePct: number;
+    riskAdjustedRateChangePct: number;
+    structureChanged: boolean;
+  }>;
+  sensitivities: Array<{
+    id: string;
+    label: string;
+    technicalRateOnLine: Record<string, number>;
+    recommendation: Record<string, PricingRecommendation>;
+    programmeAdequacyRatio: number;
+  }>;
+  flags: Array<Record<string, unknown> & { flag: string; layer?: string }>;
+  narrative: string;
+  underwriterDecision: {
+    status: "IN_PROGRESS" | "COMPLETE";
+    layers: PricingLayerDecision[];
+    completedAt: string | null;
+  } | null;
+  auditEvents: Array<{
+    eventId: string;
+    eventType: string;
+    occurredAt: string;
+    correlationId: string;
+    treatyId: string;
+    requestId: string;
+    resultId: string;
+    engineVersion: string;
+    assumptionsVersion: string;
+    details: Record<string, unknown>;
+  }>;
+  provenance: {
+    agentVersion: string;
+    engineVersion: string;
+    assumptionsVersion: string;
+    narrative: {
+      llmDeployment: string;
+      promptVersion: string;
+    };
+    timestamps: {
+      requestedAt: string;
+      completedAt: string;
+    };
+  };
+  termsDraftingRequestRef?: string | null;
+}

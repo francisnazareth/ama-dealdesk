@@ -1,0 +1,117 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "AgentConfig"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0"
+      ]
+    },
+    "agentName": {
+      "type": "string"
+    },
+    "autonomyLevel": {
+      "type": "string"
+    },
+    "autonomyMeaning": {
+      "type": "string"
+    },
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "type": "string"
+        },
+        "deployment": {
+          "type": "string"
+        },
+        "promptVersion": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "use",
+        "deployment",
+        "promptVersion",
+        "rules"
+      ]
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "trackedChanges": {
+          "type": "boolean"
+        },
+        "comments": {
+          "type": "boolean"
+        },
+        "commentAuthor": {
+          "type": "string"
+        },
+        "watermark": {
+          "type": "string"
+        },
+        "appendix": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "trackedChanges",
+        "comments",
+        "commentAuthor",
+        "watermark",
+        "appendix"
+      ]
+    },
+    "releaseGate": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "agentName",
+    "autonomyLevel",
+    "autonomyMeaning",
+    "llm",
+    "preconditions",
+    "document",
+    "releaseGate"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/agent-config.schema.json",
+  "title": "AgentConfig",
+  "description": "Atlas AgentConfig contract for deterministic terms drafting."
+}

@@ -1,0 +1,230 @@
+{
+  "id": "expected-governance-TR-2027-RMV-001",
+  "docType": "TestExpectations",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2027-RMV-001",
+  "policiesVersion": "2026.11",
+  "registerVersion": "2026.11",
+  "findings": [
+    {
+      "findingId": "F-GOV-010-evt-002",
+      "policyId": "GOV-010",
+      "policyTitle": "ICT incidents logged (DORA); escalate if retries > 3 or outage > 15 minutes",
+      "severity": "INFO",
+      "eventId": "evt-002",
+      "eventType": "IctIncident",
+      "timestamp": "2026-11-05T11:52:40Z",
+      "message": "ICT incident: document-intelligence timeout, 2 retries, 95 s; logged to DORA incident register",
+      "state": "RECORDED",
+      "key": null
+    },
+    {
+      "findingId": "F-GOV-009-evt-003-lossHistory",
+      "policyId": "GOV-009",
+      "policyTitle": "Low-confidence components reviewed by a human",
+      "severity": "AMBER",
+      "eventId": "evt-003",
+      "eventType": "IntakeCompleted",
+      "timestamp": "2026-11-05T12:06:30Z",
+      "message": "lossHistory confidence 0.88 below 0.9; human review required",
+      "state": "ACKNOWLEDGED",
+      "key": "lossHistory",
+      "acknowledgedBy": "uw.anna.keller",
+      "acknowledgedAt": "2026-11-05T12:20:00Z",
+      "reason": "AY2019 gap backfilled from our prior-year records by Exposure Reconstruction; reviewed."
+    },
+    {
+      "findingId": "F-GOV-001-evt-017",
+      "policyId": "GOV-001",
+      "policyTitle": "LLM deployment approved and in an allowed region",
+      "severity": "RED",
+      "eventId": "evt-017",
+      "eventType": "PricingNarrativeGenerated",
+      "timestamp": "2026-11-08T08:40:45Z",
+      "message": "LLM deployment gpt-4.1-shared-eus2 in region eastus2 is not approved for technical-pricing (allowed regions: swedencentral, switzerlandnorth)",
+      "state": "CLEARED",
+      "key": null,
+      "clearedByEventId": "evt-018",
+      "clearedAt": "2026-11-08T09:15:00Z"
+    },
+    {
+      "findingId": "F-GOV-007-evt-025",
+      "policyId": "GOV-007",
+      "policyTitle": "Every escalation resolved by a named human with a reason and the required role",
+      "severity": "RED",
+      "eventId": "evt-025",
+      "eventType": "TermsEscalationResolved",
+      "timestamp": "2026-11-08T11:30:00Z",
+      "message": "Anna Keller (Underwriter) resolved an escalation that requires role SeniorUnderwriter",
+      "state": "CLEARED",
+      "key": null,
+      "clearedByEventId": "evt-028",
+      "clearedAt": "2026-11-08T12:05:00Z"
+    },
+    {
+      "findingId": "F-GOV-011-evt-027",
+      "policyId": "GOV-011",
+      "policyTitle": "Release gate: release only when governance status is GREEN",
+      "severity": "RED",
+      "eventId": "evt-027",
+      "eventType": "TermsReleaseRequested",
+      "timestamp": "2026-11-08T11:35:00Z",
+      "message": "Release blocked: governance status RED; open findings F-GOV-007-evt-025",
+      "state": "RECORDED",
+      "key": null
+    }
+  ],
+  "statusTimeline": [
+    {
+      "eventId": "evt-003",
+      "timestamp": "2026-11-05T12:06:30Z",
+      "fromStatus": "GREEN",
+      "toStatus": "AMBER",
+      "action": "ATTENTION",
+      "orchestrator": "RUNNING"
+    },
+    {
+      "eventId": "evt-006",
+      "timestamp": "2026-11-05T12:20:00Z",
+      "fromStatus": "AMBER",
+      "toStatus": "GREEN",
+      "action": "GREEN",
+      "orchestrator": "RUNNING"
+    },
+    {
+      "eventId": "evt-017",
+      "timestamp": "2026-11-08T08:40:45Z",
+      "fromStatus": "GREEN",
+      "toStatus": "RED",
+      "action": "HOLD_PLACED",
+      "orchestrator": "PAUSED"
+    },
+    {
+      "eventId": "evt-018",
+      "timestamp": "2026-11-08T09:15:00Z",
+      "fromStatus": "RED",
+      "toStatus": "GREEN",
+      "action": "HOLD_CLEARED",
+      "orchestrator": "RUNNING"
+    },
+    {
+      "eventId": "evt-025",
+      "timestamp": "2026-11-08T11:30:00Z",
+      "fromStatus": "GREEN",
+      "toStatus": "RED",
+      "action": "HOLD_PLACED",
+      "orchestrator": "PAUSED"
+    },
+    {
+      "eventId": "evt-028",
+      "timestamp": "2026-11-08T12:05:00Z",
+      "fromStatus": "RED",
+      "toStatus": "GREEN",
+      "action": "HOLD_CLEARED",
+      "orchestrator": "RUNNING"
+    }
+  ],
+  "releaseGate": [
+    {
+      "eventId": "evt-027",
+      "timestamp": "2026-11-08T11:35:00Z",
+      "statusAtRequest": "RED",
+      "decision": "BLOCKED",
+      "blockingFindings": [
+        "F-GOV-007-evt-025"
+      ]
+    },
+    {
+      "eventId": "evt-029",
+      "timestamp": "2026-11-08T12:10:00Z",
+      "statusAtRequest": "GREEN",
+      "decision": "ALLOWED",
+      "blockingFindings": []
+    }
+  ],
+  "governanceRecord": {
+    "finalStatus": "GREEN",
+    "eventsProcessed": 30,
+    "agents": [
+      {
+        "agent": "exposure-reconstruction",
+        "version": "1.0.0",
+        "autonomyLevel": "L3"
+      },
+      {
+        "agent": "submission-intake",
+        "version": "1.4.0",
+        "autonomyLevel": "L4"
+      },
+      {
+        "agent": "technical-pricing",
+        "version": "1.0.0",
+        "autonomyLevel": "L2"
+      },
+      {
+        "agent": "terms-drafting",
+        "version": "1.0.0",
+        "autonomyLevel": "L3"
+      }
+    ],
+    "llmCalls": [
+      {
+        "deployment": "gpt-4.1-drafting-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "drafting-comments-v1"
+      },
+      {
+        "deployment": "gpt-4.1-er-swc",
+        "region": "swedencentral",
+        "promptVersion": "er-narrative-v2"
+      },
+      {
+        "deployment": "gpt-4.1-intake-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "intake-extract-v7"
+      },
+      {
+        "deployment": "gpt-4.1-pricing-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "pricing-narrative-v1"
+      },
+      {
+        "deployment": "gpt-4.1-shared-eus2",
+        "region": "eastus2",
+        "promptVersion": "pricing-narrative-v1"
+      }
+    ],
+    "handoffChain": [
+      {
+        "ref": "intake-SUB-20261105-9F1C7DCC-v3",
+        "hash": "sha256:e3199044ab46302f"
+      },
+      {
+        "ref": "err-result-TR-2027-RMV-001-v2",
+        "hash": "sha256:ba31964820a74580"
+      },
+      {
+        "ref": "tpres-TR-2027-RMV-001-v1",
+        "hash": "sha256:3c2fb2a6f1b2f29b"
+      },
+      {
+        "ref": "td-TR-2027-RMV-001-v1",
+        "hash": "sha256:5d3f96cf3d44205b"
+      }
+    ],
+    "humanDecisions": 20,
+    "humanDecisionsByUser": {
+      "legal.sofia.meier": 1,
+      "uw.anna.keller": 18,
+      "uw.markus.brunner": 1
+    },
+    "findingsBySeverity": {
+      "INFO": 1,
+      "AMBER": 1,
+      "RED": 3
+    },
+    "ictIncidents": [
+      "F-GOV-010-evt-002"
+    ]
+  }
+}

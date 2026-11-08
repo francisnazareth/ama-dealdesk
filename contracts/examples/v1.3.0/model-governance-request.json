@@ -1,0 +1,28 @@
+{
+  "id": "model-governance-TR-2027-RMV-001-0.1",
+  "docType": "ModelGovernanceRequest",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "schemaVersion": "1.0.0",
+  "treatyId": "TR-2027-RMV-001",
+  "correlationId": "corr-7d2a1c94",
+  "createdAt": "2026-11-08T12:30:00Z",
+  "status": "PENDING",
+  "results": [
+    {
+      "agent": "submission-intake",
+      "resultId": "intake-result-example",
+      "version": "1.0.0",
+      "hash": "sha256:example-intake",
+      "documentId": null,
+      "documentHash": null
+    },
+    {
+      "agent": "terms-drafting",
+      "resultId": "td-TR-2027-RMV-001-v1",
+      "version": "0.1",
+      "hash": "sha256:example-terms",
+      "documentId": "terms-doc-TR-2027-RMV-001-v1",
+      "documentHash": "sha256:1abb6e37972cf310c93d7033df87e8b5bb254ebe3407c048c5d1a984d92ddd5d"
+    }
+  ]
+}

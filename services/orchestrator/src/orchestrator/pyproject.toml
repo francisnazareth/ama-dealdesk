@@ -12,6 +12,23 @@ dependencies = [
     "azure-storage-blob>=12.27.1",
     "debugpy",
     "jsonschema>=4.26.0",
+    "python-docx==1.2.0",
+]
+
+[project.scripts]
+governance-replay = "model_governance.cli:main"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = [
+    "exposure_reconstruction*",
+    "model_governance*",
+    "technical_pricing*",
+    "terms_drafting*",
 ]
 
 [dependency-groups]

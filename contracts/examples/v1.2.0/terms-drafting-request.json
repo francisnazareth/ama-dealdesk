@@ -1,0 +1,64 @@
+{
+  "id": "terms-drafting-TR-2027-RMV-001-pricing-v5",
+  "docType": "TermsDraftingRequest",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "schemaVersion": "1.0.0",
+  "requestId": "terms-drafting-TR-2027-RMV-001-pricing-v5",
+  "treatyId": "TR-2027-RMV-001",
+  "correlationId": "corr-7d2a1c94",
+  "technicalPricingResultRef": "pricing-result-TR-2027-RMV-001-v1-decision-v5",
+  "createdAt": "2026-11-08T08:40:00Z",
+  "status": "PENDING_IMPLEMENTATION",
+  "layers": [
+    {
+      "layer": "Layer 1",
+      "action": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.24,
+      "technicalRateOnLine": 0.2397,
+      "proposedRateOnLine": 0.18,
+      "deviationFromTechnical": 0.0012515644555695093,
+      "reason": "Synthetic contract example.",
+      "decidedBy": "maya.chen@atlas.ch",
+      "decidedAt": "2026-11-08T08:40:00Z"
+    },
+    {
+      "layer": "Layer 2",
+      "action": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.1075,
+      "technicalRateOnLine": 0.1056,
+      "proposedRateOnLine": 0.095,
+      "deviationFromTechnical": 0.01799242424242431,
+      "reason": "Synthetic contract example.",
+      "decidedBy": "maya.chen@atlas.ch",
+      "decidedAt": "2026-11-08T08:40:00Z"
+    },
+    {
+      "layer": "Layer 3",
+      "action": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.05,
+      "technicalRateOnLine": 0.0504,
+      "proposedRateOnLine": 0.05,
+      "deviationFromTechnical": -0.007936507936507908,
+      "reason": "Synthetic contract example.",
+      "decidedBy": "maya.chen@atlas.ch",
+      "decidedAt": "2026-11-08T08:40:00Z"
+    },
+    {
+      "layer": "Layer 4",
+      "action": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.026,
+      "technicalRateOnLine": 0.0223,
+      "proposedRateOnLine": 0.026,
+      "deviationFromTechnical": 0.1659192825112108,
+      "reason": "Synthetic contract example.",
+      "decidedBy": "maya.chen@atlas.ch",
+      "decidedAt": "2026-11-08T08:40:00Z"
+    }
+  ],
+  "provenance": {
+    "agentName": "technical-pricing",
+    "agentVersion": "1.0.0",
+    "engineVersion": "1.0.0",
+    "assumptionsVersion": "2027.1"
+  }
+}

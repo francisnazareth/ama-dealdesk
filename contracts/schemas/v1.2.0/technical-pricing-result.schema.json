@@ -1,0 +1,932 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assumptionsVersion": {
+      "type": "string"
+    },
+    "auditEvents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agentVersion": {
+            "type": "string"
+          },
+          "assumptionsVersion": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "numericGuardFallback": {
+                "type": "boolean"
+              },
+              "layer": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "agreedRateOnLine": {
+                "type": "number"
+              },
+              "decidedBy": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "termsDraftingRequestId": {
+                "type": "string"
+              },
+              "nextAgent": {
+                "type": "string"
+              }
+            }
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "treatyId": {
+            "type": "string"
+          },
+          "resultId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentVersion",
+          "assumptionsVersion",
+          "correlationId",
+          "details",
+          "engineVersion",
+          "eventId",
+          "eventType",
+          "occurredAt",
+          "requestId",
+          "treatyId"
+        ]
+      }
+    },
+    "completedAt": {
+      "type": "string"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "development": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cumulativeToUltimate": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "incurredAgeToAgeFactors": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "cumulativeToUltimate",
+        "incurredAgeToAgeFactors"
+      ]
+    },
+    "docType": {
+      "const": "TechnicalPricingResult"
+    },
+    "engineVersion": {
+      "type": "string"
+    },
+    "eventsUsed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accidentYear": {
+            "type": "integer"
+          },
+          "ageMonths": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cdf": {
+            "type": "number"
+          },
+          "event": {
+            "type": "string"
+          },
+          "imputed": {
+            "type": "boolean"
+          },
+          "indexed": {
+            "type": "integer"
+          },
+          "ultimate": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accidentYear",
+          "ageMonths",
+          "cdf",
+          "event",
+          "imputed",
+          "indexed",
+          "ultimate"
+        ]
+      }
+    },
+    "exposureAdjustments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "factor": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "factor",
+          "id",
+          "vendor"
+        ]
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adequacyRatio": {
+            "type": "number"
+          },
+          "flag": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "riskAdjustedRateChangePct": {
+            "type": "number"
+          },
+          "rolChangePct": {
+            "type": "number"
+          },
+          "issue": {
+            "type": "string"
+          },
+          "loadPct": {
+            "type": "number"
+          },
+          "accidentYear": {
+            "type": "integer"
+          },
+          "layerImpact": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "sensitivity": {
+            "type": "string"
+          },
+          "sensitivity_result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "flag"
+        ]
+      }
+    },
+    "id": {
+      "type": "string"
+    },
+    "inputRefs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "catModel": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contentHash": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "contentHash",
+            "id"
+          ]
+        },
+        "lossHistory": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contentHash": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "contentHash",
+            "id"
+          ]
+        },
+        "priorCatModel": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contentHash": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "contentHash",
+            "id"
+          ]
+        },
+        "priorTerms": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contentHash": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "contentHash",
+            "id"
+          ]
+        },
+        "terms": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contentHash": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "contentHash",
+            "id"
+          ]
+        }
+      },
+      "required": [
+        "catModel",
+        "lossHistory",
+        "priorCatModel",
+        "priorTerms",
+        "terms"
+      ]
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adequacyRatio": {
+            "type": "number"
+          },
+          "attachment": {
+            "type": "integer"
+          },
+          "capital": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "allocatedCapital": {
+                "type": "integer"
+              },
+              "groundUpLoss": {
+                "type": "integer"
+              },
+              "layerLoss": {
+                "type": "integer"
+              },
+              "returnPeriod": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "allocatedCapital",
+              "groundUpLoss",
+              "layerLoss",
+              "returnPeriod"
+            ]
+          },
+          "counterOfferRateOnLine": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credibilityZ": {
+            "type": "number"
+          },
+          "expectedLoss": {
+            "type": "integer"
+          },
+          "experience": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "burningCost": {
+                "type": "integer"
+              },
+              "eventsHittingLayer": {
+                "type": "integer"
+              },
+              "recoveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "accidentYear": {
+                      "type": "integer"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "recovery": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "accidentYear",
+                    "event",
+                    "recovery"
+                  ]
+                }
+              },
+              "years": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "burningCost",
+              "eventsHittingLayer",
+              "recoveries",
+              "years"
+            ]
+          },
+          "exposure": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "dataQualityLoadPct": {
+                "type": "number"
+              },
+              "elBlendedAdjusted": {
+                "type": "integer"
+              },
+              "elVendorA": {
+                "type": "integer"
+              },
+              "elVendorB": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "dataQualityLoadPct",
+              "elBlendedAdjusted",
+              "elVendorA",
+              "elVendorB"
+            ]
+          },
+          "layer": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "lossOnLine": {
+            "type": "number"
+          },
+          "proposedPremium": {
+            "type": "integer"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "riskLoad": {
+            "type": "integer"
+          },
+          "technicalPremium": {
+            "type": "integer"
+          },
+          "technicalRateOnLine": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "adequacyRatio",
+          "attachment",
+          "capital",
+          "counterOfferRateOnLine",
+          "credibilityZ",
+          "expectedLoss",
+          "experience",
+          "exposure",
+          "layer",
+          "limit",
+          "lossOnLine",
+          "proposedPremium",
+          "proposedRateOnLine",
+          "recommendation",
+          "riskLoad",
+          "technicalPremium",
+          "technicalRateOnLine"
+        ]
+      }
+    },
+    "narrative": {
+      "type": "string"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "programme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adequacyRatio": {
+          "type": "number"
+        },
+        "proposedPremium": {
+          "type": "integer"
+        },
+        "technicalPremium": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "adequacyRatio",
+        "proposedPremium",
+        "technicalPremium"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentVersion": {
+          "type": "string"
+        },
+        "assumptionsVersion": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "narrative": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "llmDeployment": {
+              "type": "string"
+            },
+            "promptVersion": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "llmDeployment",
+            "promptVersion"
+          ]
+        },
+        "timestamps": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "completedAt": {
+              "type": "string"
+            },
+            "requestedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "completedAt",
+            "requestedAt"
+          ]
+        }
+      },
+      "required": [
+        "agentVersion",
+        "assumptionsVersion",
+        "engineVersion",
+        "narrative",
+        "timestamps"
+      ]
+    },
+    "rateChangeVsPrior": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currentLossOnLine": {
+            "type": "number"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "lossOnLineChangePct": {
+            "type": "number"
+          },
+          "priorLossOnLine": {
+            "type": "number"
+          },
+          "priorRateOnLine": {
+            "type": "number"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "riskAdjustedRateChangePct": {
+            "type": "number"
+          },
+          "rolChangePct": {
+            "type": "number"
+          },
+          "structureChanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "currentLossOnLine",
+          "layer",
+          "lossOnLineChangePct",
+          "priorLossOnLine",
+          "priorRateOnLine",
+          "proposedRateOnLine",
+          "riskAdjustedRateChangePct",
+          "rolChangePct",
+          "structureChanged"
+        ]
+      }
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "resultId": {
+      "type": "string"
+    },
+    "resultVersion": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0"
+      ]
+    },
+    "sensitivities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "programmeAdequacyRatio": {
+            "type": "number"
+          },
+          "recommendation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "Layer 1": {
+                "type": "string"
+              },
+              "Layer 2": {
+                "type": "string"
+              },
+              "Layer 3": {
+                "type": "string"
+              },
+              "Layer 4": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "Layer 1",
+              "Layer 2",
+              "Layer 3",
+              "Layer 4"
+            ]
+          },
+          "technicalRateOnLine": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "Layer 1": {
+                "type": "number"
+              },
+              "Layer 2": {
+                "type": "number"
+              },
+              "Layer 3": {
+                "type": "number"
+              },
+              "Layer 4": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "Layer 1",
+              "Layer 2",
+              "Layer 3",
+              "Layer 4"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "programmeAdequacyRatio",
+          "recommendation",
+          "technicalRateOnLine"
+        ]
+      }
+    },
+    "status": {
+      "type": "string"
+    },
+    "supersedesResultId": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwriterDecision": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "layers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "decisionId": {
+                    "type": "string"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "agreedRateOnLine": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "decidedBy": {
+                    "type": "string"
+                  },
+                  "decidedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decisionId",
+                  "layer",
+                  "action",
+                  "agreedRateOnLine",
+                  "reason",
+                  "decidedBy",
+                  "decidedAt"
+                ]
+              }
+            },
+            "completedAt": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "status",
+            "layers",
+            "completedAt"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "layers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "decisionId": {
+                    "type": "string"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "agreedRateOnLine": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "decidedBy": {
+                    "type": "string"
+                  },
+                  "decidedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decisionId",
+                  "layer",
+                  "action",
+                  "agreedRateOnLine",
+                  "reason",
+                  "decidedBy",
+                  "decidedAt"
+                ]
+              }
+            },
+            "completedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "layers",
+            "completedAt"
+          ]
+        }
+      ]
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "termsDraftingRequestRef": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "assumptionsVersion",
+    "auditEvents",
+    "completedAt",
+    "correlationId",
+    "createdAt",
+    "development",
+    "docType",
+    "engineVersion",
+    "eventsUsed",
+    "exposureAdjustments",
+    "flags",
+    "id",
+    "inputRefs",
+    "layers",
+    "narrative",
+    "partitionKey",
+    "programme",
+    "provenance",
+    "rateChangeVsPrior",
+    "requestId",
+    "resultId",
+    "resultVersion",
+    "schemaVersion",
+    "sensitivities",
+    "status",
+    "supersedesResultId",
+    "treatyId",
+    "underwriterDecision",
+    "underwritingYear"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/technical-pricing-result.schema.json",
+  "title": "TechnicalPricingResult",
+  "description": "Atlas TechnicalPricingResult contract for deterministic technical pricing."
+}

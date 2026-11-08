@@ -1,0 +1,97 @@
+{
+  "id": "governance-policies-v2026.11",
+  "docType": "GovernancePolicies",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "version": "2026.11",
+  "severityToStatus": {
+    "RED": "HOLD",
+    "AMBER": "ATTENTION",
+    "INFO": "OK"
+  },
+  "policies": [
+    {
+      "policyId": "GOV-001",
+      "title": "LLM deployment approved and in an allowed region",
+      "severity": "RED",
+      "appliesTo": "events with llm.deployment",
+      "regulatoryBasis": [
+        "EU AI Act record-keeping",
+        "FINMA outsourcing",
+        "Slip data handling: EU or Switzerland only"
+      ]
+    },
+    {
+      "policyId": "GOV-002",
+      "title": "Prompt version approved for the agent",
+      "severity": "RED",
+      "appliesTo": "events with llm.promptVersion"
+    },
+    {
+      "policyId": "GOV-003",
+      "title": "Agent version approved and autonomy level matches register",
+      "severity": "RED",
+      "appliesTo": "all agent events"
+    },
+    {
+      "policyId": "GOV-004",
+      "title": "Rule sets, engine, assumptions and clause library approved and effective at event time",
+      "severity": "RED",
+      "appliesTo": "events with versions"
+    },
+    {
+      "policyId": "GOV-005",
+      "title": "Cat model versions approved by Model Governance",
+      "severity": "RED",
+      "appliesTo": "events with catModels"
+    },
+    {
+      "policyId": "GOV-006",
+      "title": "Autonomy limits respected (L2 needs human decision; no LLM-produced numbers or clause wording)",
+      "severity": "RED",
+      "appliesTo": "pricing and terms events"
+    },
+    {
+      "policyId": "GOV-007",
+      "title": "Every escalation resolved by a named human with a reason and the required role",
+      "severity": "RED",
+      "appliesTo": "*EscalationResolved, LayerDecisionRecorded"
+    },
+    {
+      "policyId": "GOV-008",
+      "title": "Handoff hash chain intact (input hash equals producing output hash)",
+      "severity": "RED",
+      "appliesTo": "events with inputs"
+    },
+    {
+      "policyId": "GOV-009",
+      "title": "Low-confidence components reviewed by a human",
+      "severity": "AMBER",
+      "threshold": 0.9,
+      "appliesTo": "events with confidence.byComponent"
+    },
+    {
+      "policyId": "GOV-010",
+      "title": "ICT incidents logged (DORA); escalate if retries > 3 or outage > 15 minutes",
+      "severity": "INFO",
+      "escalatedSeverity": "AMBER",
+      "appliesTo": "IctIncident"
+    },
+    {
+      "policyId": "GOV-011",
+      "title": "Release gate: release only when governance status is GREEN",
+      "severity": "RED",
+      "appliesTo": "TermsReleaseRequested"
+    }
+  ],
+  "holdRules": {
+    "RED": "Put the treaty on hold: orchestrator pauses; release blocked. Auto-clear when a remediation event referencing the finding passes all checks; log clearance.",
+    "AMBER": "Needs acknowledgement by a human with a reason before release.",
+    "INFO": "Record only."
+  },
+  "statusRules": {
+    "GREEN": "no open RED and no unacknowledged AMBER",
+    "AMBER": "no open RED, at least one unacknowledged AMBER",
+    "RED": "at least one open RED"
+  }
+}

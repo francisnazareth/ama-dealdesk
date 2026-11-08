@@ -1,0 +1,257 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TechnicalPricingRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0"
+      ]
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "submissionId": {
+      "type": "string"
+    },
+    "exposureReconstructionResultId": {
+      "type": "string"
+    },
+    "exposureReconstructionResultVersion": {
+      "type": "integer"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "treatyTermsRef": {
+      "type": "string"
+    },
+    "catModelResultsRef": {
+      "type": "string"
+    },
+    "lossHistoryRef": {
+      "type": "string"
+    },
+    "priorTreatyTermsRef": {
+      "type": "string"
+    },
+    "priorCatModelResultsRef": {
+      "type": "string"
+    },
+    "pricingAssumptionsRef": {
+      "type": "string"
+    },
+    "escalationResolutions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "underwriterAction": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "resolvedBy": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "scope",
+          "underwriterAction",
+          "note",
+          "resolvedBy",
+          "resolvedAt"
+        ]
+      }
+    },
+    "adjustmentsFromExposureReconstruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendorBFloodReplacement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "apply": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "apply",
+            "reason"
+          ]
+        },
+        "vendorBTivGrossUp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "apply": {
+              "type": "boolean"
+            },
+            "modelledTiv": {
+              "type": "integer"
+            },
+            "scheduleTiv": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "apply",
+            "modelledTiv",
+            "scheduleTiv"
+          ]
+        },
+        "lossHistoryBackfills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "accidentYear": {
+                "type": "integer"
+              },
+              "restatedIndexed": {
+                "type": "integer"
+              },
+              "imputed": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "accidentYear",
+              "restatedIndexed",
+              "imputed",
+              "source"
+            ]
+          }
+        },
+        "openIssues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "vendorBFloodReplacement",
+        "vendorBTivGrossUp",
+        "lossHistoryBackfills",
+        "openIssues"
+      ]
+    },
+    "blockingIssues": {
+      "type": "array",
+      "items": {}
+    },
+    "exposureSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tivTotal": {
+          "type": "integer"
+        },
+        "tivPriorBound": {
+          "type": "integer"
+        },
+        "tivDeltaPct": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "tivTotal",
+        "tivPriorBound",
+        "tivDeltaPct"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "rulesetVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "rulesetVersion"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "requestId",
+    "submissionId",
+    "exposureReconstructionResultId",
+    "exposureReconstructionResultVersion",
+    "correlationId",
+    "createdAt",
+    "treatyTermsRef",
+    "catModelResultsRef",
+    "lossHistoryRef",
+    "priorTreatyTermsRef",
+    "priorCatModelResultsRef",
+    "pricingAssumptionsRef",
+    "escalationResolutions",
+    "adjustmentsFromExposureReconstruction",
+    "blockingIssues",
+    "exposureSummary",
+    "provenance"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/technical-pricing-request.schema.json",
+  "title": "TechnicalPricingRequest",
+  "description": "Atlas TechnicalPricingRequest contract for deterministic technical pricing."
+}

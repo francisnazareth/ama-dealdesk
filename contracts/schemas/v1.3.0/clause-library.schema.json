@@ -1,0 +1,184 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "ClauseLibrary"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "effectiveFrom": {
+      "type": "string"
+    },
+    "owner": {
+      "type": "string"
+    },
+    "approvalRef": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "clauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clauseId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "mandatory": {
+            "type": "boolean"
+          },
+          "standard": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "windstorm_hours": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "standardMax": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "standardMax"
+                ]
+              },
+              "flood_hours": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "standardMax": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "standardMax"
+                ]
+              },
+              "earthquake_hours": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "standardMax": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "standardMax"
+                ]
+              },
+              "threshold_m": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "standard": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "standard"
+                ]
+              },
+              "days": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "standard": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "standard"
+                ]
+              },
+              "min_rating": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "standard": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "standard"
+                ]
+              }
+            }
+          },
+          "replacedBy": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "variantOf": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clauseId",
+          "title",
+          "category",
+          "version",
+          "status",
+          "mandatory",
+          "standard",
+          "text"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "version",
+    "effectiveFrom",
+    "owner",
+    "approvalRef",
+    "note",
+    "clauses"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/clause-library.schema.json",
+  "title": "ClauseLibrary",
+  "description": "Atlas ClauseLibrary contract for deterministic terms drafting."
+}

@@ -1,0 +1,817 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TermsDraft"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0"
+      ]
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "draftVersion": {
+      "type": "string"
+    },
+    "clauseLibraryVersion": {
+      "type": "string"
+    },
+    "draftingRulesVersion": {
+      "type": "string"
+    },
+    "umr": {
+      "type": "string"
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "attachment": {
+            "type": "integer"
+          },
+          "reinstatements": {
+            "type": "string"
+          },
+          "slipRateOnLine": {
+            "type": "number"
+          },
+          "agreedRateOnLine": {
+            "type": "number"
+          },
+          "technicalRateOnLine": {
+            "type": "number"
+          },
+          "agreedToTechnicalRatio": {
+            "type": "number"
+          },
+          "slipDepositPremium": {
+            "type": "integer"
+          },
+          "depositPremium": {
+            "type": "integer"
+          },
+          "adjustmentRateOfGnpi": {
+            "type": "number"
+          },
+          "underwriterAction": {
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "layer",
+          "limit",
+          "attachment",
+          "reinstatements",
+          "slipRateOnLine",
+          "agreedRateOnLine",
+          "technicalRateOnLine",
+          "agreedToTechnicalRatio",
+          "slipDepositPremium",
+          "depositPremium",
+          "adjustmentRateOfGnpi",
+          "underwriterAction",
+          "reason"
+        ]
+      }
+    },
+    "premium": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "depositPremiumTotal": {
+          "type": "integer"
+        },
+        "slipDepositPremiumTotal": {
+          "type": "integer"
+        },
+        "minimumAndDeposit": {
+          "type": "integer"
+        },
+        "gnpiEstimate": {
+          "type": "integer"
+        },
+        "changePct": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "depositPremiumTotal",
+        "slipDepositPremiumTotal",
+        "minimumAndDeposit",
+        "gnpiEstimate",
+        "changePct"
+      ]
+    },
+    "clauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clauseId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "windstorm_hours": {
+                    "type": "integer"
+                  },
+                  "flood_hours": {
+                    "type": "integer"
+                  },
+                  "earthquake_hours": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "windstorm_hours",
+                  "flood_hours",
+                  "earthquake_hours"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "threshold_m": {
+                    "type": "integer"
+                  },
+                  "days": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "threshold_m",
+                  "days"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "min_rating": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "min_rating"
+                ]
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replaces": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clauseId",
+          "version",
+          "source",
+          "title",
+          "text"
+        ]
+      }
+    },
+    "subjectivities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "text"
+        ]
+      }
+    },
+    "changesVsSlip": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "fromValue": {
+            "type": "string"
+          },
+          "toValue": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "fromValue",
+          "toValue",
+          "basis"
+        ]
+      }
+    },
+    "automaticActions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "fromClause": {
+            "type": "string"
+          },
+          "toClause": {
+            "type": "string"
+          },
+          "toVersion": {
+            "type": "string"
+          },
+          "clause": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    "escalations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "agreed": {
+            "type": "number"
+          },
+          "technical": {
+            "type": "number"
+          },
+          "ratio": {
+            "type": "number"
+          },
+          "requiredAction": {
+            "type": "string"
+          },
+          "clauseId": {
+            "type": "string"
+          },
+          "standardAlternative": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "requiredAction"
+        ]
+      }
+    },
+    "notifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "ratio": {
+            "type": "number"
+          },
+          "fromClause": {
+            "type": "string"
+          },
+          "toClause": {
+            "type": "string"
+          },
+          "clauseId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule"
+        ]
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "redlineBaseline": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileName",
+        "redlineBaseline"
+      ]
+    },
+    "ourProposedWrittenLinePct": {
+      "type": "number"
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "approvalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "escalationKey": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "alternativeClauseId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rateOnLine": {
+            "type": "null"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "actorRole": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approvalId",
+          "kind",
+          "action",
+          "reason",
+          "decidedBy",
+          "actorRole",
+          "decidedAt"
+        ]
+      }
+    },
+    "auditEvents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agentVersion": {
+            "type": "string"
+          },
+          "clauseLibraryVersion": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "draftId": {
+                "type": "string"
+              },
+              "documentHash": {
+                "type": "string"
+              },
+              "documentId": {
+                "type": "string"
+              },
+              "escalationKey": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "decidedBy": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "releasedBy": {
+                "type": "string"
+              },
+              "modelGovernanceRequestId": {
+                "type": "string"
+              },
+              "nextAgent": {
+                "type": "string"
+              }
+            }
+          },
+          "draftingRulesVersion": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "treatyId": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string"
+          },
+          "draftId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentVersion",
+          "clauseLibraryVersion",
+          "correlationId",
+          "details",
+          "draftingRulesVersion",
+          "eventId",
+          "eventType",
+          "occurredAt",
+          "requestId",
+          "treatyId"
+        ]
+      }
+    },
+    "documentHash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "documentId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentVersion": {
+          "type": "string"
+        },
+        "clauseLibraryId": {
+          "type": "string"
+        },
+        "draftingRulesId": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "inputRefs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "clauseLibrary": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "draftingRules": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "request": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "treatyTerms": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "clauseLibrary",
+            "draftingRules",
+            "request",
+            "treatyTerms"
+          ]
+        },
+        "llm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deployment": {
+              "type": "string"
+            },
+            "promptVersion": {
+              "type": "string"
+            },
+            "use": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "deployment",
+            "promptVersion",
+            "use"
+          ]
+        },
+        "timestamps": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "completedAt": {
+              "type": "string"
+            },
+            "requestedAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "completedAt",
+            "requestedAt"
+          ]
+        }
+      },
+      "required": [
+        "agentVersion",
+        "clauseLibraryId",
+        "draftingRulesId",
+        "engineVersion",
+        "inputRefs",
+        "llm",
+        "timestamps"
+      ]
+    },
+    "releasedAt": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "supersedesDraftId": {
+      "type": "string"
+    },
+    "modelGovernanceRequestRef": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyId",
+    "schemaVersion",
+    "requestId",
+    "correlationId",
+    "status",
+    "draftVersion",
+    "clauseLibraryVersion",
+    "draftingRulesVersion",
+    "umr",
+    "layers",
+    "premium",
+    "clauses",
+    "subjectivities",
+    "changesVsSlip",
+    "automaticActions",
+    "escalations",
+    "notifications",
+    "document",
+    "ourProposedWrittenLinePct"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/terms-draft.schema.json",
+  "title": "TermsDraft",
+  "description": "Atlas TermsDraft contract for deterministic terms drafting."
+}

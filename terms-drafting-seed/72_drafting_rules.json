@@ -1,0 +1,85 @@
+{
+  "id": "drafting-rules-propcat-v2026.4",
+  "docType": "DraftingRules",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "version": "2026.4",
+  "clauseLibraryRef": "clause-library-propcat-v2026.4",
+  "mandatoryClauses": [
+    "CL-GEN-001",
+    "CL-GEN-007",
+    "CL-REG-001",
+    "CL-REG-006",
+    "CL-EXC-002",
+    "CL-EXC-014",
+    "CL-EXC-023",
+    "CL-EXC-020"
+  ],
+  "standardVariants": {
+    "terrorism": "CL-EXC-020"
+  },
+  "autoActions": [
+    "add missing mandatory clause from library",
+    "replace withdrawn clause with its replacedBy clause",
+    "update rates, deposit premiums and adjustment rates from underwriter decisions",
+    "fill clause parameters from the slip when within standard limits",
+    "add subjectivities for open issues"
+  ],
+  "escalateWhen": [
+    {
+      "rule": "non_standard_clause",
+      "when": "slip references a clause with standard=false"
+    },
+    {
+      "rule": "parameter_outside_standard",
+      "when": "a clause parameter from the slip exceeds standardMax or differs from standard"
+    },
+    {
+      "rule": "rate_below_technical_authority",
+      "when": "agreed ROL / technical ROL < 0.95 (referral to senior underwriter)"
+    },
+    {
+      "rule": "unknown_clause",
+      "when": "slip references a clause id not in the library"
+    },
+    {
+      "rule": "free_text_wording",
+      "when": "any wording not taken verbatim from the library"
+    }
+  ],
+  "notifyOnly": [
+    {
+      "rule": "rate_below_technical_within_authority",
+      "when": "0.95 <= agreed / technical < 1.0"
+    },
+    {
+      "rule": "withdrawn_clause_replaced",
+      "when": "withdrawn clause replaced automatically"
+    },
+    {
+      "rule": "mandatory_clause_added",
+      "when": "mandatory clause missing from slip added automatically"
+    }
+  ],
+  "subjectivityRules": [
+    {
+      "whenOpenIssue": "agricultural_book_unmodelled_split",
+      "text": "Subject to receipt of a location-level split of the acquired Bavarian agricultural portfolio, satisfactory to the Reinsurers, by 15 December 2026."
+    },
+    {
+      "whenImputedYear": true,
+      "text": "Subject to confirmation by the Reinsured of accident year {year} catastrophe losses (currently taken from the Reinsurers' prior-year records)."
+    }
+  ],
+  "premium": {
+    "minimumAndDepositPct": 0.9,
+    "adjustableOn": "GNPI",
+    "roundRatesTo": 4
+  },
+  "neverDo": [
+    "send the draft to the broker",
+    "change limits, attachments or reinstatements",
+    "write clause wording that is not in the library",
+    "remove a mandatory clause"
+  ]
+}

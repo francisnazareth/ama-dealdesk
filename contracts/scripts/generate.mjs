@@ -33,7 +33,12 @@ function tsType(schema) {
     }
     const required = new Set(schema.required ?? []);
     const fields = Object.entries(schema.properties ?? {}).map(
-      ([name, value]) => `  ${name}${required.has(name) ? "" : "?"}: ${tsType(value)};`,
+      ([name, value]) => {
+        const propertyName = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+          ? name
+          : JSON.stringify(name);
+        return `  ${propertyName}${required.has(name) ? "" : "?"}: ${tsType(value)};`;
+      },
     );
     return fields.length ? `{\n${fields.join("\n")}\n}` : "Record<string, never>";
   }

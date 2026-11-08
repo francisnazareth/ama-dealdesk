@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/escalation-resolution.schema.json",
+  "title": "EscalationResolution",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "resolutionId",
+    "resultId",
+    "findingId",
+    "action",
+    "comment",
+    "resolvedBy",
+    "resolvedAt"
+  ],
+  "properties": {
+    "resolutionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resultId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "findingId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action": {
+      "enum": [
+        "ACCEPTED",
+        "QUERY_BROKER",
+        "OVERRIDDEN"
+      ]
+    },
+    "comment": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resolvedBy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resolvedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

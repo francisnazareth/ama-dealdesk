@@ -1,85 +1,170 @@
 {
-  "registryVersion": "1.1.0",
+  "registryVersion": "1.4.0",
   "contracts": {
     "agent-message-envelope": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.0.0/agent-message-envelope.schema.json"
     },
     "canonical-exposure": {
       "current": "1.1.0",
-      "supported": ["1.0.0", "1.1.0"],
+      "supported": [
+        "1.0.0",
+        "1.1.0"
+      ],
       "schema": "schemas/v1.1.0/canonical-exposure.schema.json"
     },
     "cat-model-results": {
       "current": "1.1.0",
-      "supported": ["1.0.0", "1.1.0"],
+      "supported": [
+        "1.0.0",
+        "1.1.0"
+      ],
       "schema": "schemas/v1.1.0/cat-model-results.schema.json"
     },
     "exposure-reconstruction-request": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.0.0/exposure-reconstruction-request.schema.json"
     },
     "intake-result": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.0.0/intake-result.schema.json"
     },
     "loss-history": {
       "current": "1.1.0",
-      "supported": ["1.0.0", "1.1.0"],
+      "supported": [
+        "1.0.0",
+        "1.1.0"
+      ],
       "schema": "schemas/v1.1.0/loss-history.schema.json"
     },
     "orchestration-event": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.0.0/orchestration-event.schema.json"
     },
     "treaty-terms": {
       "current": "1.1.0",
-      "supported": ["1.0.0", "1.1.0"],
+      "supported": [
+        "1.0.0",
+        "1.1.0"
+      ],
       "schema": "schemas/v1.1.0/treaty-terms.schema.json"
     },
     "agent-config": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
-      "schema": "schemas/v1.1.0/agent-config.schema.json"
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.3.0/agent-config.schema.json"
     },
     "bound-treaty-terms": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.1.0/bound-treaty-terms.schema.json"
     },
     "escalation-resolution": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.1.0/escalation-resolution.schema.json"
     },
     "exposure-reconstruction-result": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.1.0/exposure-reconstruction-result.schema.json"
     },
     "reconstruction-audit-event": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.1.0/reconstruction-audit-event.schema.json"
     },
     "technical-pricing-request": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
-      "schema": "schemas/v1.1.0/technical-pricing-request.schema.json"
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.2.0/technical-pricing-request.schema.json"
+    },
+    "technical-pricing-result": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.2.0/technical-pricing-result.schema.json"
+    },
+    "terms-drafting-request": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.3.0/terms-drafting-request.schema.json"
+    },
+    "clause-library": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.3.0/clause-library.schema.json"
+    },
+    "drafting-rules": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.3.0/drafting-rules.schema.json"
+    },
+    "terms-draft": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.3.0/terms-draft.schema.json"
+    },
+    "model-governance-request": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.3.0/model-governance-request.schema.json"
     },
     "test-expectations": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
-      "schema": "schemas/v1.1.0/test-expectations.schema.json"
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.2.0/test-expectations.schema.json"
     },
     "treaty-lineage": {
       "current": "1.0.0",
-      "supported": ["1.0.0"],
+      "supported": [
+        "1.0.0"
+      ],
       "schema": "schemas/v1.1.0/treaty-lineage.schema.json"
+    },
+    "audit-event": {
+      "current": "1.0.0",
+      "supported": [
+        "1.0.0"
+      ],
+      "schema": "schemas/v1.4.0/audit-event.schema.json"
     }
   }
 }

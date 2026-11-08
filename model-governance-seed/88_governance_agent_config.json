@@ -1,0 +1,43 @@
+{
+  "id": "config-model-governance",
+  "docType": "AgentConfig",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "agentName": "model-governance",
+  "autonomyLevel": "L4",
+  "autonomyMeaning": "Runs in the background for the whole treaty lifecycle. Acts without asking: places and clears holds, blocks release, raises alerts. Never changes another agent's output, never approves business decisions.",
+  "mode": {
+    "stream": "subscribe to all audit events for all treaties (in-process bus now; Azure Service Bus topic 'atlas-audit' later)",
+    "scheduled": "daily portfolio monitoring at 02:00 Europe/Zurich"
+  },
+  "llm": {
+    "use": "governance_record_summary_only",
+    "deployment": "gpt-4.1-er-swc",
+    "rules": [
+      "Checks are deterministic code; the LLM only summarises the governance record"
+    ]
+  },
+  "portfolioMonitoring": [
+    {
+      "metric": "underwriter_override_rate",
+      "alertAbove": 0.4
+    },
+    {
+      "metric": "agreed_below_technical_rate",
+      "alertAbove": 0.25
+    },
+    {
+      "metric": "low_confidence_rate",
+      "alertAbove": 0.2
+    },
+    {
+      "metric": "ict_incidents_per_week",
+      "alertAbove": 5
+    }
+  ],
+  "neverDo": [
+    "modify agent outputs",
+    "approve escalations on behalf of underwriters",
+    "delete or edit audit events"
+  ]
+}

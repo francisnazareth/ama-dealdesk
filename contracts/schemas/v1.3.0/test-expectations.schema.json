@@ -1,0 +1,694 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TestExpectations"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "brokerStated": {
+            "type": "integer"
+          },
+          "bound": {
+            "type": "integer"
+          },
+          "deltaPct": {
+            "type": "number"
+          },
+          "escalate": {
+            "type": "boolean"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "priorBound": {
+            "type": "integer"
+          },
+          "deltaPctVsBrokerStated": {
+            "type": "number"
+          },
+          "lineOfBusiness": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "tivModelled": {
+            "type": "integer"
+          },
+          "scheduleTiv": {
+            "type": "integer"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "prior": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "tivDeltaPct": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "priorLimit": {
+            "type": "integer"
+          },
+          "currentLimit": {
+            "type": "integer"
+          },
+          "programmeTopPrior": {
+            "type": "integer"
+          },
+          "programmeTopCurrent": {
+            "type": "integer"
+          },
+          "event": {
+            "type": "string"
+          },
+          "priorIndexedRestated": {
+            "type": "integer"
+          },
+          "currentIndexed": {
+            "type": "integer"
+          },
+          "accidentYear": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string"
+          },
+          "priorIncurredLatest": {
+            "type": "integer"
+          },
+          "restated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule",
+          "escalate"
+        ]
+      }
+    },
+    "engineVersion": {
+      "type": "string"
+    },
+    "assumptionsVersion": {
+      "type": "string"
+    },
+    "tolerance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "money": {
+          "type": "integer"
+        },
+        "ratio": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "money",
+        "ratio"
+      ]
+    },
+    "development": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "incurredAgeToAgeFactors": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "cumulativeToUltimate": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "incurredAgeToAgeFactors",
+        "cumulativeToUltimate"
+      ]
+    },
+    "eventsUsed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "accidentYear": {
+            "type": "integer"
+          },
+          "indexed": {
+            "type": "integer"
+          },
+          "ageMonths": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cdf": {
+            "type": "number"
+          },
+          "ultimate": {
+            "type": "integer"
+          },
+          "imputed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event",
+          "accidentYear",
+          "indexed",
+          "ageMonths",
+          "cdf",
+          "ultimate",
+          "imputed"
+        ]
+      }
+    },
+    "exposureAdjustments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "factor": {
+            "type": "number"
+          },
+          "basis": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "vendor",
+          "factor",
+          "basis"
+        ]
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "attachment": {
+            "type": "integer"
+          },
+          "exposure": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "elVendorA": {
+                "type": "integer"
+              },
+              "elVendorB": {
+                "type": "integer"
+              },
+              "elBlendedAdjusted": {
+                "type": "integer"
+              },
+              "dataQualityLoadPct": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "elVendorA",
+              "elVendorB",
+              "elBlendedAdjusted",
+              "dataQualityLoadPct"
+            ]
+          },
+          "experience": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "years": {
+                "type": "integer"
+              },
+              "eventsHittingLayer": {
+                "type": "integer"
+              },
+              "recoveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "event": {
+                      "type": "string"
+                    },
+                    "accidentYear": {
+                      "type": "integer"
+                    },
+                    "recovery": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "event",
+                    "accidentYear",
+                    "recovery"
+                  ]
+                }
+              },
+              "burningCost": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "years",
+              "eventsHittingLayer",
+              "recoveries",
+              "burningCost"
+            ]
+          },
+          "credibilityZ": {
+            "type": "number"
+          },
+          "expectedLoss": {
+            "type": "integer"
+          },
+          "lossOnLine": {
+            "type": "number"
+          },
+          "capital": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "returnPeriod": {
+                "type": "integer"
+              },
+              "groundUpLoss": {
+                "type": "integer"
+              },
+              "layerLoss": {
+                "type": "integer"
+              },
+              "allocatedCapital": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "returnPeriod",
+              "groundUpLoss",
+              "layerLoss",
+              "allocatedCapital"
+            ]
+          },
+          "riskLoad": {
+            "type": "integer"
+          },
+          "technicalPremium": {
+            "type": "integer"
+          },
+          "technicalRateOnLine": {
+            "type": "number"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "proposedPremium": {
+            "type": "integer"
+          },
+          "adequacyRatio": {
+            "type": "number"
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "counterOfferRateOnLine": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "layer",
+          "limit",
+          "attachment",
+          "exposure",
+          "experience",
+          "credibilityZ",
+          "expectedLoss",
+          "lossOnLine",
+          "capital",
+          "riskLoad",
+          "technicalPremium",
+          "technicalRateOnLine",
+          "proposedRateOnLine",
+          "proposedPremium",
+          "adequacyRatio",
+          "recommendation",
+          "counterOfferRateOnLine"
+        ]
+      }
+    },
+    "programme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "technicalPremium": {
+          "type": "integer"
+        },
+        "proposedPremium": {
+          "type": "integer"
+        },
+        "adequacyRatio": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "technicalPremium",
+        "proposedPremium",
+        "adequacyRatio"
+      ]
+    },
+    "rateChangeVsPrior": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "priorRateOnLine": {
+            "type": "number"
+          },
+          "proposedRateOnLine": {
+            "type": "number"
+          },
+          "rolChangePct": {
+            "type": "number"
+          },
+          "priorLossOnLine": {
+            "type": "number"
+          },
+          "currentLossOnLine": {
+            "type": "number"
+          },
+          "lossOnLineChangePct": {
+            "type": "number"
+          },
+          "riskAdjustedRateChangePct": {
+            "type": "number"
+          },
+          "structureChanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "layer",
+          "priorRateOnLine",
+          "proposedRateOnLine",
+          "rolChangePct",
+          "priorLossOnLine",
+          "currentLossOnLine",
+          "lossOnLineChangePct",
+          "riskAdjustedRateChangePct",
+          "structureChanged"
+        ]
+      }
+    },
+    "sensitivities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "technicalRateOnLine": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "Layer 1": {
+                "type": "number"
+              },
+              "Layer 2": {
+                "type": "number"
+              },
+              "Layer 3": {
+                "type": "number"
+              },
+              "Layer 4": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "Layer 1",
+              "Layer 2",
+              "Layer 3",
+              "Layer 4"
+            ]
+          },
+          "recommendation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "Layer 1": {
+                "type": "string"
+              },
+              "Layer 2": {
+                "type": "string"
+              },
+              "Layer 3": {
+                "type": "string"
+              },
+              "Layer 4": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "Layer 1",
+              "Layer 2",
+              "Layer 3",
+              "Layer 4"
+            ]
+          },
+          "programmeAdequacyRatio": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "technicalRateOnLine",
+          "recommendation",
+          "programmeAdequacyRatio"
+        ]
+      }
+    },
+    "expectedFlags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "flag": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "adequacyRatio": {
+            "type": "number"
+          },
+          "rolChangePct": {
+            "type": "number"
+          },
+          "riskAdjustedRateChangePct": {
+            "type": "number"
+          },
+          "issue": {
+            "type": "string"
+          },
+          "loadPct": {
+            "type": "number"
+          },
+          "accidentYear": {
+            "type": "integer"
+          },
+          "layerImpact": {
+            "type": "string"
+          },
+          "sensitivity": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "sensitivity_result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "flag"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyId"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/test-expectations.schema.json",
+  "title": "TestExpectations",
+  "description": "Atlas TestExpectations contract for deterministic technical pricing."
+}

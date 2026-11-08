@@ -1,0 +1,14 @@
+Metadata-Version: 2.4
+Name: agent-framework-agent-basic-responses
+Version: 0.1.0
+Summary: A supervised treaty workflow orchestrator hosted by Microsoft Foundry.
+Requires-Python: >=3.13
+Requires-Dist: agent-framework-foundry
+Requires-Dist: agent-framework-foundry-hosting>=1.0.0b260813
+Requires-Dist: azure-identity>=1.25.1
+Requires-Dist: azure-monitor-opentelemetry>=1.8.11
+Requires-Dist: azure-servicebus>=7.14.3
+Requires-Dist: azure-storage-blob>=12.27.1
+Requires-Dist: debugpy
+Requires-Dist: jsonschema>=4.26.0
+Requires-Dist: python-docx==1.2.0

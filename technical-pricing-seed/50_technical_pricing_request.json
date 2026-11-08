@@ -1,0 +1,120 @@
+{
+  "id": "tpr-TR-2027-RMV-001-v1",
+  "docType": "TechnicalPricingRequest",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2027-RMV-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "requestId": "tpr-TR-2027-RMV-001-v1",
+  "submissionId": "SUB-20261105-9F1C7DCC",
+  "exposureReconstructionResultId": "err-result-TR-2027-RMV-001-v1",
+  "exposureReconstructionResultVersion": 2,
+  "correlationId": "corr-7d2a1c94",
+  "createdAt": "2026-11-08T08:40:00Z",
+  "treatyTermsRef": "terms-TR-2027-RMV-001-intake-v1",
+  "catModelResultsRef": "catmodel-TR-2027-RMV-001-intake-v1",
+  "lossHistoryRef": "losshistory-TR-2027-RMV-001-intake-v1",
+  "priorTreatyTermsRef": "terms-TR-2026-RMV-001",
+  "priorCatModelResultsRef": "catmodel-TR-2026-RMV-001-pricing",
+  "pricingAssumptionsRef": "pricing-assumptions-propcat-eu-v2027.1",
+  "escalationResolutions": [
+    {
+      "rule": "broker_vs_bound",
+      "scope": "programme, DE-NW, DE-BY",
+      "underwriterAction": "ACCEPT",
+      "note": "Use bound records as prior-year baseline.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:02:00Z"
+    },
+    {
+      "rule": "exposure_delta",
+      "scope": "DE-BY",
+      "underwriterAction": "ACCEPT",
+      "note": "Growth explained by acquired agricultural book.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:05:00Z"
+    },
+    {
+      "rule": "exposure_delta",
+      "scope": "lob agricultural; DE-BY x agricultural",
+      "underwriterAction": "QUERY_BROKER",
+      "note": "Requested location split and modelling of acquired Bavaria agricultural book. Open.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:09:00Z"
+    },
+    {
+      "rule": "model_vs_schedule_tiv",
+      "scope": "Vendor B",
+      "underwriterAction": "OVERRIDE",
+      "note": "Gross up Vendor B pro rata for dropped locations.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:12:00Z"
+    },
+    {
+      "rule": "modelled_loss_delta",
+      "scope": "OEP 1-in-100, AAL",
+      "underwriterAction": "ACCEPT",
+      "note": "Driven by Vendor A flood module 3.0 and exposure growth.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:15:00Z"
+    },
+    {
+      "rule": "model_version_change",
+      "scope": "Vendor A, Vendor B",
+      "underwriterAction": "ACCEPT",
+      "note": "Versions approved by Model Governance (MG-2026-044).",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:16:00Z"
+    },
+    {
+      "rule": "layer_structure_change",
+      "scope": "Layer 4",
+      "underwriterAction": "ACCEPT",
+      "note": "Limit 250m xs 350m accepted for pricing.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:18:00Z"
+    },
+    {
+      "rule": "loss_development",
+      "scope": "Flood, June 2024",
+      "underwriterAction": "ACCEPT",
+      "note": "Price on developed ultimate.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-07T14:20:00Z"
+    }
+  ],
+  "adjustmentsFromExposureReconstruction": {
+    "vendorBFloodReplacement": {
+      "apply": true,
+      "reason": "Vendor B does not model flood; broker load of 12% of windstorm used in submission."
+    },
+    "vendorBTivGrossUp": {
+      "apply": true,
+      "modelledTiv": 431800000000,
+      "scheduleTiv": 434000000000
+    },
+    "lossHistoryBackfills": [
+      {
+        "accidentYear": 2019,
+        "restatedIndexed": 38760000,
+        "imputed": true,
+        "source": "losshistory-TR-2026-RMV-001-at-renewal"
+      }
+    ],
+    "openIssues": [
+      "agricultural_book_unmodelled_split"
+    ]
+  },
+  "blockingIssues": [],
+  "exposureSummary": {
+    "tivTotal": 434000000000,
+    "tivPriorBound": 405900000000,
+    "tivDeltaPct": 0.0692
+  },
+  "provenance": {
+    "agentName": "exposure-reconstruction",
+    "agentVersion": "1.0.0",
+    "rulesetVersion": "er-rules-v1"
+  }
+}

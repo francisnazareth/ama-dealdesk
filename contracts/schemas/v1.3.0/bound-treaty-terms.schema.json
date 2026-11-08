@@ -1,0 +1,249 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "BoundTreatyTerms"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
+    },
+    "umr": {
+      "type": "string"
+    },
+    "cedent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "country",
+        "city"
+      ]
+    },
+    "broker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "city"
+      ]
+    },
+    "status": {
+      "type": "string"
+    },
+    "boundDate": {
+      "type": "string"
+    },
+    "leadReinsurer": {
+      "type": "string"
+    },
+    "ourSignedLinePct": {
+      "type": "number"
+    },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inception": {
+          "type": "string"
+        },
+        "expiry": {
+          "type": "string"
+        },
+        "basis": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "inception",
+        "expiry",
+        "basis"
+      ]
+    },
+    "currency": {
+      "type": "string"
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "attachment": {
+            "type": "integer"
+          },
+          "exhaustion": {
+            "type": "integer"
+          },
+          "rateOnLine": {
+            "type": "number"
+          },
+          "depositPremium100Pct": {
+            "type": "integer"
+          },
+          "reinstatements": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "limit",
+          "attachment",
+          "exhaustion",
+          "rateOnLine",
+          "depositPremium100Pct",
+          "reinstatements"
+        ]
+      }
+    },
+    "programmeLimit": {
+      "type": "integer"
+    },
+    "programmeAttachment": {
+      "type": "integer"
+    },
+    "programmeTop": {
+      "type": "integer"
+    },
+    "gnpi": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "estimateAtBinding": {
+          "type": "integer"
+        },
+        "actualFinal": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "estimateAtBinding",
+        "actualFinal"
+      ]
+    },
+    "depositPremiumTotal100Pct": {
+      "type": "integer"
+    },
+    "hoursClauses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "windstorm": {
+          "type": "integer"
+        },
+        "hail": {
+          "type": "integer"
+        },
+        "tornado": {
+          "type": "integer"
+        },
+        "flood": {
+          "type": "integer"
+        },
+        "earthquake": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "windstorm",
+        "hail",
+        "tornado",
+        "flood",
+        "earthquake"
+      ]
+    },
+    "pricingBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposureDatasetId": {
+          "type": "string"
+        },
+        "catModelResultsId": {
+          "type": "string"
+        },
+        "lossHistoryId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "exposureDatasetId",
+        "catModelResultsId",
+        "lossHistoryId"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "umr",
+    "cedent",
+    "broker",
+    "status",
+    "boundDate",
+    "leadReinsurer",
+    "ourSignedLinePct",
+    "period",
+    "currency",
+    "layers",
+    "programmeLimit",
+    "programmeAttachment",
+    "programmeTop",
+    "gnpi",
+    "depositPremiumTotal100Pct",
+    "hoursClauses",
+    "pricingBasis"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.3.0/bound-treaty-terms.schema.json",
+  "title": "BoundTreatyTerms",
+  "description": "Atlas BoundTreatyTerms document contract."
+}

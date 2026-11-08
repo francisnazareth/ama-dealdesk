@@ -11,9 +11,15 @@
     "test": "vitest run",
     "contracts:generate": "node contracts/scripts/generate.mjs",
     "contracts:generate:reconstruction": "node contracts/scripts/generate-reconstruction-schemas.mjs && node contracts/scripts/generate.mjs",
+    "contracts:generate:pricing": "node contracts/scripts/generate-pricing-schemas.mjs && node contracts/scripts/generate.mjs",
+    "contracts:generate:terms": "node contracts/scripts/generate-terms-schemas.mjs && node contracts/scripts/generate.mjs",
+    "contracts:generate:governance": "node contracts/scripts/generate-governance-schemas.mjs && node contracts/scripts/generate.mjs",
     "contracts:check": "node contracts/scripts/generate.mjs --check",
     "test:contracts": "vitest run contracts/tests",
-    "reconstruction:run": "cd services/orchestrator/src/orchestrator && uv run python -m exposure_reconstruction.cli err-TR-2027-RMV-001-v1"
+    "reconstruction:run": "cd services/orchestrator/src/orchestrator && uv run python -m exposure_reconstruction.cli err-TR-2027-RMV-001-v1",
+    "pricing:run": "cd services/orchestrator/src/orchestrator && uv run python -m technical_pricing.cli price --request tpr-TR-2027-RMV-001-v1 --seed ../../../../exposure-reconstruction-data-seed --seed ../../../../technical-pricing-seed --out ../../../../data/runs",
+    "terms:run": "cd services/orchestrator/src/orchestrator && uv run python -m terms_drafting.cli draft-terms --request tdr-TR-2027-RMV-001-v1 --seed ../../../../exposure-reconstruction-data-seed --seed ../../../../terms-drafting-seed --out ../../../../data/runs",
+    "governance:run": "cd services/orchestrator/src/orchestrator && uv run governance-replay --events ../../../../model-governance-seed/87_event_stream.jsonl --seed ../../../../model-governance-seed --out ../../../../data/runs"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",

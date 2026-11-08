@@ -1,0 +1,212 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "AgentConfig"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0"
+      ]
+    },
+    "agentName": {
+      "type": "string"
+    },
+    "autonomyLevel": {
+      "type": "string"
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposureDeltaPct": {
+          "type": "number"
+        },
+        "cellMaterialityMinTiv": {
+          "type": "integer"
+        },
+        "brokerVsBoundTolerancePct": {
+          "type": "number"
+        },
+        "modelVsScheduleTivTolerancePct": {
+          "type": "number"
+        },
+        "modelledLossDeltaPct": {
+          "type": "number"
+        },
+        "lossDevelopmentDeltaPct": {
+          "type": "number"
+        },
+        "layerStructureChange": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "exposureDeltaPct",
+        "cellMaterialityMinTiv",
+        "brokerVsBoundTolerancePct",
+        "modelVsScheduleTivTolerancePct",
+        "modelledLossDeltaPct",
+        "lossDevelopmentDeltaPct",
+        "layerStructureChange"
+      ]
+    },
+    "levelsCompared": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "type": "string"
+        },
+        "secondary": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "primary",
+        "secondary",
+        "rule"
+      ]
+    },
+    "indexing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lossIndexFactor2026to2027": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "lossIndexFactor2026to2027"
+      ]
+    },
+    "allowedActions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mustEscalate": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "neverDo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "autonomyMeaning": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "deterministic": {
+          "type": "boolean"
+        },
+        "tolerance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "money": {
+              "type": "integer"
+            },
+            "ratio": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "money",
+            "ratio"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "deterministic",
+        "tolerance"
+      ]
+    },
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "type": "string"
+        },
+        "deployment": {
+          "type": "string"
+        },
+        "promptVersion": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "use",
+        "deployment",
+        "promptVersion",
+        "rules"
+      ]
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mustFlag": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "agentName",
+    "autonomyLevel",
+    "neverDo"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/agent-config.schema.json",
+  "title": "AgentConfig",
+  "description": "Atlas AgentConfig contract for deterministic technical pricing."
+}

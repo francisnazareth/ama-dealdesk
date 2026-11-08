@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
-  BadgeCheck,
   Bell,
-  BookOpen,
   Bot,
   Boxes,
   BriefcaseBusiness,
@@ -27,20 +22,15 @@ import {
   HelpCircle,
   History,
   LayoutDashboard,
-  Library,
   LockKeyhole,
   LogIn,
   LogOut,
   Mail,
   Menu,
-  MessageSquareText,
   MoreHorizontal,
   PanelLeftClose,
-  RefreshCcw,
-  Scale,
   Search,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   Upload,
   UserCheck,
@@ -59,8 +49,6 @@ import {
 import {
   auditEvents,
   exceptions,
-  governanceChecks,
-  pricingScenarios,
   treaties,
 } from "./data";
 import type {
@@ -68,7 +56,6 @@ import type {
   DemoUser,
   ExceptionCase,
   ExtractedField,
-  GovernanceCheck,
   Severity,
   TreatySubmission,
 } from "./domain";
@@ -77,6 +64,10 @@ import { recordBindDecision } from "./orchestration";
 import { ExposureReconstructionView } from "./reconstruction/ExposureReconstructionView";
 import { reconstructionService } from "./reconstruction/reconstructionService";
 import type { ExposureReconstructionResult } from "./reconstruction/types";
+import { TechnicalPricingView } from "./pricing/TechnicalPricingView";
+import { TermsDraftingView } from "./terms/TermsDraftingView";
+import { GovernanceBadge } from "./governance/GovernanceBadge";
+import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
 import { submissionService } from "./submission/submissionService";
 import type {
@@ -146,38 +137,6 @@ function SectionHeader({
       </div>
       {actions && <div className="page-actions">{actions}</div>}
     </header>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-  trend,
-  tone = "blue",
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  icon: typeof Activity;
-  trend?: "up" | "down";
-  tone?: string;
-}) {
-  const { t } = useI18n();
-  return (
-    <article className="metric-card">
-      <div className={`metric-icon icon-${tone}`}><Icon size={19} /></div>
-      <div className="metric-copy">
-        <span>{t(label)}</span>
-        <strong>{value}</strong>
-        <small className={trend ? `trend-${trend}` : ""}>
-          {trend === "up" && <ArrowUpRight size={13} />}
-          {trend === "down" && <ArrowDownRight size={13} />}
-          {t(detail)}
-        </small>
-      </div>
-    </article>
   );
 }
 
@@ -435,150 +394,6 @@ function WorkspaceView({ treaty }: { treaty: TreatySubmission }) {
   );
 }
 
-function PricingView({ treaty }: { treaty: TreatySubmission }) {
-  const { t } = useI18n();
-  const [selected, setSelected] = useState("Base case");
-  const scenario = pricingScenarios.find((item) => item.name === selected) ?? pricingScenarios[1];
-  return (
-    <>
-      <SectionHeader
-        eyebrow={`${treaty.id} / Recommendation only`}
-        title="Technical pricing"
-        description="Deterministic outputs from approved pricing adapter cat-xol-adapter-3.2.0."
-        actions={<><StatusPill tone="success"><BadgeCheck size={13} /> {t("Approved adapter")}</StatusPill><button className="button secondary"><RefreshCcw size={15} /> {t("Recalculate")}</button></>}
-      />
-      <div className="pricing-banner">
-        <Bot size={19} />
-        <div><strong>{t("This is a model recommendation, not a bind decision.")}</strong><p>{t("Calculated values, assumptions and generated rationale are separated below. An underwriter must select and approve any outcome.")}</p></div>
-      </div>
-      <section className="scenario-grid">
-        {pricingScenarios.map((item) => (
-          <button className={`scenario-card ${selected === item.name ? "selected" : ""}`} onClick={() => setSelected(item.name)} key={item.name}>
-            <div className="scenario-top"><span>{t(item.name)}</span>{selected === item.name && <CheckCircle2 size={18} />}</div>
-            <strong>{item.rateOnLine.toFixed(2)}%</strong>
-            <small>{t("recommended rate-on-line")}</small>
-            <div className="scenario-premium">EUR {item.technicalPremium.toFixed(2)}m · {t("Technical premium").toLowerCase()}</div>
-          </button>
-        ))}
-      </section>
-      <div className="pricing-layout">
-        <section className="panel waterfall-panel">
-          <div className="panel-heading"><div><span className="eyebrow">{t("Current")} · {t(scenario.name)}</span><h2>{t("Technical premium build-up")}</h2></div><button className="icon-button"><Download size={16} /></button></div>
-          <div className="waterfall">
-            {[
-              ["Expected loss", scenario.expectedLoss, "54%"],
-              ["Capital load", scenario.capitalLoad, "25%"],
-              ["Expense load", scenario.expenseLoad, "15%"],
-              ["Risk margin", 0.44, "11%"],
-              ["Brokerage adj.", 0.08, "2%"],
-            ].map(([label, value, width]) => (
-              <div className="bar-row" key={String(label)}>
-                <span>{t(String(label))}</span>
-                <div><i style={{ width: String(width) }} /></div>
-                <strong>€{Number(value).toFixed(2)}m</strong>
-              </div>
-            ))}
-          </div>
-          <div className="total-line"><span>{t("Technical premium")}</span><strong>€{scenario.technicalPremium.toFixed(2)}m</strong></div>
-          <div className="calculation-meta"><span><Fingerprint size={14} /> Inputs linked to 132 source facts</span><span>Run ID PR-88421</span></div>
-        </section>
-        <section className="panel">
-          <div className="panel-heading"><div><span className="eyebrow">{t("Your expert review")}</span><h2>{t("Pricing assumptions")}</h2></div><StatusPill tone="info">Version 7</StatusPill></div>
-          <div className="assumption-list">
-            <label><span>{t("Cat model expected loss")}</span><div><input defaultValue="3.64" /><em>%</em></div><small>AIR Touchstone 2026.1 · linked</small></label>
-            <label><span>{t("Cost of capital")}</span><div><input defaultValue="11.50" /><em>%</em></div><small>10.0–13.0%</small></label>
-            <label><span>{t("Target return period")}</span><div><input defaultValue="250" /><em>yrs</em></div><small>Property Cat</small></label>
-            <label><span>{t("Expense ratio")}</span><div><input defaultValue="8.20" /><em>%</em></div><small>FY27</small></label>
-          </div>
-        </section>
-      </div>
-      <section className="panel recommendation-card">
-        <div className="recommendation-icon"><Sparkles /></div>
-        <div>
-          <span className="eyebrow">Technical pricing agent · generated recommendation</span>
-          <h2>{t("Select the base case at 8.45% rate-on-line")}</h2>
-          <p>The base case balances modelled loss cost and target return while remaining within the approved assumption ranges. The indication is 6.3% above expiring price, driven primarily by increased German manufacturing accumulation.</p>
-          <div className="evidence-links"><button><Fingerprint size={14} /> {t("6 supporting sources")}</button><span>{t("Confidence")} 96%</span><span>pricing-config-2026.7</span></div>
-        </div>
-        <button className="button primary">{t("Select recommendation")}</button>
-      </section>
-    </>
-  );
-}
-
-function TermsView({ treaty }: { treaty: TreatySubmission }) {
-  const { t } = useI18n();
-  const [showChanges, setShowChanges] = useState(true);
-  return (
-    <>
-      <SectionHeader
-        eyebrow={`${treaty.id} / Clause library v2026.3`}
-        title="Terms & wording"
-        description="Draft assembled exclusively from approved, versioned clause language."
-        actions={<><button className="button secondary"><Download size={16} /> {t("Export draft")}</button><button className="button primary">{t("Submit for sign-off")}</button></>}
-      />
-      <div className="terms-layout">
-        <aside className="panel clause-list">
-          <div className="panel-heading"><div><span className="eyebrow">{t("Approved sources")}</span><h2>{t("Selected clauses")}</h2></div><Library size={19} /></div>
-          {[
-            ["CAT-001", "Property catastrophe XoL", "v4.2", "Approved"],
-            ["HRS-014", "Hours clause – 168 hours", "v3.1", "Modified"],
-            ["TRR-008", "Territorial scope – DACH", "v2.6", "Approved"],
-            ["EXC-022", "Cyber exclusion", "v5.0", "Approved"],
-            ["CLA-009", "Claims cooperation", "v2.2", "Approved"],
-            ["CAN-004", "Cancellation provision", "v3.4", "Approved"],
-          ].map(([id, label, version, status]) => (
-            <button className="clause-item" key={id}>
-              <span><strong>{id}</strong><small>{version}</small></span>
-              <p>{t(label)}</p>
-              <StatusPill tone={status === "Modified" ? "warning" : "success"}>{t(status)}</StatusPill>
-            </button>
-          ))}
-          <button className="button secondary full"><BookOpen size={15} /> {t("Browse clause library")}</button>
-        </aside>
-        <section className="panel draft-panel">
-          <div className="draft-toolbar">
-            <div><button className={!showChanges ? "active" : ""} onClick={() => setShowChanges(false)}>{t("Clean draft")}</button><button className={showChanges ? "active" : ""} onClick={() => setShowChanges(true)}>{t("Redline vs. prior year")} <span>4</span></button></div>
-            <StatusPill tone="warning"><AlertTriangle size={12} /> 2 items to confirm</StatusPill>
-          </div>
-          <article className="terms-document">
-            <div className="terms-title">PROPERTY CATASTROPHE EXCESS OF LOSS REINSURANCE</div>
-            <p className="terms-subtitle">Contract reference: {treaty.id} · Draft 3 · 28 September 2026</p>
-            <h3>1. REINSURED</h3>
-            <p>Alpine Mutual Insurance AG, Zurich, Switzerland (the “Reinsured”).</p>
-            <div className="clause-citation"><FileCheck2 size={14} /> CAT-001 · v4.2 · Approved 12 Mar 2026</div>
-            <h3>2. PERIOD</h3>
-            <p>From 00:01 hours on 1 January 2027 to 24:00 hours on 31 December 2027, local standard time at the location of loss.</p>
-            <h3>3. LIMIT AND RETENTION</h3>
-            <p>The Reinsurer shall be liable for <mark>EUR 100,000,000</mark> each and every loss occurrence in excess of <mark>EUR 50,000,000</mark> each and every loss occurrence.</p>
-            <h3>4. TERRITORIAL SCOPE</h3>
-            <p>
-              This Contract applies to risks situated in Switzerland, Germany and Austria
-              {showChanges && <><del>, including overseas territories</del><ins>, excluding overseas territories</ins></>}.
-            </p>
-            <div className="clause-citation"><FileCheck2 size={14} /> TRR-008 · v2.6 · Approved 8 Jul 2026</div>
-            <h3>5. HOURS CLAUSE</h3>
-            <p>All losses arising from one catastrophe shall be considered one loss occurrence when occurring during a period of <mark className="warning-mark">[CONFIRM: 168 hours]</mark>.</p>
-            <div className="clause-citation warning"><AlertTriangle size={14} /> HRS-014 · Variable requires underwriter confirmation</div>
-            <h3>6. PREMIUM</h3>
-            <p>A deposit premium of <mark className="warning-mark">[CONFIRM: EUR 8,450,000]</mark>, adjustable at expiry in accordance with the premium adjustment provisions.</p>
-          </article>
-        </section>
-        <aside className="panel term-review">
-          <div className="panel-heading"><div><span className="eyebrow">{t("AI agents analyse")}</span><h2>{t("Review summary")}</h2></div><Bot size={19} /></div>
-          <div className="review-stat success"><CheckCircle2 /><div><strong>{t("6 approved clauses")}</strong><span>{t("No unsupported wording detected")}</span></div></div>
-          <div className="review-stat warning"><AlertTriangle /><div><strong>{t("2 unresolved variables")}</strong><span>{t("Hours period and deposit premium")}</span></div></div>
-          <div className="review-stat info"><MessageSquareText /><div><strong>{t("4 redlines")}</strong><span>{t("Compared with prior-year wording")}</span></div></div>
-          <div className="divider" />
-          <h3>{t("Agent rationale")}</h3>
-          <p>Clause selection is based on treaty type, DACH territorial scope and approved Property Cat wording rules. Final wording requires explicit underwriter sign-off.</p>
-          <button className="button secondary full">{t("Review unresolved items")}</button>
-        </aside>
-      </div>
-    </>
-  );
-}
-
 function SeverityIcon({ severity }: { severity: Severity }) {
   return severity === "critical" ? <XCircle /> : severity === "warning" ? <AlertTriangle /> : <HelpCircle />;
 }
@@ -816,56 +631,6 @@ function AuditView({ treaty, events }: { treaty: TreatySubmission; events: Audit
           </section>
         </aside>
       </div>
-    </>
-  );
-}
-
-function GovernanceView() {
-  const { t } = useI18n();
-  return (
-    <>
-      <SectionHeader
-        eyebrow="Continuous oversight"
-        title="Model governance"
-        description="Operational control evidence for specialist review. This is not a compliance certification."
-        actions={<><button className="button secondary"><Download size={16} /> {t("Evidence report")}</button><button className="button primary"><Scale size={16} /> {t("Control matrix")}</button></>}
-      />
-      <section className="metric-grid governance-metrics">
-        <MetricCard label="Control pass rate" value="98.4%" detail="+0.6% over 30 days" icon={ShieldCheck} trend="up" tone="green" />
-        <MetricCard label="Model invocations" value="1,284" detail="12 approved versions" icon={Bot} tone="blue" />
-        <MetricCard label="Human overrides" value="3.1%" detail="Within 5% review threshold" icon={UserCheck} tone="purple" />
-        <MetricCard label="Blocked actions" value="7" detail="All routed to humans" icon={AlertTriangle} tone="amber" />
-      </section>
-      <div className="governance-layout">
-        <section className="panel">
-          <div className="panel-heading"><div><span className="eyebrow">Policy engine · live</span><h2>{t("Control status")}</h2></div><span className="live-indicator"><i /> {t("Monitoring")}</span></div>
-          <div className="control-list">
-            {governanceChecks.map((check: GovernanceCheck) => (
-              <div className="control-row" key={check.control}>
-                <span className={`control-icon status-${check.status.toLowerCase()}`}>{check.status === "Passing" ? <CheckCircle2 /> : check.status === "Attention" ? <AlertTriangle /> : <XCircle />}</span>
-                <div><strong>{check.control}</strong><span>{check.evidence}</span></div>
-                <StatusPill tone={check.status === "Passing" ? "success" : "warning"}>{t(check.status)}</StatusPill>
-                <time>{check.lastRun}</time>
-                <ChevronRight size={16} />
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="panel model-chart">
-          <div className="panel-heading"><div><span className="eyebrow">14</span><h2>{t("Confidence & overrides")}</h2></div><select><option>{t("All agents")}</option></select></div>
-          <div className="chart-legend"><span><i className="line-blue" /> {t("Avg. confidence")}</span><span><i className="line-amber" /> {t("Override rate")}</span></div>
-          <div className="line-chart">
-            {[62, 68, 66, 74, 78, 76, 82, 80, 87, 85, 90, 88, 94, 92].map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}
-            <svg viewBox="0 0 600 170" preserveAspectRatio="none"><polyline points="0,135 45,126 90,130 135,114 180,107 225,110 270,94 315,98 360,79 405,83 450,69 495,72 540,59 600,63" /><polyline className="secondary-line" points="0,155 45,152 90,146 135,150 180,142 225,147 270,140 315,143 360,135 405,141 450,136 495,132 540,137 600,130" /></svg>
-          </div>
-          <div className="chart-labels"><span>15 Sep</span><span>18 Sep</span><span>21 Sep</span><span>24 Sep</span><span>28 Sep</span></div>
-        </section>
-      </div>
-      <section className="panel governance-note">
-        <Scale size={22} />
-        <div><strong>{t("Control-to-evidence mapping requires specialist validation")}</strong><p>FINMA · Solvency II · DORA · EU AI Act</p></div>
-        <button className="button secondary">{t("Review mapping")}</button>
-      </section>
     </>
   );
 }
@@ -1243,6 +1008,7 @@ export default function App() {
             <strong>{title}</strong>
           </div>
           <div className="topbar-actions">
+            <GovernanceBadge treatyId={selectedTreaty.id} />
             <LanguageSwitcher />
             <button className="icon-button" aria-label={t("Search")}><Search /></button>
             <button className="icon-button notification" aria-label={t("Notifications")}><Bell /><i /></button>
@@ -1299,8 +1065,12 @@ export default function App() {
                   onResultUpdated={handleReconstructionUpdated}
                 />
               )}
-              {view === "pricing" && <PricingView treaty={selectedTreaty} />}
-              {view === "terms" && <TermsView treaty={selectedTreaty} />}
+              {view === "pricing" && (
+                <TechnicalPricingView treaty={selectedTreaty} user={currentUser} />
+              )}
+              {view === "terms" && (
+                <TermsDraftingView treaty={selectedTreaty} user={currentUser} />
+              )}
               {view === "inbox" && (
                 <InboxView
                   onOpen={openTreaty}
@@ -1313,7 +1083,9 @@ export default function App() {
                 />
               )}
               {view === "audit" && <AuditView treaty={selectedTreaty} events={auditLog} />}
-              {view === "governance" && <GovernanceView />}
+              {view === "governance" && (
+                <ModelRiskView treaty={selectedTreaty} user={currentUser} />
+              )}
             </>
           )}
         </div>

@@ -1,0 +1,106 @@
+{
+  "id": "pricing-assumptions-propcat-eu-v2027.1",
+  "docType": "PricingAssumptions",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "version": "2027.1",
+  "effectiveFrom": "2026-10-01",
+  "approvedBy": "Chief Pricing Actuary (fictitious)",
+  "approvalRef": "PRC-2026-017",
+  "lineOfBusiness": "property_cat_xol",
+  "territory": "DE",
+  "experience": {
+    "periodStart": 2016,
+    "periodEnd": 2025,
+    "applyDevelopment": true,
+    "developmentMethod": "volume_weighted_chain_ladder_incurred",
+    "includeImputedYears": true,
+    "indexBasis": "losses already indexed to 2027 by cedent; no further trend"
+  },
+  "exposure": {
+    "blendWeightVendorA": 0.5,
+    "vendorBFloodFromVendorAScale": 1.0,
+    "dataQualityLoads": [
+      {
+        "appliesWhen": "agricultural_book_unmodelled_split",
+        "loadPct": 0.03,
+        "reason": "Acquired agricultural book not split by location; modelled at portfolio average"
+      },
+      {
+        "appliesWhen": "missing_location_data",
+        "loadPct": 0.02,
+        "reason": "Locations missing geocodes"
+      }
+    ]
+  },
+  "credibility": {
+    "method": "sqrt_event_count",
+    "fullCredibilityEventCount": 60,
+    "maxZ": 0.3,
+    "fixedZ": {}
+  },
+  "loadings": {
+    "costOfCapital": 0.1,
+    "capitalReturnPeriod": 200,
+    "capitalMeasure": "layer loss at blended OEP return period, net of expected loss",
+    "diversificationFactor": 0.2,
+    "internalExpense": 0.05,
+    "brokerage": 0.1,
+    "creditReinstatementPremium": true,
+    "reinstatementPremiumPct": 1.0
+  },
+  "recommendation": {
+    "adequateMin": 1.0,
+    "marginalMin": 0.95,
+    "roundRolTo": 0.0025,
+    "actions": {
+      "ACCEPT": "Proposed ROL at or above technical",
+      "ACCEPT_WITH_NOTE": "Proposed ROL within 5% below technical",
+      "COUNTER_OFFER": "Proposed ROL more than 5% below technical; counter at technical ROL rounded up to 0.25%"
+    }
+  },
+  "sensitivities": [
+    {
+      "id": "S1",
+      "label": "Vendor A only",
+      "overrides": {
+        "exposure.blendWeightVendorA": 1.0
+      }
+    },
+    {
+      "id": "S2",
+      "label": "Vendor B only (adjusted)",
+      "overrides": {
+        "exposure.blendWeightVendorA": 0.0
+      }
+    },
+    {
+      "id": "S3",
+      "label": "No experience credibility (Z=0)",
+      "overrides": {
+        "credibility.maxZ": 0.0
+      }
+    },
+    {
+      "id": "S4",
+      "label": "Exposure shock +10%",
+      "overrides": {
+        "exposure.shock": 1.1
+      }
+    },
+    {
+      "id": "S5",
+      "label": "Cost of capital 8%",
+      "overrides": {
+        "loadings.costOfCapital": 0.08
+      }
+    },
+    {
+      "id": "S6",
+      "label": "Cost of capital 12%",
+      "overrides": {
+        "loadings.costOfCapital": 0.12
+      }
+    }
+  ]
+}

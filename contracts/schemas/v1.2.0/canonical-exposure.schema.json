@@ -1,0 +1,420 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "CanonicalExposureDataset"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
+    },
+    "datasetId": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "granularity": {
+      "type": "string"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "unitMultiplier": {
+      "type": "integer"
+    },
+    "asAtDate": {
+      "type": "string"
+    },
+    "inforceBasis": {
+      "type": "string"
+    },
+    "sourceFiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "documentType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileName",
+          "sha256",
+          "documentType"
+        ]
+      }
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recordId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "lineOfBusiness": {
+            "type": "string"
+          },
+          "geocodeQuality": {
+            "type": "string"
+          },
+          "policyCount": {
+            "type": "integer"
+          },
+          "locationCount": {
+            "type": "integer"
+          },
+          "tivTotal": {
+            "type": "integer"
+          },
+          "floodZoneShareHigh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            ]
+          },
+          "dataStatus": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "priorPeriodTivTotal": {
+            "type": "integer"
+          },
+          "priorPeriodSource": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordId",
+          "country",
+          "region",
+          "regionCode",
+          "lineOfBusiness",
+          "geocodeQuality",
+          "policyCount",
+          "locationCount",
+          "tivTotal",
+          "floodZoneShareHigh",
+          "dataStatus",
+          "confidence"
+        ]
+      }
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tivTotal": {
+          "type": "integer"
+        },
+        "byRegion": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "regionCode": {
+                "type": "string"
+              },
+              "tivTotal": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "regionCode",
+              "tivTotal"
+            ]
+          }
+        },
+        "byLineOfBusiness": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "lineOfBusiness": {
+                "type": "string"
+              },
+              "tivTotal": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lineOfBusiness",
+              "tivTotal"
+            ]
+          }
+        },
+        "reconciledToSourceTotal": {
+          "type": "boolean"
+        },
+        "reconciliationDelta": {
+          "type": "integer"
+        },
+        "priorTivTotalBrokerStated": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tivTotal",
+        "byRegion",
+        "byLineOfBusiness",
+        "reconciledToSourceTotal",
+        "reconciliationDelta"
+      ]
+    },
+    "gnpi": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "period": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "byLineOfBusiness": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "lineOfBusiness": {
+                "type": "string"
+              },
+              "gnpi": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lineOfBusiness",
+              "gnpi"
+            ]
+          }
+        }
+      },
+      "required": [
+        "period",
+        "total",
+        "byLineOfBusiness"
+      ]
+    },
+    "dataQuality": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "completenessScore": {
+          "type": "number"
+        },
+        "geocodingScore": {
+          "type": "number"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "documentRefs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "severity",
+                  "category",
+                  "message",
+                  "documentRefs"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "completenessScore",
+        "geocodingScore",
+        "issues"
+      ]
+    },
+    "submissionId": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "datasetId",
+    "source",
+    "granularity",
+    "currency",
+    "unitMultiplier",
+    "asAtDate",
+    "inforceBasis",
+    "sourceFiles",
+    "records",
+    "totals",
+    "gnpi",
+    "dataQuality"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/canonical-exposure.schema.json",
+  "title": "CanonicalExposureDataset",
+  "description": "Atlas CanonicalExposureDataset document contract."
+}

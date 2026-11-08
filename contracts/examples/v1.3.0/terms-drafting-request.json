@@ -1,0 +1,113 @@
+{
+  "id": "tdr-TR-2027-RMV-001-v1",
+  "docType": "TermsDraftingRequest",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "treatyLineageId": "RMV-PROPCAT-XOL",
+  "treatyId": "TR-2027-RMV-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "requestId": "tdr-TR-2027-RMV-001-v1",
+  "submissionId": "SUB-20261105-9F1C7DCC",
+  "technicalPricingResultId": "tpres-TR-2027-RMV-001-v1",
+  "correlationId": "corr-7d2a1c94",
+  "createdAt": "2026-11-08T11:05:00Z",
+  "treatyTermsRef": "terms-TR-2027-RMV-001-intake-v1",
+  "clauseLibraryRef": "clause-library-propcat-v2026.4",
+  "draftingRulesRef": "drafting-rules-propcat-v2026.4",
+  "slipClauseReferences": [
+    "CL-GEN-003",
+    "CL-GEN-011",
+    "CL-CAT-007",
+    "CL-CLM-002",
+    "CL-REG-001",
+    "CL-EXC-014",
+    "CL-EXC-019",
+    "CL-EXC-021",
+    "CL-EXC-002",
+    "CL-GEN-015",
+    "CL-SEC-004",
+    "CL-REG-006"
+  ],
+  "slipClauseParameters": {
+    "CL-CAT-007": {
+      "windstorm_hours": 72,
+      "flood_hours": 168,
+      "earthquake_hours": 72
+    },
+    "CL-CLM-002": {
+      "threshold_m": 10,
+      "days": 60
+    },
+    "CL-SEC-004": {
+      "min_rating": "A-"
+    }
+  },
+  "layerDecisions": [
+    {
+      "layer": "Layer 1",
+      "proposedRateOnLine": 0.18,
+      "technicalRateOnLine": 0.2397,
+      "recommendation": "COUNTER_OFFER",
+      "counterOfferRateOnLine": 0.24,
+      "underwriterAction": "EDIT",
+      "agreedRateOnLine": 0.225,
+      "reason": "Broker indicated market support at 22.5%; Flood Bernd and June 2024 flood justify a rise on expiring 19.5%.",
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-08T10:40:00Z"
+    },
+    {
+      "layer": "Layer 2",
+      "proposedRateOnLine": 0.095,
+      "technicalRateOnLine": 0.1056,
+      "recommendation": "COUNTER_OFFER",
+      "counterOfferRateOnLine": 0.1075,
+      "underwriterAction": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.1075,
+      "reason": null,
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-08T10:42:00Z"
+    },
+    {
+      "layer": "Layer 3",
+      "proposedRateOnLine": 0.05,
+      "technicalRateOnLine": 0.0504,
+      "recommendation": "ACCEPT_WITH_NOTE",
+      "counterOfferRateOnLine": null,
+      "underwriterAction": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.05,
+      "reason": null,
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-08T10:43:00Z"
+    },
+    {
+      "layer": "Layer 4",
+      "proposedRateOnLine": 0.026,
+      "technicalRateOnLine": 0.0223,
+      "recommendation": "ACCEPT",
+      "counterOfferRateOnLine": null,
+      "underwriterAction": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.026,
+      "reason": null,
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-08T10:44:00Z"
+    }
+  ],
+  "openIssues": [
+    "agricultural_book_unmodelled_split"
+  ],
+  "imputedAccidentYears": [
+    2019
+  ],
+  "ourProposedWrittenLinePct": 0.35,
+  "output": {
+    "fileName": "Rheinland Mutual 2027 - Draft Contract Wording.docx",
+    "redlineBaseline": "broker_slip",
+    "author": "Atlas Terms Drafting Agent"
+  },
+  "provenance": {
+    "agentName": "technical-pricing",
+    "agentVersion": "1.0.0",
+    "engineVersion": "1.0.0",
+    "assumptionsVersion": "2027.1"
+  }
+}

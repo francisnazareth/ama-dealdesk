@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from exposure_reconstruction.repository import JsonFileTreatyDataRepository
+from technical_pricing import (
+    HandoffNotReadyError,
+    PricingPreconditionError,
+    TechnicalPricingEngine,
+    build_narrative,
+    build_terms_drafting_request,
+    validate_preconditions,
+)
+
+ROOT = Path(__file__).resolve().parents[5]
+EXPOSURE_SEED = ROOT / "exposure-reconstruction-data-seed"
+PRICING_SEED = ROOT / "technical-pricing-seed"
+REQUEST_ID = "tpr-TR-2027-RMV-001-v1"
+
+
+@pytest.fixture
+def repository(tmp_path: Path) -> JsonFileTreatyDataRepository:
+    return JsonFileTreatyDataRepository(
+        [EXPOSURE_SEED, PRICING_SEED], tmp_path / "runs"
+    )
+
+
+@pytest.fixture
+def priced(repository: JsonFileTreatyDataRepository) -> dict[str, Any]:
+    return TechnicalPricingEngine(repository).price(REQUEST_ID).to_dict()
+
+
+def _expected() -> dict[str, Any]:
+    return json.loads(
+        (PRICING_SEED / "95_expected_pricing_result.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+
+def _assert_numeric(
+    actual: Any, expected: Any, path: str = "$"
+) -> None:
+    if isinstance(expected, bool) or expected is None:
+        return
+    if isinstance(expected, (int, float)):
+        tolerance = (
+            0.0001
+            if isinstance(expected, float) and abs(expected) < 10
+            else 1
+        )
+        assert actual == pytest.approx(expected, abs=tolerance), path
+        return
+    if isinstance(expected, dict):
+        for key, value in expected.items():
+            actual_key = "flags" if key == "expectedFlags" else key
+            assert actual_key in actual, f"{path}.{key}"
+            _assert_numeric(actual[actual_key], value, f"{path}.{key}")
+        return
+    if isinstance(expected, list):
+        assert len(actual) == len(expected), path
+        for index, value in enumerate(expected):
+            _assert_numeric(actual[index], value, f"{path}[{index}]")
+
+
+def test_golden_all_numeric_fields_and_headlines(
+    priced: dict[str, Any],
+) -> None:
+    expected = _expected()
+    numeric_sections = {
+        key: expected[key]
+        for key in (
+            "development",
+            "eventsUsed",
+            "exposureAdjustments",
+            "layers",
+            "programme",
+            "rateChangeVsPrior",
+            "sensitivities",
+            "expectedFlags",
+        )
+    }
+    _assert_numeric(priced, numeric_sections)
+    assert priced["status"] == "PRICED"
+    assert priced["underwriterDecision"] is None
+    assert priced["correlationId"] == "corr-7d2a1c94"
+    for actual, golden in zip(
+        priced["layers"], expected["layers"], strict=True
+    ):
+        assert actual["limit"] == golden["limit"]
+        assert actual["attachment"] == golden["attachment"]
+        assert actual["proposedRateOnLine"] == golden["proposedRateOnLine"]
+        assert actual["proposedPremium"] == golden["proposedPremium"]
+
+
+def test_is_deterministic_idempotent_and_immutable(
+    repository: JsonFileTreatyDataRepository,
+) -> None:
+    engine = TechnicalPricingEngine(repository)
+    first = engine.price(REQUEST_ID)
+    second = engine.price(REQUEST_ID)
+    assert first.to_dict() == second.to_dict()
+    assert second.idempotent_replay
+    changed = first.to_dict()
+    changed["layers"][0]["technicalPremium"] = 0
+    assert second.document["layers"][0]["technicalPremium"] == 11_983_684
+    assert len(
+        repository.find_by_partition_and_doc_type(
+            "RMV-PROPCAT-XOL", "TechnicalPricingResult"
+        )
+    ) == 1
+
+
+def test_contract_metadata_hashes_provenance_and_canonical_audit(
+    priced: dict[str, Any],
+) -> None:
+    assert priced["status"] == "PRICED"
+    assert priced["underwriterDecision"] is None
+    for reference in priced["inputRefs"].values():
+        assert set(reference) == {"id", "contentHash"}
+        assert re.fullmatch(r"sha256:[0-9a-f]{64}", reference["contentHash"])
+    assert priced["provenance"] == {
+        "agentVersion": "1.0.0",
+        "engineVersion": "1.0.0",
+        "assumptionsVersion": "2027.1",
+        "narrative": {
+            "llmDeployment": "gpt-4.1-pricing-swn",
+            "promptVersion": "pricing-narrative-v1",
+        },
+        "timestamps": {
+            "requestedAt": "2026-11-08T08:40:00Z",
+            "completedAt": "2026-11-08T08:40:00Z",
+        },
+    }
+    assert [event["eventType"] for event in priced["auditEvents"]] == [
+        "PricingRequested",
+        "PricingCompleted",
+        "PricingNarrativeGenerated",
+    ]
+    assert all(
+        event["correlationId"] == "corr-7d2a1c94"
+        and event["agentVersion"] == "1.0.0"
+        and event["engineVersion"] == "1.0.0"
+        and event["assumptionsVersion"] == "2027.1"
+        for event in priced["auditEvents"]
+    )
+
+
+def test_preconditions_reject_blocking_and_unapproved_inputs(
+    repository: JsonFileTreatyDataRepository,
+) -> None:
+    request = repository.getTechnicalPricingRequest(REQUEST_ID)
+    assumptions = repository.getPricingAssumptions("2027.1")
+    cat_model = repository.get_by_id(request["catModelResultsRef"])
+    validate_preconditions(request, assumptions, cat_model)
+    request["blockingIssues"] = ["unresolved"]
+    assumptions["approvedBy"] = ""
+    with pytest.raises(PricingPreconditionError) as caught:
+        validate_preconditions(request, assumptions, cat_model)
+    assert len(caught.value.failures) == 2
+
+
+def test_blocked_precondition_result_is_persisted(
+    repository: JsonFileTreatyDataRepository,
+) -> None:
+    repository._by_id[REQUEST_ID]["blockingIssues"] = ["unresolved"]  # noqa: SLF001
+    result = TechnicalPricingEngine(repository).price(REQUEST_ID).to_dict()
+    assert result["status"] == "BLOCKED_PRECONDITION"
+    assert result["underwriterDecision"] is None
+    assert result["correlationId"] == "corr-7d2a1c94"
+    assert result["preconditionFailures"] == [
+        "TechnicalPricingRequest.blockingIssues must be empty"
+    ]
+    assert result["reasons"] == result["preconditionFailures"]
+    assert [event["eventType"] for event in result["auditEvents"]] == [
+        "PricingRequested",
+        "PricingPreconditionFailed",
+    ]
+    assert repository.get_by_id(result["id"]) == result
+
+
+def test_processing_failure_returns_and_persists_error(
+    repository: JsonFileTreatyDataRepository,
+) -> None:
+    terms_id = repository.getTechnicalPricingRequest(REQUEST_ID)[
+        "treatyTermsRef"
+    ]
+    del repository._by_id[terms_id]["layers"]  # noqa: SLF001
+    result = TechnicalPricingEngine(repository).price(REQUEST_ID).to_dict()
+    assert result["status"] == "ERROR"
+    assert result["underwriterDecision"] is None
+    assert result["correlationId"] == "corr-7d2a1c94"
+    assert result["processingErrors"]
+    assert [event["eventType"] for event in result["auditEvents"]] == [
+        "PricingRequested",
+        "PricingProcessingError",
+    ]
+    assert repository.get_by_id(result["id"]) == result
+
+
+def test_wrong_narrative_number_uses_deterministic_fallback(
+    priced: dict[str, Any],
+) -> None:
+    narrative, rejected = build_narrative(
+        priced, lambda _: "Technical premium is EUR 999999999."
+    )
+    assert rejected
+    assert "999999999" not in narrative
+    assert narrative == build_narrative(priced)[0]
+
+
+def test_l2_handoff_requires_every_underwriter_decision(
+    priced: dict[str, Any],
+) -> None:
+    with pytest.raises(HandoffNotReadyError):
+        build_terms_drafting_request(
+            priced,
+            [{"layer": "Layer 1", "decision": "ACCEPT"}],
+            decided_by="uw.test",
+            decided_at="2026-11-08T09:00:00Z",
+        )
+    decisions = [
+        {"layer": layer["layer"], "decision": "ACCEPT"}
+        for layer in priced["layers"]
+    ]
+    handoff = build_terms_drafting_request(
+        priced,
+        decisions,
+        decided_by="uw.test",
+        decided_at="2026-11-08T09:00:00Z",
+    )
+    assert handoff["status"] == "READY_FOR_TERMS_DRAFTING"
+    assert handoff["pricingResultId"] == priced["resultId"]

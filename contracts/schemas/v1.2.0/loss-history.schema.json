@@ -1,0 +1,301 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "LossHistory"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0"
+      ]
+    },
+    "valuationDate": {
+      "type": "string"
+    },
+    "indexBasisYear": {
+      "type": "integer"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "lossBasis": {
+      "type": "string"
+    },
+    "eventThreshold": {
+      "type": "integer"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accidentYear": {
+            "type": "integer"
+          },
+          "event": {
+            "type": "string"
+          },
+          "dateOfLoss": {
+            "type": "string"
+          },
+          "peril": {
+            "type": "string"
+          },
+          "grossIncurredNominal": {
+            "type": "integer"
+          },
+          "grossIncurredIndexed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accidentYear",
+          "event",
+          "dateOfLoss",
+          "peril",
+          "grossIncurredNominal",
+          "grossIncurredIndexed"
+        ]
+      }
+    },
+    "yearsWithNoEventAboveThreshold": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "developmentAgesMonths": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "incurredTriangle": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accidentYear": {
+            "type": "integer"
+          },
+          "cumulative": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accidentYear",
+          "cumulative"
+        ]
+      }
+    },
+    "paidTriangle": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accidentYear": {
+            "type": "integer"
+          },
+          "cumulative": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accidentYear",
+          "cumulative"
+        ]
+      }
+    },
+    "missingAccidentYears": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "valuationDate",
+    "indexBasisYear",
+    "currency",
+    "lossBasis",
+    "eventThreshold",
+    "events",
+    "yearsWithNoEventAboveThreshold",
+    "developmentAgesMonths",
+    "incurredTriangle",
+    "paidTriangle"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/loss-history.schema.json",
+  "title": "LossHistory",
+  "description": "Atlas LossHistory document contract."
+}

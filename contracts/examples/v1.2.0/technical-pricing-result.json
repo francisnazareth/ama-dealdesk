@@ -1,0 +1,655 @@
+{
+  "assumptionsVersion": "2027.1",
+  "auditEvents": [
+    {
+      "agentVersion": "1.0.0",
+      "assumptionsVersion": "2027.1",
+      "correlationId": "corr-7d2a1c94",
+      "details": {},
+      "engineVersion": "1.0.0",
+      "eventId": "pricing-PricingRequested-tpr-TR-2027-RMV-001-v1",
+      "eventType": "PricingRequested",
+      "occurredAt": "2026-11-08T08:40:00Z",
+      "requestId": "tpr-TR-2027-RMV-001-v1",
+      "treatyId": "TR-2027-RMV-001"
+    },
+    {
+      "agentVersion": "1.0.0",
+      "assumptionsVersion": "2027.1",
+      "correlationId": "corr-7d2a1c94",
+      "details": {},
+      "engineVersion": "1.0.0",
+      "eventId": "pricing-PricingCompleted-tpr-TR-2027-RMV-001-v1",
+      "eventType": "PricingCompleted",
+      "occurredAt": "2026-11-08T08:40:00Z",
+      "requestId": "tpr-TR-2027-RMV-001-v1",
+      "treatyId": "TR-2027-RMV-001"
+    },
+    {
+      "agentVersion": "1.0.0",
+      "assumptionsVersion": "2027.1",
+      "correlationId": "corr-7d2a1c94",
+      "details": {
+        "numericGuardFallback": false
+      },
+      "engineVersion": "1.0.0",
+      "eventId": "pricing-PricingNarrativeGenerated-tpr-TR-2027-RMV-001-v1",
+      "eventType": "PricingNarrativeGenerated",
+      "occurredAt": "2026-11-08T08:40:00Z",
+      "requestId": "tpr-TR-2027-RMV-001-v1",
+      "treatyId": "TR-2027-RMV-001"
+    }
+  ],
+  "completedAt": "2026-11-08T08:40:00Z",
+  "correlationId": "corr-7d2a1c94",
+  "createdAt": "2026-11-08T08:40:00Z",
+  "development": {
+    "cumulativeToUltimate": [
+      1.3073,
+      1.0871,
+      1.0275,
+      1.0075,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "incurredAgeToAgeFactors": [
+      1.2026,
+      1.058,
+      1.0198,
+      1.0075,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "docType": "TechnicalPricingResult",
+  "engineVersion": "1.0.0",
+  "eventsUsed": [
+    {
+      "accidentYear": 2016,
+      "ageMonths": 120,
+      "cdf": 1,
+      "event": "Storm Elvira",
+      "imputed": false,
+      "indexed": 62000000,
+      "ultimate": 62000000
+    },
+    {
+      "accidentYear": 2018,
+      "ageMonths": 96,
+      "cdf": 1,
+      "event": "Storm Friederike",
+      "imputed": false,
+      "indexed": 71000000,
+      "ultimate": 71000000
+    },
+    {
+      "accidentYear": 2020,
+      "ageMonths": 72,
+      "cdf": 1,
+      "event": "Storm Sabine",
+      "imputed": false,
+      "indexed": 34000000,
+      "ultimate": 34000000
+    },
+    {
+      "accidentYear": 2021,
+      "ageMonths": 60,
+      "cdf": 1,
+      "event": "Flood Bernd",
+      "imputed": false,
+      "indexed": 288000000,
+      "ultimate": 288000000
+    },
+    {
+      "accidentYear": 2022,
+      "ageMonths": 48,
+      "cdf": 1.0075,
+      "event": "Storms Ylenia and Zeynep",
+      "imputed": false,
+      "indexed": 96000000,
+      "ultimate": 96723164
+    },
+    {
+      "accidentYear": 2023,
+      "ageMonths": 36,
+      "cdf": 1.0275,
+      "event": "Hail, August",
+      "imputed": false,
+      "indexed": 58000000,
+      "ultimate": 59595849
+    },
+    {
+      "accidentYear": 2024,
+      "ageMonths": 24,
+      "cdf": 1.0871,
+      "event": "Flood, June (southern Germany)",
+      "imputed": false,
+      "indexed": 143000000,
+      "ultimate": 155454689
+    },
+    {
+      "accidentYear": 2019,
+      "ageMonths": null,
+      "cdf": 1,
+      "event": "AY2019 aggregate (imputed)",
+      "imputed": true,
+      "indexed": 38760000,
+      "ultimate": 38760000
+    }
+  ],
+  "exposureAdjustments": [
+    {
+      "basis": "Replace broker flood load (12% of windstorm) with Vendor A flood AAL",
+      "factor": 1.1072,
+      "id": "ADJ-FLOOD-B",
+      "vendor": "Vendor B"
+    },
+    {
+      "basis": "Gross up for 24,300 dropped locations (pro rata TIV)",
+      "factor": 1.0051,
+      "id": "ADJ-TIV-B",
+      "vendor": "Vendor B"
+    }
+  ],
+  "flags": [
+    {
+      "adequacyRatio": 0.751,
+      "flag": "layer_inadequate",
+      "layer": "Layer 1"
+    },
+    {
+      "adequacyRatio": 0.8994,
+      "flag": "layer_inadequate",
+      "layer": "Layer 2"
+    },
+    {
+      "adequacyRatio": 0.9105,
+      "flag": "programme_inadequate"
+    },
+    {
+      "flag": "rate_cut_vs_risk",
+      "layer": "Layer 1",
+      "riskAdjustedRateChangePct": -0.1859,
+      "rolChangePct": -0.0769
+    },
+    {
+      "flag": "rate_cut_vs_risk",
+      "layer": "Layer 2",
+      "riskAdjustedRateChangePct": -0.1687,
+      "rolChangePct": -0.05
+    },
+    {
+      "flag": "rate_cut_vs_risk",
+      "layer": "Layer 3",
+      "riskAdjustedRateChangePct": -0.1734,
+      "rolChangePct": -0.0476
+    },
+    {
+      "flag": "rate_cut_vs_risk",
+      "layer": "Layer 4",
+      "riskAdjustedRateChangePct": -0.1387,
+      "rolChangePct": -0.0545
+    },
+    {
+      "flag": "data_quality_load",
+      "issue": "agricultural_book_unmodelled_split",
+      "loadPct": 0.03
+    },
+    {
+      "accidentYear": 2019,
+      "flag": "imputed_year_in_experience",
+      "layerImpact": "none (below Layer 1 attachment)"
+    },
+    {
+      "base": "COUNTER_OFFER",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 2",
+      "sensitivity": "S1",
+      "sensitivity_result": "ACCEPT_WITH_NOTE"
+    },
+    {
+      "base": "ACCEPT_WITH_NOTE",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 3",
+      "sensitivity": "S1",
+      "sensitivity_result": "ACCEPT"
+    },
+    {
+      "base": "ACCEPT_WITH_NOTE",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 3",
+      "sensitivity": "S2",
+      "sensitivity_result": "COUNTER_OFFER"
+    },
+    {
+      "base": "COUNTER_OFFER",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 2",
+      "sensitivity": "S3",
+      "sensitivity_result": "ACCEPT"
+    },
+    {
+      "base": "ACCEPT_WITH_NOTE",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 3",
+      "sensitivity": "S3",
+      "sensitivity_result": "ACCEPT"
+    },
+    {
+      "base": "ACCEPT",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 4",
+      "sensitivity": "S4",
+      "sensitivity_result": "COUNTER_OFFER"
+    },
+    {
+      "base": "ACCEPT_WITH_NOTE",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 3",
+      "sensitivity": "S5",
+      "sensitivity_result": "ACCEPT"
+    },
+    {
+      "base": "ACCEPT_WITH_NOTE",
+      "flag": "sensitivity_flips_recommendation",
+      "layer": "Layer 3",
+      "sensitivity": "S6",
+      "sensitivity_result": "COUNTER_OFFER"
+    }
+  ],
+  "id": "pricing-result-TR-2027-RMV-001-v1",
+  "inputRefs": {
+    "catModel": {
+      "contentHash": "sha256:90cc19b0ab3ba6e98d4fa730547d39a3a5324ea9fef9c3d8157b034b8f7aa7fc",
+      "id": "catmodel-TR-2027-RMV-001-intake-v1"
+    },
+    "lossHistory": {
+      "contentHash": "sha256:f85bd50c858ed07d3bb9dfe0733b7413afa0c2282eda00f1d1fb2c1194c48f0a",
+      "id": "losshistory-TR-2027-RMV-001-intake-v1"
+    },
+    "priorCatModel": {
+      "contentHash": "sha256:866888c9db202e13eeb6caaddd5542d1aec768e0013f910408702bf8f6fbbbaa",
+      "id": "catmodel-TR-2026-RMV-001-pricing"
+    },
+    "priorTerms": {
+      "contentHash": "sha256:e9abda138359132a1fe71163382999f123d093a3bdf9b70fc73e535e09d74227",
+      "id": "terms-TR-2026-RMV-001"
+    },
+    "terms": {
+      "contentHash": "sha256:b82e43fef54291e9094feb7ba48ec5f54c97efdcc05a14a9efe6f14a10228df9",
+      "id": "terms-TR-2027-RMV-001-intake-v1"
+    }
+  },
+  "layers": [
+    {
+      "adequacyRatio": 0.751,
+      "attachment": 50000000,
+      "capital": {
+        "allocatedCapital": 7633286,
+        "groundUpLoss": 509500000,
+        "layerLoss": 50000000,
+        "returnPeriod": 200
+      },
+      "counterOfferRateOnLine": 0.24,
+      "credibilityZ": 0.3,
+      "expectedLoss": 11833568,
+      "experience": {
+        "burningCost": 18931901,
+        "eventsHittingLayer": 6,
+        "recoveries": [
+          {
+            "accidentYear": 2016,
+            "event": "Storm Elvira",
+            "recovery": 12000000
+          },
+          {
+            "accidentYear": 2018,
+            "event": "Storm Friederike",
+            "recovery": 21000000
+          },
+          {
+            "accidentYear": 2021,
+            "event": "Flood Bernd",
+            "recovery": 50000000
+          },
+          {
+            "accidentYear": 2022,
+            "event": "Storms Ylenia and Zeynep",
+            "recovery": 46723164
+          },
+          {
+            "accidentYear": 2023,
+            "event": "Hail, August",
+            "recovery": 9595849
+          },
+          {
+            "accidentYear": 2024,
+            "event": "Flood, June (southern Germany)",
+            "recovery": 50000000
+          }
+        ],
+        "years": 10
+      },
+      "exposure": {
+        "dataQualityLoadPct": 0.03,
+        "elBlendedAdjusted": 8791425,
+        "elVendorA": 7500000,
+        "elVendorB": 9570728
+      },
+      "layer": "Layer 1",
+      "limit": 50000000,
+      "lossOnLine": 0.2367,
+      "proposedPremium": 9000000,
+      "proposedRateOnLine": 0.18,
+      "recommendation": "COUNTER_OFFER",
+      "riskLoad": 763329,
+      "technicalPremium": 11983684,
+      "technicalRateOnLine": 0.2397
+    },
+    {
+      "adequacyRatio": 0.8994,
+      "attachment": 100000000,
+      "capital": {
+        "allocatedCapital": 18432356,
+        "groundUpLoss": 509500000,
+        "layerLoss": 100000000,
+        "returnPeriod": 200
+      },
+      "counterOfferRateOnLine": 0.1075,
+      "credibilityZ": 0.1826,
+      "expectedLoss": 7838219,
+      "experience": {
+        "burningCost": 15545469,
+        "eventsHittingLayer": 2,
+        "recoveries": [
+          {
+            "accidentYear": 2021,
+            "event": "Flood Bernd",
+            "recovery": 100000000
+          },
+          {
+            "accidentYear": 2024,
+            "event": "Flood, June (southern Germany)",
+            "recovery": 55454689
+          }
+        ],
+        "years": 10
+      },
+      "exposure": {
+        "dataQualityLoadPct": 0.03,
+        "elBlendedAdjusted": 6116785,
+        "elVendorA": 5200000,
+        "elVendorB": 6677252
+      },
+      "layer": "Layer 2",
+      "limit": 100000000,
+      "lossOnLine": 0.0784,
+      "proposedPremium": 9500000,
+      "proposedRateOnLine": 0.095,
+      "recommendation": "COUNTER_OFFER",
+      "riskLoad": 1843236,
+      "technicalPremium": 10562069,
+      "technicalRateOnLine": 0.1056
+    },
+    {
+      "adequacyRatio": 0.9915,
+      "attachment": 200000000,
+      "capital": {
+        "allocatedCapital": 29267997,
+        "groundUpLoss": 509500000,
+        "layerLoss": 150000000,
+        "returnPeriod": 200
+      },
+      "counterOfferRateOnLine": null,
+      "credibilityZ": 0.1291,
+      "expectedLoss": 3660014,
+      "experience": {
+        "burningCost": 8800000,
+        "eventsHittingLayer": 1,
+        "recoveries": [
+          {
+            "accidentYear": 2021,
+            "event": "Flood Bernd",
+            "recovery": 88000000
+          }
+        ],
+        "years": 10
+      },
+      "exposure": {
+        "dataQualityLoadPct": 0.03,
+        "elBlendedAdjusted": 2898079,
+        "elVendorA": 2400000,
+        "elVendorB": 3227339
+      },
+      "layer": "Layer 3",
+      "limit": 150000000,
+      "lossOnLine": 0.0244,
+      "proposedPremium": 7500000,
+      "proposedRateOnLine": 0.05,
+      "recommendation": "ACCEPT_WITH_NOTE",
+      "riskLoad": 2926800,
+      "technicalPremium": 7564615,
+      "technicalRateOnLine": 0.0504
+    },
+    {
+      "adequacyRatio": 1.1644,
+      "attachment": 350000000,
+      "capital": {
+        "allocatedCapital": 31576386,
+        "groundUpLoss": 509500000,
+        "layerLoss": 159500000,
+        "returnPeriod": 200
+      },
+      "counterOfferRateOnLine": null,
+      "credibilityZ": 0,
+      "expectedLoss": 1618072,
+      "experience": {
+        "burningCost": 0,
+        "eventsHittingLayer": 0,
+        "recoveries": [],
+        "years": 10
+      },
+      "exposure": {
+        "dataQualityLoadPct": 0.03,
+        "elBlendedAdjusted": 1618072,
+        "elVendorA": 1250000,
+        "elVendorB": 1891888
+      },
+      "layer": "Layer 4",
+      "limit": 250000000,
+      "lossOnLine": 0.0065,
+      "proposedPremium": 6500000,
+      "proposedRateOnLine": 0.026,
+      "recommendation": "ACCEPT",
+      "riskLoad": 3157639,
+      "technicalPremium": 5582353,
+      "technicalRateOnLine": 0.0223
+    }
+  ],
+  "narrative": "Deterministic technical pricing recommendation; underwriter review is required.\nLayer 1: COUNTER_OFFER; technical premium EUR 11983684; technical ROL 0.2397; proposed ROL 0.1800; adequacy 0.7510.\nLayer 2: COUNTER_OFFER; technical premium EUR 10562069; technical ROL 0.1056; proposed ROL 0.0950; adequacy 0.8994.\nLayer 3: ACCEPT_WITH_NOTE; technical premium EUR 7564615; technical ROL 0.0504; proposed ROL 0.0500; adequacy 0.9915.\nLayer 4: ACCEPT; technical premium EUR 5582353; technical ROL 0.0223; proposed ROL 0.0260; adequacy 1.1644.\nProgramme technical premium EUR 35692721; proposed premium EUR 32500000; adequacy 0.9105.",
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "programme": {
+    "adequacyRatio": 0.9105,
+    "proposedPremium": 32500000,
+    "technicalPremium": 35692721
+  },
+  "provenance": {
+    "agentVersion": "1.0.0",
+    "assumptionsVersion": "2027.1",
+    "engineVersion": "1.0.0",
+    "narrative": {
+      "llmDeployment": "gpt-4.1-pricing-swn",
+      "promptVersion": "pricing-narrative-v1"
+    },
+    "timestamps": {
+      "completedAt": "2026-11-08T08:40:00Z",
+      "requestedAt": "2026-11-08T08:40:00Z"
+    }
+  },
+  "rateChangeVsPrior": [
+    {
+      "currentLossOnLine": 0.161,
+      "layer": "Layer 1",
+      "lossOnLineChangePct": 0.1338,
+      "priorLossOnLine": 0.142,
+      "priorRateOnLine": 0.195,
+      "proposedRateOnLine": 0.18,
+      "riskAdjustedRateChangePct": -0.1859,
+      "rolChangePct": -0.0769,
+      "structureChanged": false
+    },
+    {
+      "currentLossOnLine": 0.056,
+      "layer": "Layer 2",
+      "lossOnLineChangePct": 0.1429,
+      "priorLossOnLine": 0.049,
+      "priorRateOnLine": 0.1,
+      "proposedRateOnLine": 0.095,
+      "riskAdjustedRateChangePct": -0.1687,
+      "rolChangePct": -0.05,
+      "structureChanged": false
+    },
+    {
+      "currentLossOnLine": 0.0177,
+      "layer": "Layer 3",
+      "lossOnLineChangePct": 0.1522,
+      "priorLossOnLine": 0.0153,
+      "priorRateOnLine": 0.0525,
+      "proposedRateOnLine": 0.05,
+      "riskAdjustedRateChangePct": -0.1734,
+      "rolChangePct": -0.0476,
+      "structureChanged": false
+    },
+    {
+      "currentLossOnLine": 0.0059,
+      "layer": "Layer 4",
+      "lossOnLineChangePct": 0.0977,
+      "priorLossOnLine": 0.0054,
+      "priorRateOnLine": 0.0275,
+      "proposedRateOnLine": 0.026,
+      "riskAdjustedRateChangePct": -0.1387,
+      "rolChangePct": -0.0545,
+      "structureChanged": true
+    }
+  ],
+  "requestId": "tpr-TR-2027-RMV-001-v1",
+  "resultId": "pricing-result-TR-2027-RMV-001-v1",
+  "resultVersion": 1,
+  "schemaVersion": "1.0.0",
+  "sensitivities": [
+    {
+      "id": "S1",
+      "label": "Vendor A only",
+      "programmeAdequacyRatio": 0.9628,
+      "recommendation": {
+        "Layer 1": "COUNTER_OFFER",
+        "Layer 2": "ACCEPT_WITH_NOTE",
+        "Layer 3": "ACCEPT",
+        "Layer 4": "ACCEPT"
+      },
+      "technicalRateOnLine": {
+        "Layer 1": 0.2285,
+        "Layer 2": 0.0995,
+        "Layer 3": 0.0478,
+        "Layer 4": 0.0208
+      }
+    },
+    {
+      "id": "S2",
+      "label": "Vendor B only (adjusted)",
+      "programmeAdequacyRatio": 0.8642,
+      "recommendation": {
+        "Layer 1": "COUNTER_OFFER",
+        "Layer 2": "COUNTER_OFFER",
+        "Layer 3": "COUNTER_OFFER",
+        "Layer 4": "ACCEPT"
+      },
+      "technicalRateOnLine": {
+        "Layer 1": 0.2506,
+        "Layer 2": 0.1116,
+        "Layer 3": 0.0531,
+        "Layer 4": 0.0238
+      }
+    },
+    {
+      "id": "S3",
+      "label": "No experience credibility (Z=0)",
+      "programmeAdequacyRatio": 1.055,
+      "recommendation": {
+        "Layer 1": "COUNTER_OFFER",
+        "Layer 2": "ACCEPT",
+        "Layer 3": "ACCEPT",
+        "Layer 4": "ACCEPT"
+      },
+      "technicalRateOnLine": {
+        "Layer 1": 0.1924,
+        "Layer 2": 0.0886,
+        "Layer 3": 0.0449,
+        "Layer 4": 0.0223
+      }
+    },
+    {
+      "id": "S4",
+      "label": "Exposure shock +10%",
+      "programmeAdequacyRatio": 0.8492,
+      "recommendation": {
+        "Layer 1": "COUNTER_OFFER",
+        "Layer 2": "COUNTER_OFFER",
+        "Layer 3": "ACCEPT_WITH_NOTE",
+        "Layer 4": "COUNTER_OFFER"
+      },
+      "technicalRateOnLine": {
+        "Layer 1": 0.2487,
+        "Layer 2": 0.1105,
+        "Layer 3": 0.0522,
+        "Layer 4": 0.0278
+      }
+    },
+    {
+      "id": "S5",
+      "label": "Cost of capital 8%",
+      "programmeAdequacyRatio": 0.9634,
+      "recommendation": {
+        "Layer 1": "COUNTER_OFFER",
+        "Layer 2": "COUNTER_OFFER",
+        "Layer 3": "ACCEPT",
+        "Layer 4": "ACCEPT"
+      },
+      "technicalRateOnLine": {
+        "Layer 1": 0.2368,
+        "Layer 2": 0.1016,
+        "Layer 3": 0.0459,
+        "Layer 4": 0.0194
+      }
+    },
+    {
+      "id": "S6",
+      "label": "Cost of capital 12%",
+      "programmeAdequacyRatio": 0.8632,
+      "recommendation": {
+        "Layer 1": "COUNTER_OFFER",
+        "Layer 2": "COUNTER_OFFER",
+        "Layer 3": "COUNTER_OFFER",
+        "Layer 4": "ACCEPT"
+      },
+      "technicalRateOnLine": {
+        "Layer 1": 0.2426,
+        "Layer 2": 0.1096,
+        "Layer 3": 0.0549,
+        "Layer 4": 0.0253
+      }
+    }
+  ],
+  "status": "PRICED",
+  "supersedesResultId": null,
+  "treatyId": "TR-2027-RMV-001",
+  "underwriterDecision": null,
+  "underwritingYear": 2027
+}

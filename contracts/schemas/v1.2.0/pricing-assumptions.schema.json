@@ -1,0 +1,279 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "PricingAssumptions"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "effectiveFrom": {
+      "type": "string"
+    },
+    "approvedBy": {
+      "type": "string"
+    },
+    "approvalRef": {
+      "type": "string"
+    },
+    "lineOfBusiness": {
+      "type": "string"
+    },
+    "territory": {
+      "type": "string"
+    },
+    "experience": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "periodStart": {
+          "type": "integer"
+        },
+        "periodEnd": {
+          "type": "integer"
+        },
+        "applyDevelopment": {
+          "type": "boolean"
+        },
+        "developmentMethod": {
+          "type": "string"
+        },
+        "includeImputedYears": {
+          "type": "boolean"
+        },
+        "indexBasis": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "periodStart",
+        "periodEnd",
+        "applyDevelopment",
+        "developmentMethod",
+        "includeImputedYears",
+        "indexBasis"
+      ]
+    },
+    "exposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blendWeightVendorA": {
+          "type": "number"
+        },
+        "vendorBFloodFromVendorAScale": {
+          "type": "integer"
+        },
+        "dataQualityLoads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "appliesWhen": {
+                "type": "string"
+              },
+              "loadPct": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "appliesWhen",
+              "loadPct",
+              "reason"
+            ]
+          }
+        }
+      },
+      "required": [
+        "blendWeightVendorA",
+        "vendorBFloodFromVendorAScale",
+        "dataQualityLoads"
+      ]
+    },
+    "credibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "fullCredibilityEventCount": {
+          "type": "integer"
+        },
+        "maxZ": {
+          "type": "number"
+        },
+        "fixedZ": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      },
+      "required": [
+        "method",
+        "fullCredibilityEventCount",
+        "maxZ",
+        "fixedZ"
+      ]
+    },
+    "loadings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "costOfCapital": {
+          "type": "number"
+        },
+        "capitalReturnPeriod": {
+          "type": "integer"
+        },
+        "capitalMeasure": {
+          "type": "string"
+        },
+        "diversificationFactor": {
+          "type": "number"
+        },
+        "internalExpense": {
+          "type": "number"
+        },
+        "brokerage": {
+          "type": "number"
+        },
+        "creditReinstatementPremium": {
+          "type": "boolean"
+        },
+        "reinstatementPremiumPct": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "costOfCapital",
+        "capitalReturnPeriod",
+        "capitalMeasure",
+        "diversificationFactor",
+        "internalExpense",
+        "brokerage",
+        "creditReinstatementPremium",
+        "reinstatementPremiumPct"
+      ]
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adequateMin": {
+          "type": "integer"
+        },
+        "marginalMin": {
+          "type": "number"
+        },
+        "roundRolTo": {
+          "type": "number"
+        },
+        "actions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ACCEPT": {
+              "type": "string"
+            },
+            "ACCEPT_WITH_NOTE": {
+              "type": "string"
+            },
+            "COUNTER_OFFER": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ACCEPT",
+            "ACCEPT_WITH_NOTE",
+            "COUNTER_OFFER"
+          ]
+        }
+      },
+      "required": [
+        "adequateMin",
+        "marginalMin",
+        "roundRolTo",
+        "actions"
+      ]
+    },
+    "sensitivities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "exposure.blendWeightVendorA": {
+                "type": "integer"
+              },
+              "credibility.maxZ": {
+                "type": "integer"
+              },
+              "exposure.shock": {
+                "type": "number"
+              },
+              "loadings.costOfCapital": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "overrides"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "version",
+    "effectiveFrom",
+    "approvedBy",
+    "approvalRef",
+    "lineOfBusiness",
+    "territory",
+    "experience",
+    "exposure",
+    "credibility",
+    "loadings",
+    "recommendation",
+    "sensitivities"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.2.0/pricing-assumptions.schema.json",
+  "title": "PricingAssumptions",
+  "description": "Atlas PricingAssumptions contract for deterministic technical pricing."
+}

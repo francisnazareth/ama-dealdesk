@@ -1,0 +1,377 @@
+{
+  "approvals": [],
+  "auditEvents": [
+    {
+      "agentVersion": "1.0.0",
+      "clauseLibraryVersion": "2026.4",
+      "correlationId": "corr-7d2a1c94",
+      "details": {},
+      "draftingRulesVersion": "2026.4",
+      "eventId": "terms-TermsDraftingRequested-tdr-TR-2027-RMV-001-v1",
+      "eventType": "TermsDraftingRequested",
+      "occurredAt": "2026-11-08T11:05:00Z",
+      "requestId": "tdr-TR-2027-RMV-001-v1",
+      "treatyId": "TR-2027-RMV-001"
+    },
+    {
+      "agentVersion": "1.0.0",
+      "clauseLibraryVersion": "2026.4",
+      "correlationId": "corr-7d2a1c94",
+      "details": {
+        "draftId": "td-TR-2027-RMV-001-v1"
+      },
+      "draftingRulesVersion": "2026.4",
+      "eventId": "terms-TermsDraftCreated-tdr-TR-2027-RMV-001-v1",
+      "eventType": "TermsDraftCreated",
+      "occurredAt": "2026-11-08T11:05:00Z",
+      "requestId": "tdr-TR-2027-RMV-001-v1",
+      "treatyId": "TR-2027-RMV-001"
+    },
+    {
+      "agentVersion": "1.0.0",
+      "clauseLibraryVersion": "2026.4",
+      "correlationId": "corr-7d2a1c94",
+      "details": {
+        "documentHash": "sha256:1abb6e37972cf310c93d7033df87e8b5bb254ebe3407c048c5d1a984d92ddd5d",
+        "documentId": "terms-doc-TR-2027-RMV-001-v1"
+      },
+      "documentHash": "sha256:1abb6e37972cf310c93d7033df87e8b5bb254ebe3407c048c5d1a984d92ddd5d",
+      "draftingRulesVersion": "2026.4",
+      "eventId": "terms-TermsDocumentGenerated-tdr-TR-2027-RMV-001-v1",
+      "eventType": "TermsDocumentGenerated",
+      "occurredAt": "2026-11-08T11:05:00Z",
+      "requestId": "tdr-TR-2027-RMV-001-v1",
+      "treatyId": "TR-2027-RMV-001"
+    }
+  ],
+  "automaticActions": [
+    {
+      "action": "withdrawn_clause_replaced",
+      "fromClause": "CL-EXC-019",
+      "toClause": "CL-EXC-023",
+      "toVersion": "1.0"
+    },
+    {
+      "action": "mandatory_clause_added",
+      "clause": "CL-GEN-001",
+      "version": "2.0"
+    },
+    {
+      "action": "mandatory_clause_added",
+      "clause": "CL-GEN-007",
+      "version": "1.1"
+    },
+    {
+      "action": "subjectivity_added",
+      "source": "agricultural_book_unmodelled_split"
+    },
+    {
+      "action": "subjectivity_added",
+      "source": "imputed_year_2019"
+    }
+  ],
+  "changesVsSlip": [
+    {
+      "basis": "Underwriter EDIT (uw.anna.keller); technical ROL 23.97%",
+      "fromValue": "18.00%",
+      "target": "Layer 1 rate on line",
+      "toValue": "22.50%"
+    },
+    {
+      "basis": "Underwriter ACCEPT_RECOMMENDATION (uw.anna.keller); technical ROL 10.56%",
+      "fromValue": "9.50%",
+      "target": "Layer 2 rate on line",
+      "toValue": "10.75%"
+    }
+  ],
+  "clauseLibraryVersion": "2026.4",
+  "clauses": [
+    {
+      "clauseId": "CL-GEN-001",
+      "source": "mandatory_added",
+      "text": "The liability of each Reinsurer under this Contract is several and not joint, and is limited solely to the extent of its individual proportion. A Reinsurer is not responsible for the proportion of any other Reinsurer.",
+      "title": "Several liability",
+      "version": "2.0"
+    },
+    {
+      "clauseId": "CL-GEN-003",
+      "parameters": null,
+      "source": "slip",
+      "text": "This Contract applies only to that portion of any loss which the Reinsured retains net for its own account after deduction of recoveries from inuring reinsurance, whether collectible or not.",
+      "title": "Net retained lines",
+      "version": "1.3"
+    },
+    {
+      "clauseId": "CL-GEN-007",
+      "source": "mandatory_added",
+      "text": "The Reinsurers, or their appointed representatives, may inspect the books and records of the Reinsured relating to business ceded under this Contract at any reasonable time during and after the Period, on giving reasonable notice.",
+      "title": "Access to records",
+      "version": "1.1"
+    },
+    {
+      "clauseId": "CL-GEN-011",
+      "parameters": null,
+      "source": "slip",
+      "text": "If this Contract expires while a Loss Occurrence covered hereunder is in progress, the Reinsurers shall be liable as if the entire Loss Occurrence had occurred during the Period, provided it commenced before expiry.",
+      "title": "Extended expiration",
+      "version": "1.2"
+    },
+    {
+      "clauseId": "CL-GEN-015",
+      "parameters": null,
+      "source": "slip",
+      "text": "In the event of the insolvency of the Reinsured, the Reinsurers' liability shall not be increased or diminished, and amounts due shall be paid to the Reinsured or its liquidator on the basis of the Reinsured's liability under the original policies.",
+      "title": "Insolvency",
+      "version": "1.0"
+    },
+    {
+      "clauseId": "CL-CAT-007",
+      "parameters": {
+        "earthquake_hours": 72,
+        "flood_hours": 168,
+        "windstorm_hours": 72
+      },
+      "source": "slip",
+      "text": "Loss Occurrence means all individual losses arising from one catastrophic event occurring within the following periods of consecutive hours: windstorm, hail and tornado 72 hours; flood 168 hours; earthquake 72 hours. The Reinsured may choose the date and time when any such period begins.",
+      "title": "Loss occurrence definition (hours clause)",
+      "version": "3.1"
+    },
+    {
+      "clauseId": "CL-CLM-002",
+      "parameters": {
+        "days": 60,
+        "threshold_m": 10
+      },
+      "source": "slip",
+      "text": "In the event of a loss settlement by the Reinsured exceeding EUR 10 million for 100% of this Contract, the Reinsurers shall pay their share within 60 days of receipt of the Reinsured's claim notification and supporting documentation.",
+      "title": "Simultaneous payment",
+      "version": "1.0"
+    },
+    {
+      "clauseId": "CL-SEC-004",
+      "parameters": {
+        "min_rating": "A-"
+      },
+      "source": "slip",
+      "text": "Either party may terminate this Contract with immediate effect by written notice if the other party becomes insolvent, loses its licence, or, in the case of a Reinsurer, its financial strength rating is downgraded below A- by S&P or equivalent.",
+      "title": "Special termination (including downgrade)",
+      "version": "2.0"
+    },
+    {
+      "clauseId": "CL-REG-001",
+      "parameters": null,
+      "source": "slip",
+      "text": "No Reinsurer shall provide cover or be liable to pay any claim or provide any benefit to the extent that doing so would expose that Reinsurer to any sanction, prohibition or restriction under United Nations resolutions or the trade or economic sanctions, laws or regulations of the European Union, Switzerland, the United Kingdom or the United States.",
+      "title": "Sanctions limitation and exclusion",
+      "version": "2.2"
+    },
+    {
+      "clauseId": "CL-REG-006",
+      "parameters": null,
+      "source": "slip",
+      "text": "Each party shall process personal data received under this Contract in accordance with Regulation (EU) 2016/679 and applicable Swiss data protection law. Exposure and claims data shall be processed and stored within the European Union or Switzerland only.",
+      "title": "Data protection (GDPR)",
+      "version": "1.4"
+    },
+    {
+      "clauseId": "CL-EXC-002",
+      "parameters": null,
+      "source": "slip",
+      "text": "This Contract excludes loss or damage directly or indirectly caused by or arising from nuclear reaction, radiation or radioactive contamination, or the use or release of any chemical or biological agent, howsoever caused.",
+      "title": "Nuclear, chemical and biological exclusion",
+      "version": "2.0"
+    },
+    {
+      "clauseId": "CL-EXC-014",
+      "parameters": null,
+      "source": "slip",
+      "text": "This Contract excludes any loss arising from a Cyber Act or Cyber Incident, and any loss of, damage to, or inability to use Data. Physical damage to property resulting from a fire or explosion caused by a Cyber Incident is not excluded.",
+      "title": "Property cyber and data exclusion",
+      "version": "3.0"
+    },
+    {
+      "clauseId": "CL-EXC-021",
+      "parameters": null,
+      "source": "slip",
+      "text": "This Contract excludes loss arising from acts of terrorism, except loss arising from acts that are not covered by the German terrorism pool and that are committed with conventional means. Fire following such acts is covered.",
+      "title": "Terrorism exclusion (non-certified acts only)",
+      "version": "1.0"
+    },
+    {
+      "clauseId": "CL-EXC-023",
+      "replaces": "CL-EXC-019",
+      "source": "replacement",
+      "text": "This Contract excludes any loss, cost or expense directly or indirectly arising from any Communicable Disease or the fear or threat of a Communicable Disease, including any action taken to control, prevent or suppress it.",
+      "title": "Communicable disease exclusion",
+      "version": "1.0"
+    }
+  ],
+  "correlationId": "corr-7d2a1c94",
+  "docType": "TermsDraft",
+  "document": {
+    "fileName": "Rheinland Mutual 2027 - Draft Contract Wording.docx",
+    "redlineBaseline": "broker_slip"
+  },
+  "documentHash": "sha256:1abb6e37972cf310c93d7033df87e8b5bb254ebe3407c048c5d1a984d92ddd5d",
+  "documentId": "terms-doc-TR-2027-RMV-001-v1",
+  "draftVersion": "0.1",
+  "draftingRulesVersion": "2026.4",
+  "escalations": [
+    {
+      "agreed": 0.225,
+      "layer": "Layer 1",
+      "ratio": 0.9387,
+      "requiredAction": "Senior underwriter referral",
+      "rule": "rate_below_technical_authority",
+      "technical": 0.2397
+    },
+    {
+      "clauseId": "CL-EXC-021",
+      "note": "Non-standard broker variant. Requires underwriter approval and Group Legal sign-off when the reinsured portfolio includes commercial or industrial risks above EUR 25m sum insured.",
+      "requiredAction": "Underwriter approval and Group Legal sign-off",
+      "rule": "non_standard_clause",
+      "standardAlternative": "CL-EXC-020"
+    }
+  ],
+  "id": "td-TR-2027-RMV-001-v1",
+  "layers": [
+    {
+      "adjustmentRateOfGnpi": 0.009,
+      "agreedRateOnLine": 0.225,
+      "agreedToTechnicalRatio": 0.9387,
+      "attachment": 50000000,
+      "depositPremium": 11250000,
+      "layer": "Layer 1",
+      "limit": 50000000,
+      "reason": "Broker indicated market support at 22.5%; Flood Bernd and June 2024 flood justify a rise on expiring 19.5%.",
+      "reinstatements": "1 @ 100%",
+      "slipDepositPremium": 9000000,
+      "slipRateOnLine": 0.18,
+      "technicalRateOnLine": 0.2397,
+      "underwriterAction": "EDIT"
+    },
+    {
+      "adjustmentRateOfGnpi": 0.0086,
+      "agreedRateOnLine": 0.1075,
+      "agreedToTechnicalRatio": 1.018,
+      "attachment": 100000000,
+      "depositPremium": 10750000,
+      "layer": "Layer 2",
+      "limit": 100000000,
+      "reason": null,
+      "reinstatements": "1 @ 100%",
+      "slipDepositPremium": 9500000,
+      "slipRateOnLine": 0.095,
+      "technicalRateOnLine": 0.1056,
+      "underwriterAction": "ACCEPT_RECOMMENDATION"
+    },
+    {
+      "adjustmentRateOfGnpi": 0.006,
+      "agreedRateOnLine": 0.05,
+      "agreedToTechnicalRatio": 0.9921,
+      "attachment": 200000000,
+      "depositPremium": 7500000,
+      "layer": "Layer 3",
+      "limit": 150000000,
+      "reason": null,
+      "reinstatements": "1 @ 100%",
+      "slipDepositPremium": 7500000,
+      "slipRateOnLine": 0.05,
+      "technicalRateOnLine": 0.0504,
+      "underwriterAction": "ACCEPT_RECOMMENDATION"
+    },
+    {
+      "adjustmentRateOfGnpi": 0.0052,
+      "agreedRateOnLine": 0.026,
+      "agreedToTechnicalRatio": 1.1659,
+      "attachment": 350000000,
+      "depositPremium": 6500000,
+      "layer": "Layer 4",
+      "limit": 250000000,
+      "reason": null,
+      "reinstatements": "1 @ 100%",
+      "slipDepositPremium": 6500000,
+      "slipRateOnLine": 0.026,
+      "technicalRateOnLine": 0.0223,
+      "underwriterAction": "ACCEPT_RECOMMENDATION"
+    }
+  ],
+  "notifications": [
+    {
+      "layer": "Layer 3",
+      "ratio": 0.9921,
+      "rule": "rate_below_technical_within_authority"
+    },
+    {
+      "fromClause": "CL-EXC-019",
+      "rule": "withdrawn_clause_replaced",
+      "toClause": "CL-EXC-023"
+    },
+    {
+      "clauseId": "CL-GEN-001",
+      "rule": "mandatory_clause_added"
+    },
+    {
+      "clauseId": "CL-GEN-007",
+      "rule": "mandatory_clause_added"
+    }
+  ],
+  "ourProposedWrittenLinePct": 0.35,
+  "partitionKey": "RMV-PROPCAT-XOL",
+  "premium": {
+    "changePct": 0.1077,
+    "depositPremiumTotal": 36000000,
+    "gnpiEstimate": 1250000000,
+    "minimumAndDeposit": 32400000,
+    "slipDepositPremiumTotal": 32500000
+  },
+  "provenance": {
+    "agentVersion": "1.0.0",
+    "clauseLibraryId": "clause-library-propcat-v2026.4",
+    "draftingRulesId": "drafting-rules-propcat-v2026.4",
+    "engineVersion": "1.0.0",
+    "inputRefs": {
+      "clauseLibrary": {
+        "contentHash": "sha256:d0ebd260c9093a2cafbf3f0767f987f713d5f67db82ff256837ee7c17b7d2a22",
+        "id": "clause-library-propcat-v2026.4"
+      },
+      "draftingRules": {
+        "contentHash": "sha256:ec6742f60aaa893a8543b07eecb2dd45a52c975843cd56fc91993f4d2628948e",
+        "id": "drafting-rules-propcat-v2026.4"
+      },
+      "request": {
+        "contentHash": "sha256:177e8b8cf363c96bf4b6c38c950ce3644e4a3ca28dc55b1aa1c99b37d7134303",
+        "id": "tdr-TR-2027-RMV-001-v1"
+      },
+      "treatyTerms": {
+        "contentHash": "sha256:b82e43fef54291e9094feb7ba48ec5f54c97efdcc05a14a9efe6f14a10228df9",
+        "id": "terms-TR-2027-RMV-001-intake-v1"
+      }
+    },
+    "llm": {
+      "deployment": "gpt-4.1-drafting-swn",
+      "promptVersion": "drafting-comments-v1",
+      "use": "comments_and_cover_note_only"
+    },
+    "timestamps": {
+      "completedAt": "2026-11-08T11:05:00Z",
+      "requestedAt": "2026-11-08T11:05:00Z"
+    }
+  },
+  "releasedAt": null,
+  "requestId": "tdr-TR-2027-RMV-001-v1",
+  "schemaVersion": "1.0.0",
+  "status": "AWAITING_UNDERWRITER_APPROVAL",
+  "subjectivities": [
+    {
+      "source": "agricultural_book_unmodelled_split",
+      "text": "Subject to receipt of a location-level split of the acquired Bavarian agricultural portfolio, satisfactory to the Reinsurers, by 15 December 2026."
+    },
+    {
+      "source": "imputed_year_2019",
+      "text": "Subject to confirmation by the Reinsured of accident year 2019 catastrophe losses (currently taken from the Reinsurers' prior-year records)."
+    }
+  ],
+  "treatyId": "TR-2027-RMV-001",
+  "umr": "B9999MRB2701234"
+}
