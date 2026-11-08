@@ -4,6 +4,7 @@ import {
   assertDraftAccess,
   assertManualAssignmentAllowed,
   deleteBlobsByPrefix,
+  ensureDraftIntakeResult,
   extractZipToTemp,
   normalizeDocumentType,
   publishSubmissionEvent,
@@ -133,6 +134,23 @@ describe("submission API helpers", () => {
       "SUB-20261108-TEST0001/draft.json",
       { deleteSnapshots: "include" },
     );
+  });
+
+  it("backfills intake only for legacy drafts without a result", async () => {
+    const existing = { intakeResultId: "INTAKE-existing" };
+    const createIntakeResult = vi.fn(async () => ({
+      intakeResultId: "INTAKE-created",
+    }));
+
+    await expect(
+      ensureDraftIntakeResult(existing, createIntakeResult),
+    ).resolves.toBe(existing);
+    expect(createIntakeResult).not.toHaveBeenCalled();
+
+    await expect(
+      ensureDraftIntakeResult(null, createIntakeResult),
+    ).resolves.toEqual({ intakeResultId: "INTAKE-created" });
+    expect(createIntakeResult).toHaveBeenCalledOnce();
   });
 
   it("extracts supported ZIP entries through a temporary directory", async () => {

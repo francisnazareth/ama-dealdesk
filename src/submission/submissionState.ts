@@ -1,6 +1,7 @@
 import {
   REQUIRED_DOCUMENT_TYPES,
   type DocumentType,
+  type IntakeResult,
   type SubmissionFile,
   type SubmissionState,
   type TreatyDetails,
@@ -111,5 +112,17 @@ export function isSubmitEnabled(
     ) &&
     details.cedent.trim().length > 0 &&
     details.inceptionDate.length > 0
+  );
+}
+
+export function isIntakeReadyToStart(
+  intakeResult: IntakeResult | undefined,
+  requiresValidatedIntake: boolean,
+): boolean {
+  if (!requiresValidatedIntake) return true;
+  return Boolean(
+    intakeResult?.treatyDetailsConfirmed &&
+      (intakeResult.status === "INTAKE_COMPLETE" ||
+        intakeResult.status === "READY_FOR_EXPOSURE_RECONSTRUCTION"),
   );
 }

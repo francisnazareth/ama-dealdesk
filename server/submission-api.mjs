@@ -1089,7 +1089,17 @@ async function handleGetDraft(request, response, submissionId) {
   }
   assertDraftAccess(draft, actor);
   const files = await listSubmissionFiles(submissions, submissionId);
-  const intakeResult = await readLatestIntakeResult(results, submissionId);
+  const intakeResult = await ensureDraftIntakeResult(
+    await readLatestIntakeResult(results, submissionId),
+    () => persistNextIntakeResult({
+      submissions,
+      results,
+      draft,
+      files,
+      actor,
+      trigger: "draft_reopened",
+    }),
+  );
   sendJson(response, 200, {
     submissionId,
     status: "draft",
@@ -1105,6 +1115,10 @@ async function handleGetDraft(request, response, submissionId) {
     intakeResult,
     exposureReconstructionRequest: draft.exposureReconstructionRequest ?? null,
   });
+}
+
+export async function ensureDraftIntakeResult(intakeResult, createIntakeResult) {
+  return intakeResult ?? createIntakeResult();
 }
 
 export async function deleteBlobsByPrefix(container, prefix) {

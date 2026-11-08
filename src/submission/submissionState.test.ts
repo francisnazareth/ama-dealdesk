@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   initialSubmissionState,
+  isIntakeReadyToStart,
   isSubmitEnabled,
   submissionReducer,
 } from "./submissionState";
@@ -109,5 +110,36 @@ describe("submit enabled logic", () => {
         completeDetails,
       ),
     ).toBe(false);
+  });
+
+  it("accepts confirmed complete and already-handed-off intake results", () => {
+    const intakeResult = {
+      schemaName: "intake-result" as const,
+      schemaVersion: "1.0.0" as const,
+      intakeResultId: "INTAKE-test",
+      submissionId: "SUB-test",
+      version: 1,
+      status: "INTAKE_COMPLETE" as const,
+      statusReasons: [],
+      createdAt: "2026-11-08T20:00:00.000Z",
+      treatyDetailsConfirmed: true,
+      overallConfidence: 0.95,
+      sha256: "hash",
+    };
+
+    expect(isIntakeReadyToStart(intakeResult, true)).toBe(true);
+    expect(
+      isIntakeReadyToStart(
+        { ...intakeResult, status: "READY_FOR_EXPOSURE_RECONSTRUCTION" },
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      isIntakeReadyToStart(
+        { ...intakeResult, treatyDetailsConfirmed: false },
+        true,
+      ),
+    ).toBe(false);
+    expect(isIntakeReadyToStart(undefined, true)).toBe(false);
   });
 });

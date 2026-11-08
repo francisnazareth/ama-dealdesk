@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import type { DemoUser } from "../domain";
 import {
   initialSubmissionState,
+  isIntakeReadyToStart,
   isSubmitEnabled,
   satisfiedRequiredCount,
   submissionReducer,
@@ -97,6 +98,8 @@ export function useSubmissionUpload({
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [intakeResult, setIntakeResult] = useState<IntakeResult>();
+  const [exposureReconstructionRequest, setExposureReconstructionRequest] =
+    useState<SubmissionDraft["exposureReconstructionRequest"]>();
   const [activities, setActivities] = useState<SubmissionActivityEvent[]>([]);
   const [missingDocuments, setMissingDocuments] = useState<string[]>([]);
   const [eventsConnected, setEventsConnected] = useState(false);
@@ -105,6 +108,7 @@ export function useSubmissionUpload({
   const stateRef = useRef(state);
   const fieldExtractionsRef = useRef(fieldExtractions);
   const intakeResultRef = useRef(intakeResult);
+  const exposureReconstructionRequestRef = useRef(exposureReconstructionRequest);
   const manuallyEditedFieldsRef = useRef(new Set<TreatyField>());
   const auditRef = useRef<SubmissionAuditRecord[]>([]);
   const patchTimerRef = useRef<number>();
@@ -113,6 +117,7 @@ export function useSubmissionUpload({
   stateRef.current = state;
   fieldExtractionsRef.current = fieldExtractions;
   intakeResultRef.current = intakeResult;
+  exposureReconstructionRequestRef.current = exposureReconstructionRequest;
 
   const recordAudit = useCallback(
     (
@@ -189,6 +194,7 @@ export function useSubmissionUpload({
         });
         setMissingDocuments(draft.missingDocuments ?? []);
         setIntakeResult(draft.intakeResult);
+        setExposureReconstructionRequest(draft.exposureReconstructionRequest);
       } else {
         await ensureSubmission();
       }
@@ -873,9 +879,28 @@ export function useSubmissionUpload({
       return null;
     }
     const submissionId = await ensureSubmission();
+    const currentIntakeResult = intakeResultRef.current;
+    if (
+      currentIntakeResult?.status === "READY_FOR_EXPOSURE_RECONSTRUCTION" &&
+      currentIntakeResult.treatyDetailsConfirmed
+    ) {
+      recordAudit("Resumed underwriting from an existing exposure reconstruction handoff");
+      return {
+        submissionId,
+        details,
+        needsReviewCount: stateRef.current.files.filter(
+          (file) =>
+            REQUIRED_DOCUMENT_TYPES.includes(file.documentType) &&
+            file.state === "needs_review",
+        ).length,
+        auditRecords: [...auditRef.current],
+        orchestrationId:
+          exposureReconstructionRequestRef.current?.requestId,
+        workflowStatus: "exposure_reconstruction" as const,
+      };
+    }
     setSubmitting(true);
     try {
-      const currentIntakeResult = intakeResultRef.current;
       const response =
         service.startUnderwriting && currentIntakeResult
           ? await service.startUnderwriting(
@@ -1005,9 +1030,7 @@ export function useSubmissionUpload({
     satisfiedCount: satisfiedRequiredCount(state),
     submitEnabled:
       isSubmitEnabled(state, details) &&
-      (!intakeResult ||
-        (intakeResult.status === "INTAKE_COMPLETE" &&
-          intakeResult.treatyDetailsConfirmed)),
+      isIntakeReadyToStart(intakeResult, Boolean(service.startUnderwriting)),
     addFiles,
     removeFile,
     retryFile,
