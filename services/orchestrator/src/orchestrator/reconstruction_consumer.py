@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import threading
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -136,6 +137,7 @@ class ReconstructionConsumer:
             credential=self._credential,
         ).download_blob(max_concurrency=1).readall()
         state = validate_and_build_pending_state(envelope, request_bytes)
+        handoff = json.loads(request_bytes)
         provider = (
             os.getenv("DATA_PROVIDER")
             or os.getenv("TREATY_DATA_PROVIDER")
@@ -143,9 +145,11 @@ class ReconstructionConsumer:
         ).casefold()
         if provider in {"json", "local", "file"}:
             try:
+                repository = create_repository(provider)
+                request_id = _materialize_json_handoff(repository, handoff)
                 reconstruction = ExposureReconstructionEngine(
-                    create_repository(provider)
-                ).reconstruct(state["requestId"])
+                    repository
+                ).reconstruct(request_id)
             except DocumentNotFoundError:
                 state["reason"] = (
                     "The validated handoff is not yet materialized in the "
@@ -164,6 +168,35 @@ class ReconstructionConsumer:
             ),
         )
         return state
+
+
+def _materialize_json_handoff(
+    repository: TreatyDataRepository,
+    handoff: dict[str, Any],
+) -> str:
+    template = deepcopy(
+        repository.get_by_id("err-TR-2027-RMV-001-v1")
+    )
+    request_id = handoff["requestId"]
+    template.update(
+        {
+            "id": request_id,
+            "requestId": request_id,
+            "submissionId": handoff["submissionId"],
+            "intakeResultId": handoff["intakeResultId"],
+            "intakeResultVersion": handoff["intakeResultVersion"],
+            "correlationId": handoff["correlationId"],
+            "createdAt": handoff["requestedAt"],
+            "issuesCarriedForward": [
+                issue["id"]
+                for issue in handoff.get("issuesCarriedForward", [])
+            ],
+            "confidence": handoff["confidence"],
+            "provenance": handoff["provenance"],
+        }
+    )
+    repository.save(template)
+    return request_id
 
 
 def validate_and_build_pending_state(
