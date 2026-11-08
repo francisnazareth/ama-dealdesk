@@ -32,6 +32,7 @@ import {
   PanelLeftOpen,
   Search,
   ShieldCheck,
+  Trash2,
   TrendingUp,
   Upload,
   UserCheck,
@@ -71,6 +72,7 @@ import { ContractFinalizationView } from "./terms/ContractFinalizationView";
 import { GovernanceBadge } from "./governance/GovernanceBadge";
 import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
+import { UnsavedChangesDialog } from "./submission/UnsavedChangesDialog";
 import { submissionService } from "./submission/submissionService";
 import {
   DOCUMENT_LABELS,
@@ -94,6 +96,12 @@ type View =
   | "inbox"
   | "audit"
   | "governance";
+
+interface PendingNavigation {
+  path: string;
+  view: View;
+  historyMode: "push" | "replace";
+}
 
 const nav: Array<{ id: View; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
   { id: "queue", label: "Home", icon: LayoutDashboard },
@@ -168,6 +176,7 @@ function QueueView({
   onOpen,
   onOpenTimeline,
   onNewSubmission,
+  onDeleteDraft,
   submissions,
   query,
   draftError,
@@ -175,6 +184,7 @@ function QueueView({
   onOpen: (treaty: TreatySubmission) => void;
   onOpenTimeline: (treaty: TreatySubmission) => void;
   onNewSubmission: () => void;
+  onDeleteDraft: (treaty: TreatySubmission) => Promise<void>;
   submissions: TreatySubmission[];
   query: string;
   draftError?: string;
@@ -182,11 +192,71 @@ function QueueView({
   const { t } = useI18n();
   const [status, setStatus] = useState("All statuses");
   const [queueOpen, setQueueOpen] = useState(true);
+  const [actionsOpenId, setActionsOpenId] = useState<string>();
+  const [actionsMenuPosition, setActionsMenuPosition] = useState({
+    top: 0,
+    left: 0,
+  });
+  const [deleteTarget, setDeleteTarget] = useState<TreatySubmission>();
+  const [deletingDraft, setDeletingDraft] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const rows = submissions.filter(
     (treaty) =>
       (status === "All statuses" || treaty.status === status) &&
       `${treaty.id} ${treaty.insured} ${treaty.broker}`.toLowerCase().includes(query.toLowerCase()),
   );
+
+  useEffect(() => {
+    if (!actionsOpenId) return;
+    const closeActions = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent && event.key === "Escape") {
+        setActionsOpenId(undefined);
+        return;
+      }
+      if (
+        event instanceof MouseEvent &&
+        event.target instanceof Element &&
+        !event.target.closest(".queue-row-actions")
+      ) {
+        setActionsOpenId(undefined);
+      }
+    };
+    document.addEventListener("mousedown", closeActions);
+    window.addEventListener("keydown", closeActions);
+    return () => {
+      document.removeEventListener("mousedown", closeActions);
+      window.removeEventListener("keydown", closeActions);
+    };
+  }, [actionsOpenId]);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const closeDialog = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !deletingDraft) {
+        setDeleteTarget(undefined);
+        setDeleteError("");
+      }
+    };
+    window.addEventListener("keydown", closeDialog);
+    return () => window.removeEventListener("keydown", closeDialog);
+  }, [deleteTarget, deletingDraft]);
+
+  const deleteDraft = async () => {
+    if (!deleteTarget) return;
+    setDeletingDraft(true);
+    setDeleteError("");
+    try {
+      await onDeleteDraft(deleteTarget);
+      setDeleteTarget(undefined);
+      setActionsOpenId(undefined);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error ? error.message : "The draft could not be deleted.",
+      );
+    } finally {
+      setDeletingDraft(false);
+    }
+  };
 
   return (
     <div className="home-page">
@@ -290,7 +360,55 @@ function QueueView({
                         </div>
                       </td>
                       <td>{treaty.updatedAt}</td>
-                      <td><button className="icon-button quiet" aria-label={`More actions for ${treaty.insured}`}><MoreHorizontal size={18} /></button></td>
+                      <td onClick={(event) => event.stopPropagation()}>
+                        <div className="queue-row-actions">
+                          <button
+                            type="button"
+                            className="icon-button quiet"
+                            aria-label={`More actions for ${treaty.insured}`}
+                            aria-haspopup="menu"
+                            aria-expanded={actionsOpenId === treaty.id}
+                            onClick={(event) => {
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              setActionsMenuPosition({
+                                top: rect.bottom + 6,
+                                left: Math.max(8, rect.right - 180),
+                              });
+                              setActionsOpenId((current) =>
+                                current === treaty.id ? undefined : treaty.id,
+                              );
+                            }}
+                          >
+                            <MoreHorizontal size={18} />
+                          </button>
+                          {actionsOpenId === treaty.id && (
+                            <div
+                              className="queue-actions-menu"
+                              role="menu"
+                              style={actionsMenuPosition}
+                            >
+                              <button type="button" role="menuitem" onClick={() => onOpen(treaty)}>
+                                Open submission
+                              </button>
+                              {treaty.status === "Draft" && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="danger"
+                                  onClick={() => {
+                                    setDeleteError("");
+                                    setActionsOpenId(undefined);
+                                    setDeleteTarget(treaty);
+                                  }}
+                                >
+                                  <Trash2 />
+                                  Delete draft
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -301,6 +419,73 @@ function QueueView({
           </>
         )}
       </section>
+      {deleteTarget && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => {
+            if (!deletingDraft) {
+              setDeleteTarget(undefined);
+              setDeleteError("");
+            }
+          }}
+        >
+          <section
+            className="modal delete-draft-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-draft-title"
+            aria-describedby="delete-draft-description"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cancel deleting draft"
+              disabled={deletingDraft}
+              onClick={() => {
+                setDeleteTarget(undefined);
+                setDeleteError("");
+              }}
+            >
+              <X />
+            </button>
+            <span className="modal-icon danger"><Trash2 aria-hidden="true" /></span>
+            <h2 id="delete-draft-title">Delete this draft?</h2>
+            <p id="delete-draft-description">
+              <strong>{deleteTarget.insured}</strong>
+              <span>{deleteTarget.id}</span>
+            </p>
+            <div className="delete-draft-warning">
+              This permanently removes the draft and its uploaded files. This action cannot be undone.
+            </div>
+            {deleteError && <div className="inline-error" role="alert">{deleteError}</div>}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={deletingDraft}
+                onClick={() => {
+                  setDeleteTarget(undefined);
+                  setDeleteError("");
+                }}
+                autoFocus
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                disabled={deletingDraft}
+                onClick={() => void deleteDraft()}
+              >
+                <Trash2 />
+                {deletingDraft ? "Deleting..." : "Delete draft"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -804,6 +989,8 @@ export default function App() {
   const [bindOpen, setBindOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [pendingNavigation, setPendingNavigation] =
+    useState<PendingNavigation>();
   const [intakeIssues, setIntakeIssues] = useState<
     SubmissionIssueNotification[]
   >([]);
@@ -832,20 +1019,36 @@ export default function App() {
       .slice(0, 7);
   }, [globalQuery, searchableTreaties]);
 
+  const commitNavigation = useCallback((
+    nextPath: string,
+    nextView: View,
+    historyMode: PendingNavigation["historyMode"] = "push",
+  ) => {
+    if (historyMode === "replace") {
+      window.history.replaceState({}, "", nextPath);
+    } else {
+      window.history.pushState({}, "", nextPath);
+    }
+    setPath(nextPath);
+    setView(nextView);
+    setSidebarOpen(false);
+  }, []);
+
   const navigate = useCallback((nextPath: string, nextView: View = "queue", force = false) => {
     if (
       !force &&
       isSubmissionEditor &&
-      submissionDirtyRef.current &&
-      !window.confirm("Files have been added. Leave this submission and discard your changes?")
+      submissionDirtyRef.current
     ) {
+      setPendingNavigation({
+        path: nextPath,
+        view: nextView,
+        historyMode: "push",
+      });
       return;
     }
-    window.history.pushState({}, "", nextPath);
-    setPath(nextPath);
-    setView(nextView);
-    setSidebarOpen(false);
-  }, [isSubmissionEditor]);
+    commitNavigation(nextPath, nextView);
+  }, [commitNavigation, isSubmissionEditor]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -853,10 +1056,14 @@ export default function App() {
       if (
         isSubmissionEditor &&
         submissionDirtyRef.current &&
-        nextPath !== path &&
-        !window.confirm("Leave this draft? Saved changes will remain available in the submission queue.")
+        nextPath !== path
       ) {
         window.history.pushState({}, "", path);
+        setPendingNavigation({
+          path: nextPath,
+          view: nextPath === "/" ? "queue" : view,
+          historyMode: "replace",
+        });
         return;
       }
       setPath(nextPath);
@@ -864,7 +1071,7 @@ export default function App() {
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [isSubmissionEditor, path]);
+  }, [isSubmissionEditor, path, view]);
 
   const loadDrafts = useCallback(async () => {
     if (!currentUser) return;
@@ -877,6 +1084,13 @@ export default function App() {
       );
     }
   }, [currentUser]);
+
+  const deleteDraft = useCallback(async (submissionId: string) => {
+    await submissionService.deleteDraft(submissionId);
+    setDrafts((current) =>
+      current.filter((draft) => draft.submissionId !== submissionId),
+    );
+  }, []);
 
   useEffect(() => {
     void loadDrafts();
@@ -1243,7 +1457,7 @@ export default function App() {
               key={editingDraftId ?? "new"}
               currentUser={currentUser}
               submissionId={editingDraftId}
-              onCancel={() => navigate("/", "queue", true)}
+              onCancel={() => navigate("/", "queue")}
               onSaved={() => {
                 submissionDirtyRef.current = false;
                 void loadDrafts();
@@ -1285,6 +1499,7 @@ export default function App() {
                     navigate("/", "audit");
                   }}
                   onNewSubmission={() => navigate("/submissions/new")}
+                  onDeleteDraft={(treaty) => deleteDraft(treaty.id)}
                   submissions={[
                     ...drafts.map(draftToSubmission),
                     ...submissionRows,
@@ -1373,6 +1588,17 @@ export default function App() {
       </main>
       {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")} />}
       {bindOpen && <BindModal treaty={selectedTreaty} user={currentUser} onClose={() => setBindOpen(false)} />}
+      {pendingNavigation && (
+        <UnsavedChangesDialog
+          onStay={() => setPendingNavigation(undefined)}
+          onDiscard={() => {
+            const target = pendingNavigation;
+            submissionDirtyRef.current = false;
+            setPendingNavigation(undefined);
+            commitNavigation(target.path, target.view, target.historyMode);
+          }}
+        />
+      )}
     </div>
   );
 }

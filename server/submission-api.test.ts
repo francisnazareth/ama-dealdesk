@@ -3,6 +3,7 @@ import {
   createSubmissionId,
   assertDraftAccess,
   assertManualAssignmentAllowed,
+  deleteBlobsByPrefix,
   extractZipToTemp,
   normalizeDocumentType,
   publishSubmissionEvent,
@@ -111,6 +112,27 @@ describe("submission API helpers", () => {
       facts: ["Fact"],
       issues: [],
     });
+  });
+
+  it("deletes every blob under an exact draft prefix", async () => {
+    const deleteBlob = vi.fn(async () => undefined);
+    const container = {
+      async *listBlobsFlat({ prefix }: { prefix: string }) {
+        expect(prefix).toBe("SUB-20261108-TEST0001/");
+        yield { name: `${prefix}draft.json` };
+        yield { name: `${prefix}files/file-1.json` };
+      },
+      deleteBlob,
+    };
+
+    await expect(
+      deleteBlobsByPrefix(container, "SUB-20261108-TEST0001/"),
+    ).resolves.toBe(2);
+    expect(deleteBlob).toHaveBeenCalledTimes(2);
+    expect(deleteBlob).toHaveBeenCalledWith(
+      "SUB-20261108-TEST0001/draft.json",
+      { deleteSnapshots: "include" },
+    );
   });
 
   it("extracts supported ZIP entries through a temporary directory", async () => {

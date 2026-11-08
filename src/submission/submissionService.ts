@@ -19,6 +19,7 @@ export interface SubmissionService {
   }>;
   listDrafts(): Promise<SubmissionDraftSummary[]>;
   getDraft(submissionId: string): Promise<SubmissionDraft>;
+  deleteDraft(submissionId: string): Promise<void>;
   uploadFile(
     submissionId: string,
     file: File,
@@ -195,6 +196,7 @@ export function createTestSubmissionService(): SubmissionService {
         files: [],
       };
     },
+    async deleteDraft() {},
     async uploadFile(_submissionId, file, documentType, onProgress) {
       const duration = isTest ? 8 : 1000 + Math.random() * 1000;
       const steps = 8;
@@ -333,6 +335,15 @@ export function createRealSubmissionService(): SubmissionService {
         }),
       );
       return response.json() as Promise<SubmissionDraft>;
+    },
+    async deleteDraft(submissionId) {
+      await assertOk(
+        await fetch(`/api/submissions/${submissionId}`, {
+          method: "DELETE",
+          credentials: "same-origin",
+          headers: requestHeaders(),
+        }),
+      );
     },
     uploadFile(submissionId, file, documentType, onProgress) {
       return new Promise((resolve, reject) => {

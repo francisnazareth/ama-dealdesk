@@ -171,6 +171,7 @@ describe("NewSubmissionPage", () => {
       async getDraft() {
         throw new Error("Not used by this test.");
       },
+      async deleteDraft() {},
       async uploadFile(_submissionId, _file, _documentType, onProgress) {
         onProgress(100);
         return {

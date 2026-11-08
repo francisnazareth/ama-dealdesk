@@ -1107,6 +1107,53 @@ async function handleGetDraft(request, response, submissionId) {
   });
 }
 
+export async function deleteBlobsByPrefix(container, prefix) {
+  const blobNames = [];
+  for await (const blob of container.listBlobsFlat({ prefix })) {
+    blobNames.push(blob.name);
+  }
+  await Promise.all(
+    blobNames.map((blobName) =>
+      container.deleteBlob(blobName, { deleteSnapshots: "include" }),
+    ),
+  );
+  return blobNames.length;
+}
+
+async function handleDeleteDraft(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const { submissions, results } = getBackend();
+  let draft;
+  try {
+    draft = await downloadJson(submissions, draftBlobName(submissionId));
+  } catch (error) {
+    if (error?.statusCode === 404) {
+      throw new ApiError(404, "Draft was not found.");
+    }
+    throw error;
+  }
+  assertDraftAccess(draft, actor);
+  const workflowStarted =
+    Boolean(draft.exposureReconstructionRequest) ||
+    Object.values(draft.startOperations ?? {}).some(
+      (operation) =>
+        operation?.state === "publishing" || operation?.state === "published",
+    );
+  if (workflowStarted) {
+    throw new ApiError(
+      409,
+      "This submission has already started underwriting and cannot be deleted as a draft.",
+    );
+  }
+
+  await deleteBlobsByPrefix(results, `submission-intake/${submissionId}/`);
+  await deleteBlobsByPrefix(results, `${submissionId}/`);
+  await deleteBlobsByPrefix(submissions, `${submissionId}/`);
+  response.writeHead(204);
+  response.end();
+}
+
 async function handleCreate(request, response) {
   const actor = parseActor(request);
   const { submissions, results } = getBackend();
@@ -3293,6 +3340,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     match = /^\/api\/submissions\/([^/]+)$/.exec(pathname);
     if (request.method === "GET" && match) {
       await handleGetDraft(request, response, match[1]);
+      return true;
+    }
+    if (request.method === "DELETE" && match) {
+      await handleDeleteDraft(request, response, match[1]);
       return true;
     }
     match = /^\/api\/submissions\/([^/]+)$/.exec(pathname);

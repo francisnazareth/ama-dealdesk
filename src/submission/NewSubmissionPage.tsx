@@ -119,12 +119,6 @@ export function NewSubmissionPage({
   }, [issueNotifications, onIssuesChange]);
 
   const cancel = () => {
-    if (
-      dirty &&
-      !window.confirm("Leave this draft? Saved changes will remain available in the submission queue.")
-    ) {
-      return;
-    }
     onCancel();
   };
 
