@@ -189,7 +189,7 @@ describe("source-preserving reference catalog", () => {
     const fake = fakeContainer([historical]);
     const repository = new TreatyReferenceRepository(fake.container);
     const report = await createReferenceValidation(current);
-    expect(report.contractRegistryVersion).toBe("1.6.0");
+    expect(report.contractRegistryVersion).toBe("1.7.0");
     expect(report.validation).toEqual({ status: "compatible", errors: [] });
     expect(report.sourceRef).toEqual({ id: current.id, sha256: current.source.sha256 });
     expect((await repository.revalidate([current], { verify: true })).scenarios["agri-agravis"])

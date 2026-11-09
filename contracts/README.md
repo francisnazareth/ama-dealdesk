@@ -105,3 +105,20 @@ Regenerate v1.6 schemas with
 `node contracts/scripts/generate-intake-evidence-schemas.mjs`, then
 `npm run contracts:generate`. After regenerating older schema packages, run the
 v1.6 generator last to retain the latest registry version.
+
+## Pricing result states: v1.7.0
+
+The current pricing-result contract is a closed union of `PRICED`,
+`BLOCKED_PRECONDITION`, and `ERROR`. Successful results retain every required
+financial section. Blocked and failed results instead require nonempty
+`blockedReasons`, empty layers and no underwriter decision; no zero-valued or
+fabricated calculations are used. Existing engine diagnostic fields and
+typed failure audit details are retained. The UI displays the actual reasons,
+and blocked results cannot progress to terms.
+
+Generate this schema with
+`node contracts/scripts/generate-pricing-result-schema.mjs`, then run
+`npm run contracts:generate`, `npm run contracts:check`, and
+`npm run test:contracts`. Keep the registry's pricing-result entry at v1.7.0
+after regenerating older schema packages. Historical v1.2.0/v1.3.0 schemas
+are unchanged; source documents retain their original `schemaVersion`.

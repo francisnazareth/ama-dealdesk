@@ -15,6 +15,7 @@ import { pricingService } from "./pricingService";
 import type {
   PricingLayer,
   PricingLayerAction,
+  PricedTechnicalPricingResult,
   TechnicalPricingResult,
 } from "./types";
 
@@ -42,7 +43,7 @@ function LayerBreakdown({
   result,
 }: {
   layer: PricingLayer;
-  result: TechnicalPricingResult;
+  result: PricedTechnicalPricingResult;
 }) {
   const imputedYears = new Set(
     result.eventsUsed
@@ -147,7 +148,7 @@ export function TechnicalPricingView({
   );
 
   const decide = async () => {
-    if (!result || !decisionLayer || !reason.trim()) return;
+    if (!result || result.status !== "PRICED" || !decisionLayer || !reason.trim()) return;
     setSubmitting(true);
     setError("");
     try {
@@ -204,8 +205,8 @@ export function TechnicalPricingView({
       {result && result.status !== "PRICED" && (
         <section className="panel reconstruction-empty">
           <AlertTriangle />
-          <h2>Pricing blocked</h2>
-          <p>{result.blockedReasons?.join(" · ") || "A pricing precondition failed."}</p>
+          <h2>{result.status === "ERROR" ? "Pricing failed" : "Pricing blocked"}</h2>
+          <p>{result.blockedReasons.join(" · ")}</p>
         </section>
       )}
       {result?.status === "PRICED" && (

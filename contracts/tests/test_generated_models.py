@@ -38,6 +38,41 @@ for entry in REGISTRY["contracts"].values():
 
 
 class GeneratedModelsTest(unittest.TestCase):
+    def test_pricing_result_status_models(self):
+        model = importlib.import_module(
+            "generated.python.v1_7_0.technical_pricing_result"
+        ).TechnicalPricingResult
+        priced = json.loads(
+            (ROOT / "examples" / "v1.2.0" / "technical-pricing-result.json").read_text()
+        )
+        model.model_validate_json(json.dumps(priced))
+        invalid = dict(priced)
+        del invalid["programme"]
+        with self.assertRaises(ValidationError):
+            model.model_validate_json(json.dumps(invalid))
+        for status in ["BLOCKED_PRECONDITION", "ERROR"]:
+            with self.subTest(status=status):
+                result = dict(priced)
+                for field in [
+                    "development", "eventsUsed", "exposureAdjustments",
+                    "flags", "inputRefs", "narrative", "programme",
+                    "rateChangeVsPrior", "sensitivities",
+                ]:
+                    del result[field]
+                result.update(
+                    status=status, blockedReasons=["Explicit approval required"],
+                    layers=[], underwriterDecision=None,
+                )
+                if status == "ERROR":
+                    result["processingErrors"] = result["blockedReasons"]
+                else:
+                    result["reasons"] = result["blockedReasons"]
+                    result["preconditionFailures"] = result["blockedReasons"]
+                model.model_validate_json(json.dumps(result))
+                result["blockedReasons"] = []
+                with self.assertRaises(ValidationError):
+                    model.model_validate_json(json.dumps(result))
+
     def test_all_42_unchanged_sources(self):
         self.assertEqual(len(INPUTS), 42)
         for file in INPUTS:

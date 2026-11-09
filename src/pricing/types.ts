@@ -59,7 +59,7 @@ export interface PricingLayerDecision {
   decidedAt: string;
 }
 
-export interface TechnicalPricingResult {
+export interface PricedTechnicalPricingResult {
   id: string;
   docType: "TechnicalPricingResult";
   partitionKey: string;
@@ -68,8 +68,7 @@ export interface TechnicalPricingResult {
   treatyId: string;
   requestId: string;
   correlationId: string;
-  status: "PRICED" | "BLOCKED_PRECONDITION" | "ERROR";
-  blockedReasons?: string[];
+  status: "PRICED";
   engineVersion: string;
   assumptionsVersion: string;
   inputRefs: Record<string, { id: string; contentHash: string }>;
@@ -150,3 +149,22 @@ export interface TechnicalPricingResult {
   };
   termsDraftingRequestRef?: string | null;
 }
+
+export type UnpricedTechnicalPricingResult = Pick<
+  PricedTechnicalPricingResult,
+  "id" | "docType" | "partitionKey" | "resultId" | "resultVersion" |
+  "treatyId" | "requestId" | "correlationId" | "engineVersion" |
+  "assumptionsVersion" | "auditEvents" | "provenance"
+> & {
+  status: "BLOCKED_PRECONDITION" | "ERROR";
+  blockedReasons: string[];
+  preconditionFailures?: string[];
+  reasons?: string[];
+  processingErrors?: string[];
+  layers: [];
+  underwriterDecision: null;
+};
+
+export type TechnicalPricingResult =
+  | PricedTechnicalPricingResult
+  | UnpricedTechnicalPricingResult;

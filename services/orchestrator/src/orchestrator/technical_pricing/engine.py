@@ -321,6 +321,7 @@ class TechnicalPricingEngine:
             ),
             "reasons": failures,
             "preconditionFailures": failures,
+            "blockedReasons": failures,
             "layers": [],
             "auditEvents": [
                 _audit(
@@ -372,6 +373,7 @@ class TechnicalPricingEngine:
                 assumptions_version, config, occurred_at
             ),
             "processingErrors": [reason],
+            "blockedReasons": [reason],
             "layers": [],
             "auditEvents": [
                 _audit(

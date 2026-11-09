@@ -67,4 +67,30 @@ describe("pending live stages", () => {
     await act(async () => vi.advanceTimersByTimeAsync(6000));
     expect(pricingService.getResult).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["BLOCKED_PRECONDITION", "ERROR"] as const)("renders %s without requiring financial calculations or advancing", async (status) => {
+    const reason = "Vendor B business interruption requires explicit approval.";
+    vi.mocked(pricingService.getResult).mockResolvedValue({
+      id: "pricing-failed", docType: "TechnicalPricingResult", partitionKey: "test",
+      resultId: "pricing-failed", resultVersion: 1, treatyId: treaties[0].id,
+      requestId: "pricing-request", correlationId: "test", status,
+      engineVersion: "1.0.0", assumptionsVersion: "2027.1",
+      blockedReasons: [reason], layers: [], underwriterDecision: null, auditEvents: [],
+      provenance: {
+        agentVersion: "1.0.0", engineVersion: "1.0.0", assumptionsVersion: "2027.1",
+        narrative: { llmDeployment: "test", promptVersion: "test" },
+        timestamps: { requestedAt: "2026-11-09T18:00:00Z", completedAt: "2026-11-09T18:00:00Z" },
+      },
+    });
+    const advance = vi.fn();
+    await act(async () => root.render(
+      <TechnicalPricingView treaty={treaties[0]} user={user} onReadyForTerms={advance} />,
+    ));
+    expect(container.textContent).toContain(status === "ERROR" ? "Pricing failed" : "Pricing blocked");
+    expect(container.textContent).toContain(reason);
+    expect(container.textContent).not.toContain("Technical premium");
+    await act(async () => vi.advanceTimersByTimeAsync(6000));
+    expect(pricingService.getResult).toHaveBeenCalledTimes(1);
+    expect(advance).not.toHaveBeenCalled();
+  });
 });

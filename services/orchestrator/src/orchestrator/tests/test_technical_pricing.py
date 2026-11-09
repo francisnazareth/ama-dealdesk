@@ -8,7 +8,10 @@ from typing import Any
 
 import pytest
 
-from exposure_reconstruction.repository import JsonFileTreatyDataRepository
+from exposure_reconstruction.repository import (
+    CosmosTreatyDataRepository,
+    JsonFileTreatyDataRepository,
+)
 from technical_pricing import (
     HandoffNotReadyError,
     PricingPreconditionError,
@@ -150,6 +153,7 @@ def test_is_deterministic_idempotent_and_immutable(
 def test_contract_metadata_hashes_provenance_and_canonical_audit(
     priced: dict[str, Any],
 ) -> None:
+    CosmosTreatyDataRepository().validate_document(priced)
     assert priced["status"] == "PRICED"
     assert priced["underwriterDecision"] is None
     for reference in priced["inputRefs"].values():
@@ -208,6 +212,8 @@ def test_blocked_precondition_result_is_persisted(
         "TechnicalPricingRequest.blockingIssues must be empty"
     ]
     assert result["reasons"] == result["preconditionFailures"]
+    assert result["blockedReasons"] == result["preconditionFailures"]
+    CosmosTreatyDataRepository().validate_document(result)
     assert [event["eventType"] for event in result["auditEvents"]] == [
         "PricingRequested",
         "PricingPreconditionFailed",
@@ -227,6 +233,8 @@ def test_processing_failure_returns_and_persists_error(
     assert result["underwriterDecision"] is None
     assert result["correlationId"] == "corr-7d2a1c94"
     assert result["processingErrors"]
+    assert result["blockedReasons"] == result["processingErrors"]
+    CosmosTreatyDataRepository().validate_document(result)
     assert [event["eventType"] for event in result["auditEvents"]] == [
         "PricingRequested",
         "PricingProcessingError",

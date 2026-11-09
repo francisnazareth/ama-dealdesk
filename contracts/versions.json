@@ -1,5 +1,5 @@
 {
-  "registryVersion": "1.6.0",
+  "registryVersion": "1.7.0",
   "contracts": {
     "agent-message-envelope": {
       "current": "1.0.0",
@@ -111,11 +111,12 @@
       "schema": "schemas/v1.5.0/technical-pricing-request.schema.json"
     },
     "technical-pricing-result": {
-      "current": "1.0.0",
+      "current": "1.7.0",
       "supported": [
-        "1.0.0"
+        "1.0.0",
+        "1.7.0"
       ],
-      "schema": "schemas/v1.2.0/technical-pricing-result.schema.json"
+      "schema": "schemas/v1.7.0/technical-pricing-result.schema.json"
     },
     "terms-drafting-request": {
       "current": "1.5.0",
