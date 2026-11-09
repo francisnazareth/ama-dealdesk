@@ -104,6 +104,8 @@ remain independent. Unexpected worker failures are persisted and surfaced to the
 screen instead of being presented indefinitely as queued work. Treaty-detail
 confirmation also saves the displayed values before confirming, rather than
 racing the delayed autosave.
+Terms and final-contract screens wait for their own submission's drafting request;
+they never show another submission's treaty-wide draft while that request is pending.
 
 Pending screens refresh automatically; blocked data/schema prerequisites are
 shown as errors. Governance loads approved references from Cosmos and does not

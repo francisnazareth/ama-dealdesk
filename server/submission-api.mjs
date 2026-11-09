@@ -3113,12 +3113,6 @@ async function handleGetTermsDraft(request, response, referenceId) {
     ? getBackend().results
     : null;
   let draft = await loadTermsDraft(referenceId, results);
-  if (!draft && results) {
-    const pricingResult = await findTechnicalPricingResult(results, referenceId);
-    if (pricingResult) {
-      draft = await findTermsDraft(results, pricingResult.treatyId);
-    }
-  }
   if (!draft && process.env.DATA_PROVIDER === "json") {
     const termsRequest = results
       ? await findTermsDraftingRequestForReference(results, referenceId)

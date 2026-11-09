@@ -242,4 +242,15 @@ describe("BI approval HTTP and queued rerun", () => {
     expect(runtime.has(String(approved.data.requestId))).toBe(true);
     expect(cloud.send).toHaveBeenCalledTimes(2);
   });
+
+  it("does not display another submission's treaty-wide draft while its own wording is pending", async () => {
+    const otherDraft = JSON.parse(await readFile(join("contracts", "examples", "v1.3.0", "terms-draft.json"), "utf8"));
+    otherDraft.treatyId = source.treatyId;
+    const blobName = `terms-drafting/${source.treatyId}/drafts/other-submission.json`;
+    cloud.blobs.set(blobName, otherDraft);
+    cloud.blobs.set(`terms-drafting/${source.treatyId}/latest.json`, { blobName });
+    const response = await call("GET", `/api/terms-drafts/${source.submissionId}`);
+    expect(response.status).toBe(404);
+    expect(response.data.error).toBe("No terms draft was found.");
+  });
 });
