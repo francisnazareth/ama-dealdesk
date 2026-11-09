@@ -4,11 +4,13 @@ import {
   assertDraftAccess,
   assertManualAssignmentAllowed,
   deleteBlobsByPrefix,
+  deleteSubmissionArtifacts,
   ensureDraftIntakeResult,
   extractZipToTemp,
   normalizeDocumentType,
   publishSubmissionEvent,
   safeFileName,
+  assertSubmissionDeletionAllowed,
   statusFromAnalysis,
   subscribeToSubmissionEvents,
   validateSerializedSession,
@@ -134,6 +136,65 @@ describe("submission API helpers", () => {
       "SUB-20261108-TEST0001/draft.json",
       { deleteSnapshots: "include" },
     );
+  });
+
+  it("allows published submissions to be deleted but blocks active publishing", () => {
+    expect(() =>
+      assertSubmissionDeletionAllowed({
+        exposureReconstructionRequest: { requestId: "EXPOSURE-1" },
+        startOperations: {
+          published: { state: "published" },
+        },
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertSubmissionDeletionAllowed({
+        startOperations: {
+          publishing: { state: "publishing" },
+        },
+      }),
+    ).toThrow("currently starting");
+  });
+
+  it("deletes submission-scoped intake and workflow artifacts", async () => {
+    const resultPrefixes: string[] = [];
+    const submissionPrefixes: string[] = [];
+    const createContainer = (prefixes: string[]) => ({
+      listBlobsFlat({ prefix }: { prefix: string }) {
+        prefixes.push(prefix);
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              async next() {
+                return { done: true as const, value: undefined };
+              },
+            };
+          },
+        };
+      },
+      deleteBlob: vi.fn(),
+    });
+
+    await deleteSubmissionArtifacts(
+      {
+        results: createContainer(resultPrefixes),
+        submissions: createContainer(submissionPrefixes),
+      },
+      "SUB-20261108-TEST0001",
+    );
+
+    expect(resultPrefixes).toEqual([
+      "submission-intake/SUB-20261108-TEST0001/",
+      "SUB-20261108-TEST0001/",
+      "exposure-reconstruction/SUB-20261108-TEST0001/",
+      "reconstruction/SUB-20261108-TEST0001/",
+      "technical-pricing/SUB-20261108-TEST0001/",
+      "pricing/SUB-20261108-TEST0001/",
+      "terms-drafting/SUB-20261108-TEST0001/",
+      "terms/SUB-20261108-TEST0001/",
+    ]);
+    expect(submissionPrefixes).toEqual(["SUB-20261108-TEST0001/"]);
   });
 
   it("backfills intake only for legacy drafts without a result", async () => {

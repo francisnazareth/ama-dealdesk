@@ -1134,6 +1134,38 @@ export async function deleteBlobsByPrefix(container, prefix) {
   return blobNames.length;
 }
 
+export function assertSubmissionDeletionAllowed(draft) {
+  const publishing = Object.values(draft.startOperations ?? {}).some(
+    (operation) => operation?.state === "publishing",
+  );
+  if (publishing) {
+    throw new ApiError(
+      409,
+      "Underwriting is currently starting. Try deleting this submission again shortly.",
+    );
+  }
+}
+
+export async function deleteSubmissionArtifacts(
+  { submissions, results },
+  submissionId,
+) {
+  const resultPrefixes = [
+    `submission-intake/${submissionId}/`,
+    `${submissionId}/`,
+    `exposure-reconstruction/${submissionId}/`,
+    `reconstruction/${submissionId}/`,
+    `technical-pricing/${submissionId}/`,
+    `pricing/${submissionId}/`,
+    `terms-drafting/${submissionId}/`,
+    `terms/${submissionId}/`,
+  ];
+  await Promise.all(
+    resultPrefixes.map((prefix) => deleteBlobsByPrefix(results, prefix)),
+  );
+  await deleteBlobsByPrefix(submissions, `${submissionId}/`);
+}
+
 async function handleDeleteDraft(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
@@ -1148,22 +1180,8 @@ async function handleDeleteDraft(request, response, submissionId) {
     throw error;
   }
   assertDraftAccess(draft, actor);
-  const workflowStarted =
-    Boolean(draft.exposureReconstructionRequest) ||
-    Object.values(draft.startOperations ?? {}).some(
-      (operation) =>
-        operation?.state === "publishing" || operation?.state === "published",
-    );
-  if (workflowStarted) {
-    throw new ApiError(
-      409,
-      "This submission has already started underwriting and cannot be deleted as a draft.",
-    );
-  }
-
-  await deleteBlobsByPrefix(results, `submission-intake/${submissionId}/`);
-  await deleteBlobsByPrefix(results, `${submissionId}/`);
-  await deleteBlobsByPrefix(submissions, `${submissionId}/`);
+  assertSubmissionDeletionAllowed(draft);
+  await deleteSubmissionArtifacts({ submissions, results }, submissionId);
   response.writeHead(204);
   response.end();
 }

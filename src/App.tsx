@@ -451,13 +451,14 @@ function QueueView({
               <X />
             </button>
             <span className="modal-icon danger"><Trash2 aria-hidden="true" /></span>
-            <h2 id="delete-draft-title">Delete this draft?</h2>
+            <h2 id="delete-draft-title">Delete this submission?</h2>
             <p id="delete-draft-description">
               <strong>{deleteTarget.insured}</strong>
               <span>{deleteTarget.id}</span>
             </p>
             <div className="delete-draft-warning">
-              This permanently removes the draft and its uploaded files. This action cannot be undone.
+              This removes the submission and its uploaded files from your queue.
+              Historical audit records are retained for traceability. This action cannot be undone.
             </div>
             {deleteError && <div className="inline-error" role="alert">{deleteError}</div>}
             <div className="modal-actions">
@@ -480,7 +481,7 @@ function QueueView({
                 onClick={() => void deleteDraft()}
               >
                 <Trash2 />
-                {deletingDraft ? "Deleting..." : "Delete draft"}
+                {deletingDraft ? "Deleting..." : "Delete submission"}
               </button>
             </div>
           </section>
