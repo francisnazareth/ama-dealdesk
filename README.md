@@ -37,9 +37,224 @@ uv run python -m exposure_reconstruction.cli err-TR-2027-RMV-001-v1
 
 Set `DATA_PROVIDER=json` (the default) for local files. `DATA_SEED_DIR`,
 `DATA_RUNS_DIR`, and `EXPOSURE_RECONSTRUCTION_SCHEMA_DIR` can override their
-repository-root defaults. `DATA_PROVIDER=cosmos` selects the interface-compatible
-Cosmos repository placeholder; it deliberately raises `NotImplementedError`
-until the production adapter is supplied.
+repository-root defaults. The deployed workflow uses `DATA_PROVIDER=cosmos`;
+`json` remains an explicit local-demo option, not a live fallback.
+
+### Live Cosmos workflow
+
+The web API and orchestrator use Microsoft Entra managed identities and:
+
+```text
+DATA_PROVIDER=cosmos
+COSMOS_ENDPOINT=https://amadealdeskcosmosfn01.documents.azure.com:443/
+COSMOS_DATABASE_NAME=atlas-dealdesk
+COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data
+```
+
+Cosmos replaces local seed-file lookup, **not JSON Schema validation**. Source
+envelopes remain immutable in their scenario partitions; validated runtime
+requests and results are stored as domain documents in programme/treaty
+partitions. Documents and downloadable artifacts remain in private Blob Storage.
+The confirmed UMR and inception date select the exact treaty lineage; an unknown
+or ambiguous programme stops with an explicit error, never another programme's
+history. Current inputs must come from SHA-256-verified intake artifacts.
+
+Pricing and Terms are queued to the deterministic Python engines after the
+required human review, rather than materialized from expected-output fixtures.
+Pending screens refresh automatically; blocked data/schema prerequisites are
+shown as errors. Governance loads approved references from Cosmos and does not
+replay the demo event stream. `GET /api/health/data` checks Cosmos connectivity
+and governance configuration and reports the active provider.
+
+Canonical v1.5 contracts support the AGRAVIS extensions without stripping
+agricultural fields or changing original source data. The live readers select
+registered schemas rather than assuming the property-only v1.1 shape. This
+does not invent missing live intake facts: a ready database health check does
+not imply all underwriting prerequisites have been met.
+
+#### AGRAVIS four-file demo
+
+Start by uploading a ZIP containing only these four readable documents:
+
+- `Rheinland Mutual Agri 2027 - Broker Slip.docx`
+- `Rheinland Mutual Agri 2027 - Cat Loss Triangles.xlsx`
+- `Rheinland Mutual Agri 2027 - Cat Model Outputs.xlsx`
+- `Rheinland Mutual Agri 2027 - Exposure Schedule.xlsx`
+
+Do not upload `agravis-seed-data.zip`: it is a separate reference/test pack,
+not a submission. No supporting-file upload or preliminary review is required.
+Confirm the extracted treaty details, then start the normal underwriting flow.
+Current financial inputs come from the four uploaded documents, not seed
+current-year fixtures. Normalized v1.6 artifacts retain agricultural exposure,
+broker/slip terms, loss-indexing basis, development and model metadata.
+
+Supporting information is imported separately into Cosmos as immutable,
+programme-scoped `SupportingEvidence`. The live adapter requires matching UMR,
+treaty, lineage, scenario and underwriting year; ambiguous versions are not
+silently selected. Supporting evidence supplements the uploaded inputs; it
+does not replace any of the four primary documents.
+
+Prepare/validate the supporting evidence without database access:
+
+```powershell
+npm run evidence:import -- --dry-run
+```
+
+With `COSMOS_ENDPOINT` configured, import from an authorized environment
+with private Cosmos connectivity (database/container overrides use the
+standard workflow environment variables):
+
+```powershell
+npm run evidence:import -- --verify --credential azure-cli
+```
+
+The importer reads the supplied survey and CSVs, records their SHA-256 hashes,
+deduplicates byte-identical loss confirmations, and creates rather than
+overwrites records. It uses the same deterministic parser as intake and
+validates the registered canonical contract before writing.
+
+The supplied evidence contains 40 geocoded sites, 48 greenhouse hail records,
+four confirmed 2020 events, six development points and the AGX-007 survey.
+Unknown values remain unknown. The confirmed Sabine indexed loss is EUR 17.43m,
+not the earlier EUR 17.34m history-based imputation.
+
+`reviewStatus: pending_review` means **ordinary downstream underwriting
+review**, not a prerequisite to uploading the ZIP. Receipt is not approval:
+four greenhouse hail classes remain unknown; AGX-001's ZUERS 4 conflicts
+with the earlier ZUERS 3; and the survey is dated 18/25 November 2026
+(future-dated as of 9 November), with outstanding recommendations including
+R1/R2. These concerns remain visible. Vendor B's BI gap still requires an
+explicitly approved matching adjustment, and pricing enforces the approved
+1.5% minimum technical ROL. All supporting material is demonstration data,
+not verified real-world AGRAVIS information.
+
+Live cutover verified **2026-11-09**: the API readiness endpoint reports
+`{"status":"ready","dataProvider":"cosmos","schemaValidation":true}`, Atlas
+returns HTTP 200, and orchestrator revision `0000035` is healthy with the
+digest-pinned Cosmos image. Its dependency readiness check also reads the
+Cosmos container. Source envelopes remain in both scenario partitions.
+
+Canonical v1.5 upgrade verified **2026-11-09**: all **21 AGRAVIS and 21
+property reference inputs** pass validation. Cosmos contains 42 new immutable
+validation records, all read-back verified, alongside the 42 unchanged
+original source envelopes. The deployed API schema-set hash matches the
+validation records, and worker revision `0000036` is healthy. This resolves
+canonical compatibility; the four-file intake upgrade described above adds
+readable document parsing and supporting-evidence integration.
+
+### Immutable Cosmos reference-data catalog
+
+The Node catalog is **raw source storage, not authoritative runtime canonical
+validation**. Importing it does not itself change `DATA_PROVIDER` or make the
+application process AGRAVIS end to end. The initial import's compatibility
+assessment is historical; newer canonical validation records are stored
+separately. Agricultural fields are preserved, not removed to manufacture
+compatibility.
+
+Provision the database `atlas-dealdesk` and container `treaty-reference-data`
+with partition-key path `/partitionKey` separately. The importer never creates
+infrastructure. Grant the importing identity Cosmos data-plane read/create
+permissions and network access. No keys or connection strings are used.
+
+The isolated provisioning module adds only the database and reference container
+to the existing account:
+
+```powershell
+az deployment group create --resource-group rg-ama-2027 `
+  --template-file infra\modules\treaty-reference-data.bicep `
+  --parameters cosmosAccountName=amadealdeskcosmosfn01
+```
+
+The container has dedicated **400 RU/s, billable even when idle**. Account public
+network access remains disabled and key authentication is disabled; import from
+a trusted network with access to the existing private endpoint.
+
+Verified deployment on **2026-11-09**: account `amadealdeskcosmosfn01`,
+database `atlas-dealdesk`, container `treaty-reference-data` contains
+**21 `property-rmv` and 21 `agri-agravis` source catalog entries**, all 42
+verified by exact read-back. Compatibility counts (compatible / incompatible /
+unregistered) are **16 / 3 / 2** for property and **3 / 16 / 2** for AGRAVIS.
+Private-only access was preserved; dedicated **400 RU/s remains billable when
+idle**. This describes the initial import; the live workflow configuration is
+documented above. Incompatible documents are not silently normalized or
+activated for runtime processing.
+
+```powershell
+# Offline collection, duplicate checks and compatibility report; no Cosmos calls.
+npm run reference:import -- --dry-run
+
+# Only after the database/container and access have been provisioned:
+$env:COSMOS_ENDPOINT = "https://<account>.documents.azure.com:443/"
+$env:COSMOS_DATABASE_NAME = "atlas-dealdesk" # optional default
+$env:COSMOS_REFERENCE_CONTAINER_NAME = "treaty-reference-data" # optional default
+az login
+npm run reference:import -- --credential azure-cli --verify
+# Optional repeatable filter: --scenario property-rmv --scenario agri-agravis
+```
+
+Default authentication is `DefaultAzureCredential` (managed identity in Azure);
+`--credential azure-cli` explicitly selects `AzureCliCredential` for developers.
+`--verify` reads back every imported/skipped item and checks its complete envelope,
+including the source-byte SHA-256 and unchanged JSON payload. Combined with
+`--dry-run`, it remains entirely offline.
+
+Scenario `property-rmv` combines `exposure-reconstruction-data-seed`,
+`technical-pricing-seed`, `terms-drafting-seed`, and `model-governance-seed`.
+Scenario `agri-agravis` reads
+`sample-documents\agravis\agravis-seed-data`. Only numbered `00`–`88` JSON
+inputs are selected; expectations/golden outputs, generated result/event
+documents, JSONL replay events, scripts, DOCX and ZIP are excluded.
+
+Each immutable `TreatyReferenceData` envelope (`schemaVersion: "1.0.0"`) keeps
+the original document id, uses the scenario id as its outer `partitionKey`,
+and embeds the entire raw parsed JSON as `document`. Original partition,
+lineage and extensions stay untouched. `source.fileName` is a repository-relative
+path (portable slash notation); `source.sha256` hashes actual file bytes,
+including original line endings, without reserializing the JSON.
+Shared global/config ids therefore remain isolated between scenarios.
+
+Compatibility selects the latest available schema by source `docType` only,
+using the union of the contract registry and all versioned schema directories
+registered with AJV. `validation.status` is
+`compatible`, `incompatible`, or explicitly `unregistered` (including governance
+documents without contracts), with up to 50 exact AJV errors. Incompatibility
+does **not** prevent raw catalog import. Reports include per-scenario validation
+counts, original partitions/lineage, source-directory counts and duplicates.
+Malformed JSON, missing required source metadata, oversized items and
+conflicting duplicate ids fail before writing. Byte-identical duplicate ids
+within a scenario are deduplicated deterministically.
+
+Imports are create-only: all local inputs and existing live items are
+preflighted before any create; exact existing envelopes are skipped, changed
+ones rejected. A racing HTTP 409 is skipped only after an exact read-back match.
+There is no upsert, overwrite, or cross-partition transaction; a network failure
+can leave a partial import, which can safely be rerun against unchanged inputs.
+
+Node API (`server\treaty-reference-data.mjs`):
+`getReferenceRepository()` returns a singleton-client-backed repository.
+`readById(scenarioId, id)` requires scenario scope.
+`findByOriginalPartition(scenarioId, originalPartitionKey, sourceDocType)` uses
+parameterized filters and the SDK scenario `partitionKey` option.
+`collectReferenceData()` returns `{ envelopes, report, duplicates, sources }`.
+`summarizeReferenceData(collection)` and
+`repository.import(collection.envelopes, { verify: true })` also support
+programmatic collection/import. The catalog is independent of the runtime's
+canonical repository adapters.
+
+After upgrading contracts, revalidate already-imported sources:
+
+```powershell
+npm run reference:import -- --revalidate --verify
+```
+
+This preflights every original source/hash before any writes. It creates
+immutable `TreatyReferenceValidation` records in the same scenario partitions,
+keyed by source SHA-256 and the exact canonical schema-set SHA-256, with the
+contract registry version. The original source envelopes, including their
+historical import-time validation reports, are never overwritten. Identical
+revalidations are idempotent; altered sources or conflicting reports fail.
+Both Node and Python revalidate embedded source documents against the active
+contracts on read rather than trusting a stored compatibility flag.
 
 ### Run the Technical Pricing Agent locally
 

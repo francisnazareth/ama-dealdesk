@@ -85,7 +85,7 @@
       "properties": {
         "artifactId": { "type": "string", "minLength": 1 },
         "schemaName": { "type": "string", "minLength": 1 },
-        "schemaVersion": { "type": "string", "const": "1.0.0" },
+        "schemaVersion": { "type": "string", "enum": ["1.0.0", "1.6.0"] },
         "uri": { "type": "string", "format": "uri" },
         "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       }

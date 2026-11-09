@@ -21,6 +21,7 @@ class NormalizedArtifacts(ContractModel):
     exposure: ArtifactReference | None = None
     lossHistory: ArtifactReference | None = None
     catModelResults: ArtifactReference | None = None
+    supportingEvidence: ArtifactReference | None = None
 
 
 class IntakeResult(ContractModel):

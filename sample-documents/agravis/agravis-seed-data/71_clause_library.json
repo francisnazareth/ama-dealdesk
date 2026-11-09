@@ -1,0 +1,201 @@
+{
+  "id": "clause-library-propcat-v2026.4",
+  "docType": "ClauseLibrary",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "version": "2026.4",
+  "effectiveFrom": "2026-09-01",
+  "owner": "Group Legal - Treaty Wordings (fictitious)",
+  "approvalRef": "LEG-2026-031",
+  "note": "Fictitious, simplified clause wordings written for the Atlas demo. Not market model clauses and not legal advice.",
+  "clauses": [
+    {
+      "clauseId": "CL-GEN-001",
+      "title": "Several liability",
+      "category": "general",
+      "version": "2.0",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "The liability of each Reinsurer under this Contract is several and not joint, and is limited solely to the extent of its individual proportion. A Reinsurer is not responsible for the proportion of any other Reinsurer."
+    },
+    {
+      "clauseId": "CL-GEN-003",
+      "title": "Net retained lines",
+      "category": "general",
+      "version": "1.3",
+      "status": "approved",
+      "mandatory": false,
+      "standard": true,
+      "text": "This Contract applies only to that portion of any loss which the Reinsured retains net for its own account after deduction of recoveries from inuring reinsurance, whether collectible or not."
+    },
+    {
+      "clauseId": "CL-GEN-007",
+      "title": "Access to records",
+      "category": "general",
+      "version": "1.1",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "The Reinsurers, or their appointed representatives, may inspect the books and records of the Reinsured relating to business ceded under this Contract at any reasonable time during and after the Period, on giving reasonable notice."
+    },
+    {
+      "clauseId": "CL-GEN-011",
+      "title": "Extended expiration",
+      "category": "general",
+      "version": "1.2",
+      "status": "approved",
+      "mandatory": false,
+      "standard": true,
+      "text": "If this Contract expires while a Loss Occurrence covered hereunder is in progress, the Reinsurers shall be liable as if the entire Loss Occurrence had occurred during the Period, provided it commenced before expiry."
+    },
+    {
+      "clauseId": "CL-GEN-015",
+      "title": "Insolvency",
+      "category": "general",
+      "version": "1.0",
+      "status": "approved",
+      "mandatory": false,
+      "standard": true,
+      "text": "In the event of the insolvency of the Reinsured, the Reinsurers' liability shall not be increased or diminished, and amounts due shall be paid to the Reinsured or its liquidator on the basis of the Reinsured's liability under the original policies."
+    },
+    {
+      "clauseId": "CL-CAT-007",
+      "title": "Loss occurrence definition (hours clause)",
+      "category": "catastrophe",
+      "version": "3.1",
+      "status": "approved",
+      "mandatory": false,
+      "standard": true,
+      "text": "Loss Occurrence means all individual losses arising from one catastrophic event occurring within the following periods of consecutive hours: windstorm, hail and tornado {windstorm_hours} hours; flood {flood_hours} hours; earthquake {earthquake_hours} hours. The Reinsured may choose the date and time when any such period begins.",
+      "parameters": {
+        "windstorm_hours": {
+          "standardMax": 72
+        },
+        "flood_hours": {
+          "standardMax": 168
+        },
+        "earthquake_hours": {
+          "standardMax": 72
+        }
+      }
+    },
+    {
+      "clauseId": "CL-CLM-002",
+      "title": "Simultaneous payment",
+      "category": "claims",
+      "version": "1.0",
+      "status": "approved",
+      "mandatory": false,
+      "standard": true,
+      "text": "In the event of a loss settlement by the Reinsured exceeding EUR {threshold_m} million for 100% of this Contract, the Reinsurers shall pay their share within {days} days of receipt of the Reinsured's claim notification and supporting documentation.",
+      "parameters": {
+        "threshold_m": {
+          "standard": 10
+        },
+        "days": {
+          "standard": 60
+        }
+      }
+    },
+    {
+      "clauseId": "CL-REG-001",
+      "title": "Sanctions limitation and exclusion",
+      "category": "regulatory",
+      "version": "2.2",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "No Reinsurer shall provide cover or be liable to pay any claim or provide any benefit to the extent that doing so would expose that Reinsurer to any sanction, prohibition or restriction under United Nations resolutions or the trade or economic sanctions, laws or regulations of the European Union, Switzerland, the United Kingdom or the United States."
+    },
+    {
+      "clauseId": "CL-REG-006",
+      "title": "Data protection (GDPR)",
+      "category": "regulatory",
+      "version": "1.4",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "Each party shall process personal data received under this Contract in accordance with Regulation (EU) 2016/679 and applicable Swiss data protection law. Exposure and claims data shall be processed and stored within the European Union or Switzerland only."
+    },
+    {
+      "clauseId": "CL-EXC-002",
+      "title": "Nuclear, chemical and biological exclusion",
+      "category": "exclusion",
+      "version": "2.0",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "This Contract excludes loss or damage directly or indirectly caused by or arising from nuclear reaction, radiation or radioactive contamination, or the use or release of any chemical or biological agent, howsoever caused."
+    },
+    {
+      "clauseId": "CL-EXC-014",
+      "title": "Property cyber and data exclusion",
+      "category": "exclusion",
+      "version": "3.0",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "This Contract excludes any loss arising from a Cyber Act or Cyber Incident, and any loss of, damage to, or inability to use Data. Physical damage to property resulting from a fire or explosion caused by a Cyber Incident is not excluded."
+    },
+    {
+      "clauseId": "CL-EXC-019",
+      "title": "Communicable disease exclusion",
+      "category": "exclusion",
+      "version": "1.0",
+      "status": "withdrawn",
+      "mandatory": false,
+      "standard": true,
+      "text": "(Withdrawn) Excludes losses arising from communicable disease.",
+      "replacedBy": "CL-EXC-023",
+      "notes": "Withdrawn 2026-06-30 by Group Legal; replace with CL-EXC-023."
+    },
+    {
+      "clauseId": "CL-EXC-023",
+      "title": "Communicable disease exclusion",
+      "category": "exclusion",
+      "version": "1.0",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "This Contract excludes any loss, cost or expense directly or indirectly arising from any Communicable Disease or the fear or threat of a Communicable Disease, including any action taken to control, prevent or suppress it."
+    },
+    {
+      "clauseId": "CL-EXC-020",
+      "title": "Terrorism exclusion (all acts)",
+      "category": "exclusion",
+      "version": "2.1",
+      "status": "approved",
+      "mandatory": true,
+      "standard": true,
+      "text": "This Contract excludes loss, damage, cost or expense of whatsoever nature directly or indirectly caused by, resulting from or in connection with any act of terrorism, regardless of any other cause or event contributing concurrently or in any other sequence to the loss."
+    },
+    {
+      "clauseId": "CL-EXC-021",
+      "title": "Terrorism exclusion (non-certified acts only)",
+      "category": "exclusion",
+      "version": "1.0",
+      "status": "approved",
+      "mandatory": false,
+      "standard": false,
+      "text": "This Contract excludes loss arising from acts of terrorism, except loss arising from acts that are not covered by the German terrorism pool and that are committed with conventional means. Fire following such acts is covered.",
+      "variantOf": "CL-EXC-020",
+      "notes": "Non-standard broker variant. Requires underwriter approval and Group Legal sign-off when the reinsured portfolio includes commercial or industrial risks above EUR 25m sum insured."
+    },
+    {
+      "clauseId": "CL-SEC-004",
+      "title": "Special termination (including downgrade)",
+      "category": "security",
+      "version": "2.0",
+      "status": "approved",
+      "mandatory": false,
+      "standard": true,
+      "text": "Either party may terminate this Contract with immediate effect by written notice if the other party becomes insolvent, loses its licence, or, in the case of a Reinsurer, its financial strength rating is downgraded below {min_rating} by S&P or equivalent.",
+      "parameters": {
+        "min_rating": {
+          "standard": "A-"
+        }
+      }
+    }
+  ]
+}

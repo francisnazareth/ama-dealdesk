@@ -56,6 +56,7 @@ import {
   loadGovernanceSeeds,
   scheduleDailyPortfolioMonitoring,
 } from "./governance-workflow.mjs";
+import { getCosmosWorkflow, stageEnvelope, WorkflowReferenceError } from "./cosmos-workflow.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -72,6 +73,11 @@ const DOCUMENT_TYPE_MAP = {
   loss_run: "loss_triangles",
   cat_model_outputs: "cat_model_outputs",
   supporting: "supporting",
+  risk_survey: "supporting",
+  risk_survey_report: "supporting",
+  site_geocodes: "supporting",
+  hail_resistance: "supporting",
+  loss_confirmation: "supporting",
   financial_statement: "supporting",
   wording: "supporting",
   correspondence: "supporting",
@@ -104,8 +110,9 @@ async function getGovernanceRuntime() {
       const runsDirectory = resolve(
         process.env.DATA_RUNS_DIR ?? join("data", "runs"),
       );
-      const { register, policies, config } =
-        await loadGovernanceSeeds(seedDirectory);
+      const { register, policies, config } = process.env.DATA_PROVIDER === "cosmos"
+        ? await (await getCosmosWorkflow()).governanceConfiguration()
+        : await loadGovernanceSeeds(seedDirectory);
       const bus = new InProcessEventBus({ runsDirectory });
       const worker = new GovernanceWorker({
         bus,
@@ -118,7 +125,7 @@ async function getGovernanceRuntime() {
         config,
         runsDirectory,
       });
-      try {
+      if (process.env.DATA_PROVIDER !== "cosmos") try {
         const fixture = await loadAuditEvents(
           join(seedDirectory, "87_event_stream.jsonl"),
         );
@@ -283,6 +290,44 @@ function getBackend() {
     ),
   };
   return backend;
+}
+
+async function publishLiveStage(stageRequest, nextAgent, blobName) {
+  const { results, orchestrationSender } = getBackend();
+  const workflow = await getCosmosWorkflow();
+  const contractName = nextAgent === "technical-pricing"
+    ? "technical-pricing-request" : "terms-drafting-request";
+  await workflow.save(stageRequest, contractName);
+  const event = stageEnvelope(stageRequest, {
+    nextAgent,
+    blobUrl: results.getBlockBlobClient(blobName).url,
+    blobSha256: createHash("sha256").update(JSON.stringify(stageRequest)).digest("hex"),
+  });
+  await assertNoBlockedWorkflow(results, stageRequest.submissionId, event.messageId);
+  await orchestrationSender.sendMessages({
+    body: Buffer.from(JSON.stringify(event), "utf8"),
+    contentType: "application/json",
+    correlationId: event.correlationId,
+    messageId: event.messageId,
+    sessionId: stageRequest.submissionId,
+    subject: event.messageType,
+  });
+}
+
+export async function assertNoBlockedWorkflow(results, submissionId, messageId) {
+  const prefix = `orchestration/${submissionId}/`;
+  const paths = messageId ? [`${prefix}${messageId}.json`] : [];
+  if (!messageId) {
+    for await (const blob of results.listBlobsFlat({ prefix })) {
+      if (blob.name.endsWith(".json")) paths.push(blob.name);
+    }
+  }
+  for (const path of paths) {
+    const state = await tryDownloadJson(results, path);
+    if (state?.state === "blocked") {
+      throw new WorkflowReferenceError(state.reason ?? "The workflow is blocked pending source data review.");
+    }
+  }
 }
 
 function sendJson(response, status, value) {
@@ -1959,12 +2004,22 @@ async function handleStartUnderwriting(request, response, submissionId) {
     }
 
     createdAt = new Date().toISOString();
+    const programme = process.env.DATA_PROVIDER === "cosmos"
+      ? await (await getCosmosWorkflow()).programme(draft.treatyDetails ?? {})
+      : null;
     handoff = buildExposureReconstructionRequest({
       submissionId,
       intakeResult: latest,
       draft,
       createdAt,
       requestId: `EXPOSURE-REQUEST-${operationHash}`,
+      ...(programme ? {
+        referenceContext: {
+          scenarioId: programme.scenarioId,
+          treatyLineageId: programme.treatyLineageId,
+          treatyId: programme.treatyId,
+        },
+      } : {}),
     });
     validateContract("exposure-reconstruction-request", handoff);
     handoffBlobName =
@@ -2048,7 +2103,7 @@ async function handleStartUnderwriting(request, response, submissionId) {
   );
   draft.exposureReconstructionRequest = {
     requestId: handoff.requestId,
-    state: "pending_implementation",
+    state: process.env.DATA_PROVIDER === "cosmos" ? "queued" : "pending_implementation",
     blobName: handoffBlobName,
     blobUrl: event.payload.request.uri,
     sha256: handoff.sha256,
@@ -2446,7 +2501,10 @@ async function persistTermsPointer(results, referenceId, draft, blobName) {
   });
 }
 
-async function findClauseLibrary(results, referenceId) {
+async function findClauseLibrary(results, referenceId, treatyId) {
+  if (process.env.DATA_PROVIDER === "cosmos") {
+    return (await getCosmosWorkflow()).clauseLibrary(treatyId, referenceId);
+  }
   if (!results) {
     return findLocalSeedDocument(referenceId, "ClauseLibrary");
   }
@@ -2481,6 +2539,9 @@ async function handleGetReconstructionResult(request, response, referenceId) {
   const result = process.env.STORAGE_BLOB_ENDPOINT
     ? await findReconstructionResult(getBackend().results, referenceId)
     : await findLocalReconstructionResult(referenceId);
+  if (!result && process.env.DATA_PROVIDER === "cosmos" && process.env.STORAGE_BLOB_ENDPOINT) {
+    await assertNoBlockedWorkflow(getBackend().results, referenceId);
+  }
   if (!result) throw new ApiError(404, "No exposure reconstruction result was found.");
   validateContract("exposure-reconstruction-result", result);
   await ensureGovernedResult({
@@ -2535,6 +2596,7 @@ async function handleResolveReconstructionFinding(
 
   let resolution;
   let updated;
+  let livePricingHandoff;
   try {
     ({ resolution, updated } = applyEscalationResolution({
       result,
@@ -2549,7 +2611,9 @@ async function handleResolveReconstructionFinding(
   validateContract("escalation-resolution", resolution);
 
   if (updated.summary.openEscalationCount === 0) {
-    const pricingRequest = buildTechnicalPricingRequest(updated);
+    const pricingRequest = process.env.DATA_PROVIDER === "cosmos"
+      ? await (await getCosmosWorkflow()).pricingRequest(updated)
+      : buildTechnicalPricingRequest(updated);
     validateContract("technical-pricing-request", pricingRequest);
     const pricingBlobName =
       `technical-pricing/${updated.treatyId}/${pricingRequest.requestId}.json`;
@@ -2589,9 +2653,14 @@ async function handleResolveReconstructionFinding(
         results,
         useBlobStorage,
       );
+    } else if (process.env.DATA_PROVIDER === "cosmos") {
+      livePricingHandoff = { pricingRequest, pricingBlobName };
     }
   }
   validateContract("exposure-reconstruction-result", updated);
+  if (process.env.DATA_PROVIDER === "cosmos") {
+    await (await getCosmosWorkflow()).save(updated, "exposure-reconstruction-result");
+  }
 
   const resultBlobName =
     `exposure-reconstruction/${updated.treatyId}/results/` +
@@ -2618,6 +2687,9 @@ async function handleResolveReconstructionFinding(
       docType: "EscalationResolution",
       partitionKey: updated.treatyId,
     });
+  }
+  if (livePricingHandoff) {
+    await publishLiveStage(livePricingHandoff.pricingRequest, "technical-pricing", livePricingHandoff.pricingBlobName);
   }
   if (updated.submissionId) {
     publishSubmissionEvent(updated.submissionId, {
@@ -2677,6 +2749,13 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
       );
     }
   }
+  if (!result && process.env.DATA_PROVIDER === "cosmos" && results) {
+    const pricingRequest = await findTechnicalPricingRequest(results, referenceId);
+    if (pricingRequest) {
+      await publishLiveStage(pricingRequest, "technical-pricing",
+        `technical-pricing/${pricingRequest.treatyId}/${pricingRequest.requestId}.json`);
+    }
+  }
   if (!result) throw new ApiError(404, "No technical pricing result was found.");
   validateContract("technical-pricing-result", result);
   await ensureGovernedResult({
@@ -2729,6 +2808,7 @@ async function handlePricingLayerDecision(
 
   let updated;
   let complete;
+  let liveTermsHandoff;
   try {
     ({ updated, complete } = recordLayerDecision({
       result,
@@ -2741,7 +2821,7 @@ async function handlePricingLayerDecision(
   }
 
   if (complete) {
-    const seedTermsTemplate = await findLocalSeedDocument(
+    const seedTermsTemplate = process.env.DATA_PROVIDER === "cosmos" ? null : await findLocalSeedDocument(
       `tdr-${updated.treatyId}-v1`,
       "TermsDraftingRequest",
     );
@@ -2755,11 +2835,9 @@ async function handlePricingLayerDecision(
       : {
           submissionId,
         };
-    const termsRequest = buildTermsDraftingRequest(
-      updated,
-      undefined,
-      termsTemplate ?? {},
-    );
+    const termsRequest = process.env.DATA_PROVIDER === "cosmos"
+      ? await (await getCosmosWorkflow()).termsRequest(updated, submissionId)
+      : buildTermsDraftingRequest(updated, undefined, termsTemplate ?? {});
     validateContract("terms-drafting-request", termsRequest);
     const termsBlobName =
       `terms-drafting/${updated.treatyId}/${termsRequest.requestId}.json`;
@@ -2780,9 +2858,14 @@ async function handlePricingLayerDecision(
     };
     if (process.env.DATA_PROVIDER === "json") {
       await materializeJsonTermsRequest(termsRequest, results);
+    } else if (process.env.DATA_PROVIDER === "cosmos") {
+      liveTermsHandoff = { termsRequest, termsBlobName };
     }
   }
   validateContract("technical-pricing-result", updated);
+  if (process.env.DATA_PROVIDER === "cosmos") {
+    await (await getCosmosWorkflow()).save(updated, "technical-pricing-result");
+  }
   const resultBlobName =
     `technical-pricing/${updated.treatyId}/results/` +
     `${updated.resultVersion}-${updated.resultId}.json`;
@@ -2796,6 +2879,9 @@ async function handlePricingLayerDecision(
     ]);
   } else {
     await persistLocalReconstructionDocument(updated);
+  }
+  if (liveTermsHandoff) {
+    await publishLiveStage(liveTermsHandoff.termsRequest, "terms-drafting", liveTermsHandoff.termsBlobName);
   }
   if (submissionId) {
     publishSubmissionEvent(submissionId, {
@@ -2849,6 +2935,9 @@ export async function loadTermsDraft(referenceId, results) {
 }
 
 export async function persistTermsDraft(draft, results, submissionId) {
+  if (process.env.DATA_PROVIDER === "cosmos") {
+    await (await getCosmosWorkflow()).save(draft, "terms-draft");
+  }
   if (!results) {
     await persistLocalReconstructionDocument(draft);
     return;
@@ -2917,6 +3006,13 @@ async function handleGetTermsDraft(request, response, referenceId) {
       draft = await materializeJsonTermsRequest(termsRequest, results);
     }
   }
+  if (!draft && process.env.DATA_PROVIDER === "cosmos" && results) {
+    const termsRequest = await findTermsDraftingRequestForReference(results, referenceId);
+    if (termsRequest) {
+      await publishLiveStage(termsRequest, "terms-drafting",
+        `terms-drafting/${termsRequest.treatyId}/${termsRequest.requestId}.json`);
+    }
+  }
   if (!draft) throw new ApiError(404, "No terms draft was found.");
   validateContract("terms-draft", draft);
   await ensureGovernedResult({
@@ -2963,6 +3059,7 @@ async function handleResolveTermsEscalation(
   const library = await findClauseLibrary(
     results,
     draft.provenance.clauseLibraryId,
+    draft.treatyId,
   );
   if (!library) throw new ApiError(409, "The approved clause library was not found.");
   let updated;
@@ -3321,6 +3418,22 @@ class IntakeConflict extends ApiError {
 }
 
 export async function handleSubmissionApi(request, response, pathname) {
+  if (request.method === "GET" && pathname === "/api/health/data") {
+    try {
+      if (process.env.DATA_PROVIDER === "cosmos") {
+        const workflow = await getCosmosWorkflow();
+        await workflow.governanceConfiguration();
+      }
+      sendJson(response, 200, {
+        status: "ready", dataProvider: process.env.DATA_PROVIDER ?? "json",
+        schemaValidation: true,
+      });
+    } catch (error) {
+      console.error("Workflow data readiness failed", error);
+      sendJson(response, 503, { status: "unavailable", dataProvider: process.env.DATA_PROVIDER ?? "json" });
+    }
+    return true;
+  }
   try {
     if (request.method === "GET" && pathname === "/api/health") {
       sendJson(response, 200, {
@@ -3504,9 +3617,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     return false;
   } catch (error) {
-    const status = error instanceof ApiError ? error.status : 500;
+    const status = error instanceof ApiError ? error.status
+      : error instanceof WorkflowReferenceError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError
+      error instanceof ApiError || error instanceof WorkflowReferenceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

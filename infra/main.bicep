@@ -22,6 +22,12 @@ param storageAccountName string
 @description('Existing Cosmos DB for NoSQL account name.')
 param cosmosAccountName string
 
+@description('Database for programme-scoped, immutable treaty reference data.')
+param cosmosDatabaseName string = 'atlas-dealdesk'
+
+@description('Reference-data container; source documents are isolated by scenario partitionKey.')
+param cosmosReferenceContainerName string = 'treaty-reference-data'
+
 @description('Existing Document Intelligence account name.')
 param documentIntelligenceName string
 
@@ -335,7 +341,19 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
         }
         {
           name: 'DATA_PROVIDER'
-          value: 'json'
+          value: 'cosmos'
+        }
+        {
+          name: 'COSMOS_ENDPOINT'
+          value: cosmosAccount.properties.documentEndpoint
+        }
+        {
+          name: 'COSMOS_DATABASE_NAME'
+          value: cosmosDatabaseName
+        }
+        {
+          name: 'COSMOS_REFERENCE_CONTAINER_NAME'
+          value: cosmosReferenceContainerName
         }
       ]
       alwaysOn: true
@@ -400,6 +418,7 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
         failoverPriority: 0
         isZoneRedundant: false
       }
+
     ]
     consistencyPolicy: {
       defaultConsistencyLevel: 'Session'
@@ -420,6 +439,15 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
     networkAclBypass: 'None'
     publicNetworkAccess: 'Disabled'
     virtualNetworkRules: []
+  }
+}
+
+module cosmosReferenceData './modules/treaty-reference-data.bicep' = {
+  name: 'treaty-reference-data'
+  params: {
+    cosmosAccountName: cosmosAccount.name
+    cosmosDatabaseName: cosmosDatabaseName
+    cosmosReferenceContainerName: cosmosReferenceContainerName
   }
 }
 
@@ -763,7 +791,19 @@ resource orchestratorContainerApp 'Microsoft.App/containerApps@2025-01-01' = {
             }
             {
               name: 'DATA_PROVIDER'
-              value: 'json'
+              value: 'cosmos'
+            }
+            {
+              name: 'COSMOS_ENDPOINT'
+              value: cosmosAccount.properties.documentEndpoint
+            }
+            {
+              name: 'COSMOS_DATABASE_NAME'
+              value: cosmosDatabaseName
+            }
+            {
+              name: 'COSMOS_REFERENCE_CONTAINER_NAME'
+              value: cosmosReferenceContainerName
             }
           ]
           resources: {
@@ -1536,12 +1576,28 @@ resource cosmosDataContributorAssignment 'Microsoft.DocumentDB/databaseAccounts/
     roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataContributorRoleDefinitionId}'
     scope: cosmosAccount.id
   }
+
+}
+
+resource orchestratorCosmosDataContributorAssignment 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  parent: cosmosAccount
+  name: guid(cosmosAccount.id, orchestratorContainerApp.id, cosmosReferenceContainerName, cosmosDataContributorRoleDefinitionId)
+  properties: {
+    principalId: orchestratorContainerApp.identity.principalId
+    roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataContributorRoleDefinitionId}'
+    scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}/colls/${cosmosReferenceContainerName}'
+  }
+  dependsOn: [
+    cosmosReferenceData
+  ]
 }
 
 output webAppUrl string = 'https://${webApp.properties.defaultHostName}'
 output webAppPrincipalId string = webApp.identity.principalId
 output storageBlobEndpoint string = storageAccount.properties.primaryEndpoints.blob
 output cosmosEndpoint string = cosmosAccount.properties.documentEndpoint
+output cosmosDatabaseName string = cosmosReferenceData.outputs.databaseName
+output cosmosReferenceContainerName string = cosmosReferenceData.outputs.containerName
 output documentIntelligenceEndpoint string = documentIntelligence.properties.endpoint
 output foundryProjectEndpoint string = 'https://${foundryAccountName}.services.ai.azure.com/api/projects/${foundryProjectName}'
 output logAnalyticsWorkspaceId string = logAnalyticsWorkspace.id

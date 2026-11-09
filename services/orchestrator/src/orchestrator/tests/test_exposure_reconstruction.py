@@ -16,6 +16,7 @@ from exposure_reconstruction import (
     create_repository,
 )
 from exposure_reconstruction.repository import (
+    DocumentNotFoundError,
     DocumentValidationError,
     RepositoryError,
 )
@@ -484,15 +485,15 @@ def test_repository_rejects_schema_invalid_file(tmp_path: Path) -> None:
         )
 
 
-def test_cosmos_stub_satisfies_repository_interface() -> None:
+def test_unscoped_cosmos_satisfies_protocol_but_refuses_data_access() -> None:
     repository = create_repository("cosmos")
     assert isinstance(repository, CosmosTreatyDataRepository)
     assert isinstance(repository, TreatyDataRepository)
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(DocumentNotFoundError, match="no default programme"):
         repository.get_by_id("anything")
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(DocumentNotFoundError, match="no default programme"):
         repository.find_by_partition_and_doc_type("p", "d")
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(DocumentNotFoundError, match="no default programme"):
         repository.save({"id": "anything"})
 
 

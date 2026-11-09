@@ -56,7 +56,7 @@ export interface IntakeResult {
 
 export interface ExposureReconstructionState {
   requestId: string;
-  state: "pending_implementation";
+  state: "queued" | "pending_implementation";
   blobUrl: string;
   sha256: string;
   startedAt: string;

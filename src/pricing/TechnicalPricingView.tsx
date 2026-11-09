@@ -129,6 +129,12 @@ export function TechnicalPricingView({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (loading || error || result) return;
+    const timer = window.setTimeout(() => void load(), 3000);
+    return () => window.clearTimeout(timer);
+  }, [loading, error, result, load]);
+
   const decisions = useMemo(
     () => new Map(result?.underwriterDecision?.layers.map((item) => [item.layer, item]) ?? []),
     [result],

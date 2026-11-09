@@ -1,0 +1,88 @@
+{
+  "id": "terms-TR-2026-RMV-AGR-001",
+  "docType": "BoundTreatyTerms",
+  "partitionKey": "RMV-AGRI-CAT-XOL",
+  "treatyLineageId": "RMV-AGRI-CAT-XOL",
+  "treatyId": "TR-2026-RMV-AGR-001",
+  "underwritingYear": 2026,
+  "schemaVersion": "1.0.0",
+  "umr": "B9999MRB2601302",
+  "cedent": {
+    "name": "Rheinland Mutual Versicherung AG",
+    "division": "Agricultural Division",
+    "country": "DE",
+    "city": "Cologne"
+  },
+  "broker": {
+    "name": "Meridian Re Brokers Ltd",
+    "city": "London"
+  },
+  "status": "bound",
+  "boundDate": "2025-12-16",
+  "leadReinsurer": "Matterhorn Re AG",
+  "ourSignedLinePct": 0.25,
+  "period": {
+    "inception": "2026-01-01",
+    "expiry": "2026-12-31",
+    "basis": "losses_occurring"
+  },
+  "currency": "EUR",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "limit": 15000000,
+      "attachment": 15000000,
+      "exhaustion": 30000000,
+      "rateOnLine": 0.32,
+      "depositPremium100Pct": 4800000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 2",
+      "limit": 30000000,
+      "attachment": 30000000,
+      "exhaustion": 60000000,
+      "rateOnLine": 0.14,
+      "depositPremium100Pct": 4200000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 3",
+      "limit": 60000000,
+      "attachment": 60000000,
+      "exhaustion": 120000000,
+      "rateOnLine": 0.065,
+      "depositPremium100Pct": 3900000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 4",
+      "limit": 70000000,
+      "attachment": 120000000,
+      "exhaustion": 190000000,
+      "rateOnLine": 0.029,
+      "depositPremium100Pct": 2030000,
+      "reinstatements": "1 @ 100%"
+    }
+  ],
+  "programmeLimit": 175000000,
+  "programmeAttachment": 15000000,
+  "programmeTop": 190000000,
+  "gnpi": {
+    "estimateAtBinding": 290000000,
+    "actualFinal": 296000000
+  },
+  "depositPremiumTotal100Pct": 14930000,
+  "hoursClauses": {
+    "windstorm": 72,
+    "hail": 72,
+    "tornado": 72,
+    "flood": 168,
+    "earthquake": 72
+  },
+  "pricingBasis": {
+    "exposureDatasetId": "exposure-TR-2026-RMV-AGR-001-bound",
+    "catModelResultsId": "catmodel-TR-2026-RMV-AGR-001-pricing",
+    "lossHistoryId": "losshistory-TR-2026-RMV-AGR-001-at-renewal"
+  }
+}

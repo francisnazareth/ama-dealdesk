@@ -7,12 +7,16 @@ from datetime import date
 from hashlib import sha256
 from io import BytesIO
 import json
+import re
+import threading
 from typing import Any, Protocol
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from exposure_reconstruction.repository import TreatyDataRepository
 
 from .document import build_docx, build_terms_draft
+
+_docx_render_lock = threading.Lock()
 
 
 class DraftingPreconditionError(RuntimeError):
@@ -121,9 +125,12 @@ class TermsDraftingEngine:
         self,
         repository: TreatyDataRepository,
         supplement_adapter: DraftingSupplementAdapter | None = None,
+        *,
+        live_identity: bool = False,
     ) -> None:
         self._repository = repository
         self._supplement_adapter = supplement_adapter
+        self._live_identity = live_identity
 
     def draft(self, request_id: str) -> TermsDraftResult:
         request = self._repository.getTermsDraftingRequest(request_id)
@@ -155,6 +162,8 @@ class TermsDraftingEngine:
             )
 
         draft = build_terms_draft(request, library, rules, terms)
+        if self._live_identity:
+            draft["id"] = f"td-{request['requestId']}-v1"
         occurred_at = request["createdAt"]
         draft.update(
             provenance={
@@ -199,7 +208,8 @@ class TermsDraftingEngine:
                 }
 
         blob = render_docx_bytes(draft, terms)
-        document_id = f"terms-doc-{request['treatyId']}-v1"
+        document_scope = request["requestId"] if self._live_identity else request["treatyId"]
+        document_id = f"terms-doc-{document_scope}-v1"
         stored = self._repository.saveDocument(
             blob,
             {
@@ -255,7 +265,7 @@ class TermsDraftingEngine:
         failures: list[str],
     ) -> dict[str, Any]:
         return {
-            "id": f"td-{request['treatyId']}-v1",
+            "id": f"td-{request['requestId'] if self._live_identity else request['treatyId']}-v1",
             "docType": "TermsDraft",
             "partitionKey": request["partitionKey"],
             "treatyId": request["treatyId"],
@@ -301,7 +311,9 @@ def render_docx_bytes(
     draft: Mapping[str, Any], terms: Mapping[str, Any]
 ) -> bytes:
     stream = BytesIO()
-    build_docx(draft, terms, stream)
+    # The renderer uses a document-local revision counter backed by module state.
+    with _docx_render_lock:
+        build_docx(draft, terms, stream)
     source = BytesIO(stream.getvalue())
     target = BytesIO()
     with ZipFile(source) as incoming, ZipFile(
@@ -311,7 +323,17 @@ def render_docx_bytes(
             info = ZipInfo(name, (2026, 11, 8, 11, 10, 0))
             info.compress_type = ZIP_DEFLATED
             info.external_attr = incoming.getinfo(name).external_attr
-            outgoing.writestr(info, incoming.read(name))
+            content = incoming.read(name)
+            if name == "word/comments.xml":
+                occurred_at = draft.get("provenance", {}).get(
+                    "timestamps", {}
+                ).get("requestedAt", "2026-11-08T11:10:00Z")
+                content = re.sub(
+                    rb'w:date="[^"]*"',
+                    f'w:date="{occurred_at}"'.encode(),
+                    content,
+                )
+            outgoing.writestr(info, content)
     return target.getvalue()
 
 

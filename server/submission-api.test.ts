@@ -4,6 +4,7 @@ import {
   createSubmissionId,
   assertDraftAccess,
   assertManualAssignmentAllowed,
+  assertNoBlockedWorkflow,
   deleteBlobsByPrefix,
   deleteSubmissionArtifacts,
   ensureDraftIntakeResult,
@@ -63,6 +64,26 @@ function jsonBlobContainer(initial: Record<string, unknown>) {
 }
 
 describe("submission API helpers", () => {
+  it("surfaces the worker's terminal reason instead of requeueing blocked stages", async () => {
+    const { container } = jsonBlobContainer({
+      "orchestration/SUB-1/pricing-1.json": {
+        state: "blocked", reason: "Unsupported AGRAVIS history schema.",
+      },
+    });
+    await expect(
+      assertNoBlockedWorkflow(container, "SUB-1", "pricing-1"),
+    ).rejects.toThrow("Unsupported AGRAVIS history schema.");
+    await expect(assertNoBlockedWorkflow(container, "SUB-1")).rejects.toThrow(
+      "Unsupported AGRAVIS history schema.",
+    );
+    await expect(
+      assertNoBlockedWorkflow(container, "SUB-2"),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertNoBlockedWorkflow(container, "SUB-1", "not-started"),
+    ).resolves.toBeUndefined();
+  });
+
   it("recovers the latest terms draft when a submission pointer is stale", async () => {
     const requestId = "terms-request-SUB-20261109-TEST0001";
     const initial = {
@@ -135,6 +156,9 @@ describe("submission API helpers", () => {
     expect(normalizeDocumentType("slip")).toBe("broker_slip");
     expect(normalizeDocumentType("loss_run")).toBe("loss_triangles");
     expect(normalizeDocumentType("other")).toBe("unassigned");
+    for (const kind of ["risk_survey", "risk_survey_report", "site_geocodes", "hail_resistance", "loss_confirmation"]) {
+      expect(normalizeDocumentType(kind)).toBe("supporting");
+    }
   });
 
   it("authenticates and publishes submission-scoped WebSocket events", () => {

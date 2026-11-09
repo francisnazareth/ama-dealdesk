@@ -76,7 +76,7 @@ def calculate_price(
     for backfill in adjustments["lossHistoryBackfills"]:
         events.append(
             {
-                "event": f"AY{backfill['accidentYear']} aggregate (imputed)",
+                "event": backfill.get("event", f"AY{backfill['accidentYear']} aggregate (imputed)"),
                 "accidentYear": backfill["accidentYear"],
                 "indexed": backfill["restatedIndexed"],
                 "ageMonths": None,
@@ -123,9 +123,23 @@ def calculate_price(
                 "id": "ADJ-TIV-B",
                 "vendor": "Vendor B",
                 "factor": round(factor, 4),
-                "basis": "Gross up for 24,300 dropped locations (pro rata TIV)",
+                "basis": adjustments["vendorBTivGrossUp"].get(
+                    "basis", "Gross up for dropped locations (pro rata TIV)"
+                ),
             }
         )
+    bi_adjustment = adjustments.get("vendorBBiGrossUp")
+    if bi_adjustment and bi_adjustment["apply"]:
+        modelled_tiv = bi_adjustment["modelledTiv"]
+        excluded_bi = bi_adjustment["biTivExcluded"]
+        if modelled_tiv <= 0 or excluded_bi < 0:
+            raise ValueError("BI gross-up requires positive modelled TIV and non-negative excluded BI TIV")
+        factor = (modelled_tiv + excluded_bi) / modelled_tiv
+        factor_b *= factor
+        adjustment_factors.append({
+            "id": "ADJ-BI-B", "vendor": "Vendor B", "factor": round(factor, 4),
+            "basis": "Approved pro rata gross-up for excluded business interruption TIV",
+        })
     data_quality_load = sum(
         load["loadPct"]
         for load in basis["exposure"]["dataQualityLoads"]
@@ -199,6 +213,7 @@ def calculate_price(
             else 1.0
         )
         premium = net_required / gross_divisor / reinstatement
+        premium = max(premium, limit * loadings.get("minimumRateOnLine", 0))
         technical_rol = premium / limit
         proposed_rol = layer["proposedRateOnLine"]
         adequacy = proposed_rol / technical_rol

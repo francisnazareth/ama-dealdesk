@@ -105,6 +105,15 @@ Rules:
 - Preserve the supplied batch_id, treaty_id, file names, and evidence references.
 - Treat missing mandatory treaty identity, period, limits, attachment, currency, exposure,
   or loss-history information as requiring human review.
+- The mandatory submission documents are the broker slip, exposure schedule, loss triangles,
+  and catastrophe model outputs only. A missing accident year inside supplied loss history,
+  ungeocoded sites, outstanding surveys, and unknown hail classes are underwriting review
+  findings, not missing submission documents or an incomplete four-document bundle.
+- Supporting surveys and CSV confirmations are optional programme evidence. Do not require
+  their upload or preliminary approval before ordinary intake completes. Receipt of a survey
+  does not accept a risk, waive recommendations, or approve future-dated evidence.
+- Confidence measures confidence in extraction/classification, not risk acceptability;
+  preserve confidently identified risk gaps as issues without reducing extraction confidence.
 - During phase one, never report another document as missing or contradicting the current
   document. Document availability and contradictions are bundle-level phase-two decisions.
 - During phase two, compare insured values in the slip with the exposure schedule; compare

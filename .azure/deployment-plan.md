@@ -1,6 +1,6 @@
 # Azure Deployment Plan
 
-> **Status:** Deployed
+> **Status:** Validated
 
 Generated: 2026-10-23
 
@@ -166,6 +166,122 @@ The template declares the existing resources using their current names. Therefor
 ---
 
 ## 7. Validation Proof
+
+### AGRAVIS Four-File Intake and Evidence — 2026-11-09
+
+- Scope: update the existing API, intake and orchestrator images and preload
+  demonstration supporting evidence. No new infrastructure or throughput.
+  Keep the confirmed subscription, resource group, identities and private access.
+- The user's first step remains uploading only the broker slip, exposure
+  schedule, loss triangles and catastrophe model outputs in one ZIP.
+  Supporting evidence is not an upload or preliminary-review prerequisite.
+- [x] All validation checks pass
+  - [x] Core validation (CLI, authentication, Bicep build, ARM validation, what-if)
+  - [x] Container builds (remote ACR builds; local Docker is unavailable)
+  - [x] Azure Policy validation
+  - [x] Intake, canonical mapping, contract, API, worker, lint and build checks
+- Supporting-evidence importer tests: **6 passed**; normalized artifact-version
+  tests: **2 passed**. Node import and Python live-adapter records match exactly.
+- Parsed evidence: four unique source files, 40 geocodes, 48 hail records,
+  four confirmed 2020 events, six development points and one survey.
+- `pending_review` preserves ordinary underwriting review, not a pre-upload
+  gate. Future survey dates, survey recommendations, unknown hail classes and
+  the AGX-001 ZUERS conflict must not be silently approved.
+- Complete worker regression: **99 passed, 6 subtests passed**. Intake:
+  **30 passed**. Actual four-file ZIP reaches `INTAKE_COMPLETE` and, after
+  ordinary treaty confirmation, reconstruction reaches
+  `AWAITING_UNDERWRITER_REVIEW`, with or without preloaded evidence.
+- Generated-contract check, TypeScript production build and lint: passed.
+  Core ARM validation: `OVERALL: PASS`; no infrastructure deployment is planned.
+  Policy assignments and existing worker Cosmos, Blob, Service Bus and ACR
+  pull grants were checked live and are unchanged.
+- `npm test -- --maxWorkers=2`: **415 passed** after updating the registry
+  expectation to v1.6. Contract suite: **293 passed**.
+- Remote ACR builds for both updated containers succeeded using tag
+  `agravis-zip-v16-20261109-1733`.
+- Commands: `npm test -- --maxWorkers=2` (then the catalog/evidence
+  selectors), `npm run contracts:check`, `npm run lint`, `npm run build`,
+  worker `uv run python -m pytest -q`, the shared `validate-deployment.ps1`
+  helper with existing Bicep parameters, and `az acr build` for each service.
+- ACR orchestrator build `dt8`: immutable image
+  `sha256:a7f7431f8d730d8927a0db605d60eb0c79afa9c814eeb3a9a1e2e5cf08c3c2b2`.
+  Intake build `dt9`:
+  `sha256:e5e926d55ec4a971bfbbdc726d06047d6dbc40dfec8d2e33cb50b7196855a45e`.
+- Private Cosmos import created/read-back verified one `SupportingEvidence`
+  record, ID
+  `supporting-evidence-e262bd72954cedd27374bc063c12ab4e44eadfde9c3263c56abbfdaa4399f565`,
+  in `RMV-AGRI-CAT-XOL`. All **42 original source envelopes are unchanged**.
+  The duplicate confirmation was excluded; all four unique supporting sources
+  retain their byte hashes and demonstration/pending-review status.
+- Temporary import roles and remote token/payload/script files were removed.
+  Operator Cosmos grants were queried after cleanup: **none remain**.
+- Deployment handoff: the user requested committing/pushing to `main` and
+  using the existing GitHub Actions pipeline for application deployment.
+  No further manual Azure deployment is to be performed.
+
+### AGRAVIS Canonical Upgrade — 2026-11-09
+
+- User approved upgrading the AGRAVIS canonical schemas and loading the data
+  into the existing Cosmos container. No new infrastructure or throughput is
+  required; use the same confirmed subscription and resource group.
+- New strict v1.5 contracts accept all **42 unchanged reference inputs**:
+  21 AGRAVIS and 21 property; zero incompatible/unregistered records.
+- `npm test -- --maxWorkers=2`: **396 passed**.
+- `npm run contracts:check`: generated models synchronized.
+- `npm run test:contracts -- --maxWorkers=2`: **282 passed**.
+- `npm run lint`, `npm run build`, and Node/Python syntax checks: passed.
+- `uv run python -m pytest -q`: **88 passed, 6 subtests passed**.
+- Includes positive/negative AGRAVIS schema tests, registry-selected live
+  readers, no source-current/oracle fallback, immutable validation reports,
+  BI approval/matching-input checks and the 1.5% minimum technical ROL.
+- Existing ARM validation, policy and scoped-RBAC verification from the live
+  cutover remain applicable; no infrastructure template changes in this update.
+- Plan: deploy schema-aware API/worker; create immutable canonical validation
+  records alongside the original reference envelopes; verify every report and
+  confirm every original source remains byte/hash-equivalent.
+- Exact schema-set SHA-256:
+  `2ad1a574e4427c84f409f2de2900354e3a5f4fcf0d06d144ee288a726b77e04c`.
+
+**Deployment and Cosmos verification:**
+
+- ACR build `dt7` succeeded; worker image is pinned to
+  `sha256:3ac9ed42c0bbfd8f9242f4a71ef3f5612fc6ad304f551b040467d0b671054c99`.
+  Revision `aca-ama-dealdesk-orchestrator-01--0000036` is healthy.
+- Web deployment `356c670b-d75a-4864-89b7-0670627d66c6` succeeded without
+  broad file cleanup. API readiness reports Cosmos/ready/schemaValidation=true.
+- Private-network migration confirmed the deployed schema-set hash above,
+  created **21 AGRAVIS and 21 property validation records**, and read back
+  every record. All **42 original source envelopes remain exactly unchanged**.
+- The temporary operator Cosmos grant and all remote migration/token files
+  were removed in finally cleanup. Runtime managed identities are unchanged.
+- No current financial input or underwriter decision was fabricated or copied
+  from source fixtures. The supplied Office files are rights-protected;
+  remaining intake-mapping gaps and genuine broker follow-ups are documented
+  in the main README.
+
+### Live Cosmos Cutover — 2026-11-09
+
+- Shared `validate-deployment.ps1` with `infra/main.bicep`,
+  `infra/main.bicepparam` and the confirmed resource group: **OVERALL PASS**
+  (Azure CLI/authentication, compile, ARM validation and what-if).
+- Structured what-if change types: 4 Create, 48 Modify, 20 NoChange, 9 Ignore,
+  3 Unsupported, **zero resource deletions**. No full-infrastructure deployment
+  will be run for this application cutover.
+- Three unchanged Defender-managed policy assignments reviewed; none blocks
+  this code/configuration update.
+- `npm test -- --maxWorkers=2`: **154 tests passed**. An initial unrestricted
+  run exhausted worker startup resources; the bounded complete run passed.
+- Additional data-readiness HTTP tests: **2 passed**, including no local
+  fallback when Cosmos is unavailable.
+- `npm run contracts:check`: generated models synchronized.
+- `npm run test:contracts -- --maxWorkers=2`: **44 tests passed**.
+- `npm run lint` and `npm run build`: passed.
+- Worker validation: **82 tests plus 3 subtests passed**, including real Cosmos
+  repository, artifact verification, stage execution and blocked prerequisites.
+- Final worker dependency-readiness tests: **25 tests plus 3 subtests passed**.
+- Bicep worker RBAC grants data contributor only on the existing reference
+  container; existing Blob and Service Bus grants cover the same queues and
+  artifact container. Runtime identities and networking are retained.
 
 **Latest validation:** 2026-11-05T12:46:00+03:00
 
@@ -1103,3 +1219,52 @@ the migration identity resource-group-wide permissions.
   production build, and Node syntax checks all pass.
 
 **Status:** Validated.
+
+### Live Cosmos Workflow Cutover
+
+The user approved replacing live JSON seed lookup with the existing Cosmos
+database, preserving JSON Schema validation and private, keyless access.
+Use the already-confirmed subscription and Sweden Central resource group.
+This is an application/configuration update, not a full infrastructure redeploy.
+
+- Persist validated runtime documents and scenario-scoped source references in
+  `atlas-dealdesk/treaty-reference-data`.
+- Deploy a new immutable orchestrator image and the built web/API package.
+- Grant only the worker's existing managed identity data contributor access
+  to this container. Do not loosen networking or local authentication.
+- Enable Cosmos only after code validation; never use current seed documents
+  or golden outputs as live submission evidence.
+- Unsupported AGRAVIS contracts and incomplete extracted information block
+  explicitly rather than bypassing validation.
+
+- [x] All validation checks pass
+  - [x] Core validation (CLI, authentication, Bicep build, ARM validation, what-if)
+  - [x] Bicep linting
+  - [x] Azure Policy validation
+  - [x] Application, contract, worker, lint and production-build checks
+
+**Deployment verification — 2026-11-09:**
+
+- ACR remote build `dt6` succeeded with tag
+  `treaty-orchestrator:cosmos-live-20261109-1558`.
+- Worker deployed by immutable image digest
+  `sha256:6462b25f74335de4c932e9d096860aff7807fb2ca4999aa4cb1738d2f9f4cf89`.
+  Revision `aca-ama-dealdesk-orchestrator-01--0000035` is healthy and ready.
+  Startup and `/health` verify Cosmos container access.
+- Worker Cosmos assignment `657d07ce-49fb-5479-9e6c-7304cb3ff5a8`
+  matches the deterministic IaC UUID and grants only the existing container.
+  The web identity retains its pre-existing account-scoped data grant.
+- Web deployment `d6bf6d7e-e52b-4474-9d97-d75713c80159` succeeded;
+  no broad file cleanup was used.
+- Both services persist `DATA_PROVIDER=cosmos` and the endpoint/database/container
+  settings. The API was enabled only after the new worker became ready.
+- Live `GET /api/health/data` returned
+  `{"status":"ready","dataProvider":"cosmos","schemaValidation":true}`.
+- Atlas returned HTTP 200 at
+  `https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net/`.
+- Cosmos remains `publicNetworkAccess=Disabled`, `disableLocalAuth=true`.
+- No underwriting decisions or existing submission records were changed for
+  verification. This verifies the live storage cutover, not successful processing
+  of incompatible AGRAVIS contracts or missing normalized intake metadata.
+
+**Status:** Deployed.

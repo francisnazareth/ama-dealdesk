@@ -1,0 +1,52 @@
+{
+  "id": "config-technical-pricing",
+  "docType": "AgentConfig",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "agentName": "technical-pricing",
+  "autonomyLevel": "L2",
+  "autonomyMeaning": "Recommends only. Every price is a recommendation that an underwriter must accept, edit or reject. The agent never changes treaty terms, never sends anything to the broker and never binds.",
+  "engine": {
+    "name": "atlas-pricing-engine",
+    "version": "1.1.0",
+    "deterministic": true,
+    "tolerance": {
+      "money": 1,
+      "ratio": 0.0001
+    },
+    "changeLog": [
+      "1.1.0: optional Vendor B business-interruption gross-up, named imputed events, optional minimum technical ROL. Same results as 1.0.0 on the original data set."
+    ]
+  },
+  "llm": {
+    "use": "narrative_only",
+    "deployment": "gpt-4.1-pricing-swn",
+    "promptVersion": "pricing-narrative-v1",
+    "rules": [
+      "Never compute or change a number; only quote numbers present in the engine output",
+      "Every number in the narrative must match the engine output exactly",
+      "Cite the driver (experience, model, adjustment, load) for each recommendation",
+      "If the engine output has validation errors, say pricing could not be completed and why"
+    ]
+  },
+  "preconditions": [
+    "TechnicalPricingRequest.blockingIssues is empty",
+    "Every escalation from Exposure Reconstruction has an underwriter action",
+    "Pricing assumptions version is approved and effective at createdAt",
+    "Model versions referenced are approved by Model Governance"
+  ],
+  "mustFlag": [
+    "any layer adequacy ratio < 0.95",
+    "programme adequacy ratio < 1.0",
+    "proposed ROL reduced while risk-adjusted rate change < -5%",
+    "any open issue that adds a data-quality load",
+    "credibility uses an imputed year",
+    "sensitivity flips a layer recommendation"
+  ],
+  "neverDo": [
+    "bind or quote to broker",
+    "overwrite proposed terms",
+    "use the LLM to calculate prices",
+    "price with unapproved assumptions or model versions"
+  ]
+}

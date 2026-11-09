@@ -50,6 +50,6 @@ class Issue(ContractModel):
 class ArtifactReference(ContractModel):
     artifactId: str = Field(..., min_length=1)
     schemaName: str = Field(..., min_length=1)
-    schemaVersion: Literal["1.0.0"]
+    schemaVersion: Literal["1.0.0", "1.6.0"]
     uri: str
     sha256: str = Field(..., pattern="^[a-f0-9]{64}$")

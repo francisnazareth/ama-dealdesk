@@ -23,6 +23,17 @@ from exposure_reconstruction import (
     TreatyDataRepository,
     create_repository,
 )
+from exposure_reconstruction.live import materialize_handoff
+from exposure_reconstruction.engine import ReconstructionError
+from exposure_reconstruction.repository import (
+    DocumentValidationError,
+)
+from technical_pricing.engine import PricingPreconditionError, TechnicalPricingEngine
+from terms_drafting.engine import (
+    DraftingPreconditionError,
+    TermsDraftingEngine,
+    render_docx_bytes,
+)
 from settings import Settings
 
 
@@ -115,6 +126,11 @@ class ReconstructionConsumer:
 
     def _process(self, envelope: dict[str, Any]) -> dict[str, Any]:
         _validate_contract("agent-message-envelope", envelope)
+        provider = (
+            os.getenv("DATA_PROVIDER") or os.getenv("TREATY_DATA_PROVIDER") or ""
+        ).casefold()
+        if provider == "cosmos":
+            return self._process_cosmos(envelope)
         state_blob_name = (
             f"orchestration/{_path_component(envelope['payload']['submissionId'])}/"
             f"{_path_component(envelope['messageId'])}.json"
@@ -168,6 +184,184 @@ class ReconstructionConsumer:
             ),
         )
         return state
+
+    def _download(self, reference: dict[str, Any]) -> bytes:
+        parsed = urlparse(reference["uri"])
+        configured = urlparse(self._settings.storage_blob_endpoint)
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc.casefold() != configured.netloc.casefold()
+            or parsed.username or parsed.password or parsed.fragment
+            or not parsed.path.startswith(configured.path.rstrip("/") + "/")
+        ):
+            raise ReconstructionRequestError(
+                "Artifact reference must use the configured HTTPS Blob endpoint"
+            )
+        content = BlobClient.from_blob_url(
+            reference["uri"], credential=self._credential,
+        ).download_blob(max_concurrency=1).readall()
+        if hashlib.sha256(content).hexdigest() != reference["sha256"]:
+            raise ReconstructionRequestError("Artifact failed exact SHA-256 verification")
+        return content
+
+    def _process_cosmos(self, envelope: dict[str, Any]) -> dict[str, Any]:
+        payload = envelope["payload"]
+        reference = payload["request"]
+        agent = payload["nextAgent"]
+        expected = {
+            "exposure-reconstruction": (
+                "treaty.orchestration.started", "exposure-reconstruction-request",
+                "ExposureReconstructionRequest",
+            ),
+            "technical-pricing": (
+                "technical.pricing.requested", "technical-pricing-request",
+                "TechnicalPricingRequest",
+            ),
+            "terms-drafting": (
+                "terms.drafting.requested", "terms-drafting-request",
+                "TermsDraftingRequest",
+            ),
+        }.get(agent)
+        if (
+            expected is None or (
+                envelope["messageType"] != expected[0]
+                and not (agent == "exposure-reconstruction"
+                         and envelope["messageType"] == "exposure.reconstruction.requested")
+            )
+            or reference["schemaName"] != expected[1]
+            or reference["schemaVersion"] != "1.0.0"
+        ):
+            raise ReconstructionRequestError("Message type, agent, and request contract disagree")
+        content = self._download(reference)
+        request = json.loads(content)
+        if not isinstance(request, dict):
+            raise ReconstructionRequestError("Request JSON must be an object")
+        request_id = request.get("requestId")
+        if (
+            request_id != reference["artifactId"]
+            or request.get("submissionId") != payload["submissionId"]
+            or request.get("treatyId") != payload["treatyId"]
+            or request.get("correlationId") != envelope["correlationId"]
+        ):
+            raise ReconstructionRequestError("Envelope and request identities disagree")
+        state = {
+            "schemaVersion": "1.0.0", "orchestrationId": envelope["messageId"],
+            "submissionId": payload["submissionId"], "treatyId": payload["treatyId"],
+            "requestId": request_id, "nextAgent": agent,
+            "receivedAt": envelope["sentAt"], "requestSha256": reference["sha256"],
+        }
+        state_name = (
+            f"orchestration/{_path_component(payload['submissionId'])}/"
+            f"{_path_component(envelope['messageId'])}.json"
+        )
+        state_blob = self._output.get_blob_client(state_name)
+        if state_blob.exists():
+            previous = json.loads(state_blob.download_blob().readall())
+            if previous.get("requestSha256") != reference["sha256"]:
+                raise ReconstructionRequestError("Orchestration identity reused for a different request")
+            if previous.get("executionComplete"):
+                return previous
+        artifacts: dict[str, dict[str, Any]] = {}
+        if agent == "exposure-reconstruction":
+            validated = validate_and_build_pending_state(envelope, content)
+            state.update({key: value for key, value in validated.items()
+                          if key not in {"state", "reason"}})
+            contracts = {
+                "treatyTerms": "treaty-terms", "exposure": "canonical-exposure",
+                "lossHistory": "loss-history", "catModelResults": "cat-model-results",
+            }
+            if "supportingEvidence" in request["inputs"]:
+                contracts["supportingEvidence"] = "supporting-evidence"
+            # Verify every live artifact before consulting any source data.
+            downloaded = {
+                key: self._download(request["inputs"][key]) for key in contracts
+            }
+            for key, name in contracts.items():
+                artifact_reference = request["inputs"][key]
+                document = json.loads(downloaded[key])
+                schema_version = artifact_reference["schemaVersion"]
+                supported_versions = (
+                    {"1.6.0"} if key == "supportingEvidence" else {"1.0.0", "1.6.0"}
+                )
+                if (
+                    artifact_reference["schemaName"] != name
+                    or schema_version not in supported_versions
+                    or document.get("schemaVersion") != schema_version
+                ):
+                    raise ReconstructionRequestError(f"{key} reference contract mismatch")
+                _validate_contract(name, document, schema_version=schema_version)
+                if document["submissionId"] != request["submissionId"]:
+                    raise ReconstructionRequestError(f"{key} submissionId mismatch")
+                artifacts[key] = document
+        try:
+            context = request.get("referenceContext", {})
+            if context.get("treatyId", request["treatyId"]) != request["treatyId"]:
+                raise DocumentValidationError("referenceContext treatyId disagrees with request")
+            repository = create_repository(
+                "cosmos", credential=self._credential,
+                scenario_id=context.get("scenarioId"),
+                treaty_lineage_id=context.get("treatyLineageId") or request.get("treatyLineageId"),
+                treaty_id=request["treatyId"],
+            )
+            if agent == "exposure-reconstruction":
+                materialize_handoff(repository, request, artifacts)
+                reconstruction = ExposureReconstructionEngine(repository).reconstruct(request_id)
+                persist_reconstruction_result(self._output, reconstruction.document)
+                state = _completed_reconstruction_state(state, reconstruction)
+                result = reconstruction.document
+            else:
+                if request.get("docType") != expected[2] or request.get("id") != request_id:
+                    raise ReconstructionRequestError("Request domain type or id mismatch")
+                repository.validate_document(request)
+                if repository.get_runtime_by_id(request_id) != request:
+                    raise ReconstructionRequestError(
+                        "Uploaded request differs from immutable Cosmos runtime request"
+                    )
+                if agent == "technical-pricing":
+                    result = TechnicalPricingEngine(
+                        repository, strict_errors=True,
+                    ).price(request_id).document
+                else:
+                    result = TermsDraftingEngine(
+                        repository, live_identity=True,
+                    ).draft(request_id).document
+                persist_stage_result(
+                    self._output, agent, result, request, repository,
+                )
+                state.update(state=result["status"], resultId=result["id"])
+            state.update(
+                reason="Deterministic workflow executed against verified live Cosmos inputs.",
+                executionComplete=not result["status"].startswith(("BLOCKED", "ERROR")),
+            )
+            if result["status"].startswith("BLOCKED"):
+                state.update(
+                    state="blocked",
+                    reason="; ".join(result.get("preconditionFailures") or result.get("reasons") or [
+                        result["status"]
+                    ]),
+                )
+        except (
+            DocumentNotFoundError, DocumentValidationError, ReconstructionError,
+            PricingPreconditionError, DraftingPreconditionError,
+        ) as error:
+            self._logger.warning("Cosmos %s blocked: %s", agent, error)
+            state.update(state="blocked", reason=str(error), executionComplete=False)
+        self._persist_cosmos_state(state_blob, state_name, state)
+        return state
+
+    def _persist_cosmos_state(
+        self, latest: Any, state_name: str, state: dict[str, Any],
+    ) -> None:
+        serialized = json.dumps(state, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        digest = hashlib.sha256(serialized.encode()).hexdigest()
+        _upload_immutable_json(
+            self._output.get_blob_client(f"{state_name[:-5]}/snapshots/{digest}.json"),
+            serialized,
+        )
+        latest.upload_blob(
+            serialized, overwrite=True,
+            content_settings=ContentSettings(content_type="application/json"),
+        )
 
 
 def _materialize_json_handoff(
@@ -258,25 +452,35 @@ def validate_and_build_pending_state(
 def execute_local_reconstruction_if_configured(
     state: dict[str, Any],
     repository: TreatyDataRepository | None = None,
+    *,
+    credential: Any = None,
 ) -> dict[str, Any]:
-    """Run the deterministic engine only for an explicitly selected local provider.
-
-    The deployed Service Bus path retains its existing pending state unless
-    ``TREATY_DATA_PROVIDER`` is explicitly set to a local JSON provider.
-    """
+    """Run a materialized request for an explicitly configured provider."""
 
     provider = (
         os.getenv("DATA_PROVIDER")
         or os.getenv("TREATY_DATA_PROVIDER")
         or ""
     ).casefold()
-    if repository is None and provider not in {"json", "local", "file"}:
+    if repository is None and provider not in {"json", "local", "file", "cosmos"}:
         return state
-    selected_repository = repository or create_repository(provider)
+    options: dict[str, Any] = {}
+    if provider == "cosmos":
+        context = state.get("referenceContext", {})
+        options = {
+            "credential": credential,
+            "scenario_id": context.get("scenarioId"),
+            "treaty_lineage_id": context.get("treatyLineageId") or state.get("treatyLineageId"),
+            "treaty_id": state.get("treatyId"),
+        }
+    selected_repository = repository or create_repository(provider, **options)
     result = ExposureReconstructionEngine(selected_repository).reconstruct(
         state["requestId"]
     )
-    return _completed_reconstruction_state(state, result)
+    completed = _completed_reconstruction_state(state, result)
+    if provider == "cosmos":
+        completed["reason"] = "Deterministic exposure reconstruction executed against Cosmos inputs."
+    return completed
 
 
 def _completed_reconstruction_state(
@@ -378,8 +582,77 @@ def _upload_immutable_json(blob: Any, serialized: str) -> None:
             )
 
 
-def _validate_contract(contract_name: str, value: object) -> None:
-    schema_root = _schema_root()
+def persist_stage_result(
+    container: Any,
+    agent: str,
+    result: dict[str, Any],
+    request: dict[str, Any],
+    repository: TreatyDataRepository,
+) -> list[str]:
+    treaty = _path_component(result["treatyId"])
+    result_id = _path_component(result["id"])
+    if agent == "technical-pricing":
+        version = result["resultVersion"]
+        blob_name = f"technical-pricing/{treaty}/results/{version}-{result_id}.json"
+        pointer = {"resultId": result["id"], "resultVersion": version}
+    else:
+        version = result["draftVersion"]
+        blob_name = (
+            f"terms-drafting/{treaty}/drafts/"
+            f"{_path_component(version.replace('.', '-'))}-{result_id}.json"
+        )
+        pointer = {"draftId": result["id"], "draftVersion": version}
+        if result.get("documentId") and result.get("document"):
+            terms = repository.get_by_id(request["treatyTermsRef"])
+            content = render_docx_bytes(result, terms)
+            if f"sha256:{hashlib.sha256(content).hexdigest()}" != result["documentHash"]:
+                raise ReconstructionRequestError("DOCX bytes differ from immutable draft hash")
+            document_blob = container.get_blob_client(
+                f"terms-drafting/{treaty}/documents/"
+                f"{_path_component(result['documentId'])}.docx"
+            )
+            try:
+                document_blob.upload_blob(
+                    content, overwrite=False,
+                    content_settings=ContentSettings(
+                        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    ),
+                )
+            except ResourceExistsError:
+                if document_blob.download_blob().readall() != content:
+                    raise ReconstructionRequestError("Existing DOCX differs from immutable draft")
+    serialized = json.dumps(result, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    _upload_immutable_json(container.get_blob_client(blob_name), serialized)
+    pointer.update(
+        blobName=blob_name,
+        updatedAt=result.get("completedAt") or result.get("createdAt") or request["createdAt"],
+    )
+    serialized_pointer = json.dumps(pointer, separators=(",", ":"), sort_keys=True)
+    paths = [blob_name]
+    for reference_id in dict.fromkeys((
+        result["treatyId"], request["submissionId"], request["requestId"], result["id"],
+    )):
+        path = f"{agent}/{_path_component(reference_id)}/latest.json"
+        container.get_blob_client(path).upload_blob(
+            serialized_pointer, overwrite=True,
+            content_settings=ContentSettings(content_type="application/json"),
+        )
+        paths.append(path)
+    if agent == "terms-drafting" and result.get("documentId"):
+        repository.discard_transient_document(
+            result["documentId"], result["document"]["fileName"],
+        )
+    return paths
+
+
+def _validate_contract(
+    contract_name: str, value: object, *, schema_version: str = "1.0.0",
+) -> None:
+    if schema_version not in {"1.0.0", "1.6.0"}:
+        raise ReconstructionRequestError(
+            f"Unsupported normalized contract version: {schema_version}"
+        )
+    schema_root = _schema_root(schema_version)
     schemas = [
         json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(schema_root.glob("*.schema.json"))
@@ -390,11 +663,19 @@ def _validate_contract(contract_name: str, value: object) -> None:
             for schema in schemas
         ]
     )
-    schema = next(
-        schema
-        for schema in schemas
-        if schema["$id"].endswith(f"/{contract_name}.schema.json")
+    schema_file = (
+        "supporting-evidence-intake"
+        if contract_name == "supporting-evidence" else contract_name
     )
+    schema = next(
+        (schema for schema in schemas
+         if schema["$id"].endswith(f"/{schema_file}.schema.json")),
+        None,
+    )
+    if schema is None:
+        raise ReconstructionRequestError(
+            f"Missing normalized contract schema: {contract_name}/{schema_version}"
+        )
     validator = Draft202012Validator(
         schema,
         registry=registry,
@@ -414,14 +695,14 @@ def _validate_contract(contract_name: str, value: object) -> None:
         )
 
 
-def _schema_root() -> Path:
+def _schema_root(schema_version: str = "1.0.0") -> Path:
     configured = os.getenv("ATLAS_CONTRACTS_DIR")
     contracts_root = (
         Path(configured)
         if configured
         else Path(__file__).resolve().parents[4] / "contracts"
     )
-    return contracts_root / "schemas" / "v1.0.0"
+    return contracts_root / "schemas" / f"v{schema_version}"
 
 
 def _path_component(value: str) -> str:

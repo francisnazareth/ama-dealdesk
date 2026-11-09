@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "1855965194863730508"
+      "templateHash": "10670543918504261278"
     }
   },
   "parameters": {
@@ -49,6 +49,20 @@
       "type": "string",
       "metadata": {
         "description": "Existing Cosmos DB for NoSQL account name."
+      }
+    },
+    "cosmosDatabaseName": {
+      "type": "string",
+      "defaultValue": "atlas-dealdesk",
+      "metadata": {
+        "description": "Database for programme-scoped, immutable treaty reference data."
+      }
+    },
+    "cosmosReferenceContainerName": {
+      "type": "string",
+      "defaultValue": "treaty-reference-data",
+      "metadata": {
+        "description": "Reference-data container; source documents are isolated by scenario partitionKey."
       }
     },
     "documentIntelligenceName": {
@@ -503,6 +517,26 @@
             {
               "name": "SERVICE_BUS_INPUT_QUEUE_NAME",
               "value": "[parameters('submissionIntakeQueueName')]"
+            },
+            {
+              "name": "SERVICE_BUS_ORCHESTRATION_QUEUE_NAME",
+              "value": "[parameters('agentResultsQueueName')]"
+            },
+            {
+              "name": "DATA_PROVIDER",
+              "value": "cosmos"
+            },
+            {
+              "name": "COSMOS_ENDPOINT",
+              "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), '2024-05-15').documentEndpoint]"
+            },
+            {
+              "name": "COSMOS_DATABASE_NAME",
+              "value": "[parameters('cosmosDatabaseName')]"
+            },
+            {
+              "name": "COSMOS_REFERENCE_CONTAINER_NAME",
+              "value": "[parameters('cosmosReferenceContainerName')]"
             }
           ],
           "alwaysOn": true,
@@ -515,7 +549,9 @@
         }
       },
       "dependsOn": [
+        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
         "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]",
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
         "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
         "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
         "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
@@ -963,6 +999,34 @@
                 {
                   "name": "SERVICE_BUS_NAMESPACE_FQDN",
                   "value": "[format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))]"
+                },
+                {
+                  "name": "SERVICE_BUS_INPUT_QUEUE_NAME",
+                  "value": "[parameters('agentResultsQueueName')]"
+                },
+                {
+                  "name": "STORAGE_BLOB_ENDPOINT",
+                  "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-05-01').primaryEndpoints.blob]"
+                },
+                {
+                  "name": "INTAKE_RESULTS_CONTAINER_NAME",
+                  "value": "[parameters('intakeResultsContainerName')]"
+                },
+                {
+                  "name": "DATA_PROVIDER",
+                  "value": "cosmos"
+                },
+                {
+                  "name": "COSMOS_ENDPOINT",
+                  "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), '2024-05-15').documentEndpoint]"
+                },
+                {
+                  "name": "COSMOS_DATABASE_NAME",
+                  "value": "[parameters('cosmosDatabaseName')]"
+                },
+                {
+                  "name": "COSMOS_REFERENCE_CONTAINER_NAME",
+                  "value": "[parameters('cosmosReferenceContainerName')]"
                 }
               ],
               "resources": {
@@ -1000,19 +1064,38 @@
           ],
           "scale": {
             "minReplicas": 0,
-            "maxReplicas": 1
+            "maxReplicas": 1,
+            "pollingInterval": 15,
+            "cooldownPeriod": 300,
+            "rules": [
+              {
+                "name": "orchestration-service-bus",
+                "custom": {
+                  "type": "azure-servicebus",
+                  "identity": "system",
+                  "metadata": {
+                    "namespace": "[parameters('serviceBusNamespaceName')]",
+                    "queueName": "[parameters('agentResultsQueueName')]",
+                    "messageCount": "1"
+                  }
+                }
+              }
+            ]
           }
         },
         "workloadProfileName": "Consumption"
       },
       "dependsOn": [
+        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
         "[resourceId('Microsoft.Insights/components', parameters('applicationInsightsName'))]",
         "[resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName'))]",
         "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
         "[resourceId('Microsoft.CognitiveServices/accounts/deployments', parameters('foundryAccountName'), parameters('foundryModelDeploymentName'))]",
         "[extensionResourceId(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), variables('acrPullRoleDefinitionId')))]",
         "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]"
+        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
       ]
     },
     {
@@ -1176,6 +1259,20 @@
       },
       "dependsOn": [
         "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]",
+      "name": "[guid(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), variables('containerAppsContributorRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), '2024-11-30').principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('containerAppsContributorRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
       ]
     },
     {
@@ -1618,6 +1715,21 @@
     {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
+      "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
+        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
       "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('cognitiveServicesUserRoleDefinitionId'))]",
       "properties": {
@@ -1687,6 +1799,21 @@
       },
       "dependsOn": [
         "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
+        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2])]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2]), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), variables('storageBlobDataContributorRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataContributorRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2])]",
         "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
       ]
     },
@@ -1810,6 +1937,141 @@
       ]
     },
     {
+      "type": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments",
+      "apiVersion": "2024-05-15",
+      "name": "[format('{0}/{1}', parameters('cosmosAccountName'), guid(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), parameters('cosmosReferenceContainerName'), variables('cosmosDataContributorRoleDefinitionId')))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "roleDefinitionId": "[format('{0}/sqlRoleDefinitions/{1}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), variables('cosmosDataContributorRoleDefinitionId'))]",
+        "scope": "[format('{0}/dbs/{1}/colls/{2}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), parameters('cosmosDatabaseName'), parameters('cosmosReferenceContainerName'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
+        "[resourceId('Microsoft.Resources/deployments', 'treaty-reference-data')]",
+        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "treaty-reference-data",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "cosmosAccountName": {
+            "value": "[parameters('cosmosAccountName')]"
+          },
+          "cosmosDatabaseName": {
+            "value": "[parameters('cosmosDatabaseName')]"
+          },
+          "cosmosReferenceContainerName": {
+            "value": "[parameters('cosmosReferenceContainerName')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "6934331017396196240"
+            }
+          },
+          "parameters": {
+            "cosmosAccountName": {
+              "type": "string"
+            },
+            "cosmosDatabaseName": {
+              "type": "string",
+              "defaultValue": "atlas-dealdesk"
+            },
+            "cosmosReferenceContainerName": {
+              "type": "string",
+              "defaultValue": "treaty-reference-data"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.DocumentDB/databaseAccounts/sqlDatabases",
+              "apiVersion": "2024-05-15",
+              "name": "[format('{0}/{1}', parameters('cosmosAccountName'), parameters('cosmosDatabaseName'))]",
+              "properties": {
+                "resource": {
+                  "id": "[parameters('cosmosDatabaseName')]"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers",
+              "apiVersion": "2024-05-15",
+              "name": "[format('{0}/{1}/{2}', parameters('cosmosAccountName'), parameters('cosmosDatabaseName'), parameters('cosmosReferenceContainerName'))]",
+              "properties": {
+                "resource": {
+                  "id": "[parameters('cosmosReferenceContainerName')]",
+                  "partitionKey": {
+                    "paths": [
+                      "/partitionKey"
+                    ],
+                    "kind": "Hash",
+                    "version": 2
+                  },
+                  "indexingPolicy": {
+                    "indexingMode": "consistent",
+                    "automatic": true,
+                    "includedPaths": [
+                      {
+                        "path": "/docType/?"
+                      },
+                      {
+                        "path": "/document/docType/?"
+                      },
+                      {
+                        "path": "/document/partitionKey/?"
+                      },
+                      {
+                        "path": "/document/treatyId/?"
+                      },
+                      {
+                        "path": "/document/treatyLineageId/?"
+                      }
+                    ],
+                    "excludedPaths": [
+                      {
+                        "path": "/*"
+                      }
+                    ]
+                  }
+                },
+                "options": {
+                  "throughput": 400
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DocumentDB/databaseAccounts/sqlDatabases', parameters('cosmosAccountName'), parameters('cosmosDatabaseName'))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "databaseName": {
+              "type": "string",
+              "value": "[parameters('cosmosDatabaseName')]"
+            },
+            "containerName": {
+              "type": "string",
+              "value": "[parameters('cosmosReferenceContainerName')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]"
+      ]
+    },
+    {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "containerAppsPrivateDns",
@@ -1928,6 +2190,14 @@
     "cosmosEndpoint": {
       "type": "string",
       "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), '2024-05-15').documentEndpoint]"
+    },
+    "cosmosDatabaseName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'treaty-reference-data'), '2025-04-01').outputs.databaseName.value]"
+    },
+    "cosmosReferenceContainerName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'treaty-reference-data'), '2025-04-01').outputs.containerName.value]"
     },
     "documentIntelligenceEndpoint": {
       "type": "string",

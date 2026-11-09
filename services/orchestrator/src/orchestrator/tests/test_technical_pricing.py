@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +17,41 @@ from technical_pricing import (
     build_terms_drafting_request,
     validate_preconditions,
 )
+from technical_pricing.core import calculate_price
 
 ROOT = Path(__file__).resolve().parents[5]
 EXPOSURE_SEED = ROOT / "exposure-reconstruction-data-seed"
 PRICING_SEED = ROOT / "technical-pricing-seed"
 REQUEST_ID = "tpr-TR-2027-RMV-001-v1"
+
+
+def test_agravis_pricing_preserves_bi_adjustments_and_minimum_rol():
+    directory = ROOT / "sample-documents" / "agravis" / "agravis-seed-data"
+    def read(name):
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+    request = read("50_technical_pricing_request.json")
+    assumptions = read("51_pricing_assumptions.json")
+    model = read("22_current_2027_cat_model_results_from_intake.json")
+    terms = read("21_current_2027_treaty_terms_from_slip.json")
+    loss = read("23_current_2027_loss_history_from_intake.json")
+    validate_preconditions(request, assumptions, model)
+    actual = calculate_price(request, terms, model, loss, assumptions)
+    assert all(row["technicalRateOnLine"] >= .015 for row in actual["layers"])
+    remote = actual["layers"][-1]
+    assert remote["technicalRateOnLine"] == .015
+    assert remote["technicalPremium"] == round(remote["limit"] * .015)
+    assert next(event for event in actual["events"] if event["imputed"])["event"] == "Storm Sabine"
+    bi = next(item for item in actual["adjustmentFactors"] if item["id"] == "ADJ-BI-B")
+    assert bi["factor"] == round((64380000000 + 1450000000) / 64380000000, 4)
+    missing_approval = deepcopy(request)
+    missing_approval["adjustmentsFromExposureReconstruction"].pop("vendorBBiGrossUp")
+    with pytest.raises(PricingPreconditionError, match="explicitly approved BI adjustment"):
+        validate_preconditions(missing_approval, assumptions, model)
+    before_bi = calculate_price(missing_approval, terms, model, loss, assumptions)
+    assert actual["layers"][0]["exposure"]["elVendorB"] == pytest.approx(
+        before_bi["layers"][0]["exposure"]["elVendorB"] * (1 + 1450000000 / 64380000000),
+        abs=1,
+    )
 
 
 @pytest.fixture

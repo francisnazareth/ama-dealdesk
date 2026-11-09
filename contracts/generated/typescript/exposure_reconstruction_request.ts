@@ -25,6 +25,11 @@ export interface ExposureReconstructionRequest {
   requestId: string;
   submissionId: string;
   treatyId: string;
+  referenceContext?: {
+  scenarioId: string;
+  treatyLineageId: string;
+  treatyId: string;
+};
   intakeResultId: string;
   intakeResultVersion: number;
   correlationId: string;
@@ -35,6 +40,7 @@ export interface ExposureReconstructionRequest {
   exposure: ArtifactReference;
   lossHistory: ArtifactReference;
   catModelResults: ArtifactReference;
+  supportingEvidence?: ArtifactReference;
 };
   exposureSummary: {
   totals: Record<string, number | boolean>;

@@ -12,6 +12,7 @@ export interface NormalizedArtifacts {
   exposure?: ArtifactReference;
   lossHistory?: ArtifactReference;
   catModelResults?: ArtifactReference;
+  supportingEvidence?: ArtifactReference;
 }
 
 export interface IntakeResult {

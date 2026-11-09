@@ -1,0 +1,359 @@
+{
+  "title": "ApprovedRegister",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "docType": {
+      "const": "ApprovedRegister"
+    },
+    "partitionKey": {
+      "const": "config"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "note": {
+      "type": "string",
+      "minLength": 1
+    },
+    "allowedRegions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "llmDeployments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterLlmDeploymentsItem"
+      }
+    },
+    "knownUnapprovedDeployments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterKnownUnapprovedDeploymentsItem"
+      }
+    },
+    "promptVersions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterPromptVersionsItem"
+      }
+    },
+    "agentVersions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterAgentVersionsItem"
+      }
+    },
+    "rulesetsAndAssumptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterRulesetsAndAssumptionsItem"
+      }
+    },
+    "catModels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterCatModelsItem"
+      }
+    },
+    "users": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterUsersItem"
+      }
+    },
+    "knownUnapprovedPromptVersions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ApprovedRegisterKnownUnapprovedPromptVersionsItem"
+      }
+    },
+    "changeLog": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "version",
+    "owner",
+    "note",
+    "allowedRegions",
+    "llmDeployments",
+    "knownUnapprovedDeployments",
+    "promptVersions",
+    "agentVersions",
+    "rulesetsAndAssumptions",
+    "catModels",
+    "users"
+  ],
+  "$defs": {
+    "ApprovedRegisterLlmDeploymentsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedFrom": {
+          "type": "string",
+          "format": "date"
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "deployment",
+        "model",
+        "region",
+        "approvedRef",
+        "approvedFrom",
+        "uses"
+      ]
+    },
+    "ApprovedRegisterKnownUnapprovedDeploymentsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment": {
+          "type": "string",
+          "minLength": 1
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "deployment",
+        "region",
+        "note"
+      ]
+    },
+    "ApprovedRegisterPromptVersionsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "promptVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedRef": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agent",
+        "promptVersion",
+        "approvedRef"
+      ]
+    },
+    "ApprovedRegisterAgentVersionsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "autonomyLevel": {
+          "enum": [
+            "L1",
+            "L2",
+            "L3",
+            "L4"
+          ]
+        }
+      },
+      "required": [
+        "agent",
+        "version",
+        "autonomyLevel"
+      ]
+    },
+    "ApprovedRegisterRulesetsAndAssumptionsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "ExposureRules",
+            "PricingEngine",
+            "PricingAssumptions",
+            "ClauseLibrary",
+            "DraftingRules"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effectiveFrom": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "kind",
+        "version",
+        "approvedRef",
+        "effectiveFrom"
+      ]
+    },
+    "ApprovedRegisterCatModelsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedFrom": {
+          "type": "string",
+          "format": "date"
+        },
+        "retiredFrom": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "vendor",
+        "version",
+        "approvedRef",
+        "approvedFrom"
+      ]
+    },
+    "ApprovedRegisterUsersItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Underwriter",
+              "SeniorUnderwriter",
+              "GroupLegal",
+              "ModelRiskOfficer"
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "roles"
+      ]
+    },
+    "ApprovedRegisterKnownUnapprovedPromptVersionsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "promptVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agent",
+        "promptVersion",
+        "note"
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/approved-register.schema.json",
+  "description": "Atlas ApprovedRegister v1.5.0; additive AGRAVIS metadata and strict domain validation."
+}

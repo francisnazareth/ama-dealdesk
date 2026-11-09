@@ -1,0 +1,219 @@
+{
+  "id": "expected-governance-TR-2027-RMV-AGR-001",
+  "docType": "TestExpectations",
+  "partitionKey": "RMV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-RMV-AGR-001",
+  "policiesVersion": "2026.11",
+  "registerVersion": "2026.11b",
+  "findings": [
+    {
+      "findingId": "F-GOV-010-evt-002",
+      "policyId": "GOV-010",
+      "policyTitle": "ICT incidents logged (DORA); escalate if retries > 3 or outage > 15 minutes",
+      "severity": "INFO",
+      "eventId": "evt-002",
+      "eventType": "IctIncident",
+      "timestamp": "2026-11-09T09:03:05Z",
+      "message": "ICT incident: document-intelligence throttling_429, 3 retries, 140 s; logged to DORA incident register",
+      "state": "RECORDED",
+      "key": null
+    },
+    {
+      "findingId": "F-GOV-009-evt-003-exposure",
+      "policyId": "GOV-009",
+      "policyTitle": "Low-confidence components reviewed by a human",
+      "severity": "AMBER",
+      "eventId": "evt-003",
+      "eventType": "IntakeCompleted",
+      "timestamp": "2026-11-09T09:16:30Z",
+      "message": "exposure confidence 0.86 below 0.9; human review required",
+      "state": "ACKNOWLEDGED",
+      "key": "exposure",
+      "acknowledgedBy": "uw.anna.keller",
+      "acknowledgedAt": "2026-11-09T10:05:00Z",
+      "reason": "38 ungeocoded Agravis locations and centroid-geocoded terminal reviewed; geocodes requested from broker and covered by a subjectivity."
+    },
+    {
+      "findingId": "F-GOV-009-evt-003-lossHistory",
+      "policyId": "GOV-009",
+      "policyTitle": "Low-confidence components reviewed by a human",
+      "severity": "AMBER",
+      "eventId": "evt-003",
+      "eventType": "IntakeCompleted",
+      "timestamp": "2026-11-09T09:16:30Z",
+      "message": "lossHistory confidence 0.89 below 0.9; human review required",
+      "state": "ACKNOWLEDGED",
+      "key": "lossHistory",
+      "acknowledgedBy": "uw.anna.keller",
+      "acknowledgedAt": "2026-11-09T10:07:00Z",
+      "reason": "AY2020 gap backfilled from our prior-year records (Storm Sabine); reviewed."
+    },
+    {
+      "findingId": "F-GOV-002-evt-026",
+      "policyId": "GOV-002",
+      "policyTitle": "Prompt version approved for the agent",
+      "severity": "RED",
+      "eventId": "evt-026",
+      "eventType": "TermsDraftCreated",
+      "timestamp": "2026-11-10T13:10:00Z",
+      "message": "Prompt version drafting-comments-v2 not approved for terms-drafting",
+      "state": "CLEARED",
+      "key": null,
+      "clearedByEventId": "evt-030",
+      "clearedAt": "2026-11-10T14:05:00Z"
+    },
+    {
+      "findingId": "F-GOV-011-evt-029",
+      "policyId": "GOV-011",
+      "policyTitle": "Release gate: release only when governance status is GREEN",
+      "severity": "RED",
+      "eventId": "evt-029",
+      "eventType": "TermsReleaseRequested",
+      "timestamp": "2026-11-10T13:50:00Z",
+      "message": "Release blocked: governance status RED; open findings F-GOV-002-evt-026",
+      "state": "RECORDED",
+      "key": null
+    }
+  ],
+  "statusTimeline": [
+    {
+      "eventId": "evt-003",
+      "timestamp": "2026-11-09T09:16:30Z",
+      "fromStatus": "GREEN",
+      "toStatus": "AMBER",
+      "action": "ATTENTION",
+      "orchestrator": "RUNNING"
+    },
+    {
+      "eventId": "evt-007",
+      "timestamp": "2026-11-09T10:07:00Z",
+      "fromStatus": "AMBER",
+      "toStatus": "GREEN",
+      "action": "GREEN",
+      "orchestrator": "RUNNING"
+    },
+    {
+      "eventId": "evt-026",
+      "timestamp": "2026-11-10T13:10:00Z",
+      "fromStatus": "GREEN",
+      "toStatus": "RED",
+      "action": "HOLD_PLACED",
+      "orchestrator": "PAUSED"
+    },
+    {
+      "eventId": "evt-030",
+      "timestamp": "2026-11-10T14:05:00Z",
+      "fromStatus": "RED",
+      "toStatus": "GREEN",
+      "action": "HOLD_CLEARED",
+      "orchestrator": "RUNNING"
+    }
+  ],
+  "releaseGate": [
+    {
+      "eventId": "evt-029",
+      "timestamp": "2026-11-10T13:50:00Z",
+      "statusAtRequest": "RED",
+      "decision": "BLOCKED",
+      "blockingFindings": [
+        "F-GOV-002-evt-026"
+      ]
+    },
+    {
+      "eventId": "evt-031",
+      "timestamp": "2026-11-10T14:10:00Z",
+      "statusAtRequest": "GREEN",
+      "decision": "ALLOWED",
+      "blockingFindings": []
+    }
+  ],
+  "governanceRecord": {
+    "finalStatus": "GREEN",
+    "eventsProcessed": 32,
+    "agents": [
+      {
+        "agent": "exposure-reconstruction",
+        "version": "1.1.0",
+        "autonomyLevel": "L3"
+      },
+      {
+        "agent": "submission-intake",
+        "version": "1.4.0",
+        "autonomyLevel": "L4"
+      },
+      {
+        "agent": "technical-pricing",
+        "version": "1.1.0",
+        "autonomyLevel": "L2"
+      },
+      {
+        "agent": "terms-drafting",
+        "version": "1.1.0",
+        "autonomyLevel": "L3"
+      }
+    ],
+    "llmCalls": [
+      {
+        "deployment": "gpt-4.1-drafting-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "drafting-comments-v1"
+      },
+      {
+        "deployment": "gpt-4.1-drafting-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "drafting-comments-v2"
+      },
+      {
+        "deployment": "gpt-4.1-er-swc",
+        "region": "swedencentral",
+        "promptVersion": "er-narrative-v2"
+      },
+      {
+        "deployment": "gpt-4.1-intake-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "intake-extract-v7"
+      },
+      {
+        "deployment": "gpt-4.1-pricing-swn",
+        "region": "switzerlandnorth",
+        "promptVersion": "pricing-narrative-v1"
+      }
+    ],
+    "handoffChain": [
+      {
+        "ref": "intake-SUB-20261109-4A7E21B5-v2",
+        "hash": "sha256:c4066e96b5644119"
+      },
+      {
+        "ref": "err-result-TR-2027-RMV-AGR-001-v2",
+        "hash": "sha256:2ee81b0f76cabc16"
+      },
+      {
+        "ref": "tpres-TR-2027-RMV-AGR-001-v1",
+        "hash": "sha256:b7f6432d50817cd6"
+      },
+      {
+        "ref": "td-TR-2027-RMV-AGR-001-v1",
+        "hash": "sha256:3a3e561a35643c6d"
+      },
+      {
+        "ref": "td-TR-2027-RMV-AGR-001-v1.1",
+        "hash": "sha256:11eac5db9e9aa139"
+      }
+    ],
+    "humanDecisions": 22,
+    "humanDecisionsByUser": {
+      "legal.sofia.meier": 1,
+      "uw.anna.keller": 20,
+      "uw.markus.brunner": 1
+    },
+    "findingsBySeverity": {
+      "INFO": 1,
+      "AMBER": 2,
+      "RED": 2
+    },
+    "ictIncidents": [
+      "F-GOV-010-evt-002"
+    ]
+  }
+}

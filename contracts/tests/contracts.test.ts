@@ -168,10 +168,11 @@ describe("versioned contract schemas", () => {
       );
       expect(schema.$id).toContain(`/${name}.schema.json`);
     }
-    expect(registry.contracts["canonical-exposure"].current).toBe("1.1.0");
+    expect(registry.contracts["canonical-exposure"].current).toBe("1.5.0");
     expect(registry.contracts["canonical-exposure"].supported).toEqual([
       "1.0.0",
       "1.1.0",
+      "1.5.0",
     ]);
   });
 

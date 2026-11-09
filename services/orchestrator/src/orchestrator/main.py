@@ -1,3 +1,4 @@
+import os
 import threading
 
 from agent_framework import Agent
@@ -6,7 +7,7 @@ from agent_framework_foundry_hosting import ResponsesHostServer
 from azure.identity import DefaultAzureCredential
 from dotenv import load_dotenv
 
-from health import create_model_health_handler, live
+from health import create_cosmos_readiness_check, create_model_health_handler, live
 from settings import Settings
 from telemetry import configure_telemetry
 from reconstruction_consumer import ReconstructionConsumer
@@ -59,12 +60,17 @@ def create_agent(settings: Settings) -> Agent:
     )
 
 
-def create_server(agent: Agent, settings: Settings) -> ResponsesHostServer:
+def create_server(
+    agent: Agent, settings: Settings, readiness_check=None,
+) -> ResponsesHostServer:
     server = ResponsesHostServer(agent)
     server.add_route("/live", live, methods=["GET"], include_in_schema=False)
     server.add_route(
         "/health",
-        create_model_health_handler(agent, settings.model_deployment_name, logger),
+        create_model_health_handler(
+            agent, settings.model_deployment_name, logger,
+            readiness_check=readiness_check,
+        ),
         methods=["GET"],
         include_in_schema=False,
     )
@@ -79,21 +85,33 @@ def main() -> None:
     credential = DefaultAzureCredential()
     consumer = None
     consumer_thread = None
-    if settings.reconstruction_consumer_enabled:
-        consumer = ReconstructionConsumer(
-            settings,
-            credential,
-            stop_event,
-            logger,
-        )
-        consumer_thread = threading.Thread(
-            target=consumer.run,
-            name="exposure-reconstruction-consumer",
-            daemon=True,
-        )
-        consumer_thread.start()
     try:
-        create_server(agent, settings).run()
+        provider = (
+            os.getenv("DATA_PROVIDER") or os.getenv("TREATY_DATA_PROVIDER") or ""
+        ).casefold()
+        readiness_check = (
+            create_cosmos_readiness_check(credential) if provider == "cosmos" else None
+        )
+        if readiness_check is not None:
+            try:
+                readiness_check()
+            except Exception:
+                logger.exception("Startup Cosmos container readiness check failed")
+                raise
+        if settings.reconstruction_consumer_enabled:
+            consumer = ReconstructionConsumer(
+                settings,
+                credential,
+                stop_event,
+                logger,
+            )
+            consumer_thread = threading.Thread(
+                target=consumer.run,
+                name="exposure-reconstruction-consumer",
+                daemon=True,
+            )
+            consumer_thread.start()
+        create_server(agent, settings, readiness_check=readiness_check).run()
     finally:
         stop_event.set()
         if consumer_thread:

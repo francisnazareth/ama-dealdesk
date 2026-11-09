@@ -14,7 +14,7 @@ class AgentMessageEnvelope(ContractModel):
     schemaName: Literal["agent-message-envelope"]
     schemaVersion: Literal["1.0.0"]
     messageId: str = Field(..., min_length=1)
-    messageType: Literal["treaty.orchestration.started", "exposure.reconstruction.requested"]
+    messageType: Literal["treaty.orchestration.started", "exposure.reconstruction.requested", "technical.pricing.requested", "terms.drafting.requested"]
     correlationId: str = Field(..., min_length=1)
     causationId: str = Field(..., min_length=1)
     idempotencyKey: str = Field(..., min_length=1, max_length=128)

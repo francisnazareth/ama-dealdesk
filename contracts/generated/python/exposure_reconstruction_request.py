@@ -29,6 +29,7 @@ class ExposureReconstructionRequest(ContractModel):
     requestId: str = Field(..., min_length=1)
     submissionId: str = Field(..., min_length=1)
     treatyId: str = Field(..., min_length=1)
+    referenceContext: dict[str, Any] | None = None
     intakeResultId: str = Field(..., min_length=1)
     intakeResultVersion: int = Field(..., ge=1)
     correlationId: str = Field(..., min_length=1)

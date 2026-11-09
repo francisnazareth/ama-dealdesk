@@ -4,6 +4,33 @@ The submission intake service is a private, queue-triggered Container App that u
 existing Microsoft Foundry project and model. It performs deterministic file handling and
 Document Intelligence extraction before asking Foundry to classify and assess the submission.
 
+Readable AGRAVIS ZIP submissions contain only the original slip, exposure
+schedule, loss triangles and catastrophe model workbook. Supporting evidence
+is optional and is never a prerequisite for upload or normal intake.
+
+From `src\submission_intake`, the public offline helper is:
+
+```python
+from supporting_evidence import normalize_supporting_evidence
+
+evidence = normalize_supporting_evidence(
+    documents, submission_id="agravis-evidence-import", as_of_date="2026-11-09",
+)
+```
+
+`documents` contains `archive.InMemoryDocument` instances (the actual slip for
+UMR plus the survey and CSVs). The helper returns `None` without supporting
+sources; otherwise it returns a strict v1.6.0 artifact containing `schemaName`,
+`schemaVersion`, `submissionId`, `umr`, `asOfDate`, `usage`, `reviewStatus`,
+`sourceFiles`, `siteGeocodes`, `lossConfirmation`, `hailResistance`,
+`riskSurveys`, and typed `issues`. Only supporting sources appear in
+`sourceFiles`; byte-identical duplicates are excluded. Values with `_eur_m`
+remain in source EUR millions, rather than silently changing units.
+`normalize_documents` publishes this optional artifact under
+`supportingEvidence`; the processor preserves its actual version/hash and
+nonblocking review issues. Preloaded programme evidence is selected downstream
+by exact confirmed programme identity, not substituted for uploaded primaries.
+
 ## Input contract
 
 Send one `submission.intake.request` message to the session-enabled `submission-intake`

@@ -1,0 +1,41 @@
+site_id,account,site_type,federal_state,region_code,city,postcode,latitude,longitude,geocode_quality,flood_zone_zuers,pd_tiv_eur_m,bi_tiv_eur_m,previous_geocode,note
+AGX-001,Agravis Raiffeisen AG,Grain and feed terminal,North Rhine-Westphalia,DE-NW,Neuss,41460,51.2148,6.6893,rooftop,ZUERS 4,640,180,"postcode centroid, ZUERS 3","Street-level geocode places the terminal on the Rhine quay in ZUERS 4, not ZUERS 3 as submitted"
+AGX-007,Agravis Raiffeisen AG,Feed mill (acquired Jul 2026),North Rhine-Westphalia,DE-NW,Emmerich am Rhein,46446,51.8362,6.2521,rooftop,ZUERS 2,150,45,"postcode centroid, ZUERS 2",Flood zone confirmed; see risk survey
+AGX-101,Agravis Raiffeisen AG,Seed and crop protection store,North Rhine-Westphalia,DE-NW,Muenster,48155,51.94539,7.60447,street,ZUERS 1,5.1,,not geocoded,New 2027 location
+AGX-102,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Coesfeld,48653,51.92122,7.16332,street,ZUERS 1,15.9,,not geocoded,New 2027 location
+AGX-103,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Borken,46325,51.85012,6.86167,street,ZUERS 2,4.8,,not geocoded,New 2027 location
+AGX-104,Agravis Raiffeisen AG,Seed and crop protection store,North Rhine-Westphalia,DE-NW,Steinfurt,48565,52.13323,7.34536,street,ZUERS 1,15.3,,not geocoded,New 2027 location
+AGX-105,Agravis Raiffeisen AG,Agri fuel station,North Rhine-Westphalia,DE-NW,Warendorf,48231,51.93258,7.98536,street,ZUERS 1,19.5,,not geocoded,New 2027 location
+AGX-106,Agravis Raiffeisen AG,Feed warehouse,North Rhine-Westphalia,DE-NW,Kleve,47533,51.7802,6.11556,street,ZUERS 1,6.0,,not geocoded,New 2027 location
+AGX-107,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Wesel,46483,51.65064,6.60587,street,ZUERS 3,9.8,,not geocoded,New 2027 location near the Rhine
+AGX-108,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Soest,59494,51.59939,8.09871,street,ZUERS 1,16.9,,not geocoded,New 2027 location
+AGX-109,Agravis Raiffeisen AG,Agricultural machinery workshop,North Rhine-Westphalia,DE-NW,Paderborn,33098,51.74213,8.7457,street,ZUERS 1,8.6,,not geocoded,New 2027 location
+AGX-110,Agravis Raiffeisen AG,Grain collection point,North Rhine-Westphalia,DE-NW,Guetersloh,33330,51.88967,8.36536,street,ZUERS 2,16.4,,not geocoded,New 2027 location
+AGX-111,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Bielefeld,33602,52.01381,8.5292,street,ZUERS 1,19.3,,not geocoded,New 2027 location
+AGX-112,Agravis Raiffeisen AG,Agri fuel station,North Rhine-Westphalia,DE-NW,Minden,32423,52.27157,8.90302,street,ZUERS 1,9.9,,not geocoded,New 2027 location
+AGX-113,Agravis Raiffeisen AG,Seed and crop protection store,North Rhine-Westphalia,DE-NW,Lippstadt,59555,51.65427,8.35775,street,ZUERS 1,15.3,,not geocoded,New 2027 location
+AGX-114,Agravis Raiffeisen AG,Grain collection point,North Rhine-Westphalia,DE-NW,Duelmen,48249,51.85552,7.29129,street,ZUERS 1,11.8,,not geocoded,New 2027 location
+AGX-115,Agravis Raiffeisen AG,Grain collection point,North Rhine-Westphalia,DE-NW,Rheine,48431,52.29656,7.42374,street,ZUERS 1,16.0,,not geocoded,New 2027 location
+AGX-116,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Ahaus,48683,52.04997,7.03479,street,ZUERS 1,18.3,,not geocoded,New 2027 location
+AGX-117,Agravis Raiffeisen AG,Agricultural machinery workshop,North Rhine-Westphalia,DE-NW,Geldern,47608,51.52833,6.31774,street,ZUERS 1,19.7,,not geocoded,New 2027 location
+AGX-118,Agravis Raiffeisen AG,Seed and crop protection store,North Rhine-Westphalia,DE-NW,Xanten,46509,51.64789,6.4388,street,ZUERS 3,11.7,,not geocoded,New 2027 location near the Rhine
+AGX-119,Agravis Raiffeisen AG,Agricultural machinery workshop,Lower Saxony,DE-NI,Vechta,49377,52.72571,8.29501,street,ZUERS 1,13.2,,not geocoded,New 2027 location
+AGX-120,Agravis Raiffeisen AG,Feed warehouse,Lower Saxony,DE-NI,Cloppenburg,49661,52.85057,8.02545,street,ZUERS 1,7.2,,not geocoded,New 2027 location
+AGX-121,Agravis Raiffeisen AG,Farm supply store,Lower Saxony,DE-NI,Diepholz,49356,52.5896,8.38083,street,ZUERS 2,19.4,,not geocoded,New 2027 location
+AGX-122,Agravis Raiffeisen AG,Agricultural machinery workshop,Lower Saxony,DE-NI,Nienburg,31582,52.66977,9.21175,street,ZUERS 1,4.2,,not geocoded,New 2027 location
+AGX-123,Agravis Raiffeisen AG,Agricultural machinery workshop,Lower Saxony,DE-NI,Uelzen,29525,52.97824,10.5709,street,ZUERS 2,19.4,,not geocoded,New 2027 location
+AGX-124,Agravis Raiffeisen AG,Agricultural machinery workshop,Lower Saxony,DE-NI,Celle,29221,52.61041,10.06761,street,ZUERS 1,17.3,,not geocoded,New 2027 location
+AGX-125,Agravis Raiffeisen AG,Grain collection point,Lower Saxony,DE-NI,Stade,21680,53.62255,9.4658,street,ZUERS 1,11.6,,not geocoded,New 2027 location
+AGX-126,Agravis Raiffeisen AG,Agricultural machinery workshop,Lower Saxony,DE-NI,Lingen,49808,52.49638,7.32752,street,ZUERS 1,17.5,,not geocoded,New 2027 location
+AGX-127,Agravis Raiffeisen AG,Agri fuel station,Lower Saxony,DE-NI,Papenburg,26871,53.05917,7.41575,street,ZUERS 1,15.1,,not geocoded,New 2027 location
+AGX-128,Agravis Raiffeisen AG,Agricultural machinery workshop,Other states,DE-OTH,Fulda,36037,50.57511,9.68594,street,ZUERS 1,21.1,,not geocoded,New 2027 location
+AGX-129,Agravis Raiffeisen AG,Fertiliser depot,Other states,DE-OTH,Erfurt,99084,51.00272,11.0499,street,ZUERS 1,3.4,,not geocoded,New 2027 location
+AGX-130,Agravis Raiffeisen AG,Feed warehouse,Other states,DE-OTH,Riesa,01587,51.31404,13.26473,street,ZUERS 2,7.5,,not geocoded,New 2027 location
+AGX-131,Agravis Raiffeisen AG,Seed and crop protection store,Other states,DE-OTH,Ulm,89073,48.41564,10.00595,street,ZUERS 2,12.2,,not geocoded,New 2027 location
+AGX-132,Agravis Raiffeisen AG,Grain collection point,Other states,DE-OTH,Worms,67547,49.60991,8.36166,street,ZUERS 1,15.5,,not geocoded,New 2027 location
+AGX-133,Agravis Raiffeisen AG,Agricultural machinery workshop,Other states,DE-OTH,Alsfeld,36304,50.75236,9.2838,street,ZUERS 2,11.0,,not geocoded,New 2027 location
+AGX-134,Agravis Raiffeisen AG,Grain collection point,Saxony-Anhalt and Brandenburg,DE-ST-BB,Halberstadt,38820,51.9103,11.04241,street,ZUERS 1,16.5,,not geocoded,New 2027 location
+AGX-135,Agravis Raiffeisen AG,Agricultural machinery workshop,Saxony-Anhalt and Brandenburg,DE-ST-BB,Prenzlau,17291,53.29384,13.83126,street,ZUERS 2,11.6,,not geocoded,New 2027 location
+AGX-136,Agravis Raiffeisen AG,Agricultural machinery workshop,Schleswig-Holstein,DE-SH,Rendsburg,24768,54.27426,9.66787,street,ZUERS 2,7.4,,not geocoded,New 2027 location
+AGX-137,Agravis Raiffeisen AG,Grain collection point,Mecklenburg-Western Pomerania,DE-MV,Guestrow,18273,53.77983,12.17085,street,ZUERS 2,4.3,,not geocoded,New 2027 location
+AGX-138,Agravis Raiffeisen AG,Feed warehouse,Bavaria,DE-BY,Straubing,94315,48.85794,12.59613,street,ZUERS 2,15.7,,not geocoded,New 2027 location

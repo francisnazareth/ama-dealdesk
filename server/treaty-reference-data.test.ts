@@ -1,0 +1,333 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  assessCompatibility,
+  collectReferenceData,
+  createReferenceEnvelope,
+  createReferenceValidation,
+  MAX_ITEM_BYTES,
+  MAX_VALIDATION_ERRORS,
+  preflightEnvelopes,
+  REPOSITORY_ROOT,
+  summarizeReferenceData,
+  TreatyReferenceRepository,
+} from "./treaty-reference-data.mjs";
+
+const source = {
+  id: "shared-global-id",
+  docType: "GovernancePolicies",
+  partitionKey: "config",
+  extensions: { agravis: ["hail", { limit: 123.45 }], nullable: null },
+};
+
+function envelope(
+  document = source,
+  scenarioId = "property-rmv",
+  fileName = "seed/85_policies.json",
+) {
+  return createReferenceEnvelope({
+    scenarioId, fileName, bytes: Buffer.from(JSON.stringify(document) + "\n"),
+  });
+}
+
+type Envelope = Awaited<ReturnType<typeof envelope>>;
+
+function fakeContainer(initial: Envelope[] = []) {
+  const stored = new Map(initial.map((item) => [
+    JSON.stringify([item.partitionKey, item.id]),
+    structuredClone(item),
+  ]));
+  const read = vi.fn(async (id: string, partitionKey: string) => {
+    const resource = stored.get(JSON.stringify([partitionKey, id]));
+    if (!resource) throw Object.assign(new Error("not found"), { code: 404 });
+    return { resource: { ...structuredClone(resource), _etag: "test", _ts: 1 } };
+  });
+  const create = vi.fn(async (item: Envelope) => {
+    const key = JSON.stringify([item.partitionKey, item.id]);
+    if (stored.has(key)) throw Object.assign(new Error("conflict"), { code: 409 });
+    stored.set(key, structuredClone(item));
+    return { resource: item };
+  });
+  const query = vi.fn(() => ({ fetchAll: async () => ({ resources: [] }) }));
+  const container = {
+    item: (id: string, partitionKey: string) => ({
+      read: () => read(id, partitionKey),
+    }),
+    items: { create, query },
+  };
+  return { container, stored, read, create, query };
+}
+
+describe("source-preserving reference catalog", () => {
+  it("collects only seed inputs, reports lineage and compatibility without changing sources", async () => {
+    const collection = await collectReferenceData();
+    expect(collection.envelopes).toHaveLength(42);
+    expect(collection.duplicates).toBe(0);
+    for (const item of collection.envelopes) {
+      expect(item.source.fileName).not.toMatch(/expected|golden|\.jsonl|\.docx|\.zip/i);
+      expect(item.document.docType).not.toBe("TestExpectations");
+      const bytes = await readFile(join(REPOSITORY_ROOT, ...item.source.fileName.split("/")));
+      expect(item.source.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+      expect(item.document).toEqual(JSON.parse(bytes.toString("utf8")));
+    }
+    const report = summarizeReferenceData(collection);
+    expect(report.scenarios["property-rmv"].items).toBe(21);
+    expect(report.scenarios["agri-agravis"].items).toBe(21);
+    expect(report.scenarios["property-rmv"].lineageIds).toContain("RMV-PROPCAT-XOL");
+    expect(report.scenarios["agri-agravis"].lineageIds).toContain("RMV-AGRI-CAT-XOL");
+    expect(report.scenarios["agri-agravis"].validation).toEqual({ compatible: 21, incompatible: 0, unregistered: 0 });
+    expect(report.scenarios["property-rmv"].validation).toEqual({ compatible: 21, incompatible: 0, unregistered: 0 });
+    expect(Object.keys(report.scenarios["property-rmv"].sources)).toHaveLength(4);
+  });
+
+  it("executes dry-run with no endpoint or Cosmos calls, even with --verify", () => {
+    const output = execFileSync(process.execPath, [
+      join(REPOSITORY_ROOT, "scripts", "import-treaty-reference-data.mjs"),
+      "--dry-run", "--verify",
+    ], { cwd: REPOSITORY_ROOT, env: { ...process.env, COSMOS_ENDPOINT: "" }, encoding: "utf8" });
+    const report = JSON.parse(output);
+    expect(report.mode).toBe("dry-run (no Cosmos calls)");
+    expect(report.totalItems).toBe(42);
+    expect(report.scenarios["agri-agravis"].validation.compatible).toBe(21);
+  });
+
+  it("excludes renamed expectations, outputs, replay events, scripts and archives before import", async () => {
+    const files = {
+      "00_input.json": source,
+      "01_renamed_fixture.json": { docType: "TestExpectations" },
+      "02_renamed_fixture.json": { docType: "TechnicalPricingResult" },
+      "03_golden.json": source,
+      "04_expected_findings.json": source,
+      "05_output.json": source,
+      "87_events.jsonl": source,
+      "88_script.mjs": source,
+      "89_too_late.json": source,
+      "90_expected.json": source,
+      "terms.docx": source,
+      "seed.zip": source,
+    };
+    const readSource = vi.fn(async (path: string) => {
+      const name = path.split(/[\\/]/).at(-1)! as keyof typeof files;
+      return Buffer.from(JSON.stringify(files[name]));
+    });
+    const collection = await collectReferenceData({
+      scenarios: ["agri-agravis"],
+      fileSystem: {
+        readdir: async () => Object.keys(files).map((name) => ({ name, isFile: () => true })),
+        readFile: readSource,
+      },
+    });
+    expect(collection.envelopes).toHaveLength(1);
+    expect(collection.envelopes[0].document).toEqual(source);
+    expect(collection.report.totalItems).toBe(1);
+    expect(readSource).toHaveBeenCalledTimes(3);
+  });
+
+  it("preserves complete payload and hashes exact bytes including LF", async () => {
+    const bytes = Buffer.from(JSON.stringify(source, null, 2) + "\n");
+    const item = await createReferenceEnvelope({
+      scenarioId: "agri-agravis", fileName: "85_policies.json", bytes,
+    });
+    expect(JSON.parse(JSON.stringify(item)).document).toEqual(source);
+    expect(item.source.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+    expect(item.source.sha256).not.toBe(createHash("sha256").update(bytes.subarray(0, -1)).digest("hex"));
+    expect(Object.isFrozen(item.document.extensions)).toBe(true);
+    expect(item.document.partitionKey).toBe("config");
+    expect(item.partitionKey).toBe("agri-agravis");
+    expect(item.validation.status).toBe("incompatible");
+  });
+
+  it("isolates conflicting global ids across the two scenarios", async () => {
+    const original = await envelope();
+    const agravis = await envelope({ ...source, extensions: { ...source.extensions, agravis: ["drought"] } }, "agri-agravis");
+    const fake = fakeContainer();
+    const repository = new TreatyReferenceRepository(fake.container);
+    await repository.import([original, agravis], { verify: true });
+    expect(fake.stored.size).toBe(2);
+    expect((await repository.readById("property-rmv", source.id))?.partitionKey).toBe("property-rmv");
+    expect((await repository.readById("agri-agravis", source.id))?.partitionKey).toBe("agri-agravis");
+    expect((await repository.readById("agri-agravis", source.id))?.document).not.toEqual(original.document);
+    await expect(repository.readById("", source.id)).rejects.toThrow("scenario");
+  });
+
+  it("deduplicates byte-identical sources and rejects conflicting ids before any I/O", async () => {
+    const a = await envelope();
+    const duplicate = await envelope(source, "property-rmv", "other/85_policies.json");
+    expect(preflightEnvelopes([a, duplicate])).toEqual({ envelopes: [a], duplicates: 1 });
+    const changed = await envelope({ ...source, partitionKey: "changed" });
+    const fake = fakeContainer();
+    await expect(new TreatyReferenceRepository(fake.container).import([a, changed]))
+      .rejects.toThrow("Conflicting source id");
+    expect(fake.read).not.toHaveBeenCalled();
+    expect(fake.create).not.toHaveBeenCalled();
+  });
+
+  it("is create-only and idempotent and verifies every stored payload and hash", async () => {
+    const item = await envelope();
+    const fake = fakeContainer();
+    const repository = new TreatyReferenceRepository(fake.container);
+    expect((await repository.import([item], { verify: true })).scenarios["property-rmv"])
+      .toEqual({ created: 1, skipped: 0, verified: 1 });
+    expect((await repository.import([item], { verify: true })).scenarios["property-rmv"])
+      .toEqual({ created: 0, skipped: 1, verified: 1 });
+    expect(fake.create).toHaveBeenCalledTimes(1);
+    const changedHash = { ...item, source: { ...item.source, sha256: "f".repeat(64) } };
+    await expect(repository.import([changedHash])).rejects.toThrow("Immutable reference conflict");
+    expect(fake.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds versioned validation records without replacing historical source envelopes", async () => {
+    const collection = await collectReferenceData({ scenarios: ["agri-agravis"] });
+    const current = collection.envelopes.find((item) => item.document.docType === "TreatyLineage")!;
+    const historical = {
+      ...current,
+      validation: { status: "incompatible", errors: [{ instancePath: "/cedent/division", message: "Old contract" }] },
+    };
+    const fake = fakeContainer([historical]);
+    const repository = new TreatyReferenceRepository(fake.container);
+    const report = await createReferenceValidation(current);
+    expect(report.contractRegistryVersion).toBe("1.6.0");
+    expect(report.validation).toEqual({ status: "compatible", errors: [] });
+    expect(report.sourceRef).toEqual({ id: current.id, sha256: current.source.sha256 });
+    expect((await repository.revalidate([current], { verify: true })).scenarios["agri-agravis"])
+      .toEqual({ created: 1, skipped: 0, verified: 1 });
+    expect((await repository.revalidate([current], { verify: true })).scenarios["agri-agravis"])
+      .toEqual({ created: 0, skipped: 1, verified: 1 });
+    expect(fake.stored.get(JSON.stringify([current.partitionKey, current.id]))).toEqual(historical);
+    expect(fake.stored.get(JSON.stringify([report.partitionKey, report.id]))).toEqual(report);
+    expect(fake.create).toHaveBeenCalledOnce();
+  });
+
+  it("preflights immutable sources before writing any new validation records", async () => {
+    const { envelopes } = await collectReferenceData({ scenarios: ["agri-agravis"] });
+    const [first, second] = envelopes;
+    const corrupted = { ...second, source: { ...second.source, sha256: "f".repeat(64) } };
+    const fake = fakeContainer([first, corrupted]);
+    await expect(new TreatyReferenceRepository(fake.container).revalidate([first, second]))
+      .rejects.toThrow("Immutable source conflict");
+    expect(fake.create).not.toHaveBeenCalled();
+    await expect(new TreatyReferenceRepository(fakeContainer().container).revalidate([first]))
+      .rejects.toThrow("Missing original source");
+    await expect(createReferenceValidation(await envelope())).rejects.toThrow("Canonical validation failed");
+  });
+
+  it("preflights all live conflicts before creating any missing item", async () => {
+    const missing = await envelope();
+    const existing = await envelope({ ...source, id: "existing" });
+    const fake = fakeContainer([existing]);
+    const changed = { ...existing, source: { ...existing.source, fileName: "changed.json" } };
+    await expect(new TreatyReferenceRepository(fake.container).import([missing, changed]))
+      .rejects.toThrow("Immutable reference conflict");
+    expect(fake.read).toHaveBeenCalledTimes(2);
+    expect(fake.create).not.toHaveBeenCalled();
+  });
+
+  it("handles 409 races only when the complete envelope matches", async () => {
+    const item = await envelope();
+    const fake = fakeContainer();
+    fake.create.mockImplementationOnce(async (value) => {
+      fake.stored.set(JSON.stringify([value.partitionKey, value.id]), structuredClone(value));
+      throw Object.assign(new Error("race"), { code: 409 });
+    });
+    const repository = new TreatyReferenceRepository(fake.container);
+    expect((await repository.import([item])).scenarios["property-rmv"].skipped).toBe(1);
+    const mismatch = fakeContainer();
+    mismatch.create.mockImplementationOnce(async (value) => {
+      mismatch.stored.set(JSON.stringify([value.partitionKey, value.id]), {
+        ...value, document: { ...value.document, partitionKey: "changed" },
+      });
+      throw Object.assign(new Error("race"), { code: 409 });
+    });
+    await expect(new TreatyReferenceRepository(mismatch.container).import([item]))
+      .rejects.toThrow("Immutable reference conflict");
+  });
+
+  it("does not hide authorization, throttling or network failures", async () => {
+    const item = await envelope();
+    for (const code of [403, 429, 500]) {
+      const fake = fakeContainer();
+      fake.read.mockRejectedValueOnce(Object.assign(new Error("read failure"), { code }));
+      await expect(new TreatyReferenceRepository(fake.container).import([item]))
+        .rejects.toThrow("read failure");
+      expect(fake.create).not.toHaveBeenCalled();
+    }
+    const fake = fakeContainer();
+    fake.create.mockRejectedValueOnce(Object.assign(new Error("write failure"), { code: 403 }));
+    await expect(new TreatyReferenceRepository(fake.container).import([item]))
+      .rejects.toThrow("write failure");
+  });
+
+  it("detects read-back payload corruption", async () => {
+    const item = await envelope();
+    const fake = fakeContainer();
+    fake.create.mockImplementationOnce(async (value) => {
+      fake.stored.set(JSON.stringify([value.partitionKey, value.id]), {
+        ...value, source: { ...value.source, sha256: "0".repeat(64) },
+      });
+      return { resource: value };
+    });
+    await expect(new TreatyReferenceRepository(fake.container).import([item], { verify: true }))
+      .rejects.toThrow("Immutable reference conflict");
+  });
+
+  it("parameterizes original partition/docType and scopes the SDK query to scenario", async () => {
+    const fake = fakeContainer();
+    await new TreatyReferenceRepository(fake.container)
+      .findByOriginalPartition("agri-agravis", "config", "AgentConfig");
+    expect(fake.query).toHaveBeenCalledWith({
+      query: expect.stringContaining("c.document.partitionKey = @originalPartition"),
+      parameters: [
+        { name: "@scenario", value: "agri-agravis" },
+        { name: "@envelopeType", value: "TreatyReferenceData" },
+        { name: "@originalPartition", value: "config" },
+        { name: "@sourceType", value: "AgentConfig" },
+      ],
+    }, { partitionKey: "agri-agravis" });
+    await expect(new TreatyReferenceRepository(fake.container)
+      .findByOriginalPartition("property-rmv", "config", "")).rejects.toThrow("sourceDocType");
+  });
+
+  it("reports exact bounded AJV diagnostics, without stripping extensions or aliasing docTypes", async () => {
+    const collection = await collectReferenceData({ scenarios: ["property-rmv"] });
+    const valid = collection.envelopes.find((item) => item.document.docType === "TreatyLineage")!;
+    expect(valid.validation.status).toBe("compatible");
+    const extended = { ...valid.document, unsupportedAgravisField: "preserve me" };
+    const assessment = await assessCompatibility(extended);
+    expect(assessment.status).toBe("incompatible");
+    expect(assessment.errors).toContainEqual({
+      instancePath: "", schemaPath: "#/additionalProperties", keyword: "additionalProperties",
+      params: { additionalProperty: "unsupportedAgravisField" },
+      message: "must NOT have additional properties",
+    });
+    const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`extension${i}`, i]));
+    expect((await assessCompatibility({ ...extended, ...many })).errors).toHaveLength(MAX_VALIDATION_ERRORS);
+    expect((await assessCompatibility({ ...extended, docType: "TreatyLineageUnknown" })).status)
+      .toBe("unregistered");
+    expect(extended.unsupportedAgravisField).toBe("preserve me");
+  });
+
+  it("rejects malformed, oversized and missing source metadata", async () => {
+    const make = (bytes: Buffer) => createReferenceEnvelope({
+      scenarioId: "property-rmv", fileName: "00_input.json", bytes,
+    });
+    await expect(make(Buffer.from("{"))).rejects.toThrow("Invalid source JSON");
+    await expect(make(Buffer.from([0xff]))).rejects.toThrow("Invalid source JSON");
+    await expect(make(Buffer.alloc(MAX_ITEM_BYTES + 1))).rejects.toThrow("Source too large");
+    await expect(make(Buffer.from("[]"))).rejects.toThrow("JSON object");
+    for (const field of ["id", "docType", "partitionKey"]) {
+      await expect(make(Buffer.from(JSON.stringify({ ...source, [field]: "" }))))
+        .rejects.toThrow(`Source ${field}`);
+    }
+    await expect(envelope({ ...source, id: "bad/id" })).rejects.toThrow("Invalid Cosmos source id");
+    await expect(createReferenceEnvelope({
+      scenarioId: "property-rmv", fileName: "", bytes: Buffer.from(JSON.stringify(source)),
+    })).rejects.toThrow("Source fileName");
+    const item = await envelope();
+    expect(() => preflightEnvelopes([{ ...item, source: { ...item.source, sha256: "bad" } }]))
+      .toThrow("Invalid source sha256");
+    await expect(envelope(source, "unknown")).rejects.toThrow("Unknown scenario");
+  });
+});

@@ -4,6 +4,7 @@ import path from "node:path";
 
 const contractsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const checkOnly = process.argv.includes("--check");
+let strictDomainModels = false;
 const schemaVersions = (await readdir(path.join(contractsRoot, "schemas"), {
   withFileTypes: true,
 }))
@@ -18,6 +19,7 @@ function refName(ref) {
 
 function tsType(schema) {
   if (schema.$ref) return refName(schema.$ref);
+  if (strictDomainModels && schema.oneOf) return schema.oneOf.map(tsType).join(" | ");
   if (schema.anyOf) return schema.anyOf.map(tsType).join(" | ");
   if (schema.const !== undefined) return JSON.stringify(schema.const);
   if (schema.enum) return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
@@ -54,9 +56,10 @@ function tsDeclaration(name, schema) {
     : `export type ${name} = ${type};\n`;
 }
 
-function pythonType(schema) {
+function pythonType(schema, nested = false) {
   if (schema.$ref) return refName(schema.$ref);
-  if (schema.anyOf) return schema.anyOf.map(pythonType).join(" | ");
+  if (strictDomainModels && schema.oneOf) return schema.oneOf.map((item) => pythonType(item, nested)).join(" | ");
+  if (schema.anyOf) return schema.anyOf.map((item) => pythonType(item, nested)).join(" | ");
   if (schema.const !== undefined) return `Literal[${JSON.stringify(schema.const)}]`;
   if (schema.enum) return `Literal[${schema.enum.map((value) => JSON.stringify(value)).join(", ")}]`;
   if (Array.isArray(schema.type)) {
@@ -64,17 +67,43 @@ function pythonType(schema) {
     const mapped = nonNull.map((type) => pythonType({ type })).join(" | ");
     return schema.type.includes("null") ? `${mapped} | None` : mapped;
   }
-  if (schema.type === "array") return `list[${pythonType(schema.items)}]`;
-  if (schema.type === "object") return "dict[str, Any]";
+  if (schema.type === "array") return `list[${pythonType(schema.items, strictDomainModels)}]`;
+  if (schema.type === "object") {
+    if (strictDomainModels && schema.additionalProperties && typeof schema.additionalProperties === "object") {
+      const key = schema.propertyNames
+        ? `Annotated[str, Field(pattern=${JSON.stringify(schema.propertyNames.pattern)})]`
+        : "str";
+      const value = schema.additionalProperties;
+      const constraints = [];
+      if (value.minimum !== undefined) constraints.push(`ge=${value.minimum}`);
+      if (value.maximum !== undefined) constraints.push(`le=${value.maximum}`);
+      const type = constraints.length
+        ? `Annotated[${pythonType(value)}, Field(${constraints.join(", ")})]`
+        : pythonType(value);
+      return `dict[${key}, ${type}]`;
+    }
+    return "dict[str, Any]";
+  }
   if (schema.type === "string" && schema.format === "date") return "date";
   if (schema.type === "string" && schema.format === "date-time") return "datetime";
-  return { string: "str", number: "float", integer: "int", boolean: "bool", null: "None" }[
+  const type = { string: "str", number: "float", integer: strictDomainModels ? "JsonInteger" : "int", boolean: "bool", null: "None" }[
     schema.type
   ] ?? "Any";
+  if (strictDomainModels && nested) {
+    const options = [];
+    if (schema.minLength !== undefined) options.push(`min_length=${schema.minLength}`);
+    if (schema.maxLength !== undefined) options.push(`max_length=${schema.maxLength}`);
+    if (schema.minimum !== undefined) options.push(`ge=${schema.minimum}`);
+    if (schema.maximum !== undefined) options.push(`le=${schema.maximum}`);
+    if (schema.pattern !== undefined) options.push(`pattern=${JSON.stringify(schema.pattern)}`);
+    if (options.length) return `Annotated[${type}, Field(${options.join(", ")})]`;
+  }
+  return type;
 }
 
-function pythonField(schema, required) {
+function pythonField(schema, required, alias) {
   const options = [];
+  if (alias) options.push(`alias=${JSON.stringify(alias)}`);
   if (schema.minLength !== undefined) options.push(`min_length=${schema.minLength}`);
   if (schema.maxLength !== undefined) options.push(`max_length=${schema.maxLength}`);
   if (schema.pattern !== undefined) options.push(`pattern=${JSON.stringify(schema.pattern)}`);
@@ -90,6 +119,9 @@ function pythonField(schema, required) {
 }
 
 function pythonDeclaration(name, schema) {
+  if (strictDomainModels && schema.oneOf) {
+    return `class ${name}(RootModel[${pythonType(schema)}]):\n    pass\n`;
+  }
   if (schema.type !== "object") {
     return `${name}: TypeAlias = ${pythonType(schema)}\n`;
   }
@@ -97,8 +129,10 @@ function pythonDeclaration(name, schema) {
   const fields = Object.entries(schema.properties ?? {}).map(([fieldName, value]) => {
     const isRequired = required.has(fieldName);
     const annotation = `${pythonType(value)}${isRequired || pythonType(value).includes("None") ? "" : " | None"}`;
-    const field = pythonField(value, isRequired);
-    return `    ${fieldName}: ${annotation}${field ? ` = ${field}` : ""}`;
+    const needsAlias = strictDomainModels && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(fieldName);
+    const field = pythonField(value, isRequired, needsAlias ? fieldName : undefined);
+    const name = needsAlias ? fieldName.replaceAll(/[^A-Za-z0-9_]/g, "_") : fieldName;
+    return `    ${name}: ${annotation}${field ? ` = ${field}` : ""}`;
   });
   return `class ${name}(ContractModel):\n${fields.length ? fields.join("\n") : "    pass"}\n`;
 }
@@ -139,14 +173,19 @@ function generatePython(version, fileName, schema) {
   ];
   return `# Generated from schemas/${version}/${fileName}. Do not edit.
 from datetime import date, datetime
-from typing import Any, Literal, TypeAlias
+from typing import ${strictDomainModels ? "Annotated, " : ""}Any, Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field${strictDomainModels ? ", RootModel, BeforeValidator" : ""}
 ${imports}
 
 class ContractModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+    model_config = ConfigDict(extra="forbid"${strictDomainModels ? ", strict=True" : ""})
+${strictDomainModels ? `
+# JSON Schema integers include whole-valued JSON numbers such as 1.0, but not strings or booleans.
+JsonInteger: TypeAlias = Annotated[int, BeforeValidator(
+    lambda value: int(value) if isinstance(value, float) and value.is_integer() else value
+)]
+` : ""}
 
 ${declarations.join("\n\n")}`;
 }
@@ -169,6 +208,7 @@ async function syncFile(filePath, content) {
 }
 
 for (const version of schemaVersions) {
+  strictDomainModels = version === "v1.5.0" || version === "v1.6.0";
   const schemaRoot = path.join(contractsRoot, "schemas", version);
   const schemaFiles = (await readdir(schemaRoot))
     .filter((name) => name.endsWith(".schema.json"))

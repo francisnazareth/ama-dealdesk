@@ -1,0 +1,49 @@
+site_id,policy_id,district,postcode,glass_type,hail_resistance_class,class_source,glasshouse_area_m2,tiv_eur_m,year_built,new_capacity_2027
+GH-NI-001,RMV-AGR-740100,Stade (Altes Land),21635,Float glass 4 mm (horticultural),HW2,surveyor assessment,106300,26.5,2026,Y
+GH-NI-002,RMV-AGR-740137,Stade (Altes Land),21635,Toughened safety glass 4 mm,HW4,manufacturer certificate,57800,13.4,2026,Y
+GH-NI-003,RMV-AGR-740174,Cloppenburg,49661,Float glass 4 mm (horticultural),HW2,surveyor assessment,188900,40.2,2026,Y
+GH-NI-004,RMV-AGR-740211,Cloppenburg,49661,Toughened safety glass 4 mm,HW4,manufacturer certificate,141900,35.5,2026,Y
+GH-NI-005,RMV-AGR-740248,Stade (Altes Land),21635,Toughened safety glass 4 mm,HW4,manufacturer certificate,71800,16.7,2026,Y
+GH-NI-006,RMV-AGR-740285,Cloppenburg,49661,Toughened safety glass 4 mm,HW4,manufacturer certificate,103200,26.2,2026,Y
+GH-NI-007,RMV-AGR-740322,Ammerland,26655,Float glass 4 mm (horticultural),HW2,surveyor assessment,168800,40.1,2026,Y
+GH-NI-008,RMV-AGR-740359,Cloppenburg,49661,Float glass 4 mm (horticultural),HW2,surveyor assessment,137100,28.9,2026,Y
+GH-NI-009,RMV-AGR-740396,Lueneburg,21337,Not known,not known,not provided,181800,39.7,2026,Y
+GH-NI-010,RMV-AGR-740433,Vechta,49377,Float glass 4 mm (horticultural),HW2,surveyor assessment,157900,40.3,2026,Y
+GH-NI-011,RMV-AGR-740470,Lueneburg,21337,Float glass 4 mm (horticultural),HW2,surveyor assessment,199300,44.5,2026,Y
+GH-NI-012,RMV-AGR-740507,Papenburg,26871,Toughened safety glass 5 mm,HW5,manufacturer certificate,139500,34.4,2026,Y
+GH-NI-013,RMV-AGR-740544,Emsland,49716,Float glass 4 mm (horticultural),HW2,surveyor assessment,123000,27.0,2026,Y
+GH-NI-014,RMV-AGR-740581,Hannover Region,30855,Not known,not known,not provided,127700,30.3,2026,Y
+GH-NI-015,RMV-AGR-740618,Papenburg,26871,Toughened safety glass 4 mm,HW4,manufacturer certificate,129200,30.4,2026,Y
+GH-NI-016,RMV-AGR-740655,Vechta,49377,Toughened safety glass 4 mm,HW4,manufacturer certificate,203700,43.6,2026,Y
+GH-NI-017,RMV-AGR-740692,Stade (Altes Land),21635,Toughened safety glass 4 mm,HW4,manufacturer certificate,48900,12.4,2026,Y
+GH-NI-018,RMV-AGR-740729,Osnabrueck district,49163,Toughened safety glass 4 mm,HW4,manufacturer certificate,185300,41.2,2026,Y
+GH-NI-019,RMV-AGR-740766,Papenburg,26871,Toughened safety glass 4 mm,HW4,manufacturer certificate,53100,12.9,2016,N
+GH-NI-020,RMV-AGR-740803,Emsland,49716,Toughened safety glass 5 mm,HW5,manufacturer certificate,78400,19.1,2008,N
+GH-NI-021,RMV-AGR-740840,Hannover Region,30855,Toughened safety glass 5 mm,HW5,manufacturer certificate,60200,14.6,2012,N
+GH-NI-022,RMV-AGR-740877,Osnabrueck district,49163,Float glass 3 mm (horticultural),HW1,surveyor assessment,203300,42.8,2017,N
+GH-NI-023,RMV-AGR-740914,Vechta,49377,Not known,not known,not provided,57100,12.6,2006,N
+GH-NI-024,RMV-AGR-740951,Oldenburg district,27793,Float glass 3 mm (horticultural),HW1,surveyor assessment,160600,40.8,2009,N
+GH-NI-025,RMV-AGR-740988,Papenburg,26871,Toughened safety glass 4 mm,HW4,manufacturer certificate,159800,39.2,2017,N
+GH-NI-026,RMV-AGR-741025,Cloppenburg,49661,Toughened safety glass 4 mm,HW4,manufacturer certificate,171500,38.6,2019,N
+GH-NI-027,RMV-AGR-741062,Papenburg,26871,Float glass 3 mm (horticultural),HW1,surveyor assessment,68100,14.7,2001,N
+GH-NI-028,RMV-AGR-741099,Emsland,49716,Toughened safety glass 4 mm,HW4,manufacturer certificate,90200,19.9,2008,N
+GH-NI-029,RMV-AGR-741136,Ammerland,26655,Polycarbonate twin-wall 10 mm,HW3,manufacturer certificate,169500,39.9,2006,N
+GH-NI-030,RMV-AGR-741173,Hannover Region,30855,Toughened safety glass 4 mm,HW4,manufacturer certificate,110700,24.8,1998,N
+GH-NI-031,RMV-AGR-741210,Lueneburg,21337,Polycarbonate twin-wall 10 mm,HW3,manufacturer certificate,144700,32.3,2021,N
+GH-NI-032,RMV-AGR-741247,Vechta,49377,Float glass 4 mm (horticultural),HW2,surveyor assessment,118700,25.0,2000,N
+GH-NI-033,RMV-AGR-741284,Stade (Altes Land),21635,Float glass 4 mm (horticultural),HW2,surveyor assessment,163900,39.2,2002,N
+GH-NI-034,RMV-AGR-741321,Ammerland,26655,Toughened safety glass 4 mm,HW4,manufacturer certificate,81500,20.8,2023,N
+GH-NI-035,RMV-AGR-741358,Hannover Region,30855,Float glass 3 mm (horticultural),HW1,surveyor assessment,78200,17.4,2001,N
+GH-NI-036,RMV-AGR-741395,Vechta,49377,Polycarbonate twin-wall 10 mm,HW3,manufacturer certificate,177500,40.9,2017,N
+GH-NI-037,RMV-AGR-741432,Vechta,49377,Float glass 3 mm (horticultural),HW1,surveyor assessment,83800,18.3,2023,N
+GH-NI-038,RMV-AGR-741469,Stade (Altes Land),21635,Float glass 3 mm (horticultural),HW1,surveyor assessment,44100,10.9,2008,N
+GH-NI-039,RMV-AGR-741506,Vechta,49377,Float glass 3 mm (horticultural),HW1,surveyor assessment,160400,40.2,2006,N
+GH-NI-040,RMV-AGR-741543,Emsland,49716,Polycarbonate twin-wall 10 mm,HW3,manufacturer certificate,54400,13.8,2013,N
+GH-NI-041,RMV-AGR-741580,Emsland,49716,Toughened safety glass 4 mm,HW4,manufacturer certificate,185000,42.1,2024,N
+GH-NI-042,RMV-AGR-741617,Cloppenburg,49661,Toughened safety glass 4 mm,HW4,manufacturer certificate,143900,33.1,2006,N
+GH-NI-043,RMV-AGR-741654,Papenburg,26871,Not known,not known,not provided,81700,19.8,2010,N
+GH-NI-044,RMV-AGR-741691,Vechta,49377,Toughened safety glass 5 mm,HW5,manufacturer certificate,43300,11.0,2006,N
+GH-NI-045,RMV-AGR-741728,Stade (Altes Land),21635,Float glass 4 mm (horticultural),HW2,surveyor assessment,209500,44.4,2017,N
+GH-NI-046,RMV-AGR-741765,Cloppenburg,49661,Toughened safety glass 5 mm,HW5,manufacturer certificate,161700,37.5,2014,N
+GH-NI-047,RMV-AGR-741802,Stade (Altes Land),21635,Float glass 4 mm (horticultural),HW2,surveyor assessment,135500,30.2,2020,N
+GH-NI-048,RMV-AGR-741839,Emsland,49716,Toughened safety glass 4 mm,HW4,manufacturer certificate,178900,42.4,2021,N

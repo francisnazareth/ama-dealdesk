@@ -38,7 +38,7 @@ export interface Issue {
 export interface ArtifactReference {
   artifactId: string;
   schemaName: string;
-  schemaVersion: "1.0.0";
+  schemaVersion: "1.0.0" | "1.6.0";
   uri: string;
   sha256: string;
 }

@@ -9,6 +9,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",
+    "reference:import": "node scripts/import-treaty-reference-data.mjs",
+    "evidence:import": "node scripts/import-supporting-evidence.mjs",
     "contracts:generate": "node contracts/scripts/generate.mjs",
     "contracts:generate:reconstruction": "node contracts/scripts/generate-reconstruction-schemas.mjs && node contracts/scripts/generate.mjs",
     "contracts:generate:pricing": "node contracts/scripts/generate-pricing-schemas.mjs && node contracts/scripts/generate.mjs",
@@ -22,6 +24,7 @@
     "governance:run": "cd services/orchestrator/src/orchestrator && uv run governance-replay --events ../../../../model-governance-seed/87_event_stream.jsonl --seed ../../../../model-governance-seed --out ../../../../data/runs"
   },
   "dependencies": {
+    "@azure/cosmos": "^4.9.0",
     "@azure/identity": "^4.14.1",
     "@azure/service-bus": "^7.10.0",
     "@azure/storage-blob": "^12.34.0",

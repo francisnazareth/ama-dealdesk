@@ -1,0 +1,2 @@
+# Reference and demo evidence hashes must survive checkout unchanged.
+sample-documents/agravis/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

@@ -1,0 +1,433 @@
+{
+  "title": "TermsDraftingRequest",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TermsDraftingRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion"
+  ],
+  "unevaluatedProperties": false,
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TermsDraftingDocumentRequest"
+    },
+    {
+      "$ref": "#/$defs/TermsDraftingHandoffRequest"
+    }
+  ],
+  "$defs": {
+    "TermsDraftingDocumentRequestLayerDecisionsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "proposedRateOnLine": {
+          "type": "number"
+        },
+        "technicalRateOnLine": {
+          "type": "number"
+        },
+        "recommendation": {
+          "type": "string"
+        },
+        "counterOfferRateOnLine": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "underwriterAction": {
+          "type": "string"
+        },
+        "agreedRateOnLine": {
+          "type": "number"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decidedBy": {
+          "type": "string"
+        },
+        "decidedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer",
+        "proposedRateOnLine",
+        "technicalRateOnLine",
+        "recommendation",
+        "counterOfferRateOnLine",
+        "underwriterAction",
+        "agreedRateOnLine",
+        "reason",
+        "decidedBy",
+        "decidedAt"
+      ]
+    },
+    "TermsDraftingDocumentRequestOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "redlineBaseline": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileName",
+        "redlineBaseline",
+        "author"
+      ]
+    },
+    "TermsDraftingDocumentRequestProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "assumptionsVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "engineVersion",
+        "assumptionsVersion"
+      ]
+    },
+    "TermsDraftingDocumentRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "TermsDraftingRequest"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "treatyLineageId": {
+          "type": "string"
+        },
+        "treatyId": {
+          "type": "string"
+        },
+        "underwritingYear": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.3.0",
+            "1.4.0",
+            "1.5.0"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "submissionId": {
+          "type": "string"
+        },
+        "technicalPricingResultId": {
+          "type": "string"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "treatyTermsRef": {
+          "type": "string"
+        },
+        "clauseLibraryRef": {
+          "type": "string"
+        },
+        "draftingRulesRef": {
+          "type": "string"
+        },
+        "slipClauseReferences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "slipClauseParameters": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        },
+        "layerDecisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TermsDraftingDocumentRequestLayerDecisionsItem"
+          }
+        },
+        "openIssues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "imputedAccidentYears": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "ourProposedWrittenLinePct": {
+          "type": "number"
+        },
+        "output": {
+          "$ref": "#/$defs/TermsDraftingDocumentRequestOutput"
+        },
+        "provenance": {
+          "$ref": "#/$defs/TermsDraftingDocumentRequestProvenance"
+        },
+        "draftCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "treatyLineageId",
+        "treatyId",
+        "underwritingYear",
+        "schemaVersion",
+        "requestId",
+        "submissionId",
+        "technicalPricingResultId",
+        "correlationId",
+        "createdAt",
+        "treatyTermsRef",
+        "clauseLibraryRef",
+        "draftingRulesRef",
+        "slipClauseReferences",
+        "slipClauseParameters",
+        "layerDecisions",
+        "openIssues",
+        "imputedAccidentYears",
+        "ourProposedWrittenLinePct",
+        "output",
+        "provenance"
+      ]
+    },
+    "TermsDraftingHandoffRequestLayersItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "agreedRateOnLine": {
+          "type": "number"
+        },
+        "technicalRateOnLine": {
+          "type": "number"
+        },
+        "proposedRateOnLine": {
+          "type": "number"
+        },
+        "deviationFromTechnical": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "decidedBy": {
+          "type": "string"
+        },
+        "decidedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layer",
+        "action",
+        "agreedRateOnLine",
+        "technicalRateOnLine",
+        "proposedRateOnLine",
+        "deviationFromTechnical",
+        "reason",
+        "decidedBy",
+        "decidedAt"
+      ]
+    },
+    "TermsDraftingHandoffRequestProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "assumptionsVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "engineVersion",
+        "assumptionsVersion"
+      ]
+    },
+    "TermsDraftingHandoffRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "TermsDraftingRequest"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "treatyId": {
+          "type": "string"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "technicalPricingResultRef": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TermsDraftingHandoffRequestLayersItem"
+          }
+        },
+        "provenance": {
+          "$ref": "#/$defs/TermsDraftingHandoffRequestProvenance"
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "schemaVersion",
+        "requestId",
+        "treatyId",
+        "correlationId",
+        "technicalPricingResultRef",
+        "createdAt",
+        "status",
+        "layers",
+        "provenance"
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/terms-drafting-request.schema.json",
+  "description": "Atlas TermsDraftingRequest v1.5.0; additive AGRAVIS metadata and strict domain validation."
+}

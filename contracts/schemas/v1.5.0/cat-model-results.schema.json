@@ -1,0 +1,344 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "CatModelResults"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    },
+    "usedForPricing": {
+      "type": "boolean"
+    },
+    "blendWeightVendorA": {
+      "type": "number"
+    },
+    "lossPerspective": {
+      "type": "string"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CatModelResultsRunsItem"
+      }
+    },
+    "oep": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CatModelResultsOepItem"
+      }
+    },
+    "aep": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CatModelResultsAepItem"
+      }
+    },
+    "aalByPeril": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CatModelResultsAalByPerilItem"
+      }
+    },
+    "aalTotal": {
+      "$ref": "#/$defs/CatModelResultsAalTotal"
+    },
+    "layerLossCost": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CatModelResultsLayerLossCostItem"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "underwritingYear",
+    "schemaVersion",
+    "usedForPricing",
+    "blendWeightVendorA",
+    "lossPerspective",
+    "currency",
+    "runs",
+    "oep",
+    "aep",
+    "aalByPeril",
+    "aalTotal",
+    "layerLossCost"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/cat-model-results.schema.json",
+  "title": "CatModelResults",
+  "description": "Atlas CatModelResults v1.5.0; additive AGRAVIS metadata and strict domain validation.",
+  "$defs": {
+    "CatModelResultsRunsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendor": {
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "floodModuleVersion": {
+          "type": "string"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "runDate": {
+          "type": "string"
+        },
+        "exposureSnapshot": {
+          "type": "string"
+        },
+        "tivModelled": {
+          "type": "integer"
+        },
+        "locationsModelled": {
+          "type": "integer"
+        },
+        "perilsModelled": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "demandSurge": {
+          "type": "boolean"
+        },
+        "secondaryUncertainty": {
+          "type": "boolean"
+        },
+        "floodTreatment": {
+          "type": "string"
+        },
+        "locationsDropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "businessInterruptionModelled": {
+          "type": "boolean"
+        },
+        "biTivExcluded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stochasticCatalogueYears": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tivDropped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "droppedNote": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "vendor",
+        "product",
+        "version",
+        "runId",
+        "runDate",
+        "exposureSnapshot",
+        "tivModelled",
+        "locationsModelled",
+        "perilsModelled",
+        "demandSurge",
+        "secondaryUncertainty"
+      ]
+    },
+    "CatModelResultsOepItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "returnPeriod": {
+          "type": "integer"
+        },
+        "exceedanceProbability": {
+          "type": "number"
+        },
+        "vendorA": {
+          "type": "integer"
+        },
+        "vendorB": {
+          "type": "integer"
+        },
+        "blended": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "returnPeriod",
+        "exceedanceProbability",
+        "vendorA",
+        "vendorB",
+        "blended"
+      ]
+    },
+    "CatModelResultsAepItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "returnPeriod": {
+          "type": "integer"
+        },
+        "exceedanceProbability": {
+          "type": "number"
+        },
+        "vendorA": {
+          "type": "integer"
+        },
+        "vendorB": {
+          "type": "integer"
+        },
+        "blended": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "returnPeriod",
+        "exceedanceProbability",
+        "vendorA",
+        "vendorB",
+        "blended"
+      ]
+    },
+    "CatModelResultsAalByPerilItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "peril": {
+          "type": "string"
+        },
+        "vendorA": {
+          "type": "integer"
+        },
+        "vendorB": {
+          "type": "number"
+        },
+        "blended": {
+          "type": "integer"
+        },
+        "vendorBBasis": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "peril",
+        "vendorA",
+        "vendorB",
+        "blended",
+        "vendorBBasis"
+      ]
+    },
+    "CatModelResultsAalTotal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendorA": {
+          "type": "integer"
+        },
+        "vendorB": {
+          "type": "integer"
+        },
+        "blended": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vendorA",
+        "vendorB",
+        "blended"
+      ]
+    },
+    "CatModelResultsLayerLossCostItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "attachment": {
+          "type": "integer"
+        },
+        "expectedLossVendorA": {
+          "type": "integer"
+        },
+        "expectedLossVendorB": {
+          "type": "integer"
+        },
+        "expectedLossBlended": {
+          "type": "number"
+        },
+        "lossOnLineBlended": {
+          "type": "number"
+        },
+        "probAttachVendorA": {
+          "type": "number"
+        },
+        "probAttachVendorB": {
+          "type": "number"
+        },
+        "probExhaustVendorA": {
+          "type": "number"
+        },
+        "probExhaustVendorB": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "layer",
+        "limit",
+        "attachment",
+        "expectedLossVendorA",
+        "expectedLossVendorB",
+        "expectedLossBlended",
+        "lossOnLineBlended",
+        "probAttachVendorA",
+        "probAttachVendorB",
+        "probExhaustVendorA",
+        "probExhaustVendorB"
+      ]
+    }
+  }
+}

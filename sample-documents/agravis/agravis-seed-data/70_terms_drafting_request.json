@@ -1,0 +1,116 @@
+{
+  "id": "tdr-TR-2027-RMV-AGR-001-v1",
+  "docType": "TermsDraftingRequest",
+  "partitionKey": "RMV-AGRI-CAT-XOL",
+  "treatyLineageId": "RMV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-RMV-AGR-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "requestId": "tdr-TR-2027-RMV-AGR-001-v1",
+  "submissionId": "SUB-20261109-4A7E21B5",
+  "technicalPricingResultId": "tpres-TR-2027-RMV-AGR-001-v1",
+  "correlationId": "corr-a3f05e18",
+  "createdAt": "2026-11-10T13:05:00Z",
+  "draftCreatedAt": "2026-11-10T13:10:00Z",
+  "treatyTermsRef": "terms-TR-2027-RMV-AGR-001-intake-v1",
+  "clauseLibraryRef": "clause-library-propcat-v2026.4",
+  "draftingRulesRef": "drafting-rules-propcat-v2026.5",
+  "slipClauseReferences": [
+    "CL-GEN-003",
+    "CL-GEN-011",
+    "CL-CAT-007",
+    "CL-CLM-002",
+    "CL-REG-001",
+    "CL-EXC-014",
+    "CL-EXC-019",
+    "CL-EXC-021",
+    "CL-EXC-002",
+    "CL-GEN-015",
+    "CL-SEC-004",
+    "CL-REG-006"
+  ],
+  "slipClauseParameters": {
+    "CL-CAT-007": {
+      "windstorm_hours": 72,
+      "flood_hours": 168,
+      "earthquake_hours": 72
+    },
+    "CL-CLM-002": {
+      "threshold_m": 10,
+      "days": 60
+    },
+    "CL-SEC-004": {
+      "min_rating": "A-"
+    }
+  },
+  "layerDecisions": [
+    {
+      "layer": "Layer 1",
+      "proposedRateOnLine": 0.3,
+      "technicalRateOnLine": 0.3165,
+      "recommendation": "COUNTER_OFFER",
+      "counterOfferRateOnLine": 0.3175,
+      "underwriterAction": "EDIT",
+      "agreedRateOnLine": 0.3,
+      "reason": "Broker will not support the 31.75% counter; keeping 30.00% given the margin on Layers 2 to 4 (programme adequacy 1.19) and subjectivities on geocodes and survey.",
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-10T12:40:00Z"
+    },
+    {
+      "layer": "Layer 2",
+      "proposedRateOnLine": 0.13,
+      "technicalRateOnLine": 0.1254,
+      "recommendation": "ACCEPT",
+      "counterOfferRateOnLine": null,
+      "underwriterAction": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.13,
+      "reason": null,
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-10T12:42:00Z"
+    },
+    {
+      "layer": "Layer 3",
+      "proposedRateOnLine": 0.06,
+      "technicalRateOnLine": 0.0397,
+      "recommendation": "ACCEPT",
+      "counterOfferRateOnLine": null,
+      "underwriterAction": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.06,
+      "reason": null,
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-10T12:43:00Z"
+    },
+    {
+      "layer": "Layer 4",
+      "proposedRateOnLine": 0.028,
+      "technicalRateOnLine": 0.015,
+      "recommendation": "ACCEPT",
+      "counterOfferRateOnLine": null,
+      "underwriterAction": "ACCEPT_RECOMMENDATION",
+      "agreedRateOnLine": 0.028,
+      "reason": null,
+      "decidedBy": "uw.anna.keller",
+      "decidedAt": "2026-11-10T12:44:00Z"
+    }
+  ],
+  "openIssues": [
+    "missing_location_data",
+    "greenhouse_hail_class_missing",
+    "risk_survey_outstanding"
+  ],
+  "imputedAccidentYears": [
+    2020
+  ],
+  "ourProposedWrittenLinePct": 0.3,
+  "output": {
+    "fileName": "Rheinland Mutual Agri 2027 - Draft Contract Wording.docx",
+    "redlineBaseline": "broker_slip",
+    "author": "Atlas Terms Drafting Agent"
+  },
+  "provenance": {
+    "agentName": "technical-pricing",
+    "agentVersion": "1.1.0",
+    "engineVersion": "1.1.0",
+    "assumptionsVersion": "2027.2"
+  }
+}

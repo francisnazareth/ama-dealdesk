@@ -1,0 +1,327 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "PricingAssumptions"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "effectiveFrom": {
+      "type": "string"
+    },
+    "approvedBy": {
+      "type": "string"
+    },
+    "approvalRef": {
+      "type": "string"
+    },
+    "lineOfBusiness": {
+      "type": "string"
+    },
+    "territory": {
+      "type": "string"
+    },
+    "experience": {
+      "$ref": "#/$defs/PricingAssumptionsExperience"
+    },
+    "exposure": {
+      "$ref": "#/$defs/PricingAssumptionsExposure"
+    },
+    "credibility": {
+      "$ref": "#/$defs/PricingAssumptionsCredibility"
+    },
+    "loadings": {
+      "$ref": "#/$defs/PricingAssumptionsLoadings"
+    },
+    "recommendation": {
+      "$ref": "#/$defs/PricingAssumptionsRecommendation"
+    },
+    "sensitivities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PricingAssumptionsSensitivitiesItem"
+      }
+    },
+    "changeLog": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "version",
+    "effectiveFrom",
+    "approvedBy",
+    "approvalRef",
+    "lineOfBusiness",
+    "territory",
+    "experience",
+    "exposure",
+    "credibility",
+    "loadings",
+    "recommendation",
+    "sensitivities"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/pricing-assumptions.schema.json",
+  "title": "PricingAssumptions",
+  "description": "Atlas PricingAssumptions v1.5.0; additive AGRAVIS metadata and strict domain validation.",
+  "$defs": {
+    "PricingAssumptionsExperience": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "periodStart": {
+          "type": "integer"
+        },
+        "periodEnd": {
+          "type": "integer"
+        },
+        "applyDevelopment": {
+          "type": "boolean"
+        },
+        "developmentMethod": {
+          "type": "string"
+        },
+        "includeImputedYears": {
+          "type": "boolean"
+        },
+        "indexBasis": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "periodStart",
+        "periodEnd",
+        "applyDevelopment",
+        "developmentMethod",
+        "includeImputedYears",
+        "indexBasis"
+      ]
+    },
+    "PricingAssumptionsExposureDataQualityLoadsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appliesWhen": {
+          "type": "string"
+        },
+        "loadPct": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "appliesWhen",
+        "loadPct",
+        "reason"
+      ]
+    },
+    "PricingAssumptionsExposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blendWeightVendorA": {
+          "type": "number"
+        },
+        "vendorBFloodFromVendorAScale": {
+          "type": "integer"
+        },
+        "dataQualityLoads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PricingAssumptionsExposureDataQualityLoadsItem"
+          }
+        }
+      },
+      "required": [
+        "blendWeightVendorA",
+        "vendorBFloodFromVendorAScale",
+        "dataQualityLoads"
+      ]
+    },
+    "PricingAssumptionsCredibilityFixedZ": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "PricingAssumptionsCredibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "fullCredibilityEventCount": {
+          "type": "integer"
+        },
+        "maxZ": {
+          "type": "number"
+        },
+        "fixedZ": {
+          "$ref": "#/$defs/PricingAssumptionsCredibilityFixedZ"
+        }
+      },
+      "required": [
+        "method",
+        "fullCredibilityEventCount",
+        "maxZ",
+        "fixedZ"
+      ]
+    },
+    "PricingAssumptionsLoadings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "costOfCapital": {
+          "type": "number"
+        },
+        "capitalReturnPeriod": {
+          "type": "integer"
+        },
+        "capitalMeasure": {
+          "type": "string"
+        },
+        "diversificationFactor": {
+          "type": "number"
+        },
+        "internalExpense": {
+          "type": "number"
+        },
+        "brokerage": {
+          "type": "number"
+        },
+        "creditReinstatementPremium": {
+          "type": "boolean"
+        },
+        "reinstatementPremiumPct": {
+          "type": "integer"
+        },
+        "minimumRateOnLine": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "costOfCapital",
+        "capitalReturnPeriod",
+        "capitalMeasure",
+        "diversificationFactor",
+        "internalExpense",
+        "brokerage",
+        "creditReinstatementPremium",
+        "reinstatementPremiumPct"
+      ]
+    },
+    "PricingAssumptionsRecommendationActions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ACCEPT": {
+          "type": "string"
+        },
+        "ACCEPT_WITH_NOTE": {
+          "type": "string"
+        },
+        "COUNTER_OFFER": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ACCEPT",
+        "ACCEPT_WITH_NOTE",
+        "COUNTER_OFFER"
+      ]
+    },
+    "PricingAssumptionsRecommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adequateMin": {
+          "type": "integer"
+        },
+        "marginalMin": {
+          "type": "number"
+        },
+        "roundRolTo": {
+          "type": "number"
+        },
+        "actions": {
+          "$ref": "#/$defs/PricingAssumptionsRecommendationActions"
+        }
+      },
+      "required": [
+        "adequateMin",
+        "marginalMin",
+        "roundRolTo",
+        "actions"
+      ]
+    },
+    "PricingAssumptionsSensitivitiesItemOverrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposure.blendWeightVendorA": {
+          "type": "integer"
+        },
+        "credibility.maxZ": {
+          "type": "integer"
+        },
+        "exposure.shock": {
+          "type": "number"
+        },
+        "loadings.costOfCapital": {
+          "type": "number"
+        }
+      }
+    },
+    "PricingAssumptionsSensitivitiesItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "overrides": {
+          "$ref": "#/$defs/PricingAssumptionsSensitivitiesItemOverrides"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "overrides"
+      ]
+    }
+  }
+}

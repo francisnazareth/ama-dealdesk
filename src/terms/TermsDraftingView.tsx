@@ -86,6 +86,12 @@ export function TermsDraftingView({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (loading || error || draft) return;
+    const timer = window.setTimeout(() => void load(), 3000);
+    return () => window.clearTimeout(timer);
+  }, [loading, error, draft, load]);
+
   const approvalKeys = useMemo(
     () =>
       new Set(

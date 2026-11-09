@@ -109,6 +109,7 @@ export function buildExposureReconstructionRequest({
   submissionId,
   intakeResult,
   draft,
+  referenceContext,
   createdAt = new Date().toISOString(),
   requestId = `EXPOSURE-REQUEST-${randomUUID()}`,
 }) {
@@ -131,7 +132,8 @@ export function buildExposureReconstructionRequest({
     schemaName: "exposure-reconstruction-request",
     requestId,
     submissionId,
-    treatyId: submissionId,
+    treatyId: referenceContext?.treatyId ?? submissionId,
+    ...(referenceContext ? { referenceContext } : {}),
     schemaVersion: "1.0.0",
     intakeResultId: intakeResult.intakeResultId,
     intakeResultVersion: intakeResult.version,
@@ -146,6 +148,9 @@ export function buildExposureReconstructionRequest({
       exposure: artifacts.exposure,
       lossHistory: artifacts.lossHistory,
       catModelResults: artifacts.catModelResults,
+      ...(artifacts.supportingEvidence
+        ? { supportingEvidence: artifacts.supportingEvidence }
+        : {}),
     },
     exposureSummary: {
       totals: Object.fromEntries(

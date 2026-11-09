@@ -5,7 +5,7 @@ export interface AgentMessageEnvelope {
   schemaName: "agent-message-envelope";
   schemaVersion: "1.0.0";
   messageId: string;
-  messageType: "treaty.orchestration.started" | "exposure.reconstruction.requested";
+  messageType: "treaty.orchestration.started" | "exposure.reconstruction.requested" | "technical.pricing.requested" | "terms.drafting.requested";
   correlationId: string;
   causationId: string;
   idempotencyKey: string;
@@ -17,7 +17,7 @@ export interface AgentMessageEnvelope {
   payload: {
   submissionId: string;
   treatyId: string;
-  nextAgent: "exposure-reconstruction";
+  nextAgent: "exposure-reconstruction" | "technical-pricing" | "terms-drafting";
   request: ArtifactReference;
 };
 }

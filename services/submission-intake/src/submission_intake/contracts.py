@@ -136,7 +136,7 @@ class ExtractedDocumentArtifact(StrictModel):
 class NormalizedArtifactReference(StrictModel):
     artifactId: str
     schemaName: str
-    schemaVersion: Literal["1.0.0"]
+    schemaVersion: Literal["1.0.0", "1.6.0"]
     uri: HttpUrl
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 

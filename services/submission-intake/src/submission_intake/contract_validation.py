@@ -11,6 +11,7 @@ SCHEMA_FILES = {
     "treatyTerms": "treaty-terms.schema.json",
     "lossHistory": "loss-history.schema.json",
     "catModelResults": "cat-model-results.schema.json",
+    "supportingEvidence": "supporting-evidence-intake.schema.json",
 }
 
 
@@ -18,9 +19,10 @@ def validate_normalized_artifacts(
     artifacts: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     schema_root = _schema_root()
+    schema_base = schema_root.parent
     schemas = [
         _read_json(path)
-        for path in sorted(schema_root.glob("*.schema.json"))
+        for path in sorted(schema_base.glob("v*/*.schema.json"))
     ]
     registry = Registry().with_resources(
         [
@@ -28,10 +30,6 @@ def validate_normalized_artifacts(
             for schema in schemas
         ]
     )
-    schemas_by_file = {
-        path.name: _read_json(path)
-        for path in schema_root.glob("*.schema.json")
-    }
     errors: list[dict[str, Any]] = []
     for artifact_name, artifact in artifacts.items():
         schema_file = SCHEMA_FILES.get(artifact_name)
@@ -44,8 +42,12 @@ def validate_normalized_artifacts(
                 }
             )
             continue
+        version = artifact.get("schemaVersion")
+        if version not in {"1.0.0", "1.6.0"}:
+            errors.append({"artifact": artifact_name, "path": "$.schemaVersion", "message": "Unsupported normalized version"})
+            continue
         validator = Draft202012Validator(
-            schemas_by_file[schema_file],
+            _read_json(schema_base / f"v{version}" / schema_file),
             registry=registry,
             format_checker=FormatChecker(),
         )

@@ -135,7 +135,10 @@ jobs:
           az webapp config appsettings set \
             --resource-group rg-ama-2027 \
             --name ama-dealdesk-adafc151 \
-            --settings DATA_PROVIDER=json \
+            --settings DATA_PROVIDER=cosmos \
+              COSMOS_ENDPOINT=https://amadealdeskcosmosfn01.documents.azure.com:443/ \
+              COSMOS_DATABASE_NAME=atlas-dealdesk \
+              COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
             --output none
 
       - name: Deploy submission intake worker
@@ -152,6 +155,10 @@ jobs:
             --resource-group rg-ama-2027 \
             --name aca-ama-dealdesk-orchestrator-01 \
             --image "${ORCHESTRATOR_IMAGE}" \
+            --set-env-vars DATA_PROVIDER=cosmos \
+              COSMOS_ENDPOINT=https://amadealdeskcosmosfn01.documents.azure.com:443/ \
+              COSMOS_DATABASE_NAME=atlas-dealdesk \
+              COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
             --output none
 
       - name: Verify submission intake revision

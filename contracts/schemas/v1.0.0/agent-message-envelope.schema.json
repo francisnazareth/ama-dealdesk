@@ -9,7 +9,7 @@
     "schemaName": { "type": "string", "const": "agent-message-envelope" },
     "schemaVersion": { "type": "string", "const": "1.0.0" },
     "messageId": { "type": "string", "minLength": 1 },
-    "messageType": { "type": "string", "enum": ["treaty.orchestration.started", "exposure.reconstruction.requested"] },
+    "messageType": { "type": "string", "enum": ["treaty.orchestration.started", "exposure.reconstruction.requested", "technical.pricing.requested", "terms.drafting.requested"] },
     "correlationId": { "type": "string", "minLength": 1 },
     "causationId": { "type": "string", "minLength": 1 },
     "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -30,7 +30,7 @@
       "properties": {
         "submissionId": { "type": "string", "minLength": 1 },
         "treatyId": { "type": "string", "minLength": 1 },
-        "nextAgent": { "type": "string", "const": "exposure-reconstruction" },
+        "nextAgent": { "type": "string", "enum": ["exposure-reconstruction", "technical-pricing", "terms-drafting"] },
         "request": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
       }
     }

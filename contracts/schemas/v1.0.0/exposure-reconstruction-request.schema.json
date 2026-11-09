@@ -11,6 +11,16 @@
     "requestId": { "type": "string", "minLength": 1 },
     "submissionId": { "type": "string", "minLength": 1 },
     "treatyId": { "type": "string", "minLength": 1 },
+    "referenceContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenarioId", "treatyLineageId", "treatyId"],
+      "properties": {
+        "scenarioId": { "type": "string", "minLength": 1 },
+        "treatyLineageId": { "type": "string", "minLength": 1 },
+        "treatyId": { "type": "string", "minLength": 1 }
+      }
+    },
     "intakeResultId": { "type": "string", "minLength": 1 },
     "intakeResultVersion": { "type": "integer", "minimum": 1 },
     "correlationId": { "type": "string", "minLength": 1 },
@@ -24,7 +34,8 @@
         "treatyTerms": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
         "exposure": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
         "lossHistory": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
-        "catModelResults": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
+        "catModelResults": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
+        "supportingEvidence": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
       }
     },
     "exposureSummary": {

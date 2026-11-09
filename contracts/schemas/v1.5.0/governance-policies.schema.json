@@ -1,0 +1,179 @@
+{
+  "title": "GovernancePolicies",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "docType": {
+      "const": "GovernancePolicies"
+    },
+    "partitionKey": {
+      "const": "config"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severityToStatus": {
+      "$ref": "#/$defs/GovernancePoliciesSeverityToStatus"
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GovernancePoliciesPoliciesItem"
+      },
+      "minItems": 1
+    },
+    "holdRules": {
+      "$ref": "#/$defs/GovernancePoliciesHoldRules"
+    },
+    "statusRules": {
+      "$ref": "#/$defs/GovernancePoliciesStatusRules"
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "version",
+    "severityToStatus",
+    "policies",
+    "holdRules",
+    "statusRules"
+  ],
+  "$defs": {
+    "GovernancePoliciesSeverityToStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "RED": {
+          "const": "HOLD"
+        },
+        "AMBER": {
+          "const": "ATTENTION"
+        },
+        "INFO": {
+          "const": "OK"
+        }
+      },
+      "required": [
+        "RED",
+        "AMBER",
+        "INFO"
+      ]
+    },
+    "GovernancePoliciesPoliciesItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policyId": {
+          "type": "string",
+          "pattern": "^GOV-[0-9]{3}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "RED",
+            "AMBER",
+            "INFO"
+          ]
+        },
+        "appliesTo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "regulatoryBasis": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "escalatedSeverity": {
+          "enum": [
+            "RED",
+            "AMBER",
+            "INFO"
+          ]
+        }
+      },
+      "required": [
+        "policyId",
+        "title",
+        "severity",
+        "appliesTo"
+      ]
+    },
+    "GovernancePoliciesHoldRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "RED": {
+          "type": "string",
+          "minLength": 1
+        },
+        "AMBER": {
+          "type": "string",
+          "minLength": 1
+        },
+        "INFO": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "RED",
+        "AMBER",
+        "INFO"
+      ]
+    },
+    "GovernancePoliciesStatusRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "GREEN": {
+          "type": "string",
+          "minLength": 1
+        },
+        "AMBER": {
+          "type": "string",
+          "minLength": 1
+        },
+        "RED": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "GREEN",
+        "AMBER",
+        "RED"
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/governance-policies.schema.json",
+  "description": "Atlas GovernancePolicies v1.5.0; additive AGRAVIS metadata and strict domain validation."
+}

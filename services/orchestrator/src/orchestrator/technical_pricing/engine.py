@@ -62,6 +62,21 @@ def validate_preconditions(
         failures.append("Model versions are not approved")
     if not cat_model.get("runs"):
         failures.append("Cat model has no approved model runs")
+    vendor_b = next((run for run in cat_model.get("runs", []) if run["vendor"] == "Vendor B"), None)
+    if vendor_b and vendor_b.get("businessInterruptionModelled") is False and vendor_b.get("biTivExcluded", 0) > 0:
+        adjustment = request.get("adjustmentsFromExposureReconstruction", {}).get("vendorBBiGrossUp")
+        approved = any(
+            resolution.get("rule") == "model_coverage_gap"
+            and "business interruption" in resolution.get("scope", "").lower()
+            and resolution.get("underwriterAction") == "OVERRIDE"
+            for resolution in resolutions
+        )
+        if not (
+            adjustment and adjustment.get("apply") and approved
+            and adjustment.get("modelledTiv") == vendor_b["tivModelled"]
+            and adjustment.get("biTivExcluded") == vendor_b["biTivExcluded"]
+        ):
+            failures.append("Vendor B excluded business interruption requires an explicitly approved BI adjustment matching the live model.")
     if failures:
         raise PricingPreconditionError(failures)
 
@@ -73,11 +88,16 @@ class TechnicalPricingEngine:
         self,
         repository: TreatyDataRepository,
         narrative_adapter: NarrativeAdapter | None = None,
+        *,
+        strict_errors: bool = False,
     ) -> None:
         self._repository = repository
         self._narrative_adapter = narrative_adapter
+        self._strict_errors = strict_errors
 
     def price(self, request_id: str) -> PricingResult:
+        if self._strict_errors:
+            return self._price(request_id)
         try:
             return self._price(request_id)
         except Exception as error:

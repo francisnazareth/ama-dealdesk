@@ -218,6 +218,18 @@ def _artifact_id(
 
 def _artifact_summary(value: dict[str, object]) -> dict[str, object]:
     schema_name = value["schemaName"]
+    if schema_name == "supporting-evidence":
+        return {
+            "confidence": 1,
+            "reviewStatus": value["reviewStatus"],
+            "usage": value["usage"],
+            "issues": [
+                {"id": f"supporting-{index}-{row['code']}", "severity": row["severity"],
+                 "category": row["code"], "message": row["message"], "blocking": False,
+                 "evidenceRefs": [row["sourceRef"]["fileName"]] if row.get("sourceRef") else []}
+                for index, row in enumerate(value["issues"])
+            ],
+        }
     if schema_name == "canonical-exposure":
         data_quality = value.get("dataQuality", {})
         return {

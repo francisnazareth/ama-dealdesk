@@ -18,3 +18,90 @@ that do not run the generator. CI runs `npm run contracts:check` and
 
 Breaking changes require a new schema directory and contract version. Do not
 silently change the meaning of an existing version.
+
+Cosmos storage does not replace these schemas. The backward-compatible v1.0
+envelope also supports `technical.pricing.requested` and
+`terms.drafting.requested`; consumers enforce the matching `nextAgent`.
+Reconstruction requests may include a strict `referenceContext` identifying
+the scenario, lineage and treaty selected by confirmed UMR. Raw reference-data
+envelopes are not proof that their embedded documents satisfy runtime contracts.
+
+## AGRAVIS compatibility: v1.5.0
+
+`versions.json` selects the strict v1.5.0 domain contracts for the agricultural
+renewal inputs. Historical domain schemas remain available. A contract release
+version is not the source document's `schemaVersion`: the new contracts accept
+the original seed revisions, including `1.0.0`, without rewriting any source.
+
+The v1.5.0 package adds typed optional cedent division, key-account/site and BI
+exposure metadata, model BI/catalogue/drop metadata, indexed key-account losses,
+slip terms, pricing BI adjustments and minimum ROL, drafting timestamps, and
+configuration change logs. Indexed loss is required; nominal loss is optional
+when the source contains indexed-only history. Do not infer or default nominal
+amounts from indexed values.
+
+`AgentConfig` uses four mutually exclusive, strict variants selected by
+`agentName`: exposure reconstruction (L3), technical pricing (L2), terms drafting
+(L3), and model governance (L4). Each variant retains its own required fields;
+fields from another variant are rejected. `GovernancePolicies`, `ApprovedRegister`,
+and `PricingAssumptions` are now registered explicitly.
+
+The domain `ExposureReconstructionRequest` is registered separately as
+`exposure-reconstruction-document-request`; the normalized intake request and its
+original registry entry are not changed. Pricing and terms request contracts
+also retain explicit, strict historical handoff variants. The old pricing
+handoff's previously open rate context is now typed; published older schemas
+remain available for legacy placeholder data.
+
+`contracts/tests/agravis.test.ts` validates all 21 unchanged AGRAVIS input JSON
+documents and all 21 property reference inputs directly from their source
+directories. Expected/golden documents and event streams are excluded. It also
+checks historical examples, required variant fields, closed object boundaries,
+invalid AGR metadata and financial bounds, and generated TypeScript compilation.
+No golden outputs are copied into contracts.
+
+Regenerate v1.5.0 schemas and both model languages:
+
+```shell
+node contracts/scripts/generate-agravis-schemas.mjs
+npm run contracts:generate
+npm run contracts:check
+npm run test:contracts -- --maxWorkers=2
+```
+
+With Pydantic 2 installed, additionally run
+`python -m unittest discover -s contracts/tests -p test_generated_models.py`
+to check all 42 sources against the generated Python models and exercise strict
+nested validation. JSON Schema remains the authoritative boundary validator;
+it does not assert that absent intake metadata was extracted or manufacture it.
+
+## Readable intake and programme evidence: v1.6.0
+
+The four original OOXML primaries remain sufficient for ZIP intake. Normalized
+v1.6.0 contracts preserve actual slip premium/GNPI, loss index/threshold and model
+metadata for strict v1.5.0 domain materialization. Normalized v1.0.0 remains
+accepted. Artifact references retain the producer's version; the optional
+`inputs.supportingEvidence` is not a fifth required primary.
+
+`supporting-evidence-intake` validates the normalized artifact with
+`schemaName: supporting-evidence`; `supporting-evidence` validates the separate
+canonical `docType: SupportingEvidence`. Both are v1.6.0, closed and typed.
+CSV column names preserve original units; each row retains its file hash and
+row locator. Surveys retain source paragraphs, dates and recommendations.
+Duplicate files are excluded by byte hash, not filename.
+
+Canonical evidence excludes submission identity and uses
+`supporting-evidence-` plus SHA256 of UTF-8
+`[treatyId, schemaVersion, asOfDate, ...sortedSourceHashes].join("|")`.
+Without an uploaded optional artifact, reconstruction may use one preloaded
+record matching the confirmed UMR, treaty, lineage, scenario and year exactly.
+Conflicting applicable evidence versions require explicit selection.
+Evidence is always demonstration/pending_review: original and revised flood
+zones coexist, unknown hail classes remain unknown, and future survey dates
+and R1/R2 subjectivities remain ordinary downstream human-review issues.
+Evidence receipt is neither risk approval nor authority to bind.
+
+Regenerate v1.6 schemas with
+`node contracts/scripts/generate-intake-evidence-schemas.mjs`, then
+`npm run contracts:generate`. After regenerating older schema packages, run the
+v1.6 generator last to retain the latest registry version.

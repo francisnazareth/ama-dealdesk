@@ -1,0 +1,185 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "DraftingRules"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "clauseLibraryRef": {
+      "type": "string"
+    },
+    "mandatoryClauses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "standardVariants": {
+      "$ref": "#/$defs/DraftingRulesStandardVariants"
+    },
+    "autoActions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "escalateWhen": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DraftingRulesEscalateWhenItem"
+      }
+    },
+    "notifyOnly": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DraftingRulesNotifyOnlyItem"
+      }
+    },
+    "subjectivityRules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DraftingRulesSubjectivityRulesItem"
+      }
+    },
+    "premium": {
+      "$ref": "#/$defs/DraftingRulesPremium"
+    },
+    "neverDo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changeLog": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "version",
+    "clauseLibraryRef",
+    "mandatoryClauses",
+    "standardVariants",
+    "autoActions",
+    "escalateWhen",
+    "notifyOnly",
+    "subjectivityRules",
+    "premium",
+    "neverDo"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/drafting-rules.schema.json",
+  "title": "DraftingRules",
+  "description": "Atlas DraftingRules v1.5.0; additive AGRAVIS metadata and strict domain validation.",
+  "$defs": {
+    "DraftingRulesStandardVariants": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terrorism": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "terrorism"
+      ]
+    },
+    "DraftingRulesEscalateWhenItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "when"
+      ]
+    },
+    "DraftingRulesNotifyOnlyItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "when"
+      ]
+    },
+    "DraftingRulesSubjectivityRulesItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "whenOpenIssue": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "whenImputedYear": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "DraftingRulesPremium": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minimumAndDepositPct": {
+          "type": "number"
+        },
+        "adjustableOn": {
+          "type": "string"
+        },
+        "roundRatesTo": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "minimumAndDepositPct",
+        "adjustableOn",
+        "roundRatesTo"
+      ]
+    }
+  }
+}

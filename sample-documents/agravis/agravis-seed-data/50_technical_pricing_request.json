@@ -1,0 +1,150 @@
+{
+  "id": "tpr-TR-2027-RMV-AGR-001-v1",
+  "docType": "TechnicalPricingRequest",
+  "partitionKey": "RMV-AGRI-CAT-XOL",
+  "treatyLineageId": "RMV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-RMV-AGR-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "requestId": "tpr-TR-2027-RMV-AGR-001-v1",
+  "submissionId": "SUB-20261109-4A7E21B5",
+  "exposureReconstructionResultId": "err-result-TR-2027-RMV-AGR-001-v1",
+  "exposureReconstructionResultVersion": 2,
+  "correlationId": "corr-a3f05e18",
+  "createdAt": "2026-11-10T10:30:00Z",
+  "treatyTermsRef": "terms-TR-2027-RMV-AGR-001-intake-v1",
+  "catModelResultsRef": "catmodel-TR-2027-RMV-AGR-001-intake-v1",
+  "lossHistoryRef": "losshistory-TR-2027-RMV-AGR-001-intake-v1",
+  "priorTreatyTermsRef": "terms-TR-2026-RMV-AGR-001",
+  "priorCatModelResultsRef": "catmodel-TR-2026-RMV-AGR-001-pricing",
+  "pricingAssumptionsRef": "pricing-assumptions-propcat-eu-v2027.2",
+  "escalationResolutions": [
+    {
+      "rule": "broker_vs_bound",
+      "scope": "programme, DE-NW",
+      "underwriterAction": "ACCEPT",
+      "note": "Use bound records as prior-year baseline; broker figure includes EUR 500m mid-term additions.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:02:00Z"
+    },
+    {
+      "rule": "exposure_delta",
+      "scope": "DE-NW; lob agri_processing; DE-NW x agribusiness; DE-NW x agri_processing",
+      "underwriterAction": "ACCEPT",
+      "note": "Growth explained by the new Agravis Rhine terminal and the acquired feed mill.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:05:00Z"
+    },
+    {
+      "rule": "exposure_delta",
+      "scope": "lob greenhouses; DE-NI x greenhouses",
+      "underwriterAction": "QUERY_BROKER",
+      "note": "Requested hail resistance class for new Lower Saxony glasshouses. Open.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:08:00Z"
+    },
+    {
+      "rule": "key_account",
+      "scope": "KA-AGRAVIS",
+      "underwriterAction": "QUERY_BROKER",
+      "note": "Requested geocodes for the 38 new Agravis locations and the AGX-007 risk survey. Open.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:11:00Z"
+    },
+    {
+      "rule": "model_vs_schedule_tiv",
+      "scope": "Vendor B",
+      "underwriterAction": "OVERRIDE",
+      "note": "Gross up Vendor B pro rata for 1,950 dropped locations.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:13:00Z"
+    },
+    {
+      "rule": "model_coverage_gap",
+      "scope": "Vendor B business interruption",
+      "underwriterAction": "OVERRIDE",
+      "note": "Gross up Vendor B pro rata for excluded BI values.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:15:00Z"
+    },
+    {
+      "rule": "modelled_loss_delta",
+      "scope": "OEP 1-in-100, AAL",
+      "underwriterAction": "ACCEPT",
+      "note": "Driven by hail (greenhouse growth) and exposure growth.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:17:00Z"
+    },
+    {
+      "rule": "model_version_change",
+      "scope": "Vendor A, Vendor B",
+      "underwriterAction": "ACCEPT",
+      "note": "Versions approved by Model Governance (MG-2026-044).",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:18:00Z"
+    },
+    {
+      "rule": "layer_structure_change",
+      "scope": "Layer 4",
+      "underwriterAction": "ACCEPT",
+      "note": "Limit EUR 90m xs EUR 120m accepted for pricing.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:20:00Z"
+    },
+    {
+      "rule": "loss_development",
+      "scope": "Flood, June 2024",
+      "underwriterAction": "ACCEPT",
+      "note": "Price on developed ultimate.",
+      "resolvedBy": "uw.anna.keller",
+      "resolvedAt": "2026-11-10T09:22:00Z"
+    }
+  ],
+  "adjustmentsFromExposureReconstruction": {
+    "vendorBFloodReplacement": {
+      "apply": false,
+      "reason": "Vendor B models flood for this portfolio."
+    },
+    "vendorBTivGrossUp": {
+      "apply": true,
+      "modelledTiv": 64380000000,
+      "scheduleTiv": 65200000000,
+      "basis": "Gross up for 1,950 dropped locations (pro rata TIV)"
+    },
+    "vendorBBiGrossUp": {
+      "apply": true,
+      "modelledTiv": 64380000000,
+      "biTivExcluded": 1450000000
+    },
+    "lossHistoryBackfills": [
+      {
+        "accidentYear": 2020,
+        "event": "Storm Sabine",
+        "restatedIndexed": 17340000,
+        "imputed": true,
+        "source": "losshistory-TR-2026-RMV-AGR-001-at-renewal"
+      }
+    ],
+    "openIssues": [
+      "missing_location_data",
+      "greenhouse_hail_class_missing",
+      "risk_survey_outstanding"
+    ]
+  },
+  "blockingIssues": [],
+  "exposureSummary": {
+    "tivTotal": 65200000000,
+    "tivPriorBound": 61000000000,
+    "tivDeltaPct": 0.0689,
+    "keyAccount": {
+      "name": "Agravis Raiffeisen AG",
+      "tivTotal": 6080000000,
+      "shareOfTiv": 0.0933
+    }
+  },
+  "provenance": {
+    "agentName": "exposure-reconstruction",
+    "agentVersion": "1.1.0",
+    "rulesetVersion": "er-rules-v1.1"
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.6.0/loss-history.schema.json",
+  "title": "LossHistory",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaName",
+    "schemaVersion",
+    "submissionId",
+    "sourceRefs",
+    "currency",
+    "events",
+    "triangles",
+    "valuationDate",
+    "missingYears",
+    "confidence",
+    "indexBasisYear",
+    "eventThreshold",
+    "lossBasis",
+    "yearsWithNoEventAboveThreshold"
+  ],
+  "properties": {
+    "schemaName": {
+      "type": "string",
+      "const": "loss-history"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.6.0"
+    },
+    "submissionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "minItems": 1
+    },
+    "currency": {
+      "$ref": "common.schema.json#/$defs/Currency"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LossEvent"
+      }
+    },
+    "triangles": {
+      "$ref": "#/$defs/LossTriangles"
+    },
+    "valuationDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "missingYears": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1900
+      },
+      "uniqueItems": true
+    },
+    "confidence": {
+      "$ref": "common.schema.json#/$defs/Confidence"
+    },
+    "indexBasisYear": {
+      "type": "integer"
+    },
+    "eventThreshold": {
+      "type": "number"
+    },
+    "lossBasis": {
+      "type": "string"
+    },
+    "yearsWithNoEventAboveThreshold": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    }
+  },
+  "$defs": {
+    "SourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileName"
+      ],
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sheet": {
+          "type": "string"
+        },
+        "rowRange": {
+          "type": "string"
+        }
+      }
+    },
+    "LossEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventId",
+        "accidentYear",
+        "name",
+        "dateOfLoss",
+        "peril",
+        "regions",
+        "grossIncurred",
+        "sourceRef",
+        "confidence",
+        "grossIncurredNominal",
+        "grossIncurredIndexed",
+        "indexFactor",
+        "keyAccountShareIndexed"
+      ],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "accidentYear": {
+          "type": "integer",
+          "minimum": 1900
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dateOfLoss": {
+          "type": "string",
+          "format": "date"
+        },
+        "peril": {
+          "type": "string",
+          "minLength": 1
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "grossIncurred": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "confidence": {
+          "$ref": "common.schema.json#/$defs/Confidence"
+        },
+        "grossIncurredNominal": {
+          "type": "number"
+        },
+        "grossIncurredIndexed": {
+          "type": "number"
+        },
+        "indexFactor": {
+          "type": "number"
+        },
+        "keyAccountShareIndexed": {
+          "type": "number"
+        }
+      }
+    },
+    "LossTriangle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accidentYears",
+        "developmentAges",
+        "values",
+        "sourceRef",
+        "confidence"
+      ],
+      "properties": {
+        "accidentYears": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1900
+          }
+        },
+        "developmentAges": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "confidence": {
+          "$ref": "common.schema.json#/$defs/Confidence"
+        }
+      }
+    },
+    "LossTriangles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "incurred",
+        "paid"
+      ],
+      "properties": {
+        "incurred": {
+          "$ref": "#/$defs/LossTriangle"
+        },
+        "paid": {
+          "$ref": "#/$defs/LossTriangle"
+        }
+      }
+    }
+  }
+}

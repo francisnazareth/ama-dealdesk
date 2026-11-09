@@ -42,7 +42,8 @@
         "treatyTerms": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
         "exposure": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
         "lossHistory": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
-        "catModelResults": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
+        "catModelResults": { "$ref": "common.schema.json#/$defs/ArtifactReference" },
+        "supportingEvidence": { "$ref": "common.schema.json#/$defs/ArtifactReference" }
       }
     }
   }

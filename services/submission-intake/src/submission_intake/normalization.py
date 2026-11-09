@@ -18,6 +18,9 @@ CAT_MODEL_RESULTS_SCHEMA_VERSION = "1.0.0"
 UNIT_MULTIPLIER = 1_000_000
 
 REGION_CODES = {
+    "schleswig-holstein": ("Schleswig-Holstein", "DE-SH"),
+    "mecklenburg-western pomerania": ("Mecklenburg-Western Pomerania", "DE-MV"),
+    "saxony-anhalt and brandenburg": ("Saxony-Anhalt and Brandenburg", "DE-ST-BB"),
     "north rhine-westphalia": ("North Rhine-Westphalia", "DE-NW"),
     "bavaria": ("Bavaria", "DE-BY"),
     "baden-wuerttemberg": ("Baden-Württemberg", "DE-BW"),
@@ -29,6 +32,11 @@ REGION_CODES = {
 }
 
 LOB_MAP = {
+    "farm buildings and contents": "farm_buildings",
+    "greenhouses and horticulture": "greenhouses",
+    "agribusiness (storage, trading and retail)": "agribusiness",
+    "agribusiness (storage, trade, retail)": "agribusiness",
+    "agri-processing and feed": "agri_processing",
     "residential": "residential",
     "commercial": "commercial",
     "industrial": "industrial",
@@ -41,6 +49,7 @@ def normalize_documents(
     documents: list[InMemoryDocument],
     *,
     submission_id: str,
+    as_of_date: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     outputs: dict[str, dict[str, Any]] = {}
     for document in documents:
@@ -65,6 +74,14 @@ def normalize_documents(
                 document,
                 submission_id=submission_id,
             )
+    from supporting_evidence import normalize_supporting_evidence
+
+    supporting = normalize_supporting_evidence(
+        documents, submission_id=submission_id,
+        as_of_date=as_of_date or date.today().isoformat(),
+    )
+    if supporting:
+        outputs["supportingEvidence"] = supporting
     return outputs
 
 
@@ -82,6 +99,11 @@ def normalize_exposure(
         detail_sheet = workbook["TIV by State and LoB"]
         state_sheet = workbook["TIV by State"]
         gnpi_sheet = workbook["GNPI by LoB"]
+        detail_headers = next(detail_sheet.iter_rows(min_row=3, max_row=3, values_only=True))
+        prior_year = int(re.search(r"\d{4}", _text(detail_headers[4])).group())
+        current_year = int(re.search(r"\d{4}", _text(detail_headers[5])).group())
+        gnpi_headers = next(gnpi_sheet.iter_rows(min_row=3, max_row=3, values_only=True))
+        gnpi_year = re.search(r"\d{4}", _text(gnpi_headers[2])).group()
         file_hash = sha256(document.content).hexdigest()
         file_id = _stable_id("file", file_hash)
         records: list[dict[str, Any]] = []
@@ -115,8 +137,8 @@ def normalize_exposure(
                 "cellRange": f"A{row_number}:J{row_number}",
                 "originalValues": {
                     "unit": "EUR millions",
-                    "tiv2026": row[4],
-                    "tiv2027": row[5],
+                    f"tiv{prior_year}": row[4],
+                    f"tiv{current_year}": row[5],
                 },
             }
             data_status = "missing_split" if missing_split else "complete"
@@ -212,7 +234,7 @@ def normalize_exposure(
         completeness = sum(
             1 for record in records if record["dataStatus"] == "complete"
         ) / len(records)
-        return {
+        result = {
             "schemaName": "canonical-exposure",
             "datasetId": _stable_id("exposure-dataset", submission_id, file_hash),
             "submissionId": submission_id,
@@ -241,7 +263,7 @@ def normalize_exposure(
                 "reconciliationDelta": delta,
             },
             "gnpi": {
-                "period": "2027",
+                "period": gnpi_year,
                 "total": gnpi_total,
                 "byLineOfBusiness": gnpi_rows,
             },
@@ -251,6 +273,11 @@ def normalize_exposure(
                 "issues": issues,
             },
         }
+        if "Key Account - Agravis" in workbook.sheetnames:
+            from readable_primaries import enrich_exposure
+
+            enrich_exposure(result, workbook)
+        return result
     finally:
         workbook.close()
 
@@ -283,7 +310,7 @@ def normalize_treaty_terms(
                 "confidence": 1.0,
             }
         )
-    return {
+    result = {
         "schemaName": "treaty-terms",
         "schemaVersion": TREATY_TERMS_SCHEMA_VERSION,
         "submissionId": submission_id,
@@ -316,8 +343,11 @@ def normalize_treaty_terms(
             {"perils": ["earthquake"], "hours": 72},
         ],
         "currency": "EUR",
-        "gnpiEstimate": 1_250_000_000,
-        "depositPremium": 32_500_000,
+        "gnpiEstimate": _money(re.search(
+            r"EUR\s+([\d,.]+)\s+million", paragraphs[paragraphs.index("Estimated GNPI") + 1]
+        ).group(1).replace(",", "")),
+        "depositPremium": sum(_money(paragraphs[index + 7]) for index, value in enumerate(paragraphs)
+                              if re.fullmatch(r"Layer [1-4]", value)),
         "clauseRefs": list(
             dict.fromkeys(
                 re.findall(r"CL-[A-Z]+-\d{3}", "\n".join(paragraphs))
@@ -325,6 +355,10 @@ def normalize_treaty_terms(
         ),
         "confidence": 1.0,
     }
+    from readable_primaries import enrich_terms
+
+    enrich_terms(result, paragraphs)
+    return result
 
 
 def normalize_loss_history(
@@ -376,7 +410,7 @@ def normalize_loss_history(
                 ("paid", "Paid Triangle"),
             )
         }
-        return {
+        result = {
             "schemaName": "loss-history",
             "schemaVersion": LOSS_HISTORY_SCHEMA_VERSION,
             "submissionId": submission_id,
@@ -390,9 +424,16 @@ def normalize_loss_history(
             "events": events,
             "triangles": triangles,
             "valuationDate": "2025-12-31",
-            "missingYears": [2019],
+            "missingYears": [
+                _integer(row[0]) for row in events_sheet.iter_rows(min_row=4, values_only=True)
+                if "data to follow" in _text(row[1]).casefold()
+            ],
             "confidence": 1.0,
         }
+        from readable_primaries import enrich_loss
+
+        enrich_loss(result, workbook)
+        return result
     finally:
         workbook.close()
 
@@ -466,7 +507,9 @@ def normalize_cat_model_results(
                 "modelB": _money(row[2]),
                 "blended": _money(row[3]),
             }
-            for row in aal_sheet.iter_rows(min_row=4, max_row=8, values_only=True)
+            for row in aal_sheet.iter_rows(min_row=4, values_only=True)
+            if _text(row[0]).casefold() not in {"", "total"}
+            and isinstance(row[1], (int, float))
         ]
         layer_sheet = workbook["Layer Loss Cost"]
         layer_loss_cost = [
@@ -481,7 +524,7 @@ def normalize_cat_model_results(
             }
             for row in layer_sheet.iter_rows(min_row=4, max_row=7, values_only=True)
         ]
-        return {
+        result = {
             "schemaName": "cat-model-results",
             "schemaVersion": CAT_MODEL_RESULTS_SCHEMA_VERSION,
             "submissionId": submission_id,
@@ -499,6 +542,10 @@ def normalize_cat_model_results(
             "layerLossCost": layer_loss_cost,
             "confidence": 1.0,
         }
+        from readable_primaries import enrich_cat
+
+        enrich_cat(result, workbook)
+        return result
     finally:
         workbook.close()
 

@@ -1,0 +1,648 @@
+{
+  "title": "AgentConfig",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "AgentConfig"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    },
+    "agentName": {
+      "type": "string"
+    },
+    "autonomyLevel": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "agentName",
+    "autonomyLevel"
+  ],
+  "unevaluatedProperties": false,
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ExposureReconstructionAgentConfig"
+    },
+    {
+      "$ref": "#/$defs/TechnicalPricingAgentConfig"
+    },
+    {
+      "$ref": "#/$defs/TermsDraftingAgentConfig"
+    },
+    {
+      "$ref": "#/$defs/ModelGovernanceAgentConfig"
+    }
+  ],
+  "$defs": {
+    "ExposureReconstructionAgentConfigThresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposureDeltaPct": {
+          "type": "number"
+        },
+        "cellMaterialityMinTiv": {
+          "type": "integer"
+        },
+        "brokerVsBoundTolerancePct": {
+          "type": "number"
+        },
+        "modelVsScheduleTivTolerancePct": {
+          "type": "number"
+        },
+        "modelledLossDeltaPct": {
+          "type": "number"
+        },
+        "lossDevelopmentDeltaPct": {
+          "type": "number"
+        },
+        "layerStructureChange": {
+          "type": "string"
+        },
+        "keyAccountDeltaPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "keyAccountShareOfTivMax": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "exposureDeltaPct",
+        "cellMaterialityMinTiv",
+        "brokerVsBoundTolerancePct",
+        "modelVsScheduleTivTolerancePct",
+        "modelledLossDeltaPct",
+        "lossDevelopmentDeltaPct",
+        "layerStructureChange"
+      ]
+    },
+    "ExposureReconstructionAgentConfigBaseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "type": "string"
+        },
+        "secondary": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "primary",
+        "secondary",
+        "rule"
+      ]
+    },
+    "ExposureReconstructionAgentConfigIndexing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lossIndexFactor2026to2027": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "lossIndexFactor2026to2027"
+      ]
+    },
+    "ExposureReconstructionAgentConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "AgentConfig"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.3.0",
+            "1.4.0",
+            "1.5.0"
+          ]
+        },
+        "agentName": {
+          "const": "exposure-reconstruction"
+        },
+        "autonomyLevel": {
+          "const": "L3"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/ExposureReconstructionAgentConfigThresholds"
+        },
+        "levelsCompared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "baseline": {
+          "$ref": "#/$defs/ExposureReconstructionAgentConfigBaseline"
+        },
+        "indexing": {
+          "$ref": "#/$defs/ExposureReconstructionAgentConfigIndexing"
+        },
+        "allowedActions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mustEscalate": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "neverDo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changeLog": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "schemaVersion",
+        "agentName",
+        "autonomyLevel",
+        "thresholds",
+        "levelsCompared",
+        "baseline",
+        "indexing",
+        "allowedActions",
+        "mustEscalate",
+        "neverDo"
+      ]
+    },
+    "TechnicalPricingAgentConfigEngineTolerance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "money": {
+          "type": "integer"
+        },
+        "ratio": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "money",
+        "ratio"
+      ]
+    },
+    "TechnicalPricingAgentConfigEngine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "deterministic": {
+          "type": "boolean"
+        },
+        "tolerance": {
+          "$ref": "#/$defs/TechnicalPricingAgentConfigEngineTolerance"
+        },
+        "changeLog": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "deterministic",
+        "tolerance"
+      ]
+    },
+    "TechnicalPricingAgentConfigLlm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "type": "string"
+        },
+        "deployment": {
+          "type": "string"
+        },
+        "promptVersion": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "use",
+        "deployment",
+        "promptVersion",
+        "rules"
+      ]
+    },
+    "TechnicalPricingAgentConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "AgentConfig"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.3.0",
+            "1.4.0",
+            "1.5.0"
+          ]
+        },
+        "agentName": {
+          "const": "technical-pricing"
+        },
+        "autonomyLevel": {
+          "const": "L2"
+        },
+        "neverDo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "autonomyMeaning": {
+          "type": "string"
+        },
+        "engine": {
+          "$ref": "#/$defs/TechnicalPricingAgentConfigEngine"
+        },
+        "llm": {
+          "$ref": "#/$defs/TechnicalPricingAgentConfigLlm"
+        },
+        "preconditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mustFlag": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "schemaVersion",
+        "agentName",
+        "autonomyLevel",
+        "autonomyMeaning",
+        "engine",
+        "llm",
+        "preconditions",
+        "mustFlag",
+        "neverDo"
+      ]
+    },
+    "TermsDraftingAgentConfigLlm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "type": "string"
+        },
+        "deployment": {
+          "type": "string"
+        },
+        "promptVersion": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "use",
+        "deployment",
+        "promptVersion",
+        "rules"
+      ]
+    },
+    "TermsDraftingAgentConfigDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "trackedChanges": {
+          "type": "boolean"
+        },
+        "comments": {
+          "type": "boolean"
+        },
+        "commentAuthor": {
+          "type": "string"
+        },
+        "watermark": {
+          "type": "string"
+        },
+        "appendix": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "trackedChanges",
+        "comments",
+        "commentAuthor",
+        "watermark",
+        "appendix"
+      ]
+    },
+    "TermsDraftingAgentConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "AgentConfig"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.3.0",
+            "1.4.0",
+            "1.5.0"
+          ]
+        },
+        "agentName": {
+          "const": "terms-drafting"
+        },
+        "autonomyLevel": {
+          "const": "L3"
+        },
+        "autonomyMeaning": {
+          "type": "string"
+        },
+        "llm": {
+          "$ref": "#/$defs/TermsDraftingAgentConfigLlm"
+        },
+        "preconditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "document": {
+          "$ref": "#/$defs/TermsDraftingAgentConfigDocument"
+        },
+        "releaseGate": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "schemaVersion",
+        "agentName",
+        "autonomyLevel",
+        "autonomyMeaning",
+        "llm",
+        "preconditions",
+        "document",
+        "releaseGate"
+      ]
+    },
+    "ModelGovernanceAgentConfigMode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stream": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scheduled": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "stream",
+        "scheduled"
+      ]
+    },
+    "ModelGovernanceAgentConfigLlm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "const": "governance_record_summary_only"
+        },
+        "deployment": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "use",
+        "deployment",
+        "rules"
+      ]
+    },
+    "ModelGovernanceAgentConfigPortfolioMonitoringItemVariant1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "enum": [
+            "underwriter_override_rate",
+            "agreed_below_technical_rate",
+            "low_confidence_rate"
+          ]
+        },
+        "alertAbove": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "metric",
+        "alertAbove"
+      ]
+    },
+    "ModelGovernanceAgentConfigPortfolioMonitoringItemVariant2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "const": "ict_incidents_per_week"
+        },
+        "alertAbove": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "metric",
+        "alertAbove"
+      ]
+    },
+    "ModelGovernanceAgentConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "AgentConfig"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.3.0",
+            "1.4.0",
+            "1.5.0"
+          ]
+        },
+        "agentName": {
+          "const": "model-governance"
+        },
+        "autonomyLevel": {
+          "const": "L4"
+        },
+        "autonomyMeaning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "$ref": "#/$defs/ModelGovernanceAgentConfigMode"
+        },
+        "llm": {
+          "$ref": "#/$defs/ModelGovernanceAgentConfigLlm"
+        },
+        "portfolioMonitoring": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ModelGovernanceAgentConfigPortfolioMonitoringItemVariant1"
+              },
+              {
+                "$ref": "#/$defs/ModelGovernanceAgentConfigPortfolioMonitoringItemVariant2"
+              }
+            ]
+          }
+        },
+        "neverDo": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "schemaVersion",
+        "agentName",
+        "autonomyLevel",
+        "autonomyMeaning",
+        "mode",
+        "llm",
+        "portfolioMonitoring",
+        "neverDo"
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.5.0/agent-config.schema.json",
+  "description": "Atlas AgentConfig v1.5.0; additive AGRAVIS metadata and strict domain validation."
+}
