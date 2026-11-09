@@ -13,16 +13,17 @@ import {
 import type { DemoUser, TreatySubmission } from "../domain";
 import { pricingService } from "./pricingService";
 import type {
+  BiAdjustmentReview,
   PricingLayer,
   PricingLayerAction,
   PricedTechnicalPricingResult,
   TechnicalPricingResult,
 } from "./types";
 
-function money(value: number) {
+function money(value: number, currency = "EUR") {
   return new Intl.NumberFormat("en-GB", {
     style: "currency",
-    currency: "EUR",
+    currency,
     notation: "compact",
     maximumFractionDigits: 2,
   }).format(value);
@@ -113,6 +114,47 @@ export function TechnicalPricingView({
   const [reason, setReason] = useState("");
   const [editedRol, setEditedRol] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [biReview, setBiReview] = useState<BiAdjustmentReview | null>(null);
+  const [biComment, setBiComment] = useState("");
+  const [biConfirmed, setBiConfirmed] = useState(false);
+  const [rerunRequestId, setRerunRequestId] = useState<string | null>(null);
+
+  const reviewBiAdjustment = async () => {
+    if (!result) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      setBiReview(await pricingService.getBiAdjustment(result.resultId));
+      setBiComment("");
+      setBiConfirmed(false);
+    } catch (reviewError) {
+      setError(reviewError instanceof Error ? reviewError.message : "The BI adjustment could not be loaded.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const approveBiAdjustment = async () => {
+    if (!biReview || !biComment.trim() || !biConfirmed || submitting) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const queued = await pricingService.approveBiAdjustment(biReview.sourceResultId, {
+        sourceRequestHash: biReview.sourceRequestHash,
+        modelHash: biReview.modelHash,
+        method: biReview.method,
+        confirmAdditional: biConfirmed,
+        comment: biComment.trim(),
+      });
+      setRerunRequestId(queued.requestId);
+      setBiReview(null);
+      setResult(null);
+    } catch (approvalError) {
+      setError(approvalError instanceof Error ? approvalError.message : "The BI approval could not be saved.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,8 +174,8 @@ export function TechnicalPricingView({
 
   useEffect(() => {
     if (loading || error || result) return;
-    const timer = window.setTimeout(() => void load(), 3000);
-    return () => window.clearTimeout(timer);
+    const timer = window.setInterval(() => void load(), 3000);
+    return () => window.clearInterval(timer);
   }, [loading, error, result, load]);
 
   const decisions = useMemo(
@@ -182,7 +224,7 @@ export function TechnicalPricingView({
           <h1>Technical pricing</h1>
           <p>Deterministic recommendations from approved assumptions. Every layer requires an authenticated underwriter action.</p>
         </div>
-        <button className="button secondary" onClick={() => void load()} disabled={loading}>
+        <button className="button secondary" onClick={() => void load()} disabled={loading || submitting || Boolean(biReview)}>
           <RefreshCcw size={15} /> Refresh
         </button>
       </div>
@@ -198,8 +240,10 @@ export function TechnicalPricingView({
       {!loading && !result && (
         <section className="panel reconstruction-empty">
           <Gauge />
-          <h2>No pricing result yet</h2>
-          <p>Technical Pricing has not persisted a result for this treaty.</p>
+          <h2>{rerunRequestId ? "Repricing with approved BI adjustment…" : "No pricing result yet"}</h2>
+          <p>{rerunRequestId
+            ? "Approval saved. Waiting for the pricing engine; this screen updates automatically."
+            : "Technical Pricing has not persisted a result for this treaty."}</p>
         </section>
       )}
       {result && result.status !== "PRICED" && (
@@ -207,7 +251,54 @@ export function TechnicalPricingView({
           <AlertTriangle />
           <h2>{result.status === "ERROR" ? "Pricing failed" : "Pricing blocked"}</h2>
           <p>{result.blockedReasons.join(" · ")}</p>
+          {result.status === "BLOCKED_PRECONDITION" &&
+            result.blockedReasons.some((message) => message.includes("Vendor B excluded business interruption")) && (
+              <button
+                type="button" className="button primary"
+                disabled={submitting}
+                onClick={() => void reviewBiAdjustment()}
+              >
+                Review BI adjustment
+              </button>
+            )}
         </section>
+      )}
+      {biReview && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="modal resolution-modal bi-adjustment-modal" role="dialog" aria-modal="true" aria-labelledby="bi-adjustment-title">
+            <span className="eyebrow">Explicit underwriter approval required</span>
+            <h2 id="bi-adjustment-title">Review Vendor B BI adjustment</h2>
+            <p>Values come from the exact live model used by this pricing request.</p>
+            <dl className="bi-adjustment-values">
+              <div><dt>Modelled TIV</dt><dd>{money(biReview.modelledTiv, biReview.currency)}</dd></div>
+              <div><dt>Excluded business interruption</dt><dd>{money(biReview.biTivExcluded, biReview.currency)}</dd></div>
+              <div><dt>Existing dropped-location adjustment</dt><dd>{money(biReview.droppedLocationTiv, biReview.currency)} · ×{biReview.tivFactor.toFixed(6)}</dd></div>
+              <div><dt>Additional BI multiplier</dt><dd>×{biReview.biFactor.toFixed(6)}</dd></div>
+              <div><dt>Combined TIV and BI multiplier</dt><dd>×{biReview.combinedFactor.toFixed(6)}</dd></div>
+            </dl>
+            <p>This treatment applies a pro rata BI gross-up in addition to the existing adjustments. It does not calculate or remove overlaps. If the exposures overlap, do not approve; correct the source inputs instead.</p>
+            <label>
+              Approval rationale
+              <textarea value={biComment} maxLength={4000} disabled={submitting} onChange={(event) => setBiComment(event.target.value)} />
+            </label>
+            <label className="bi-adjustment-confirm">
+              <input type="checkbox" checked={biConfirmed} disabled={submitting} onChange={(event) => setBiConfirmed(event.target.checked)} />
+              I confirm the excluded BI is additional to the dropped-location adjustment and approve applying both multiplicatively.
+            </label>
+            <p className="resolution-note">Your identity, rationale and exact model inputs are recorded in a new immutable pricing request. Existing results remain unchanged. This does not approve any layer or release terms.</p>
+            {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
+            <div className="button-row resolution-actions">
+              <button className="button secondary" disabled={submitting} onClick={() => setBiReview(null)}>Cancel</button>
+              <button
+                className="button primary"
+                disabled={submitting || !biComment.trim() || !biConfirmed || !["usr-underwriter", "usr-manager"].includes(user.id)}
+                onClick={() => void approveBiAdjustment()}
+              >
+                {submitting ? "Saving approval…" : "Approve and rerun pricing"}
+              </button>
+            </div>
+          </section>
+        </div>
       )}
       {result?.status === "PRICED" && (
         <>

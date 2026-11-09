@@ -71,6 +71,22 @@ remain available. Each finding retains its own immutable decision and audit
 record. If an update fails partway through, successful decisions remain saved
 and unchecked; the dialog retains only remaining findings for retry. Querying
 the broker applies the comment but keeps findings open.
+
+In Step 3, a Vendor B business-interruption coverage block exposes
+**Review BI adjustment**. The dialog reads the exact live model and existing
+TIV adjustment, displaying excluded BI, both multipliers and their combined
+effect. A named underwriter or manager must enter a rationale and explicitly
+confirm that the excluded BI is additional to the dropped-location adjustment
+before **Approve and rerun pricing** is enabled. The current treatment applies
+both gross-ups multiplicatively; it does not infer or remove overlap. If the
+exposures overlap, correct the source inputs instead of approving this treatment.
+Approval is bound to the reviewed model/request hashes and recorded in a new
+immutable Cosmos pricing request and governance audit event. Original results
+remain intact. The UI polls the queued rerun automatically; retries reuse the
+approved request after queue failures. Stale/conflicting approvals and governance
+holds stop explicitly. Approval does not accept layer recommendations or release
+terms; those later reviews still apply.
+
 Pending screens refresh automatically; blocked data/schema prerequisites are
 shown as errors. Governance loads approved references from Cosmos and does not
 replay the demo event stream. `GET /api/health/data` checks Cosmos connectivity

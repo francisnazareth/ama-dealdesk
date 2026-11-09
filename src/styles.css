@@ -481,6 +481,11 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .resolution-modal textarea { min-height: 100px; resize: vertical; }
 .resolution-note { color: #7d8999 !important; }
 .resolution-actions { justify-content: flex-end; flex-wrap: wrap; }
+.bi-adjustment-values { display: grid; gap: 8px; margin: 14px 0; font-size: 11px; }
+.bi-adjustment-values > div { display: flex; justify-content: space-between; gap: 16px; }
+.bi-adjustment-values dd { margin: 0; text-align: right; font-weight: 600; }
+.bi-adjustment-modal .bi-adjustment-confirm { display: flex; align-items: flex-start; font-weight: 500; line-height: 1.5; }
+.bi-adjustment-confirm input { flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--accent); }
 .pricing-summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 16px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card-bg); box-shadow: var(--shadow); }
 .pricing-summary-strip > div { display: grid; gap: 5px; padding: 16px 18px; border-right: 1px solid var(--border); }
 .pricing-summary-strip > div:last-child { border-right: 0; }

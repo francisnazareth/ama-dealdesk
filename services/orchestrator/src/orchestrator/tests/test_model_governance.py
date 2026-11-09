@@ -45,6 +45,30 @@ def _policy_ids(governor: Governor) -> set[str]:
     return {finding["policyId"] for finding in governor.findings}
 
 
+@pytest.mark.parametrize(
+    ("user_id", "reason", "valid"),
+    [
+        ("uw.anna.keller", "Separate BI exposure verified.", True),
+        ("unknown", "Separate BI exposure verified.", False),
+        ("mrm.lukas.huber", "Separate BI exposure verified.", False),
+        ("uw.anna.keller", "", False),
+    ],
+)
+def test_bi_adjustment_requires_named_underwriter_and_rationale(
+    user_id: str, reason: str, valid: bool,
+) -> None:
+    governor = Governor(_register(), _policies())
+    governor.process({
+        "eventId": "bi-approval-test", "seq": 1,
+        "timestamp": "2026-11-09T19:00:00Z",
+        "treatyId": "TR-2027-RMV-001", "correlationId": "bi-test",
+        "type": "PricingBiAdjustmentApproved",
+        "actor": {"type": "user", "userId": user_id}, "agent": None,
+        "payload": {"reason": reason, "requiredRole": "Underwriter"},
+    })
+    assert ("GOV-007" not in _policy_ids(governor)) is valid
+
+
 def test_golden_replay_exactly_matches_reference_result() -> None:
     expected = load_json(SEED / "99_expected_governance_result.json")
     governor = replay_seed(SEED)

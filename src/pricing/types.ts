@@ -168,3 +168,28 @@ export type UnpricedTechnicalPricingResult = Pick<
 export type TechnicalPricingResult =
   | PricedTechnicalPricingResult
   | UnpricedTechnicalPricingResult;
+
+export interface BiAdjustmentReview {
+  sourceResultId: string;
+  sourceRequestId: string;
+  sourceRequestHash: string;
+  modelId: string;
+  modelHash: string;
+  currency: string;
+  modelledTiv: number;
+  biTivExcluded: number;
+  scheduleTiv: number;
+  droppedLocationTiv: number;
+  biFactor: number;
+  tivFactor: number;
+  combinedFactor: number;
+  method: "PRO_RATA_ADDITIONAL";
+}
+
+export interface BiAdjustmentApproval {
+  sourceRequestHash: string;
+  modelHash: string;
+  method: "PRO_RATA_ADDITIONAL";
+  confirmAdditional: boolean;
+  comment: string;
+}

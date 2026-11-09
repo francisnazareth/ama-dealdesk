@@ -57,6 +57,12 @@ import {
   scheduleDailyPortfolioMonitoring,
 } from "./governance-workflow.mjs";
 import { getCosmosWorkflow, stageEnvelope, WorkflowReferenceError } from "./cosmos-workflow.mjs";
+import {
+  BiAdjustmentError,
+  biAdjustmentRequestId,
+  biAdjustmentReview,
+  saveBiAdjustmentRequest,
+} from "./pricing-bi-adjustment.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -2757,6 +2763,24 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
     }
   }
   if (!result) throw new ApiError(404, "No technical pricing result was found.");
+  if (result.status === "BLOCKED_PRECONDITION" &&
+      process.env.DATA_PROVIDER === "cosmos" && results) {
+    const workflow = await getCosmosWorkflow();
+    const programme = await workflow.programme({ treatyId: result.treatyId });
+    const rerun = await workflow.document(
+      programme, biAdjustmentRequestId(result.resultId), "TechnicalPricingRequest", true,
+    );
+    if (rerun) {
+      const completed = await findTechnicalPricingResult(results, rerun.requestId);
+      if (completed) {
+        result = completed;
+      } else {
+        await dispatchBiPricingRequest(results, rerun);
+        sendJson(response, 202, { status: "QUEUED", requestId: rerun.requestId });
+        return;
+      }
+    }
+  }
   validateContract("technical-pricing-result", result);
   await ensureGovernedResult({
     treatyId: result.treatyId,
@@ -2784,6 +2808,73 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
     reference: result.resultId,
   });
   sendJson(response, 200, result);
+}
+
+async function dispatchBiPricingRequest(results, pricingRequest) {
+  await assertGovernanceCanProceed(pricingRequest.treatyId);
+  const blobName = `technical-pricing/${pricingRequest.treatyId}/${pricingRequest.requestId}.json`;
+  try {
+    await uploadJson(results, blobName, pricingRequest, { conditions: { ifNoneMatch: "*" } });
+  } catch (error) {
+    if (error.statusCode !== 409 && error.statusCode !== 412) throw error;
+    const stored = await downloadJson(results, blobName);
+    if (hashCanonicalJson(stored) !== hashCanonicalJson(pricingRequest)) {
+      throw new ApiError(409, "The immutable approved pricing request differs from its stored artifact.");
+    }
+  }
+  const approval = pricingRequest.escalationResolutions.at(-1);
+  await ensureGovernedResult({
+    treatyId: pricingRequest.treatyId,
+    correlationId: pricingRequest.correlationId,
+    eventId: `bi-approved-${pricingRequest.requestId}`,
+    type: "PricingBiAdjustmentApproved",
+    actor: governanceActor({ userId: approval.resolvedBy }),
+    payload: {
+      underwriterAction: approval.underwriterAction,
+      reason: approval.note,
+      approvedAt: approval.resolvedAt,
+      requiredRole: "Underwriter",
+      adjustment: pricingRequest.adjustmentsFromExposureReconstruction.vendorBBiGrossUp,
+    },
+    document: pricingRequest,
+    reference: pricingRequest.requestId,
+  });
+  await publishLiveStage(pricingRequest, "technical-pricing", blobName);
+}
+
+async function handlePricingBiAdjustment(request, response, resultId) {
+  const actor = parseActor(request);
+  if (process.env.DATA_PROVIDER !== "cosmos" || !process.env.STORAGE_BLOB_ENDPOINT) {
+    throw new ApiError(409, "BI adjustment review requires the live Cosmos pricing workflow.");
+  }
+  const results = getBackend().results;
+  const result = await findTechnicalPricingResult(results, resultId);
+  if (!result || result.resultId !== resultId) throw new ApiError(404, "The pricing result was not found.");
+  const sourceRequest = await findTechnicalPricingRequest(results, result.requestId);
+  if (!sourceRequest) throw new ApiError(409, "The source pricing request is missing.");
+  const latest = await findTechnicalPricingResult(results, sourceRequest.submissionId);
+  if (!latest || latest.resultId !== resultId) {
+    throw new ApiError(409, "This pricing result is no longer current. Refresh pricing.");
+  }
+  const workflow = await getCosmosWorkflow();
+  const programme = await workflow.programme({ treatyId: result.treatyId });
+  const model = await workflow.document(programme, sourceRequest.catModelResultsRef, "CatModelResults");
+  const context = { result, sourceRequest, model };
+  if (request.method === "GET") {
+    sendJson(response, 200, biAdjustmentReview(context));
+    return;
+  }
+  await assertGovernanceCanProceed(result.treatyId);
+  const approved = await saveBiAdjustmentRequest(
+    workflow, programme, context, await readJsonBody(request), actor,
+  );
+  await dispatchBiPricingRequest(results, approved);
+  publishSubmissionEvent(sourceRequest.submissionId, {
+    stage: "technical_pricing", status: "active",
+    message: "BI adjustment approved; technical pricing rerun queued.",
+    requestId: approved.requestId,
+  });
+  sendJson(response, 202, { status: "QUEUED", requestId: approved.requestId });
 }
 
 async function handlePricingLayerDecision(
@@ -3533,6 +3624,11 @@ export async function handleSubmissionApi(request, response, pathname) {
       await handleGetTechnicalPricingResult(request, response, match[1]);
       return true;
     }
+    match = /^\/api\/technical-pricing\/([^/]+)\/bi-adjustment$/.exec(pathname);
+    if (["GET", "POST"].includes(request.method) && match) {
+      await handlePricingBiAdjustment(request, response, match[1]);
+      return true;
+    }
     match =
       /^\/api\/technical-pricing\/([^/]+)\/layers\/([^/]+)\/decision$/.exec(
         pathname,
@@ -3618,9 +3714,9 @@ export async function handleSubmissionApi(request, response, pathname) {
     return false;
   } catch (error) {
     const status = error instanceof ApiError ? error.status
-      : error instanceof WorkflowReferenceError ? error.statusCode : 500;
+      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof WorkflowReferenceError
+      error instanceof ApiError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

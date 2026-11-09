@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   GovernanceEngine,
+  createAuditEvent,
   loadAuditEvents,
   replayGovernance,
 } from "./governance-workflow.mjs";
@@ -20,6 +21,25 @@ async function fixture() {
 }
 
 describe("model governance workflow", () => {
+  it("governs BI adjustments as attributed human underwriting decisions with a mandatory rationale", async () => {
+    const { register, policies } = await fixture();
+    const approved = createAuditEvent({
+      treatyId: "TR-2027-RMV-001", correlationId: "bi-approval-test",
+      timestamp: "2026-11-09T19:00:00Z", type: "PricingBiAdjustmentApproved",
+      actor: { type: "user", userId: "uw.anna.keller" },
+      payload: { reason: "Additional BI treatment supported by evidence.", requiredRole: "Underwriter" },
+    });
+    expect(new GovernanceEngine(register, policies).process(approved)).toEqual([]);
+    for (const invalid of [
+      { ...approved, actor: { type: "user", userId: "unknown" } },
+      { ...approved, actor: { type: "user", userId: "mrm.lukas.huber" } },
+      { ...approved, payload: { ...approved.payload, reason: "" } },
+    ]) {
+      expect(new GovernanceEngine(register, policies).process(invalid)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ policyId: "GOV-007", severity: "RED" })]),
+      );
+    }
+  });
   it("matches the golden replay exactly", async () => {
     const { register, policies, events, expected } = await fixture();
     const engine = await replayGovernance(events, register, policies);

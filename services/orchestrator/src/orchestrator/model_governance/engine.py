@@ -243,6 +243,7 @@ class Governor:
         if event["type"] in (
             "LayerDecisionRecorded",
             "ExposureEscalationResolved",
+            "PricingBiAdjustmentApproved",
             "TermsEscalationResolved",
         ):
             user = self.users.get(actor.get("userId"))

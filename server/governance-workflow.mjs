@@ -259,7 +259,7 @@ export class GovernanceEngine {
       );
     }
     if (
-      ["LayerDecisionRecorded", "ExposureEscalationResolved", "TermsEscalationResolved"].includes(
+      ["LayerDecisionRecorded", "ExposureEscalationResolved", "TermsEscalationResolved", "PricingBiAdjustmentApproved"].includes(
         event.type,
       )
     ) {

@@ -1,5 +1,7 @@
 import { SESSION_STORAGE_KEY } from "../auth";
 import type {
+  BiAdjustmentApproval,
+  BiAdjustmentReview,
   PricingLayerAction,
   TechnicalPricingResult,
 } from "./types";
@@ -27,8 +29,29 @@ export const pricingService = {
       `/api/technical-pricing/${encodeURIComponent(referenceId)}`,
       { headers: headers() },
     );
+    if (response.status === 202) return null;
     if (response.status === 404) return null;
     return responseJson<TechnicalPricingResult>(response);
+  },
+
+  async getBiAdjustment(resultId: string): Promise<BiAdjustmentReview> {
+    const response = await fetch(
+      `/api/technical-pricing/${encodeURIComponent(resultId)}/bi-adjustment`,
+      { headers: headers() },
+    );
+    return responseJson<BiAdjustmentReview>(response);
+  },
+
+  async approveBiAdjustment(resultId: string, approval: BiAdjustmentApproval): Promise<{ requestId: string }> {
+    const response = await fetch(
+      `/api/technical-pricing/${encodeURIComponent(resultId)}/bi-adjustment`,
+      {
+        method: "POST",
+        headers: { ...headers(), "Content-Type": "application/json" },
+        body: JSON.stringify(approval),
+      },
+    );
+    return responseJson<{ requestId: string }>(response);
   },
 
   async decideLayer(

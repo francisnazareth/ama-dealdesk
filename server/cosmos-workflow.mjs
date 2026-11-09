@@ -70,7 +70,7 @@ export class CosmosWorkflow {
     return exactlyOne(matches, `${docType} reference configuration for ${context.treatyId}`);
   }
 
-  async document(context, id, docType) {
+  async document(context, id, docType, optional = false) {
     const matches = [];
     for (const partitionKey of new Set([context.treatyLineageId, context.treatyId])) {
       try {
@@ -83,6 +83,7 @@ export class CosmosWorkflow {
       }
     }
     if (matches.length) return exactlyOne(matches, `${docType} runtime document ${id}`);
+    if (optional) return null;
     throw new WorkflowReferenceError(`Missing live ${docType} ${id}; current submission inputs cannot be replaced by reference seeds.`);
   }
 
