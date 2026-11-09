@@ -43,14 +43,16 @@ function statusIcon(status: ActivityStatus, file = false) {
   return file ? <FileText aria-hidden="true" /> : <LoaderCircle className="spin" aria-hidden="true" />;
 }
 
-function formatDateTime(value: string | Date) {
+function formatDateTime(value: string | Date, includeDate = true) {
   const date = value instanceof Date ? value : new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
   const hour = date.getHours();
   const displayHour = hour % 12 || 12;
   const period = hour >= 12 ? "PM" : "AM";
+  const time = `${displayHour}.${String(date.getMinutes()).padStart(2, "0")}`;
+  if (!includeDate) return `${time} ${period}`;
   const month = date.toLocaleString("en-GB", { month: "short" });
-  return `${date.getDate()}-${month}-${date.getFullYear()} ${displayHour}.${String(date.getMinutes()).padStart(2, "0")}${period}`;
+  return `${date.getDate()}-${month}-${date.getFullYear()} ${time}${period}`;
 }
 
 function fileStepLabel(activity: SubmissionActivityEvent) {
@@ -60,7 +62,7 @@ function fileStepLabel(activity: SubmissionActivityEvent) {
     case "extracting_contents":
       return activity.extractionMethod === "spreadsheet_cached_values"
         ? "Reading spreadsheet"
-        : "Understanding Document";
+        : "Understanding document";
     case "contents_extracted":
       return activity.message ?? "Content extraction complete";
     case "analysing":
@@ -139,7 +141,7 @@ export function SubmissionActivity({
         sortedEvents.find((event) => event.fileName)?.fileName ?? "Document",
       status,
       currentStage: latestEvent ? fileStepLabel(latestEvent) : "Queued",
-      timestamp: latestEvent ? formatDateTime(latestEvent.timestamp) : "",
+      timestamp: latestEvent ? formatDateTime(latestEvent.timestamp, false) : "",
       completedChecks,
       steps: visibleSteps.map((event, index) => {
         const status: ActivityStatus =
@@ -307,7 +309,7 @@ export function SubmissionActivity({
                 .map((event) => (
                   <div key={event.id}>
                     <span>{event.message}</span>
-                    <time>{formatDateTime(event.timestamp)}</time>
+                    <time>{formatDateTime(event.timestamp, false)}</time>
                   </div>
                 ))}
             </div>

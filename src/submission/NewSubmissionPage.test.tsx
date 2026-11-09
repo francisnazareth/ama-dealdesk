@@ -360,7 +360,7 @@ describe("NewSubmissionPage", () => {
         id: "activity-3",
         type: "submission.activity",
         submissionId: "SUB-test",
-        timestamp: new Date().toISOString(),
+        timestamp: new Date(2026, 10, 9, 22, 10).toISOString(),
         stage: "extracting_contents",
         status: "active",
         fileId: "slip-file",
@@ -372,8 +372,12 @@ describe("NewSubmissionPage", () => {
     expect(container.textContent).toContain("Processing 1 document…");
     expect(container.textContent).toContain("Sample Broker Slip.docx");
     expect(container.textContent).toContain(
-      "Understanding Document",
+      "Understanding document",
     );
+    expect(container.textContent).not.toContain("Understanding Document");
+    expect(
+      container.querySelector(".activity-document-toggle time")?.textContent,
+    ).toBe("10.10 PM");
     expect(container.textContent).not.toContain("Extracting ZIP bundle...");
     expect(
       container.querySelector('[aria-label="Upload the whole broker bundle"]'),
@@ -390,6 +394,9 @@ describe("NewSubmissionPage", () => {
         ?.click();
     });
     expect(container.textContent).toContain("Extracting ZIP bundle...");
+    container.querySelectorAll(".activity-technical-details time").forEach((time) => {
+      expect(time.textContent).toMatch(/^\d{1,2}\.\d{2} (AM|PM)$/);
+    });
 
     await act(async () => {
       emitEvent({
