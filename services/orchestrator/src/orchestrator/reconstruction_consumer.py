@@ -346,6 +346,13 @@ class ReconstructionConsumer:
         ) as error:
             self._logger.warning("Cosmos %s blocked: %s", agent, error)
             state.update(state="blocked", reason=str(error), executionComplete=False)
+        except Exception as error:
+            state.update(
+                state="failed", reason=f"{agent} execution failed: {type(error).__name__}: {error}",
+                executionComplete=False,
+            )
+            self._persist_cosmos_state(state_blob, state_name, state)
+            raise
         self._persist_cosmos_state(state_blob, state_name, state)
         return state
 

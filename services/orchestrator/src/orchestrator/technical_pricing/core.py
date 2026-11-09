@@ -6,6 +6,19 @@ from collections.abc import Mapping
 from typing import Any
 
 
+def canonical_peril(label: str) -> str:
+    value = label.strip().casefold()
+    return "flood" if value == "river and flash flood" else value
+
+
+def vendor_b_models_flood(cat_model: Mapping[str, Any]) -> bool:
+    return any(
+        run["vendor"] == "Vendor B"
+        and any(canonical_peril(peril) == "flood" for peril in run["perilsModelled"])
+        for run in cat_model["runs"]
+    )
+
+
 def chain_ladder_ldfs(
     triangle: list[dict[str, Any]], ages: list[int]
 ) -> tuple[list[float], list[float]]:
@@ -87,12 +100,17 @@ def calculate_price(
         )
 
     aal = cat_model["aalByPeril"]
-    vendor_a = {row["peril"]: row["vendorA"] for row in aal}
-    vendor_b = {row["peril"]: row["vendorB"] for row in aal}
+    vendor_a = {canonical_peril(row["peril"]): row["vendorA"] for row in aal}
+    vendor_b = {canonical_peril(row["peril"]): row["vendorB"] for row in aal}
     total_b = sum(vendor_b.values())
     factor_a = factor_b = 1.0
     adjustment_factors = []
-    if adjustments["vendorBFloodReplacement"]["apply"]:
+    if adjustments["vendorBFloodReplacement"]["apply"] and vendor_b_models_flood(cat_model):
+        adjustment_factors.append({
+            "id": "ADJ-FLOOD-B", "vendor": "Vendor B", "factor": 1.0,
+            "basis": "Flood replacement not applied: the verified Vendor B run explicitly models flood.",
+        })
+    elif adjustments["vendorBFloodReplacement"]["apply"]:
         new_b = (
             total_b
             - vendor_b["flood"]

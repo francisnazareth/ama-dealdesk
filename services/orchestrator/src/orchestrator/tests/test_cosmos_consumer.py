@@ -397,6 +397,27 @@ def test_stages_run_real_engines_and_persist_immutable_outputs_and_ui_pointers(
     assert len(calls) == 2  # request identity is verified even for terminal replay
 
 
+def test_unexpected_stage_failure_is_persisted_and_still_propagates(monkeypatch, tmp_path):
+    sources = source_documents()
+    runtime = [
+        deepcopy(row["document"]) for row in sources
+        if row["document"].get("treatyId") == "TR-2027-RMV-001"
+    ]
+    instance, _, downloads, _ = consumer(monkeypatch, FakeCosmos(sources + runtime), tmp_path)
+    request = stage_request("technical-pricing")
+    envelope = install_stage(downloads, "technical-pricing", request)
+    def fail(*args, **kwargs):
+        raise KeyError("flood")
+    monkeypatch.setattr(worker.TechnicalPricingEngine, "price", fail)
+    with pytest.raises(KeyError, match="flood"):
+        instance._process(envelope)
+    path = f"orchestration/{request['submissionId']}/{envelope['messageId']}.json"
+    state = json.loads(instance._output.data[path])
+    assert state["state"] == "failed"
+    assert "KeyError" in state["reason"] and "flood" in state["reason"]
+    assert not state["executionComplete"]
+
+
 def test_missing_stage_reference_is_retriable_block_and_transport_propagates(
     monkeypatch, tmp_path,
 ):

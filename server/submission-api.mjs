@@ -333,6 +333,12 @@ async function publishLiveStage(stageRequest, nextAgent, blobName) {
     sessionId: stageRequest.submissionId,
     subject: event.messageType,
   });
+  const state = await tryDownloadJson(
+    results, `orchestration/${stageRequest.submissionId}/${event.messageId}.json`,
+  );
+  if (state?.state === "failed") {
+    throw new ApiError(503, state.reason ?? "The workflow worker failed. Refresh to retry the saved request.");
+  }
 }
 
 export async function assertNoBlockedWorkflow(results, submissionId, messageId) {

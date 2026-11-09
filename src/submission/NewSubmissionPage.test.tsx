@@ -591,6 +591,63 @@ describe("NewSubmissionPage", () => {
     await act(async () => root.unmount());
   });
 
+  it("persists displayed treaty fields before confirming rather than racing the autosave timer", async () => {
+    const submissionId = "SUB-CONFIRM";
+    const intakeResult = {
+      schemaName: "intake-result" as const, schemaVersion: "1.0.0" as const,
+      intakeResultId: "INTAKE-CONFIRM", submissionId, version: 1,
+      status: "INTAKE_COMPLETE" as const, statusReasons: [],
+      createdAt: "2026-11-09T20:00:00Z", treatyDetailsConfirmed: false,
+      overallConfidence: 1, sha256: "a".repeat(64),
+    };
+    const details = {
+      cedent: "Saved Mutual", broker: "Saved Broker", umr: "B9999SAVED001",
+      lineOfBusiness: "Property Cat" as const, inceptionDate: "2027-01-01",
+      quoteDeadline: "2026-12-01", assignedUnderwriter: "Maya Chen",
+    };
+    const patchSubmission = vi.fn(async () => undefined);
+    const confirmTreatyDetails = vi.fn(async () => {
+      expect(patchSubmission).toHaveBeenCalledWith(submissionId, details, false, {});
+      return {
+        intakeResult: { ...intakeResult, treatyDetailsConfirmed: true },
+        detailsConfirmed: {
+          by: "Maya Chen", at: "2026-11-09T20:00:01Z",
+          fieldsAiFilled: [], fieldsEdited: [],
+        },
+      };
+    });
+    const service: SubmissionService = {
+      ...createTestSubmissionService(), patchSubmission, confirmTreatyDetails,
+      async getDraft() {
+        return {
+          submissionId, status: "draft", treatyDetails: details, fileCount: 0,
+          createdAt: "2026-11-09T20:00:00Z", updatedAt: "2026-11-09T20:00:00Z",
+          files: [], intakeResult,
+        };
+      },
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<NewSubmissionPage currentUser={demoUsers[0]}
+        submissionId={submissionId} onCancel={vi.fn()} onDirtyChange={vi.fn()}
+        onSubmitted={vi.fn()} service={service} />);
+    });
+    await waitFor(() => {
+      expect(container.querySelector<HTMLInputElement>("#treaty-umr")?.value).toBe(details.umr);
+    });
+    expect(patchSubmission).not.toHaveBeenCalled();
+    const confirm = [...container.querySelectorAll("button")]
+      .find(button => button.textContent === "Confirm details");
+    expect(confirm?.disabled).toBe(false);
+    await act(async () => { confirm!.click(); });
+    await waitFor(() => { expect(confirmTreatyDetails).toHaveBeenCalledOnce(); });
+    expect(patchSubmission).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+  });
+
   it("starts underwriting from a reopened confirmed draft without rewriting it", async () => {
     const intakeResult = {
       schemaName: "intake-result" as const,

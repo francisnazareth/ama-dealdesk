@@ -950,6 +950,7 @@ export function useSubmissionUpload({
   const confirmTreatyDetails = useCallback(async () => {
     if (!service.confirmTreatyDetails) return;
     const submissionId = await ensureSubmission();
+    window.clearTimeout(patchTimerRef.current);
     setConfirming(true);
     setErrors((current) => {
       const next = { ...current };
@@ -957,6 +958,7 @@ export function useSubmissionUpload({
       return next;
     });
     try {
+      await service.patchSubmission(submissionId, details, false, fieldExtractions);
       const response = await service.confirmTreatyDetails(
         submissionId,
         user.name,
@@ -975,7 +977,7 @@ export function useSubmissionUpload({
     } finally {
       setConfirming(false);
     }
-  }, [ensureSubmission, recordAudit, service, user.name]);
+  }, [details, ensureSubmission, fieldExtractions, recordAudit, service, user.name]);
 
   const filesByType = useMemo(
     () =>

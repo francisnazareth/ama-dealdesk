@@ -96,6 +96,15 @@ findings remain in history. Changed content, conflicting hashes, missing or
 ambiguous producers and unrelated holds remain blocked. Persisted governance
 snapshots are loaded before status and approval checks, including after restart.
 
+Pricing recognizes source label `River and flash flood` as flood, independent of
+case, in both peril coverage and AAL. A stale flood-replacement flag cannot add a
+replacement when Vendor B already models flood: the result explicitly records a
+factor of 1 and its reason. The approved BI and dropped-location adjustments
+remain independent. Unexpected worker failures are persisted and surfaced to the
+screen instead of being presented indefinitely as queued work. Treaty-detail
+confirmation also saves the displayed values before confirming, rather than
+racing the delayed autosave.
+
 Pending screens refresh automatically; blocked data/schema prerequisites are
 shown as errors. Governance loads approved references from Cosmos and does not
 replay the demo event stream. `GET /api/health/data` checks Cosmos connectivity

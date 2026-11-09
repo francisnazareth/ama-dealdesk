@@ -139,7 +139,8 @@ export class CosmosWorkflow {
     }
     request.adjustmentsFromExposureReconstruction = {
       vendorBFloodReplacement: {
-        apply: !vendorB.perilsModelled.includes("flood"),
+        apply: !vendorB.perilsModelled.some((peril) =>
+          ["flood", "river and flash flood"].includes(peril.trim().toLowerCase())),
         reason: "Derived from the submitted model's peril coverage and approved pricing assumptions.",
       },
       vendorBTivGrossUp: {

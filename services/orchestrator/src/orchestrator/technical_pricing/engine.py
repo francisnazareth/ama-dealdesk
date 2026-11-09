@@ -10,7 +10,7 @@ from typing import Any
 
 from exposure_reconstruction.repository import TreatyDataRepository
 
-from .core import calculate_price, calculate_rate_change
+from .core import calculate_price, calculate_rate_change, canonical_peril, vendor_b_models_flood
 from .narrative import NarrativeAdapter, build_narrative
 
 
@@ -62,6 +62,15 @@ def validate_preconditions(
         failures.append("Model versions are not approved")
     if not cat_model.get("runs"):
         failures.append("Cat model has no approved model runs")
+    perils = [canonical_peril(row["peril"]) for row in cat_model.get("aalByPeril", [])]
+    if len(set(perils)) != len(perils):
+        failures.append("Cat model AAL has duplicate peril labels after case normalization.")
+    if (request["adjustmentsFromExposureReconstruction"]["vendorBFloodReplacement"]["apply"]
+            and not vendor_b_models_flood(cat_model)):
+        if "flood" not in perils:
+            failures.append("Vendor B flood replacement requires an explicit flood AAL row.")
+        if sum(row["vendorB"] for row in cat_model.get("aalByPeril", [])) <= 0:
+            failures.append("Vendor B flood replacement requires positive total Vendor B AAL.")
     vendor_b = next((run for run in cat_model.get("runs", []) if run["vendor"] == "Vendor B"), None)
     if vendor_b and vendor_b.get("businessInterruptionModelled") is False and vendor_b.get("biTivExcluded", 0) > 0:
         adjustment = request.get("adjustmentsFromExposureReconstruction", {}).get("vendorBBiGrossUp")

@@ -57,6 +57,51 @@ def test_agravis_pricing_preserves_bi_adjustments_and_minimum_rol():
     )
 
 
+def test_peril_label_case_does_not_change_agravis_pricing():
+    directory = ROOT / "sample-documents" / "agravis" / "agravis-seed-data"
+    def read(name):
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+    request = read("50_technical_pricing_request.json")
+    request["adjustmentsFromExposureReconstruction"]["vendorBFloodReplacement"]["apply"] = True
+    assumptions = read("51_pricing_assumptions.json")
+    model = read("22_current_2027_cat_model_results_from_intake.json")
+    terms = read("21_current_2027_treaty_terms_from_slip.json")
+    loss = read("23_current_2027_loss_history_from_intake.json")
+    expected = calculate_price(request, terms, model, loss, assumptions)
+    for row in model["aalByPeril"]:
+        row["peril"] = " River and flash flood " if row["peril"] == "flood" else f" {row['peril'].title()} "
+    for run in model["runs"]:
+        run["perilsModelled"] = [
+            "river and flash flood" if peril == "flood" else peril.title()
+            for peril in run["perilsModelled"]
+        ]
+    validate_preconditions(request, assumptions, model)
+    actual = calculate_price(request, terms, model, loss, assumptions)
+    assert actual == expected
+    assert next(row for row in actual["adjustmentFactors"] if row["id"] == "ADJ-FLOOD-B")["factor"] == 1
+
+
+@pytest.mark.parametrize("failure", ["missing_flood", "duplicate_peril", "zero_total"])
+def test_flood_replacement_invalid_aal_is_an_explicit_precondition(failure):
+    directory = ROOT / "sample-documents" / "agravis" / "agravis-seed-data"
+    request = json.loads((directory / "50_technical_pricing_request.json").read_text())
+    request["adjustmentsFromExposureReconstruction"]["vendorBFloodReplacement"]["apply"] = True
+    assumptions = json.loads((directory / "51_pricing_assumptions.json").read_text())
+    model = json.loads((directory / "22_current_2027_cat_model_results_from_intake.json").read_text())
+    for run in model["runs"]:
+        if run["vendor"] == "Vendor B":
+            run["perilsModelled"] = [peril for peril in run["perilsModelled"] if peril != "flood"]
+    if failure == "missing_flood":
+        model["aalByPeril"] = [row for row in model["aalByPeril"] if row["peril"] != "flood"]
+    elif failure == "duplicate_peril":
+        model["aalByPeril"].append({**model["aalByPeril"][0], "peril": model["aalByPeril"][0]["peril"].upper()})
+    else:
+        for row in model["aalByPeril"]:
+            row["vendorB"] = 0
+    with pytest.raises(PricingPreconditionError, match="AAL|peril"):
+        validate_preconditions(request, assumptions, model)
+
+
 @pytest.fixture
 def repository(tmp_path: Path) -> JsonFileTreatyDataRepository:
     return JsonFileTreatyDataRepository(

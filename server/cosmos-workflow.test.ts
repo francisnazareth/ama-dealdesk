@@ -121,6 +121,8 @@ describe("Cosmos live workflow", () => {
     const context = await workflow.programme({ umr: "B9999MRB2701234" });
     const example = JSON.parse(await readFile(join("contracts", "examples", "v1.1.0", "exposure-reconstruction-result.json"), "utf8"));
     const currentModel = structuredClone(await workflow.source(context, "catmodel-TR-2027-RMV-001-intake-v1", "CatModelResults"));
+    currentModel.runs.find((run: { vendor: string }) => run.vendor === "Vendor B")
+      .perilsModelled.push(" River and flash flood ");
     const currentLoss = structuredClone(await workflow.source(context, "losshistory-TR-2027-RMV-001-intake-v1", "LossHistory"));
     currentLoss.events = currentLoss.events.filter((event: { accidentYear: number }) => event.accidentYear !== 2020);
     runtime.set(`${context.treatyLineageId}/${currentModel.id}`, currentModel);
@@ -142,6 +144,7 @@ describe("Cosmos live workflow", () => {
       },
     };
     const request = await workflow.pricingRequest(result);
+    expect(request.adjustmentsFromExposureReconstruction.vendorBFloodReplacement.apply).toBe(false);
     expect(request.partitionKey).toBe(context.treatyLineageId);
     expect(request.adjustmentsFromExposureReconstruction.vendorBTivGrossUp.modelledTiv).toBe(431800000000);
     const config = await workflow.source(context, "config-exposure-reconstruction", "AgentConfig");

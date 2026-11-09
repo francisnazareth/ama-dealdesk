@@ -228,4 +228,18 @@ describe("BI approval HTTP and queued rerun", () => {
     expect((await call("POST", "/api/technical-pricing/blocked-result/bi-adjustment", input)).status).toBe(409);
     expect(cloud.send).not.toHaveBeenCalled();
   });
+
+  it("reports persisted worker failures instead of showing an endless queued rerun", async () => {
+    const input = await approvalInput();
+    const approved = await call("POST", "/api/technical-pricing/blocked-result/bi-adjustment", input);
+    const envelope = JSON.parse(cloud.send.mock.calls[0][0].body.toString("utf8"));
+    cloud.blobs.set(`orchestration/${source.submissionId}/${envelope.messageId}.json`, {
+      state: "failed", reason: "technical-pricing execution failed: KeyError: flood",
+    });
+    const response = await call("GET", `/api/technical-pricing/${source.submissionId}`);
+    expect(response.status).toBe(503);
+    expect(response.data.error).toContain("KeyError: flood");
+    expect(runtime.has(String(approved.data.requestId))).toBe(true);
+    expect(cloud.send).toHaveBeenCalledTimes(2);
+  });
 });
