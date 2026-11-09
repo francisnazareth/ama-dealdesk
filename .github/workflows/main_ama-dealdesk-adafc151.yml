@@ -63,7 +63,7 @@ jobs:
           DATA_RUNS_DIR="${RUNNER_TEMP}/exposure-reconstruction-runs" \
           uv run python -m exposure_reconstruction.cli \
             err-TR-2027-RMV-001-v1 > /dev/null
-          test -f "${RUNNER_TEMP}/exposure-reconstruction-runs/reconstruction-TR-2027-RMV-001-intake-v3.json"
+          test -f "${RUNNER_TEMP}/exposure-reconstruction-runs/reconstruction-SUB-20261105-9F1C7DCC-intake-v3.json"
           DATA_PROVIDER=json \
           uv run python -m technical_pricing.cli price \
             --request tpr-TR-2027-RMV-001-v1 \
