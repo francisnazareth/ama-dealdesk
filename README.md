@@ -61,6 +61,16 @@ history. Current inputs must come from SHA-256-verified intake artifacts.
 
 Pricing and Terms are queued to the deterministic Python engines after the
 required human review, rather than materialized from expected-output fixtures.
+In Step 2, use the left-hand checkboxes to select open findings, then choose
+**Review selected**, enter one comment, and **Approve selected**. The same
+comment and decision apply to every selected finding, even across rules.
+**Select all open findings** includes all severities, not just the current
+filter; the selection count identifies any hidden selected items. Already
+reviewed and informational findings cannot be selected. Individual row reviews
+remain available. Each finding retains its own immutable decision and audit
+record. If an update fails partway through, successful decisions remain saved
+and unchecked; the dialog retains only remaining findings for retry. Querying
+the broker applies the comment but keeps findings open.
 Pending screens refresh automatically; blocked data/schema prerequisites are
 shown as errors. Governance loads approved references from Cosmos and does not
 replay the demo event stream. `GET /api/health/data` checks Cosmos connectivity

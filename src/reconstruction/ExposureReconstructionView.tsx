@@ -125,6 +125,7 @@ export function ExposureReconstructionView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
+  const [checkedFindingIds, setCheckedFindingIds] = useState<Set<string>>(new Set());
   const [selectedFindings, setSelectedFindings] = useState<ReconstructionFinding[]>([]);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -182,16 +183,30 @@ export function ExposureReconstructionView({
         finding.escalate &&
         (finding.status === "OPEN" || finding.status === "QUERY_BROKER"),
     ) ?? [];
-  const reviewGroups = Object.values(
-    openEscalations.reduce<Record<string, ReconstructionFinding[]>>(
-      (groups, finding) => {
-        (groups[finding.rule] ??= []).push(finding);
-        return groups;
-      },
-      {},
-    ),
-  ).sort((left, right) => left[0].rule.localeCompare(right[0].rule));
+  const checkedFindings = openEscalations.filter((finding) =>
+    checkedFindingIds.has(finding.findingId),
+  );
+  const allChecked = openEscalations.length > 0 &&
+    checkedFindings.length === openEscalations.length;
+  const hiddenCheckedCount = checkedFindings.filter(
+    (finding) => filter !== "all" && finding.severity !== filter,
+  ).length;
   const currency = result?.summary.currency ?? treaty.currency;
+
+  const toggleFinding = (findingId: string) => {
+    setCheckedFindingIds((current) => {
+      const next = new Set(current);
+      if (next.has(findingId)) next.delete(findingId);
+      else next.add(findingId);
+      return next;
+    });
+  };
+
+  const openReview = (selection: ReconstructionFinding[]) => {
+    setSelectedFindings(selection);
+    setComment("");
+    setError("");
+  };
 
   const resolve = async (action: EscalationResolutionAction) => {
     if (!result || selectedFindings.length === 0 || !comment.trim()) return;
@@ -208,6 +223,11 @@ export function ExposureReconstructionView({
           comment.trim(),
         );
         resolvedCount += 1;
+        setCheckedFindingIds((current) => {
+          const next = new Set(current);
+          next.delete(finding.findingId);
+          return next;
+        });
         setResult(updated);
         resultUpdatedRef.current?.(updated);
       }
@@ -305,17 +325,12 @@ export function ExposureReconstructionView({
                     {result.summary.escalationCount} escalations reviewed. Resolve the{" "}
                     {openEscalations.length} remaining{" "}
                     {openEscalations.length === 1 ? "finding" : "findings"} marked OPEN
-                    to unlock Technical Pricing. Query broker keeps a finding open.
+                    to unlock Technical Pricing. Check the findings you want to
+                    review, then apply one comment and decision to all selected items.
+                    Query broker keeps a finding open.
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => setSelectedFindings([openEscalations[0]])}
-              >
-                Review next finding <ArrowRight size={15} />
-              </button>
             </section>
           )}
 
@@ -330,27 +345,52 @@ export function ExposureReconstructionView({
                 ))}
               </div>
             </div>
-            {reviewGroups.some((group) => group.length > 1) && (
-              <div className="finding-group-actions" aria-label="Review findings by rule group">
-                <span>Review groups</span>
-                {reviewGroups
-                  .filter((group) => group.length > 1)
-                  .map((group) => (
-                    <button
-                      type="button"
-                      className="button secondary compact"
-                      key={group[0].rule}
-                      onClick={() => setSelectedFindings(group)}
-                    >
-                      {group[0].rule} · {group.length} open
-                    </button>
-                  ))}
+            {openEscalations.length > 0 && (
+              <div className="finding-selection-actions" aria-label="Review selected findings">
+                <label className="finding-select">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all open findings"
+                    checked={allChecked}
+                    ref={(input) => {
+                      if (input) input.indeterminate = checkedFindings.length > 0 && !allChecked;
+                    }}
+                    onChange={() => setCheckedFindingIds(
+                      allChecked ? new Set() : new Set(openEscalations.map((finding) => finding.findingId)),
+                    )}
+                    disabled={submitting}
+                  />
+                  Select all open findings
+                </label>
+                <span aria-live="polite">
+                  {checkedFindings.length} of {openEscalations.length} selected
+                  {hiddenCheckedCount > 0 && ` · ${hiddenCheckedCount} hidden by severity filter`}
+                </span>
+                <button
+                  type="button"
+                  className="button primary compact"
+                  disabled={checkedFindings.length === 0 || submitting}
+                  onClick={() => openReview(checkedFindings)}
+                >
+                  Review selected ({checkedFindings.length}) <ArrowRight size={15} />
+                </button>
               </div>
             )}
             <div className="findings-table">
-              <div className="finding-row finding-head"><span>Severity</span><span>Rule / finding</span><span>Comparison</span><span>Delta</span><span>Status</span><span /></div>
+              <div className="finding-row finding-head"><span>Select</span><span>Severity</span><span>Rule / finding</span><span>Comparison</span><span>Delta</span><span>Status</span><span /></div>
               {findings.map((finding) => (
                 <div className={`finding-row severity-${finding.severity}`} key={finding.findingId}>
+                  <span className="finding-select">
+                    {finding.escalate && (finding.status === "OPEN" || finding.status === "QUERY_BROKER") && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${finding.rule} · ${finding.title} · ${finding.dimension ?? finding.level}`}
+                        checked={checkedFindingIds.has(finding.findingId)}
+                        onChange={() => toggleFinding(finding.findingId)}
+                        disabled={submitting}
+                      />
+                    )}
+                  </span>
                   <span><i className={`severity-dot ${finding.severity}`} /> {finding.severity}</span>
                   <span><strong>{finding.rule} · {finding.title}</strong><small>{finding.detail}</small></span>
                   <span>{findingValue(finding.baseline, finding.currency)} → {findingValue(finding.current, finding.currency)}</span>
@@ -359,7 +399,7 @@ export function ExposureReconstructionView({
                   <span>
                     <button className="source-button" onClick={onOpenTimeline}><History size={14} /> Audit</button>
                     {finding.escalate && (finding.status === "OPEN" || finding.status === "QUERY_BROKER") && (
-                      <button className="button secondary compact" onClick={() => setSelectedFindings([finding])}>Review</button>
+                      <button className="button secondary compact" onClick={() => openReview([finding])}>Review</button>
                     )}
                   </span>
                 </div>
@@ -410,14 +450,14 @@ export function ExposureReconstructionView({
         <div className="modal-backdrop" role="presentation">
           <section className="modal resolution-modal" role="dialog" aria-modal="true" aria-labelledby="resolution-title">
             <span className="eyebrow">
-              {selectedFindings[0].rule} · {selectedFindings.length === 1
-                ? selectedFindings[0].severity
-                : `${selectedFindings.length} open findings`}
+              {selectedFindings.length === 1
+                ? `${selectedFindings[0].rule} · ${selectedFindings[0].severity}`
+                : `${selectedFindings.length} selected open findings`}
             </span>
             <h2 id="resolution-title">
               {selectedFindings.length === 1
                 ? selectedFindings[0].title
-                : `Review ${selectedFindings[0].rule} findings as a group`}
+                : `Review ${selectedFindings.length} selected findings`}
             </h2>
             {selectedFindings.length === 1 ? (
               <p>{selectedFindings[0].detail}</p>
@@ -433,11 +473,11 @@ export function ExposureReconstructionView({
             )}
             <label>
               Review comment
-              <textarea value={comment} onChange={(event) => setComment(event.target.value)} placeholder={`Record ${user.name}'s evidence and rationale…`} />
+              <textarea value={comment} onChange={(event) => setComment(event.target.value)} disabled={submitting} placeholder={`Record ${user.name}'s evidence and rationale…`} />
             </label>
             <p className="resolution-note">
               A comment is mandatory. {selectedFindings.length > 1
-                ? "The same decision and comment will be recorded separately against every finding in this group. "
+                ? "The same decision and comment will be recorded separately against every selected finding. "
                 : ""}
               The original findings and source evidence remain immutable in the audit trail.
             </p>
@@ -446,10 +486,10 @@ export function ExposureReconstructionView({
               <button className="button secondary" onClick={() => setSelectedFindings([])} disabled={submitting}>Cancel</button>
               <button className="button secondary" onClick={() => void resolve("QUERY_BROKER")} disabled={!comment.trim() || submitting}>Query broker</button>
               <button className="button secondary" onClick={() => void resolve("OVERRIDDEN")} disabled={!comment.trim() || submitting}>
-                {selectedFindings.length > 1 ? "Override group" : "Override"}
+                {selectedFindings.length > 1 ? "Override selected" : "Override"}
               </button>
               <button className="button primary" onClick={() => void resolve("ACCEPTED")} disabled={!comment.trim() || submitting}>
-                {selectedFindings.length > 1 ? "Accept group" : "Accept with comment"}
+                {selectedFindings.length > 1 ? "Approve selected" : "Approve finding"}
               </button>
             </div>
           </section>
