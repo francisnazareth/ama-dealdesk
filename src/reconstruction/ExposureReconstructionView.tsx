@@ -125,7 +125,7 @@ export function ExposureReconstructionView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
-  const [selectedFinding, setSelectedFinding] = useState<ReconstructionFinding | null>(null);
+  const [selectedFindings, setSelectedFindings] = useState<ReconstructionFinding[]>([]);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const requestInFlight = useRef(false);
@@ -176,31 +176,59 @@ export function ExposureReconstructionView({
     [filter, result],
   );
   const brokerComparisons = result?.findings.filter((finding) => finding.rule === "R1") ?? [];
+  const openEscalations =
+    result?.findings.filter(
+      (finding) =>
+        finding.escalate &&
+        (finding.status === "OPEN" || finding.status === "QUERY_BROKER"),
+    ) ?? [];
+  const reviewGroups = Object.values(
+    openEscalations.reduce<Record<string, ReconstructionFinding[]>>(
+      (groups, finding) => {
+        (groups[finding.rule] ??= []).push(finding);
+        return groups;
+      },
+      {},
+    ),
+  ).sort((left, right) => left[0].rule.localeCompare(right[0].rule));
   const currency = result?.summary.currency ?? treaty.currency;
 
   const resolve = async (action: EscalationResolutionAction) => {
-    if (!result || !selectedFinding || !comment.trim()) return;
+    if (!result || selectedFindings.length === 0 || !comment.trim()) return;
     setSubmitting(true);
     setError("");
+    let updated = result;
+    let resolvedCount = 0;
     try {
-      const updated = await reconstructionService.resolveFinding(
-        result.resultId,
-        selectedFinding.findingId,
-        action,
-        comment.trim(),
-      );
-      setResult(updated);
-      resultUpdatedRef.current?.(updated);
-      setSelectedFinding(null);
+      for (const finding of selectedFindings) {
+        updated = await reconstructionService.resolveFinding(
+          updated.resultId,
+          finding.findingId,
+          action,
+          comment.trim(),
+        );
+        resolvedCount += 1;
+        setResult(updated);
+        resultUpdatedRef.current?.(updated);
+      }
+      setSelectedFindings([]);
       setComment("");
       if (updated.status === "READY_FOR_PRICING") {
         onReadyForPricing?.();
       }
     } catch (resolutionError) {
+      setSelectedFindings((current) => current.slice(resolvedCount));
       setError(
-        resolutionError instanceof Error
-          ? resolutionError.message
-          : "The escalation could not be updated.",
+        [
+          resolvedCount > 0
+            ? `${resolvedCount} of ${selectedFindings.length} findings were updated.`
+            : "",
+          resolutionError instanceof Error
+            ? resolutionError.message
+            : "The escalation could not be updated.",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     } finally {
       setSubmitting(false);
@@ -266,6 +294,31 @@ export function ExposureReconstructionView({
             <div><Bot /><span>Open escalations</span><strong>{result.summary.openEscalationCount} / {result.summary.escalationCount}</strong></div>
           </div>
 
+          {result.status === "AWAITING_UNDERWRITER_REVIEW" && openEscalations.length > 0 && (
+            <section className="reconstruction-review-gate" aria-labelledby="review-gate-title">
+              <div>
+                <ShieldAlert aria-hidden="true" />
+                <div>
+                  <h2 id="review-gate-title">Review required before Step 3</h2>
+                  <p>
+                    {result.summary.escalationCount - openEscalations.length} of{" "}
+                    {result.summary.escalationCount} escalations reviewed. Resolve the{" "}
+                    {openEscalations.length} remaining{" "}
+                    {openEscalations.length === 1 ? "finding" : "findings"} marked OPEN
+                    to unlock Technical Pricing. Query broker keeps a finding open.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => setSelectedFindings([openEscalations[0]])}
+              >
+                Review next finding <ArrowRight size={15} />
+              </button>
+            </section>
+          )}
+
           <section className="panel reconstruction-findings">
             <div className="panel-heading">
               <div><span className="eyebrow">{result.summary.findingCount} checks</span><h2>Findings & escalations</h2></div>
@@ -277,6 +330,23 @@ export function ExposureReconstructionView({
                 ))}
               </div>
             </div>
+            {reviewGroups.some((group) => group.length > 1) && (
+              <div className="finding-group-actions" aria-label="Review findings by rule group">
+                <span>Review groups</span>
+                {reviewGroups
+                  .filter((group) => group.length > 1)
+                  .map((group) => (
+                    <button
+                      type="button"
+                      className="button secondary compact"
+                      key={group[0].rule}
+                      onClick={() => setSelectedFindings(group)}
+                    >
+                      {group[0].rule} · {group.length} open
+                    </button>
+                  ))}
+              </div>
+            )}
             <div className="findings-table">
               <div className="finding-row finding-head"><span>Severity</span><span>Rule / finding</span><span>Comparison</span><span>Delta</span><span>Status</span><span /></div>
               {findings.map((finding) => (
@@ -289,7 +359,7 @@ export function ExposureReconstructionView({
                   <span>
                     <button className="source-button" onClick={onOpenTimeline}><History size={14} /> Audit</button>
                     {finding.escalate && (finding.status === "OPEN" || finding.status === "QUERY_BROKER") && (
-                      <button className="button secondary compact" onClick={() => setSelectedFinding(finding)}>Review</button>
+                      <button className="button secondary compact" onClick={() => setSelectedFindings([finding])}>Review</button>
                     )}
                   </span>
                 </div>
@@ -336,22 +406,51 @@ export function ExposureReconstructionView({
         </>
       )}
 
-      {selectedFinding && (
+      {selectedFindings.length > 0 && (
         <div className="modal-backdrop" role="presentation">
           <section className="modal resolution-modal" role="dialog" aria-modal="true" aria-labelledby="resolution-title">
-            <span className="eyebrow">{selectedFinding.rule} · {selectedFinding.severity}</span>
-            <h2 id="resolution-title">{selectedFinding.title}</h2>
-            <p>{selectedFinding.detail}</p>
+            <span className="eyebrow">
+              {selectedFindings[0].rule} · {selectedFindings.length === 1
+                ? selectedFindings[0].severity
+                : `${selectedFindings.length} open findings`}
+            </span>
+            <h2 id="resolution-title">
+              {selectedFindings.length === 1
+                ? selectedFindings[0].title
+                : `Review ${selectedFindings[0].rule} findings as a group`}
+            </h2>
+            {selectedFindings.length === 1 ? (
+              <p>{selectedFindings[0].detail}</p>
+            ) : (
+              <div className="resolution-group-list">
+                {selectedFindings.map((finding) => (
+                  <div key={finding.findingId}>
+                    <strong>{finding.title}</strong>
+                    <span>{finding.dimension ?? finding.level} · {formatDelta(finding.deltaPct)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <label>
               Review comment
               <textarea value={comment} onChange={(event) => setComment(event.target.value)} placeholder={`Record ${user.name}'s evidence and rationale…`} />
             </label>
-            <p className="resolution-note">A comment is mandatory. The original finding and source evidence remain immutable in the audit trail.</p>
+            <p className="resolution-note">
+              A comment is mandatory. {selectedFindings.length > 1
+                ? "The same decision and comment will be recorded separately against every finding in this group. "
+                : ""}
+              The original findings and source evidence remain immutable in the audit trail.
+            </p>
+            {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
             <div className="button-row resolution-actions">
-              <button className="button secondary" onClick={() => setSelectedFinding(null)} disabled={submitting}>Cancel</button>
+              <button className="button secondary" onClick={() => setSelectedFindings([])} disabled={submitting}>Cancel</button>
               <button className="button secondary" onClick={() => void resolve("QUERY_BROKER")} disabled={!comment.trim() || submitting}>Query broker</button>
-              <button className="button secondary" onClick={() => void resolve("OVERRIDDEN")} disabled={!comment.trim() || submitting}>Override</button>
-              <button className="button primary" onClick={() => void resolve("ACCEPTED")} disabled={!comment.trim() || submitting}>Accept with comment</button>
+              <button className="button secondary" onClick={() => void resolve("OVERRIDDEN")} disabled={!comment.trim() || submitting}>
+                {selectedFindings.length > 1 ? "Override group" : "Override"}
+              </button>
+              <button className="button primary" onClick={() => void resolve("ACCEPTED")} disabled={!comment.trim() || submitting}>
+                {selectedFindings.length > 1 ? "Accept group" : "Accept with comment"}
+              </button>
             </div>
           </section>
         </div>

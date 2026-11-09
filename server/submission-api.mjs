@@ -2720,6 +2720,10 @@ async function handlePricingLayerDecision(
     ? await findTechnicalPricingResult(results, resultId)
     : await findLocalDocument(resultId, "TechnicalPricingResult");
   if (!result) throw new ApiError(404, "The technical pricing result was not found.");
+  const sourcePricingRequest = useBlobStorage
+    ? await findTechnicalPricingRequest(results, result.requestId)
+    : await findLocalDocument(result.requestId, "TechnicalPricingRequest");
+  const submissionId = sourcePricingRequest?.submissionId;
   await assertGovernanceCanProceed(result.treatyId);
 
   let updated;
@@ -2740,18 +2744,15 @@ async function handlePricingLayerDecision(
       `tdr-${updated.treatyId}-v1`,
       "TermsDraftingRequest",
     );
-    const sourcePricingRequest = useBlobStorage
-      ? await findTechnicalPricingRequest(results, updated.requestId)
-      : await findLocalDocument(updated.requestId, "TechnicalPricingRequest");
     const termsTemplate = seedTermsTemplate
       ? {
           ...seedTermsTemplate,
           submissionId:
-            sourcePricingRequest?.submissionId ??
+            submissionId ??
             seedTermsTemplate.submissionId,
         }
       : {
-          submissionId: sourcePricingRequest?.submissionId,
+          submissionId,
         };
     const termsRequest = buildTermsDraftingRequest(
       updated,
@@ -2790,13 +2791,13 @@ async function handlePricingLayerDecision(
     });
     await Promise.all([
       persistPricingPointer(results, updated.treatyId, updated, resultBlobName),
-      persistPricingPointer(results, updated.submissionId, updated, resultBlobName),
+      persistPricingPointer(results, submissionId, updated, resultBlobName),
     ]);
   } else {
     await persistLocalReconstructionDocument(updated);
   }
-  if (updated.submissionId) {
-    publishSubmissionEvent(updated.submissionId, {
+  if (submissionId) {
+    publishSubmissionEvent(submissionId, {
       stage: complete ? "terms_drafting" : "technical_pricing_review",
       status: "complete",
       message: complete
@@ -2859,7 +2860,10 @@ async function persistTermsDraft(draft, results) {
 
 async function materializeJsonTermsRequest(termsRequest, results) {
   if (results) {
-    const existing = await findTermsDraft(results, termsRequest.treatyId);
+    const existing = await findTermsDraft(
+      results,
+      termsRequest.submissionId ?? termsRequest.requestId,
+    );
     if (existing) return existing;
   }
   const expected = await findLocalSeedDocument(

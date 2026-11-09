@@ -99,7 +99,8 @@ export function buildTechnicalPricingRequest(
   if (result.summary.openEscalationCount !== 0) {
     throw new TypeError("All exposure reconstruction escalations must be resolved first.");
   }
-  const requestId = `pricing-${result.treatyId}-v${result.resultVersion}`;
+  const requestScope = result.submissionId ?? result.treatyId;
+  const requestId = `pricing-${requestScope}-v${result.resultVersion}`;
   const resolutionEvents = new Map(
     result.auditEvents
       .filter((event) => event.eventType === "escalation_resolved")

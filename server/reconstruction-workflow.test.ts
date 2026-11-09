@@ -112,6 +112,7 @@ describe("reconstruction escalation workflow", () => {
     expect(() => validateContract("technical-pricing-request", request)).not.toThrow();
     expect(request).toMatchObject({
       docType: "TechnicalPricingRequest",
+      requestId: "pricing-SUB-1-v2",
       treatyLineageId: "RMV-PROPCAT-XOL",
       treatyId: "TR-1",
       underwritingYear: 2027,

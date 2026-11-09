@@ -77,7 +77,7 @@ describe("technical pricing L2 workflow", () => {
     expect(() => validateContract("technical-pricing-result", priced)).not.toThrow();
     expect(priced).toMatchObject({
       status: "PRICED",
-      resultId: "pricing-result-TR-2027-RMV-001-v1",
+      resultId: "pricing-result-SUB-20261105-9F1C7DCC-v1",
       programme: {
         technicalPremium: 35692721,
         adequacyRatio: 0.9105,

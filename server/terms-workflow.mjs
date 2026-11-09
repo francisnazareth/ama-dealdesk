@@ -22,8 +22,11 @@ function contractContent(draft) {
 }
 
 function documentIdentity(draft) {
+  const documentScope = draft.id
+    .replace(/^td-/, "")
+    .replace(/-v\d+(?:-\d+)?$/, "");
   return {
-    documentId: `terms-doc-${draft.treatyId}-v${draft.draftVersion.replace(".", "-")}`,
+    documentId: `terms-doc-${documentScope}-v${draft.draftVersion.replace(".", "-")}`,
     documentHash: `sha256:${createHash("sha256")
       .update(JSON.stringify(contractContent(draft)))
       .digest("hex")}`,
@@ -107,7 +110,8 @@ export function materializeTermsDraft(
       ratio: layer.agreedToTechnicalRatio,
     }));
   const requestId = request.requestId;
-  const draftId = `td-${request.treatyId}-v1`;
+  const draftScope = request.submissionId ?? request.treatyId;
+  const draftId = `td-${draftScope}-v1`;
   const auditEvent = (eventType, details = {}) => ({
     eventId: `terms-${eventType}-${requestId}`,
     eventType,
@@ -212,7 +216,7 @@ export function materializeTermsDraft(
     auditEvents: [
       ...draft.auditEvents,
       auditEvent("TermsDocumentGenerated", {
-        documentId: `terms-doc-${request.treatyId}-v0-1`,
+        documentId: `terms-doc-${draftScope}-v0-1`,
         documentHash: documentIdentity(draft).documentHash,
       }),
     ],

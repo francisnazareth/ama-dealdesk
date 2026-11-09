@@ -38,7 +38,8 @@ export function materializeTechnicalPricingResult(
   ) {
     throw new TypeError("The pricing oracle does not match the requested treaty.");
   }
-  const resultId = `pricing-result-${request.treatyId}-v1`;
+  const resultScope = request.submissionId ?? request.treatyId;
+  const resultId = `pricing-result-${resultScope}-v1`;
   const assumptionsVersion = request.pricingAssumptionsRef.split("-v").at(-1);
   const auditEvent = (eventType, details = {}) => ({
     eventId: `pricing-${eventType}-${request.requestId}`,
@@ -237,8 +238,11 @@ export function buildTermsDraftingRequest(
       "Every pricing layer requires an agreed ROL before Terms Drafting.",
     );
   }
-  const requestId =
-    template.requestId ?? `tdr-${result.treatyId}-v${result.resultVersion}`;
+  const submissionId = template.submissionId ?? result.submissionId;
+  const requestScope = submissionId ?? result.treatyId;
+  const requestId = submissionId
+    ? `tdr-${requestScope}-v${result.resultVersion}`
+    : template.requestId ?? `tdr-${requestScope}-v${result.resultVersion}`;
   return {
     ...template,
     id: requestId,
@@ -249,7 +253,7 @@ export function buildTermsDraftingRequest(
     underwritingYear: template.underwritingYear ?? result.underwritingYear,
     schemaVersion: "1.0.0",
     requestId,
-    submissionId: template.submissionId ?? result.submissionId,
+    submissionId,
     technicalPricingResultId: result.resultId,
     correlationId: result.correlationId,
     createdAt,
