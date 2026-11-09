@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { Readable } from "node:stream";
 import {
   createSubmissionId,
   assertDraftAccess,
@@ -7,7 +8,9 @@ import {
   deleteSubmissionArtifacts,
   ensureDraftIntakeResult,
   extractZipToTemp,
+  loadTermsDraft,
   normalizeDocumentType,
+  persistTermsDraft,
   publishSubmissionEvent,
   safeFileName,
   assertSubmissionDeletionAllowed,
@@ -18,7 +21,107 @@ import {
   toSavedFile,
 } from "./submission-api.mjs";
 
+function jsonBlobContainer(initial: Record<string, unknown>) {
+  const blobs = new Map(Object.entries(initial));
+  const missing = () => Object.assign(new Error("Blob not found"), { statusCode: 404 });
+  return {
+    blobs,
+    container: {
+      getBlobClient(name: string) {
+        return {
+          async download() {
+            if (!blobs.has(name)) throw missing();
+            return {
+              readableStreamBody: Readable.from([
+                JSON.stringify(blobs.get(name)),
+              ]),
+            };
+          },
+        };
+      },
+      getBlockBlobClient(name: string) {
+        return {
+          async upload(body: string, _length: number, options?: {
+            conditions?: { ifNoneMatch?: string };
+          }) {
+            if (options?.conditions?.ifNoneMatch === "*" && blobs.has(name)) {
+              throw Object.assign(new Error("Blob already exists"), {
+                statusCode: 409,
+              });
+            }
+            blobs.set(name, JSON.parse(body));
+          },
+        };
+      },
+      async *listBlobsFlat({ prefix }: { prefix: string }) {
+        for (const name of blobs.keys()) {
+          if (name.startsWith(prefix)) yield { name };
+        }
+      },
+    },
+  };
+}
+
 describe("submission API helpers", () => {
+  it("recovers the latest terms draft when a submission pointer is stale", async () => {
+    const requestId = "terms-request-SUB-20261109-TEST0001";
+    const initial = {
+      id: "td-SUB-20261109-TEST0001-v1",
+      docType: "TermsDraft",
+      treatyId: "TR-2027-RMV-001",
+      requestId,
+      draftVersion: "0.1",
+    };
+    const latest = {
+      ...initial,
+      id: "td-SUB-20261109-TEST0001-v0-2",
+      draftVersion: "0.2",
+    };
+    const { container } = jsonBlobContainer({
+      "terms-drafting/SUB-20261109-TEST0001/latest.json": {
+        blobName: "terms-drafting/TR-2027-RMV-001/drafts/0-1-initial.json",
+      },
+      "terms-drafting/TR-2027-RMV-001/drafts/0-1-initial.json": initial,
+      "terms-drafting/TR-2027-RMV-001/drafts/0-2-latest.json": latest,
+    });
+
+    await expect(
+      loadTermsDraft("SUB-20261109-TEST0001", container),
+    ).resolves.toMatchObject({
+      id: latest.id,
+      draftVersion: "0.2",
+    });
+  });
+
+  it("advances the submission pointer when persisting a terms draft", async () => {
+    const requestId = "terms-request-SUB-20261109-TEST0001";
+    const draft = {
+      id: "td-SUB-20261109-TEST0001-v0-2",
+      docType: "TermsDraft",
+      treatyId: "TR-2027-RMV-001",
+      requestId,
+      draftVersion: "0.2",
+    };
+    const { blobs, container } = jsonBlobContainer({
+      [`terms-drafting/TR-2027-RMV-001/${requestId}.json`]: {
+        id: requestId,
+        requestId,
+        docType: "TermsDraftingRequest",
+        treatyId: "TR-2027-RMV-001",
+        submissionId: "SUB-20261109-TEST0001",
+      },
+    });
+
+    await persistTermsDraft(draft, container);
+
+    expect(
+      blobs.get("terms-drafting/SUB-20261109-TEST0001/latest.json"),
+    ).toMatchObject({
+      draftId: draft.id,
+      draftVersion: "0.2",
+    });
+  });
+
   it("creates storage-safe, human-readable submission IDs", () => {
     expect(createSubmissionId()).toMatch(/^SUB-\d{8}-[A-F0-9]{8}$/);
   });

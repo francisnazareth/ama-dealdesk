@@ -2363,7 +2363,7 @@ async function materializeJsonPricingRequest(
   return pricingResult;
 }
 
-async function findTermsDraft(results, referenceId) {
+export async function findTermsDraft(results, referenceId) {
   validateId(referenceId, "Terms draft reference");
   for (const pointerName of [
     `terms-drafting/${referenceId}/latest.json`,
@@ -2387,6 +2387,7 @@ async function findTermsDraft(results, referenceId) {
       candidate?.docType !== "TermsDraft" ||
       ![
         candidate.id,
+        candidate.requestId,
         candidate.treatyId,
         candidate.submissionId,
       ].includes(referenceId)
@@ -2834,17 +2835,27 @@ async function handlePricingLayerDecision(
   sendJson(response, 200, updated);
 }
 
-async function loadTermsDraft(referenceId, results) {
-  return results
-    ? findTermsDraft(results, referenceId)
-    : findLocalDocument(referenceId, "TermsDraft");
+export async function loadTermsDraft(referenceId, results) {
+  if (!results) return findLocalDocument(referenceId, "TermsDraft");
+  const draft = await findTermsDraft(results, referenceId);
+  if (
+    !draft ||
+    typeof draft.requestId !== "string" ||
+    draft.requestId === referenceId
+  ) {
+    return draft;
+  }
+  return (await findTermsDraft(results, draft.requestId)) ?? draft;
 }
 
-async function persistTermsDraft(draft, results) {
+export async function persistTermsDraft(draft, results, submissionId) {
   if (!results) {
     await persistLocalReconstructionDocument(draft);
     return;
   }
+  const resolvedSubmissionId =
+    submissionId ??
+    (await findTermsDraftingRequest(results, draft.requestId))?.submissionId;
   const blobName =
     `terms-drafting/${draft.treatyId}/drafts/` +
     `${draft.draftVersion.replace(".", "-")}-${draft.id}.json`;
@@ -2853,7 +2864,7 @@ async function persistTermsDraft(draft, results) {
   });
   await Promise.all([
     persistTermsPointer(results, draft.treatyId, draft, blobName),
-    persistTermsPointer(results, draft.submissionId, draft, blobName),
+    persistTermsPointer(results, resolvedSubmissionId, draft, blobName),
     persistTermsPointer(results, draft.id, draft, blobName),
   ]);
 }
@@ -2882,18 +2893,7 @@ async function materializeJsonTermsRequest(termsRequest, results) {
     hashCanonicalJson(termsRequest),
   );
   validateContract("terms-draft", draft);
-  await persistTermsDraft(draft, results);
-  if (results && termsRequest.submissionId) {
-    const blobName =
-      `terms-drafting/${draft.treatyId}/drafts/` +
-      `${draft.draftVersion.replace(".", "-")}-${draft.id}.json`;
-    await persistTermsPointer(
-      results,
-      termsRequest.submissionId,
-      draft,
-      blobName,
-    );
-  }
+  await persistTermsDraft(draft, results, termsRequest.submissionId);
   return draft;
 }
 

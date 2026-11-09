@@ -340,6 +340,7 @@ export function TermsDraftingView({
             {action === "APPROVE" && selected.rule === "rate_below_technical_authority" && !isSenior && (
               <p className="inline-error">Switch to the Underwriting Manager profile to approve this senior referral.</p>
             )}
+            {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
             <div className="modal-actions">
               <button className="button secondary" onClick={() => setSelected(null)}>Cancel</button>
               <button className="button primary" disabled={submitting || !reason.trim() || (action === "APPROVE" && selected.rule === "rate_below_technical_authority" && !isSenior)} onClick={() => void submitResolution()}>
