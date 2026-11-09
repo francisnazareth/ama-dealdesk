@@ -61,7 +61,9 @@ Point the app's seed loader at a folder. Check the reference engines with `pytho
   - North Rhine-Westphalia agribusiness +23.8%;
   - North Rhine-Westphalia agri-processing +27.6%.
 - **Key account Agravis:** TIV +22.8% and 9.3% share of programme TIV.
-  Largest site AGX-001 (EUR 640m property + EUR 180m business interruption) is in ZUERS 3 and geocoded to postcode centroid only.
+  Largest site AGX-001 (EUR 560m property + EUR 180m business interruption = EUR 740m) is in ZUERS 3 and geocoded to postcode centroid only.
+  The revised exposure dataset and reconstruction request use v2 IDs so earlier Cosmos references remain immutable.
+  The separate EUR 820m dropped-location exposure and EUR 1,450m model BI exclusion are unchanged.
 - **Models:**
   - Vendor B models 1.26% less TIV (1,950 dropped locations) and does not model business interruption (EUR 1,450m).
   - 1-in-100 OEP +13.1% and AAL +12.7% (hail-driven), against TIV growth of +6.9%.

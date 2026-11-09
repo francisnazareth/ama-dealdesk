@@ -1,5 +1,5 @@
 site_id,account,site_type,federal_state,region_code,city,postcode,latitude,longitude,geocode_quality,flood_zone_zuers,pd_tiv_eur_m,bi_tiv_eur_m,previous_geocode,note
-AGX-001,Agravis Raiffeisen AG,Grain and feed terminal,North Rhine-Westphalia,DE-NW,Neuss,41460,51.2148,6.6893,rooftop,ZUERS 4,640,180,"postcode centroid, ZUERS 3","Street-level geocode places the terminal on the Rhine quay in ZUERS 4, not ZUERS 3 as submitted"
+AGX-001,Agravis Raiffeisen AG,Grain and feed terminal,North Rhine-Westphalia,DE-NW,Neuss,41460,51.2148,6.6893,rooftop,ZUERS 4,560,180,"postcode centroid, ZUERS 3","Street-level geocode places the terminal on the Rhine quay in ZUERS 4, not ZUERS 3 as submitted"
 AGX-007,Agravis Raiffeisen AG,Feed mill (acquired Jul 2026),North Rhine-Westphalia,DE-NW,Emmerich am Rhein,46446,51.8362,6.2521,rooftop,ZUERS 2,150,45,"postcode centroid, ZUERS 2",Flood zone confirmed; see risk survey
 AGX-101,Agravis Raiffeisen AG,Seed and crop protection store,North Rhine-Westphalia,DE-NW,Muenster,48155,51.94539,7.60447,street,ZUERS 1,5.1,,not geocoded,New 2027 location
 AGX-102,Agravis Raiffeisen AG,Farm supply store,North Rhine-Westphalia,DE-NW,Coesfeld,48653,51.92122,7.16332,street,ZUERS 1,15.9,,not geocoded,New 2027 location

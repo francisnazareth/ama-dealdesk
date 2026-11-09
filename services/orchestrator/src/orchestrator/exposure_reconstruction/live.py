@@ -315,6 +315,15 @@ def supporting_evidence_record(artifact, *, treaty_id, treaty_lineage_id, scenar
 
 
 def _select_evidence(repository, handoff, artifacts, treaty):
+    def matches_programme(row):
+        return (
+            row.get("umr") == treaty["umr"] and row.get("treatyId") == treaty["treatyId"]
+            and row.get("underwritingYear") == treaty["underwritingYear"]
+            and row.get("treatyLineageId") == repository.treaty_lineage_id
+            and row.get("partitionKey") == repository.treaty_lineage_id
+            and row.get("scenarioId") == repository.scenario_id
+        )
+
     if "supportingEvidence" in handoff["inputs"]:
         if "supportingEvidence" not in artifacts:
             raise DocumentValidationError("Referenced supporting evidence was not verified")
@@ -328,15 +337,38 @@ def _select_evidence(repository, handoff, artifacts, treaty):
         candidates = repository.find_by_partition_and_doc_type(
             repository.treaty_lineage_id, "SupportingEvidence",
         )
+        selections = [
+            row for row in repository.find_by_partition_and_doc_type(
+                repository.treaty_lineage_id, "SupportingEvidenceSelection",
+            ) if matches_programme(row)
+        ]
+        if selections:
+            for selection in selections:
+                repository.validate_document(selection)
+            ids = {row["id"] for row in selections}
+            superseded = {
+                row["supersedesSelectionId"] for row in selections
+                if row["supersedesSelectionId"] is not None
+            }
+            if not superseded <= ids:
+                raise DocumentValidationError("Supporting evidence selection has a missing predecessor")
+            active = [row for row in selections if row["id"] not in superseded]
+            if len(active) != 1:
+                raise DocumentValidationError("Conflicting active supporting evidence selections")
+            by_id = {row["id"]: row for row in selections}
+            visited = set()
+            current = active[0]["id"]
+            while current is not None and current not in visited:
+                visited.add(current)
+                current = by_id[current]["supersedesSelectionId"]
+            if current is not None or visited != ids:
+                raise DocumentValidationError("Disconnected or cyclic supporting evidence selections")
+            candidates = [row for row in candidates if row["id"] == active[0]["evidenceId"]]
+            if not candidates or not all(matches_programme(row) for row in candidates):
+                raise DocumentValidationError("Selected supporting evidence is missing or belongs to another programme")
     applicable = {}
     for row in candidates:
-        if not (
-            row.get("umr") == treaty["umr"] and row.get("treatyId") == treaty["treatyId"]
-            and row.get("underwritingYear") == treaty["underwritingYear"]
-            and row.get("treatyLineageId") == repository.treaty_lineage_id
-            and row.get("partitionKey") == repository.treaty_lineage_id
-            and row.get("scenarioId") == repository.scenario_id
-        ):
+        if not matches_programme(row):
             if "supportingEvidence" in handoff["inputs"]:
                 raise DocumentValidationError("Supporting evidence does not match confirmed UMR/programme")
             continue

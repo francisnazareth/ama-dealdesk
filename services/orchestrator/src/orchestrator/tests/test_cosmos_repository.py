@@ -186,7 +186,7 @@ def test_agravis_sources_validate_without_losing_agricultural_fields():
     assert prior["events"][0]["grossIncurredIndexed"] == 20600000
     assert "grossIncurredNominal" not in prior["events"][0]
     with pytest.raises(DocumentValidationError, match="verified live artifacts"):
-        repo.getById("exposure-TR-2027-RMV-AGR-001-intake-v1")
+        repo.getById("exposure-TR-2027-RMV-AGR-001-intake-v2")
     malformed = deepcopy(repo.lineage)
     malformed["cedent"]["division"] = 7
     with pytest.raises(DocumentValidationError, match="division"):

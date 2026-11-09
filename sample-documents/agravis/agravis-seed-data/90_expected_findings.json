@@ -184,7 +184,7 @@
       "value": 0.0933,
       "threshold": 0.08,
       "escalate": true,
-      "note": "Single-site accumulation: AGX-001 (EUR 820m PD+BI) sits in flood zone ZUERS 3 and is geocoded to postcode centroid only"
+      "note": "Single-site accumulation: AGX-001 (EUR 740m PD+BI) sits in flood zone ZUERS 3 and is geocoded to postcode centroid only"
     },
     {
       "rule": "model_vs_schedule_tiv",

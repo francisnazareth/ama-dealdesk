@@ -49,6 +49,11 @@ def test_original_four_file_zip_needs_no_support_or_review_prerequisite():
     assert len(normalized["catModelResults"]["aalByPeril"]) == 6
     assert sum(row["blended"] for row in normalized["catModelResults"]["aalByPeril"]) == 11_500_000
     assert normalized["exposure"]["keyAccounts"][0]["topSites"][0]["floodZone"] == "ZUERS 3"
+    site = normalized["exposure"]["keyAccounts"][0]["topSites"][0]
+    assert site["pdTiv"] == 560_000_000
+    assert site["biTiv"] == 180_000_000
+    assert normalized["catModelResults"]["runs"][1]["tivDropped"] == 820_000_000
+    assert normalized["catModelResults"]["runs"][1]["biTivExcluded"] == 1_450_000_000
 
 
 def test_optional_evidence_preserves_facts_and_deduplicates_content():
@@ -61,6 +66,9 @@ def test_optional_evidence_preserves_facts_and_deduplicates_content():
     assert len(evidence["sourceFiles"]) == 4
     assert not any("Broker" in row["fileName"] for row in evidence["sourceFiles"])
     assert len(evidence["siteGeocodes"]) == 40
+    site = next(row for row in evidence["siteGeocodes"] if row["site_id"] == "AGX-001")
+    assert site["pd_tiv_eur_m"] == 560
+    assert site["bi_tiv_eur_m"] == 180
     assert len(evidence["hailResistance"]) == 48
     assert len(evidence["lossConfirmation"]["events"]) == 4
     assert len(evidence["lossConfirmation"]["development"]) == 6

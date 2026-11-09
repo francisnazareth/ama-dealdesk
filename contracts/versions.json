@@ -1,6 +1,11 @@
 {
   "registryVersion": "1.7.0",
   "contracts": {
+    "supporting-evidence-selection": {
+      "current": "1.0.0",
+      "supported": ["1.0.0"],
+      "schema": "schemas/v1.7.0/supporting-evidence-selection.schema.json"
+    },
     "agent-message-envelope": {
       "current": "1.0.0",
       "supported": [

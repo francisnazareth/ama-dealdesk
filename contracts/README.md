@@ -122,3 +122,11 @@ Generate this schema with
 `npm run test:contracts`. Keep the registry's pricing-result entry at v1.7.0
 after regenerating older schema packages. Historical v1.2.0/v1.3.0 schemas
 are unchanged; source documents retain their original `schemaVersion`.
+
+Revised programme evidence is create-only. An operator can explicitly select a
+replacement using the strict `SupportingEvidenceSelection` contract in v1.7.0.
+The selection identifies the exact programme and immutable evidence ID, operator,
+timestamp and correction reason. Later selections supersede the previous selection
+ID; missing predecessors, forks, missing records and cross-programme targets fail
+closed. Without an explicit selection, conflicting evidence versions still block.
+Selecting corrected demonstration evidence is not an underwriting approval.

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.7.0/supporting-evidence-selection.schema.json",
+  "title": "SupportingEvidenceSelection",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "docType": { "const": "SupportingEvidenceSelection" },
+    "partitionKey": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": "1.0.0" },
+    "scenarioId": { "enum": ["property-rmv", "agri-agravis"] },
+    "treatyLineageId": { "type": "string", "minLength": 1 },
+    "treatyId": { "type": "string", "minLength": 1 },
+    "umr": { "type": "string", "minLength": 1 },
+    "underwritingYear": { "type": "integer", "minimum": 2000, "maximum": 2100 },
+    "evidenceId": { "type": "string", "pattern": "^supporting-evidence-[a-f0-9]{64}$" },
+    "supersedesSelectionId": { "type": ["string", "null"] },
+    "selectedAt": { "type": "string", "format": "date-time" },
+    "selectedBy": { "type": "string", "minLength": 1 },
+    "reason": { "type": "string", "minLength": 1 },
+    "usage": { "const": "demonstration" }
+  },
+  "required": [
+    "id", "docType", "partitionKey", "schemaVersion", "scenarioId",
+    "treatyLineageId", "treatyId", "umr", "underwritingYear", "evidenceId",
+    "supersedesSelectionId", "selectedAt", "selectedBy", "reason", "usage"
+  ]
+}
