@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { CosmosWorkflow, stageEnvelope } from "./cosmos-workflow.mjs";
 import { collectReferenceData } from "./treaty-reference-data.mjs";
 import { buildExposureReconstructionRequest } from "./intake-workflow.mjs";
@@ -118,7 +119,7 @@ describe("Cosmos live workflow", () => {
   it("derives backfills from actual history instead of the old hardcoded year and amount", async () => {
     const { workflow, runtime } = fixture();
     const context = await workflow.programme({ umr: "B9999MRB2701234" });
-    const example = JSON.parse(await readFile("contracts\\examples\\v1.1.0\\exposure-reconstruction-result.json", "utf8"));
+    const example = JSON.parse(await readFile(join("contracts", "examples", "v1.1.0", "exposure-reconstruction-result.json"), "utf8"));
     const currentModel = structuredClone(await workflow.source(context, "catmodel-TR-2027-RMV-001-intake-v1", "CatModelResults"));
     const currentLoss = structuredClone(await workflow.source(context, "losshistory-TR-2027-RMV-001-intake-v1", "LossHistory"));
     currentLoss.events = currentLoss.events.filter((event: { accidentYear: number }) => event.accidentYear !== 2020);
