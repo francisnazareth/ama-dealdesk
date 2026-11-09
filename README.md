@@ -87,6 +87,15 @@ approved request after queue failures. Stale/conflicting approvals and governanc
 holds stop explicitly. Approval does not accept layer recommendations or release
 terms; those later reviews still apply.
 
+Intake producing events are submission-scoped. Before consuming an intake under
+its canonical treaty, the server verifies the immutable intake version/digest
+against the original producing audit event and appends a treaty-scoped provenance
+link. Historical GOV-008 findings caused solely by a missing cross-scope link
+are reconciled with explicit audit events after the same checks; the original
+findings remain in history. Changed content, conflicting hashes, missing or
+ambiguous producers and unrelated holds remain blocked. Persisted governance
+snapshots are loaded before status and approval checks, including after restart.
+
 Pending screens refresh automatically; blocked data/schema prerequisites are
 shown as errors. Governance loads approved references from Cosmos and does not
 replay the demo event stream. `GET /api/health/data` checks Cosmos connectivity

@@ -63,6 +63,11 @@ import {
   biAdjustmentReview,
   saveBiAdjustmentRequest,
 } from "./pricing-bi-adjustment.mjs";
+import {
+  IntakeProvenanceError,
+  linkIntakeProvenance,
+  reconcileIntakeProvenance,
+} from "./intake-provenance.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -165,6 +170,15 @@ async function publishGovernanceEvent(event) {
 
 async function assertGovernanceCanProceed(treatyId) {
   const { worker } = await getGovernanceRuntime();
+  await worker.load(treatyId);
+  if (process.env.DATA_PROVIDER === "cosmos" && process.env.STORAGE_BLOB_ENDPOINT) {
+    await reconcileIntakeProvenance({
+      worker,
+      publish: publishGovernanceEvent,
+      readIntake: (submissionId, version) =>
+        tryDownloadJson(getBackend().results, intakeResultBlobName(submissionId, version)),
+    }, treatyId);
+  }
   const state = worker.state(treatyId);
   if (state.status === "RED") {
     const error = new ApiError(
@@ -194,6 +208,7 @@ async function ensureGovernedResult({
   reference,
 }) {
   const { worker } = await getGovernanceRuntime();
+  await worker.load(treatyId);
   const documentHash = hashCanonicalJson(document);
   if (
     worker.state(treatyId).checkpoint.processedEventIds.includes(eventId) ||
@@ -2062,6 +2077,34 @@ async function handleStartUnderwriting(request, response, submissionId) {
       sha256: handoff.sha256,
     });
   }
+  const consumedIntake = latest.intakeResultId === handoff.intakeResultId
+    ? latest
+    : await downloadJson(results, intakeResultBlobName(submissionId, handoff.intakeResultVersion));
+  const reconstructionRequestedEvent = createAuditEvent({
+    treatyId: handoff.treatyId,
+    correlationId: handoff.correlationId,
+    type: "ExposureReconstructionRequested",
+    actor: { type: "system", name: "orchestrator" },
+    payload: { requestId: handoff.requestId },
+    inputs: [
+      {
+        ref: consumedIntake.intakeResultId,
+        hash: `sha256:${consumedIntake.sha256}`,
+      },
+    ],
+    outputs: [
+      {
+        ref: handoff.requestId,
+        hash: `sha256:${handoff.sha256}`,
+      },
+    ],
+  });
+  if (handoff.treatyId !== submissionId) {
+    const { worker } = await getGovernanceRuntime();
+    await linkIntakeProvenance(
+      { worker, publish: publishGovernanceEvent }, reconstructionRequestedEvent, consumedIntake,
+    );
+  }
   await orchestrationSender.sendMessages({
     body: Buffer.from(JSON.stringify(event), "utf8"),
     contentType: "application/json",
@@ -2086,27 +2129,7 @@ async function handleStartUnderwriting(request, response, submissionId) {
       nextAgent: event.payload.nextAgent,
     },
   );
-  await publishGovernanceEvent(
-    createAuditEvent({
-      treatyId: handoff.treatyId,
-      correlationId: handoff.correlationId,
-      type: "ExposureReconstructionRequested",
-      actor: { type: "system", name: "orchestrator" },
-      payload: { requestId: handoff.requestId },
-      inputs: [
-        {
-          ref: latest.intakeResultId,
-          hash: `sha256:${latest.sha256}`,
-        },
-      ],
-      outputs: [
-        {
-          ref: handoff.requestId,
-          hash: `sha256:${handoff.sha256}`,
-        },
-      ],
-    }),
-  );
+  await publishGovernanceEvent(reconstructionRequestedEvent);
   draft.exposureReconstructionRequest = {
     requestId: handoff.requestId,
     state: process.env.DATA_PROVIDER === "cosmos" ? "queued" : "pending_implementation",
@@ -2861,6 +2884,7 @@ async function handlePricingBiAdjustment(request, response, resultId) {
   const model = await workflow.document(programme, sourceRequest.catModelResultsRef, "CatModelResults");
   const context = { result, sourceRequest, model };
   if (request.method === "GET") {
+    await assertGovernanceCanProceed(result.treatyId);
     sendJson(response, 200, biAdjustmentReview(context));
     return;
   }
@@ -3388,6 +3412,7 @@ async function handleGetGovernance(request, response, treatyId) {
   parseActor(request);
   validateId(treatyId, "Treaty ID");
   const { worker, policies } = await getGovernanceRuntime();
+  await worker.load(treatyId);
   sendJson(response, 200, governanceResponse(worker.state(treatyId), policies));
 }
 
@@ -3395,6 +3420,7 @@ async function handleGovernanceEvents(request, response, treatyId) {
   parseActor(request);
   validateId(treatyId, "Treaty ID");
   const { worker, policies } = await getGovernanceRuntime();
+  await worker.load(treatyId);
   response.writeHead(200, {
     "Cache-Control": "no-cache, no-transform",
     "Content-Type": "text/event-stream",
@@ -3714,9 +3740,9 @@ export async function handleSubmissionApi(request, response, pathname) {
     return false;
   } catch (error) {
     const status = error instanceof ApiError ? error.status
-      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError ? error.statusCode : 500;
+      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError
+      error instanceof ApiError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

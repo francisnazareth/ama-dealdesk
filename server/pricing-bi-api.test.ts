@@ -58,6 +58,7 @@ vi.mock("./governance-workflow.mjs", async (original) => ({
   },
   GovernanceWorker: class {
     engines = new Map();
+    async load() { return { events: [], outputs: {} }; }
     state() {
       return {
         status: cloud.hold ? "RED" : "GREEN",
@@ -220,6 +221,7 @@ describe("BI approval HTTP and queued rerun", () => {
   it("respects governance holds and refuses superseded pricing results", async () => {
     const input = await approvalInput();
     cloud.hold = true;
+    expect((await call("GET", "/api/technical-pricing/blocked-result/bi-adjustment")).status).toBe(409);
     expect((await call("POST", "/api/technical-pricing/blocked-result/bi-adjustment", input)).status).toBe(409);
     cloud.hold = false;
     cloud.blobs.set(`technical-pricing/${source.submissionId}/latest.json`, { ...blocked, resultId: "newer-result" });

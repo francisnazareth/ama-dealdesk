@@ -601,17 +601,19 @@ export class GovernanceWorker {
     this.policies = policies;
     this.runsDirectory = resolve(runsDirectory);
     this.engines = new Map();
+    this.pendingLoads = new Map();
     this.listeners = new Map();
     this.unsubscribe = bus.subscribe((event) => this.process(event));
   }
 
-  async process(event) {
-    let engine = this.engines.get(event.treatyId);
-    if (!engine) {
+  async load(treatyId) {
+    if (this.engines.has(treatyId)) return this.engines.get(treatyId);
+    if (this.pendingLoads.has(treatyId)) return this.pendingLoads.get(treatyId);
+    const pending = (async () => {
       const statePath = join(
         this.runsDirectory,
         "governance",
-        `${event.treatyId}.state.json`,
+        `${treatyId}.state.json`,
       );
       let snapshot;
       try {
@@ -619,9 +621,20 @@ export class GovernanceWorker {
       } catch (error) {
         if (error?.code !== "ENOENT") throw error;
       }
-      engine = new GovernanceEngine(this.register, this.policies, snapshot);
-      this.engines.set(event.treatyId, engine);
+      const engine = new GovernanceEngine(this.register, this.policies, snapshot);
+      this.engines.set(treatyId, engine);
+      return engine;
+    })();
+    this.pendingLoads.set(treatyId, pending);
+    try {
+      return await pending;
+    } finally {
+      this.pendingLoads.delete(treatyId);
     }
+  }
+
+  async process(event) {
+    const engine = await this.load(event.treatyId);
     engine.process(event);
     await this.persist(event.treatyId, engine);
     for (const listener of this.listeners.get(event.treatyId) ?? []) {
