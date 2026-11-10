@@ -68,6 +68,7 @@ import {
   linkIntakeProvenance,
   reconcileIntakeProvenance,
 } from "./intake-provenance.mjs";
+import { homeSubmission } from "./home-dashboard.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -1146,6 +1147,66 @@ async function handleListDrafts(request, response) {
   }
   drafts.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   sendJson(response, 200, { drafts });
+}
+
+async function handleHomeDashboard(request, response) {
+  const actor = parseActor(request);
+  const { submissions, results } = getBackend();
+  const names = [];
+  for await (const blob of submissions.listBlobsFlat({ prefix: "SUB-" })) {
+    if (blob.name.endsWith("/draft.json")) names.push(blob.name);
+  }
+  const rows = [];
+  const summaries = [];
+  const readStage = async (agent, submissionId, docType) => {
+    const pointer = await tryDownloadJson(results, `${agent}/${submissionId}/latest.json`);
+    if (!pointer) return { document: null, updatedAt: null };
+    const document = pointer.docType === docType
+      ? pointer : typeof pointer.blobName === "string" ? await downloadJson(results, pointer.blobName) : null;
+    if (document?.docType !== docType) throw new Error(`Invalid ${agent} dashboard pointer for ${submissionId}.`);
+    return { document, updatedAt: pointer.updatedAt };
+  };
+  // Bound parallel reads; dashboard reads never dispatch agents or create approvals.
+  for (let offset = 0; offset < names.length; offset += 8) {
+    await Promise.all(names.slice(offset, offset + 8).map(async name => {
+      const draft = await downloadJson(submissions, name);
+      if (draft.createdBy?.userId !== actor.userId) return;
+      const [files, intake, exposure, pricing, terms] = await Promise.all([
+        listSubmissionFiles(submissions, draft.submissionId),
+        readLatestIntakeResult(results, draft.submissionId),
+        readStage("exposure-reconstruction", draft.submissionId, "ExposureReconstructionResult"),
+        readStage("technical-pricing", draft.submissionId, "TechnicalPricingResult"),
+        readStage("terms-drafting", draft.submissionId, "TermsDraft"),
+      ]);
+      if (!draft.savedAt && files.length === 0 && !Object.values(draft.treatyDetails ?? {}).some(Boolean)) return;
+      let termsDocument = terms.document;
+      if (termsDocument) {
+        const requestRef = pricing.document?.termsDraftingRequestRef ??
+          `terms-drafting/${termsDocument.treatyId}/${termsDocument.requestId}.json`;
+        const source = await downloadJson(results, requestRef);
+        if (source.submissionId !== draft.submissionId) throw new Error("Dashboard terms source belongs to another submission.");
+        if (termsDocument.requestId !== source.requestId) termsDocument = null;
+      }
+      const treatyId = exposure.document?.treatyId ?? pricing.document?.treatyId ?? termsDocument?.treatyId;
+      let governance = null;
+      if (treatyId) {
+        const { worker } = await getGovernanceRuntime();
+        await worker.load(treatyId);
+        governance = worker.state(treatyId);
+      }
+      rows.push(homeSubmission({
+        draft, files, intake, exposure: exposure.document, pricing: pricing.document,
+        terms: termsDocument, governance,
+        updatedAt: [exposure.updatedAt, pricing.updatedAt, terms.updatedAt],
+      }));
+      if (draft.status === "draft") summaries.push({
+        submissionId: draft.submissionId, status: "draft",
+        treatyDetails: normalizeTreatyDetails(draft.treatyDetails), fileCount: files.length,
+        createdAt: draft.createdAt, updatedAt: draft.updatedAt,
+      });
+    }));
+  }
+  sendJson(response, 200, { submissions: rows, drafts: summaries });
 }
 
 async function handleGetDraft(request, response, submissionId) {
@@ -3568,6 +3629,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     if (request.method === "GET" && pathname === "/api/submissions") {
       await handleListDrafts(request, response);
+      return true;
+    }
+    if (request.method === "GET" && pathname === "/api/home-dashboard") {
+      await handleHomeDashboard(request, response);
       return true;
     }
     if (request.method === "POST" && pathname === "/api/submissions") {

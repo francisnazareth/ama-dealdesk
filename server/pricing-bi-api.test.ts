@@ -162,6 +162,48 @@ describe("BI approval HTTP and queued rerun", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  it("builds the Home queue from the actor's saved submissions and submission-scoped pointers without dispatching work", async () => {
+    const submissionId = String(source.submissionId);
+    cloud.blobs.set(`${submissionId}/draft.json`, {
+      submissionId, status: "draft", createdBy: { userId: "usr-underwriter" },
+      treatyDetails: { cedent: "Rheinland Mutual", programme: "Agri", inceptionDate: "2027-01-01",
+        assignedUnderwriter: "Maya Chen", umr: "B9999MRB2701301" },
+      treatyDetailsConfirmed: true, savedAt: "2026-11-09T19:00:00Z",
+      createdAt: "2026-11-09T18:00:00Z", updatedAt: "2026-11-09T19:00:00Z",
+      exposureReconstructionRequest: { requestId: "reconstruction-request" },
+    });
+    cloud.blobs.set("SUB-OTHER/draft.json", {
+      submissionId: "SUB-OTHER", status: "draft", createdBy: { userId: "someone-else" }, savedAt: "2026-11-09",
+    });
+    const result = await call("GET", "/api/home-dashboard");
+    expect(result.status).toBe(200);
+    expect(result.data.submissions).toEqual([expect.objectContaining({
+      id: submissionId, treatyName: "Rheinland Mutual Agri 2027",
+      status: "Exceptions", pricingEscalations: 1, missingDocuments: true,
+      confidence: null, grossPremium: null,
+    })]);
+    expect(cloud.send).not.toHaveBeenCalled();
+    expect(cloud.events).toHaveLength(0);
+    expect((await call("GET", "/api/home-dashboard", undefined, null)).status).toBe(401);
+    cloud.blobs.set(`terms-drafting/${submissionId}/latest.json`, {
+      docType: "TermsDraft", treatyId: source.treatyId, requestId: "another-terms-request",
+    });
+    cloud.blobs.set(`terms-drafting/${source.treatyId}/another-terms-request.json`, {
+      docType: "TermsDraftingRequest", requestId: "another-terms-request", submissionId: "SUB-OTHER",
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const conflictingTerms = await call("GET", "/api/home-dashboard");
+      expect(conflictingTerms.status).toBe(500);
+      expect(conflictingTerms.data).not.toHaveProperty("submissions");
+      expect(errorLog).toHaveBeenCalledWith(
+        "Submission API failure", expect.objectContaining({ message: "Dashboard terms source belongs to another submission." }),
+      );
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it("authenticates, records approval in Cosmos, queues an immutable artifact and exposes pending work", async () => {
     const input = await approvalInput();
     const approved = await call("POST", "/api/technical-pricing/blocked-result/bi-adjustment", input);

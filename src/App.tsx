@@ -14,7 +14,6 @@ import {
   ClipboardCheck,
   Clock3,
   Download,
-  FileCheck2,
   FileSearch,
   FileText,
   Filter,
@@ -34,7 +33,6 @@ import {
   ShieldCheck,
   Trash2,
   TrendingUp,
-  Upload,
   UserCheck,
   X,
   XCircle,
@@ -85,6 +83,9 @@ import {
   UnderwritingWizard,
   type UnderwritingWizardStep,
 } from "./workflow/UnderwritingWizard";
+import { HomeDashboard } from "./home/HomeDashboard";
+import { loadHomeData } from "./home/homeService";
+import { nextAction, type DashboardSubmission } from "./home/dashboard";
 
 type View =
   | "queue"
@@ -162,49 +163,35 @@ function SectionHeader({
   );
 }
 
-function Confidence({ value }: { value: number }) {
-  const tone = confidenceTone(value);
-  return (
-    <div className="confidence">
-      <div className="confidence-track"><span className={tone} style={{ width: `${value}%` }} /></div>
-      <strong className={`text-${tone}`}>{value}%</strong>
-    </div>
-  );
-}
-
 function QueueView({
   onOpen,
-  onOpenTimeline,
   onNewSubmission,
   onDeleteDraft,
   submissions,
   query,
   draftError,
+  user,
+  loading,
+  onRetry,
 }: {
-  onOpen: (treaty: TreatySubmission) => void;
-  onOpenTimeline: (treaty: TreatySubmission) => void;
+  onOpen: (treaty: DashboardSubmission) => void;
   onNewSubmission: () => void;
-  onDeleteDraft: (treaty: TreatySubmission) => Promise<void>;
-  submissions: TreatySubmission[];
+  onDeleteDraft: (treaty: DashboardSubmission) => Promise<void>;
+  submissions: DashboardSubmission[];
   query: string;
   draftError?: string;
+  user: DemoUser;
+  loading: boolean;
+  onRetry: () => void;
 }) {
-  const { t } = useI18n();
-  const [status, setStatus] = useState("All statuses");
-  const [queueOpen, setQueueOpen] = useState(true);
   const [actionsOpenId, setActionsOpenId] = useState<string>();
   const [actionsMenuPosition, setActionsMenuPosition] = useState({
     top: 0,
     left: 0,
   });
-  const [deleteTarget, setDeleteTarget] = useState<TreatySubmission>();
+  const [deleteTarget, setDeleteTarget] = useState<DashboardSubmission>();
   const [deletingDraft, setDeletingDraft] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const rows = submissions.filter(
-    (treaty) =>
-      (status === "All statuses" || treaty.status === status) &&
-      `${treaty.id} ${treaty.insured} ${treaty.broker}`.toLowerCase().includes(query.toLowerCase()),
-  );
 
   useEffect(() => {
     if (!actionsOpenId) return;
@@ -259,113 +246,15 @@ function QueueView({
   };
 
   return (
-    <div className="home-page">
-      <section className="home-hero">
-        <div className="mountain mountain-back" aria-hidden="true" />
-        <div className="mountain mountain-front" aria-hidden="true" />
-        <div className="home-hero-copy">
-          <h1>Atlas</h1>
-          <p>{t("Upload a broker bundle. AI agents prepare a draft for your review.")}</p>
-          <button className="home-cta" onClick={onNewSubmission}>
-            <Upload size={21} />
-            <strong>{t("New submission")}</strong>
-            <ArrowRight size={18} />
-          </button>
-        </div>
-        <div className="workflow-assurances">
-          <div><span><FileText /></span><p><strong>{t("Ingest & normalise")}</strong><small>{t("Multiple formats, one view")}</small></p></div>
-          <div><span><Boxes /></span><p><strong>{t("AI agents analyse")}</strong><small>{t("Exposure, risk, pricing, terms")}</small></p></div>
-          <div><span><UserCheck /></span><p><strong>{t("Your expert review")}</strong><small>{t("Exceptions routed to you")}</small></p></div>
-          <div><span><ShieldCheck /></span><p><strong>{t("Full audit trail")}</strong><small>{t("Regulator-ready by design")}</small></p></div>
-        </div>
-      </section>
-
-      <section className="panel home-queue">
-        <header className="home-queue-header">
-          <div className="queue-heading-icon"><FileCheck2 /></div>
-          <div><h2>{t("Submission queue")}</h2><p>{t("Review your submissions, exceptions and work in progress.")}</p></div>
-          <button onClick={() => setQueueOpen((open) => !open)} aria-expanded={queueOpen}>
-            {t(queueOpen ? "Hide queue" : "Show queue")} <ChevronDown className={queueOpen ? "expanded" : ""} />
-          </button>
-        </header>
-        {queueOpen && (
-          <>
-            <div className="table-toolbar">
-              <div className="toolbar-actions">
-                <select value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t("Filter by status")}>
-                  <option value="All statuses">{t("All statuses")}</option>
-                  <option value="Draft">{t("Draft")}</option>
-                  <option value="Pricing review">{t("Pricing review")}</option>
-                  <option value="Exposure reconstruction">{t("Exposure reconstruction")}</option>
-                  <option value="Awaiting review">{t("Awaiting review")}</option>
-                  <option value="Ready for pricing">{t("Ready for pricing")}</option>
-                  <option value="Intake exception">{t("Intake exception")}</option>
-                  <option value="Authority review">{t("Authority review")}</option>
-                  <option value="Ready for bind">{t("Ready for bind")}</option>
-                </select>
-                <button className="button secondary compact"><Filter size={15} /> {t("More filters")}</button>
-              </div>
-            </div>
-            <div className="table-scroll">
-             {draftError && <div className="submission-api-error" role="alert">{draftError}</div>}
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("Treaty")}</th>
-                    <th>{t("Risk")}</th>
-                    <th>{t("Gross premium")}</th>
-                    <th>{t("Confidence")}</th>
-                    <th>{t("Owner")}</th>
-                    <th>{t("Status")}</th>
-                    <th>{t("Updated")}</th>
-                    <th><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((treaty) => (
-                    <tr key={treaty.id} onClick={() => onOpen(treaty)}>
-                      <td>
-                        <button className="treaty-link" onClick={() => onOpen(treaty)}>
-                          <strong>{treaty.insured}</strong>
-                          <span>{treaty.id} · {treaty.broker}</span>
-                        </button>
-                      </td>
-                      <td><strong>{treaty.peril}</strong><span>{treaty.status === "Draft" ? treaty.structure : `${treaty.territory} · ${treaty.structure}`}</span></td>
-                      <td><strong>{treaty.status === "Draft" ? "—" : treaty.premiumDisplay ?? formatMoney(treaty.premium, treaty.currency)}</strong><span>{treaty.status === "Draft" ? "Not submitted" : "100% order"}</span></td>
-                      <td>{treaty.status === "Draft" ? "—" : <Confidence value={treaty.confidence} />}</td>
-                      <td><div className="owner"><span>{treaty.owner.split(" ").map((name) => name[0]).join("")}</span>{treaty.owner}</div></td>
-                      <td>
-                        <div className="queue-status-cell">
-                          <StatusPill tone={
-                           treaty.status === "Draft" ? "info" :
-                           treaty.status === "Intake exception" ? "warning" :
-                            treaty.status === "Authority review" ? "warning" :
-                            treaty.status === "Ready for bind" ? "success" : "info"
-                          }>
-                            {treaty.exceptions > 0 && <AlertTriangle size={12} />}
-                            {t(treaty.status)}
-                          </StatusPill>
-                          {treaty.orchestrationId && (
-                            <button
-                              type="button"
-                              className="inline-link queue-timeline-link"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onOpenTimeline(treaty);
-                              }}
-                            >
-                              View timeline
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      <td>{treaty.updatedAt}</td>
-                      <td onClick={(event) => event.stopPropagation()}>
-                        <div className="queue-row-actions">
+    <>
+      <HomeDashboard
+        user={user} submissions={submissions} query={query} loading={loading}
+        error={draftError} onRetry={onRetry} onOpen={onOpen} onNewSubmission={onNewSubmission}
+        renderActions={(treaty) => <div className="queue-row-actions">
                           <button
                             type="button"
                             className="icon-button quiet"
-                            aria-label={`More actions for ${treaty.insured}`}
+                            aria-label={`More actions for ${treaty.treatyName}`}
                             aria-haspopup="menu"
                             aria-expanded={actionsOpenId === treaty.id}
                             onClick={(event) => {
@@ -390,7 +279,7 @@ function QueueView({
                               <button type="button" role="menuitem" onClick={() => onOpen(treaty)}>
                                 Open submission
                               </button>
-                              {treaty.status === "Draft" && (
+                              {treaty.canDelete && (
                                 <button
                                   type="button"
                                   role="menuitem"
@@ -407,18 +296,8 @@ function QueueView({
                               )}
                             </div>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {rows.length === 0 && <div className="empty-state"><FileSearch /><h3>{t("No submissions found")}</h3><p>{t("Try changing your search or status filter.")}</p></div>}
-            </div>
-            <footer className="table-footer"><span>{rows.length} / 24 {t("Submission queue").toLowerCase()}</span><div><button disabled>{t("Previous")}</button><span>{t("Page 1 of 6")}</span><button>{t("Next")}</button></div></footer>
-          </>
-        )}
-      </section>
+                        </div>}
+      />
       {deleteTarget && (
         <div
           className="modal-backdrop"
@@ -453,7 +332,7 @@ function QueueView({
             <span className="modal-icon danger"><Trash2 aria-hidden="true" /></span>
             <h2 id="delete-draft-title">Delete this submission?</h2>
             <p id="delete-draft-description">
-              <strong>{deleteTarget.insured}</strong>
+              <strong>{deleteTarget.treatyName}</strong>
               <span>{deleteTarget.id}</span>
             </p>
             <div className="delete-draft-warning">
@@ -487,7 +366,7 @@ function QueueView({
           </section>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -981,6 +860,8 @@ export default function App() {
   const [submissionRows, setSubmissionRows] = useState<TreatySubmission[]>(treaties);
   const [drafts, setDrafts] = useState<SubmissionDraftSummary[]>([]);
   const [draftError, setDraftError] = useState("");
+  const [homeRows, setHomeRows] = useState<DashboardSubmission[]>([]);
+  const [homeLoading, setHomeLoading] = useState(true);
   const [auditLog, setAuditLog] = useState<AuditEvent[]>(auditEvents);
   const [exceptionBadgeCount, setExceptionBadgeCount] = useState(4);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -1000,10 +881,12 @@ export default function App() {
   const searchRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const submissionDirtyRef = useRef(false);
+  const homeRequestId = useRef(0);
   const isNewSubmission = path === "/submissions/new";
   const draftRoute = /^\/submissions\/(SUB-[A-Za-z0-9._-]+)\/edit$/.exec(path);
   const editingDraftId = draftRoute?.[1];
   const isSubmissionEditor = isNewSubmission || Boolean(editingDraftId);
+  const homeVisibleRef = useRef(view === "queue" && !isSubmissionEditor);
   const searchableTreaties = useMemo(
     () => [...drafts.map(draftToSubmission), ...submissionRows],
     [drafts, submissionRows],
@@ -1076,13 +959,21 @@ export default function App() {
 
   const loadDrafts = useCallback(async () => {
     if (!currentUser) return;
+    const requestId = ++homeRequestId.current;
     setDraftError("");
+    setHomeLoading(true);
     try {
-      setDrafts(await submissionService.listDrafts());
+      const data = await loadHomeData();
+      if (requestId !== homeRequestId.current) return;
+      setDrafts(data.drafts);
+      setHomeRows(data.submissions);
     } catch (error) {
+      if (requestId !== homeRequestId.current) return;
       setDraftError(
         error instanceof Error ? error.message : "Drafts could not be loaded.",
       );
+    } finally {
+      if (requestId === homeRequestId.current) setHomeLoading(false);
     }
   }, [currentUser]);
 
@@ -1091,11 +982,18 @@ export default function App() {
     setDrafts((current) =>
       current.filter((draft) => draft.submissionId !== submissionId),
     );
+    setHomeRows(current => current.filter(row => row.id !== submissionId));
   }, []);
 
   useEffect(() => {
     void loadDrafts();
   }, [loadDrafts]);
+
+  useEffect(() => {
+    const visible = view === "queue" && !isSubmissionEditor;
+    if (visible && !homeVisibleRef.current) void loadDrafts();
+    homeVisibleRef.current = visible;
+  }, [isSubmissionEditor, loadDrafts, view]);
 
   useEffect(() => {
     const closeSearch = (event: MouseEvent) => {
@@ -1178,6 +1076,32 @@ export default function App() {
     }
     setSelectedTreaty(treaty);
     navigate("/", "deal");
+  };
+
+  const openHomeSubmission = (row: DashboardSubmission) => {
+    setGlobalQuery("");
+    setSearchOpen(false);
+    const action = nextAction(row);
+    const treaty: TreatySubmission = {
+      id: row.id, insured: row.treatyName, broker: row.broker, territory: "",
+      peril: row.classOfBusiness, structure: "", owner: row.ownerName,
+      status: row.status === "Ready" ? "Ready for bind" : row.status === "Draft" ? "Draft"
+        : row.status === "Exceptions" ? "Awaiting review" : "Pricing review",
+      premium: row.grossPremium ?? 0,
+      currency: row.currency === "USD" || row.currency === "GBP" ? row.currency : "EUR",
+      confidence: (row.confidence ?? 0) * 100,
+      exceptions: row.exposureEscalations + row.pricingEscalations + row.termsEscalations,
+      renewalDate: row.inceptionDate ?? "", updatedAt: row.updatedAt, fields: [],
+    };
+    setSelectedTreaty(treaty);
+    if (action.step === "intake") navigate(`/submissions/${row.id}/edit`, "queue");
+    else if (action.step === "bind") {
+      navigate("/", "deal");
+      if (canRecordBindDecision(currentUser)) setBindOpen(true);
+    } else {
+      navigate(`/treaties/${encodeURIComponent(row.id)}/${action.step}`,
+        action.step === "reconstruction" ? "reconciliation" : action.step);
+    }
   };
 
   const navigateFromSidebar = (nextView: View) => {
@@ -1451,7 +1375,7 @@ export default function App() {
           <div className="user-card"><span>{currentUser.initials}</span><div><strong>{currentUser.name}</strong><small>{t(currentUser.role)}</small></div><MoreHorizontal /></div>
         </div>
       </aside>
-      <main>
+      <main className={view === "queue" && !isSubmissionEditor ? "home-main" : undefined}>
         <div className={`content ${view === "queue" && !isSubmissionEditor ? "home-content" : ""} ${isSubmissionEditor ? "submission-content" : ""}`}>
           {isSubmissionEditor ? (
             <NewSubmissionPage
@@ -1461,7 +1385,6 @@ export default function App() {
               onCancel={() => navigate("/", "queue")}
               onSaved={() => {
                 submissionDirtyRef.current = false;
-                void loadDrafts();
                 navigate("/", "queue", true);
               }}
               onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
@@ -1494,17 +1417,13 @@ export default function App() {
               )}
               {view === "queue" && (
                 <QueueView
-                  onOpen={openTreaty}
-                  onOpenTimeline={(treaty) => {
-                    setSelectedTreaty(treaty);
-                    navigate("/", "audit");
-                  }}
+                  onOpen={openHomeSubmission}
+                  user={currentUser}
+                  loading={homeLoading}
+                  onRetry={() => void loadDrafts()}
                   onNewSubmission={() => navigate("/submissions/new")}
                   onDeleteDraft={(treaty) => deleteDraft(treaty.id)}
-                  submissions={[
-                    ...drafts.map(draftToSubmission),
-                    ...submissionRows,
-                  ]}
+                  submissions={homeRows}
                   query={globalQuery}
                   draftError={draftError}
                 />

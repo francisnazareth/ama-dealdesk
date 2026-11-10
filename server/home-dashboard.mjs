@@ -1,0 +1,61 @@
+import { unresolvedEscalations } from "./terms-workflow.mjs";
+
+const requiredDocuments = ["broker_slip", "exposure_schedule", "loss_triangles", "cat_model_outputs"];
+const amount = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+
+export function homeSubmission({ draft, files, intake, exposure, pricing, terms, governance, updatedAt = [] }) {
+  const details = draft.treatyDetails ?? {};
+  const exposureEscalations = (exposure?.findings ?? []).filter(finding =>
+    finding.escalate && ["OPEN", "QUERY_BROKER"].includes(finding.status),
+  ).length;
+  const decidedLayers = new Set((pricing?.underwriterDecision?.layers ?? []).map(item => item.layer));
+  const pricingEscalations = pricing?.status === "BLOCKED_PRECONDITION"
+    ? new Set(pricing.blockedReasons ?? pricing.preconditionFailures ?? []).size
+    : (pricing?.layers ?? []).filter(layer =>
+      ["COUNTER_OFFER", "ACCEPT_WITH_NOTE"].includes(layer.recommendation) && !decidedLayers.has(layer.layer),
+    ).length;
+  const termsEscalations = terms?.escalations ? unresolvedEscalations(terms).length : 0;
+  const termsDrafted = Boolean(terms && !["ERROR", "BLOCKED_PRECONDITION"].includes(terms.status));
+  const termsReleased = terms?.status === "RELEASED";
+  const releaseBlocked = termsDrafted && !termsReleased && governance?.status !== "GREEN";
+  const bound = draft.status === "bound" || draft.bindDecision?.decision === "Bound by human";
+  const missingDocuments = requiredDocuments.some(type => !files.some(file =>
+    file.documentType === type && ["ready", "needs_review"].includes(file.state),
+  ));
+  const exposureStarted = Boolean(draft.exposureReconstructionRequest || exposure);
+  const status = bound ? "Bound" : exposureEscalations + pricingEscalations + termsEscalations > 0 || releaseBlocked
+    ? "Exceptions" : termsReleased ? "Ready" : exposureStarted ? "InReview" : "Draft";
+  const year = details.inceptionDate?.slice(0, 4);
+  const name = [details.cedentShortName ?? details.cedent, details.programme ?? draft.programme].filter(Boolean).join(" ");
+  const treatyName = [name || "Untitled submission", year && !name.endsWith(year) ? year : null].filter(Boolean).join(" ");
+  const timestamps = [
+    draft.updatedAt, exposure?.completedAt, exposure?.createdAt,
+    ...(exposure?.auditEvents ?? []).map(event => event.occurredAt),
+    pricing?.provenance?.timestamps?.completedAt,
+    ...(pricing?.underwriterDecision?.layers ?? []).map(decision => decision.decidedAt),
+    terms?.provenance?.timestamps?.completedAt, terms?.createdAt, terms?.releasedAt,
+    ...(terms?.approvals ?? []).map(approval => approval.decidedAt), ...updatedAt,
+  ].filter(value => typeof value === "string" && !Number.isNaN(Date.parse(value)));
+  const confidence = amount(intake?.overallConfidence);
+  return {
+    id: draft.submissionId,
+    treatyKey: details.umr ? `${details.umr}:${details.inceptionDate ?? ""}` : exposure?.treatyId ?? draft.submissionId,
+    treatyName, broker: details.broker || "Broker pending",
+    classOfBusiness: details.lineOfBusiness || "Not classified",
+    currency: pricing?.currency ?? terms?.currency ?? exposure?.summary?.currency ?? draft.currency ?? null,
+    grossPremium: amount(terms?.premium?.depositPremiumTotal) ??
+      (pricing?.status === "PRICED" ? amount(pricing.programme?.proposedPremium) : null),
+    confidence: confidence !== null && confidence <= 1 ? confidence : null,
+    ownerId: details.assignedUnderwriter ? null : draft.createdBy?.userId ?? null,
+    ownerName: details.assignedUnderwriter || draft.createdBy?.email || "Unassigned",
+    status, updatedAt: timestamps.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? draft.createdAt,
+    inceptionDate: details.inceptionDate || null, quoteDeadline: details.quoteDeadline || null,
+    missingDocuments, intakeConfirmed: Boolean(draft.treatyDetailsConfirmed && intake?.treatyDetailsConfirmed),
+    exposureStarted, exposureReady: ["READY_FOR_PRICING", "COMPLETED_NO_ESCALATIONS"].includes(exposure?.status),
+    pricingStarted: Boolean(pricing || exposure?.pricingHandoffRef),
+    pricingComplete: pricing?.underwriterDecision?.status === "COMPLETE",
+    termsDrafted, termsReleased, exposureEscalations, pricingEscalations, termsEscalations,
+    governanceStatus: governance?.status ?? null, releaseBlocked,
+    canDelete: draft.status === "draft" && !draft.exposureReconstructionRequest && !draft.orchestrationId,
+  };
+}

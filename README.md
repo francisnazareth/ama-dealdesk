@@ -21,6 +21,21 @@ npm test
 npm run build
 ```
 
+### Work-first Home dashboard
+
+Home uses `/api/home-dashboard` to read the signed-in user's saved submissions
+and submission-scoped intake, reconstruction, pricing, terms and governance
+results. It does not populate the queue or statistics with the illustrative
+workspace fixtures. Missing prices and confidence remain unavailable.
+
+The four keyboard-accessible summary cards filter the actionable queue.
+Review deadlines, distinct unbound January renewals, unresolved agent findings
+and release holds are calculated from saved state. Terms findings are included
+in the exception total and shown separately when present. Queue links resume
+the relevant existing workflow step without repeating approvals. The queue
+shows ten exception-first rows by default, with View all, loading/error/retry
+states, and mobile row cards; the workflow strip appears only for an empty queue.
+
 ### Run the Exposure Reconstruction Agent locally
 
 The immutable reference inputs are in `exposure-reconstruction-data-seed`.
