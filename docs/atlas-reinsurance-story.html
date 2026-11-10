@@ -1,0 +1,1293 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>Atlas Deal Desk | Atlas AG</title>
+  <style>
+    :root {
+      --ink: #07111f;
+      --ink-2: #0c1a2e;
+      --panel: rgba(15, 32, 54, .82);
+      --line: rgba(166, 196, 224, .18);
+      --text: #f5f8fc;
+      --muted: #a7b8ca;
+      --blue: #49a9ff;
+      --cyan: #66e4e0;
+      --lime: #b7ec6a;
+      --amber: #ffca66;
+      --orange: #ff8e5a;
+      --red: #ff6b74;
+      --radius: 26px;
+      --ease: cubic-bezier(.22, 1, .36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: var(--text);
+      background:
+        radial-gradient(circle at 82% 18%, rgba(73, 169, 255, .13), transparent 30%),
+        radial-gradient(circle at 14% 82%, rgba(183, 236, 106, .08), transparent 32%),
+        var(--ink);
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      font-synthesis: none;
+    }
+    button { font: inherit; }
+    svg { display: block; }
+
+    .deck {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      isolation: isolate;
+    }
+    .deck::before {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background-image:
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+      background-size: 64px 64px;
+      content: "";
+      mask-image: linear-gradient(to bottom, black, transparent 78%);
+    }
+    .ambient {
+      position: fixed;
+      width: 460px;
+      height: 460px;
+      border: 1px solid rgba(102, 228, 224, .1);
+      border-radius: 50%;
+      filter: blur(.2px);
+      pointer-events: none;
+      animation: ambient 18s linear infinite;
+    }
+    .ambient.one { top: -270px; right: -120px; }
+    .ambient.two { bottom: -340px; left: -120px; animation-direction: reverse; animation-duration: 24s; }
+    @keyframes ambient { to { transform: rotate(360deg) scale(1.08); } }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: clamp(18px, 3vh, 34px);
+      padding: clamp(66px, 8vh, 92px) clamp(42px, 7vw, 110px) clamp(74px, 9vh, 96px);
+      visibility: hidden;
+      opacity: 0;
+      transform: translateX(5%) scale(.985);
+      transition: opacity .55s ease, transform .7s var(--ease), visibility .55s;
+      pointer-events: none;
+    }
+    .slide.active {
+      visibility: visible;
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+    .slide.leaving { transform: translateX(-4%) scale(.99); }
+
+    .slide-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 30px;
+    }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 12px;
+      color: var(--cyan);
+      font-size: 12px;
+      font-weight: 750;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+    .kicker::before {
+      width: 26px;
+      height: 2px;
+      background: currentColor;
+      content: "";
+    }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 {
+      max-width: 930px;
+      margin-bottom: 20px;
+      font-size: clamp(48px, 7vw, 96px);
+      font-weight: 650;
+      letter-spacing: -.055em;
+      line-height: .96;
+    }
+    h2 {
+      max-width: 900px;
+      margin-bottom: 0;
+      font-size: clamp(34px, 4.4vw, 64px);
+      font-weight: 630;
+      letter-spacing: -.045em;
+      line-height: 1;
+    }
+    h3 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
+    .lead {
+      max-width: 780px;
+      color: var(--muted);
+      font-size: clamp(17px, 1.65vw, 25px);
+      line-height: 1.5;
+    }
+    .accent { color: var(--lime); }
+    .accent-blue { color: var(--blue); }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; }
+    .eyebrow-number {
+      color: rgba(255,255,255,.16);
+      font-size: clamp(54px, 7vw, 100px);
+      font-weight: 700;
+      letter-spacing: -.08em;
+      line-height: .75;
+    }
+
+    [data-animate] {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    .active [data-animate] {
+      animation: reveal .75s var(--ease) forwards;
+      animation-delay: var(--delay, 0s);
+    }
+    @keyframes reveal { to { opacity: 1; transform: translateY(0); } }
+
+    .hero {
+      grid-template-rows: 1fr;
+      align-items: center;
+    }
+    .hero-content { max-width: 1100px; }
+    .hero .lead { max-width: 700px; }
+    #reinsuranceStory, #agravisBusiness { overflow-y: auto; }
+    .agravis-cover { display: grid; gap: 14px; }
+    .agravis-cover .premium-pill { margin: 0; justify-self: start; }
+    .reinsurance-story { min-height: 0; display: grid; gap: 14px; align-content: start; }
+    .story-profile { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0; }
+    .story-profile a { color: var(--cyan); }
+    .story-scene { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; padding: 20px; background: var(--panel); }
+    .story-customers { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 7px; padding-top: 34px; }
+    .story-customer { color: var(--blue); opacity: .12; transition: color .7s, opacity .7s, transform .7s; }
+    .story-customer svg { width: 100%; height: 25px; }
+    .story-customer:first-child { opacity: 1; color: var(--lime); transform: scale(1.2); }
+    .story-storm { position: absolute; top: 12px; left: 20px; display: flex; gap: 8px; align-items: center; color: var(--amber); opacity: 0; }
+    .story-storm svg { width: 28px; height: 28px; }
+    .story-scene[data-stage="1"] .story-storm,
+    .story-scene[data-stage="2"] .story-storm,
+    .story-scene[data-stage="3"] .story-storm,
+    .story-scene[data-stage="4"] .story-storm { opacity: 1; animation: storm-sweep 2s var(--ease) both; }
+    @keyframes storm-sweep { from { transform: translateX(35vw); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    .story-scene[data-stage="1"] .story-customer:first-child { color: var(--red); }
+    .story-scene[data-stage="2"] .story-customer,
+    .story-scene[data-stage="3"] .story-customer,
+    .story-scene[data-stage="4"] .story-customer { opacity: 1; color: var(--red); transition-delay: calc(var(--customer-index) * 8ms); }
+    .story-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .story-flow article { padding: 12px; border: 1px solid var(--line); border-radius: 12px; opacity: .18; transition: opacity .7s, border-color .7s; }
+    .story-flow h3 { font-size: 16px; }
+    .story-flow p { font-size: 13px; color: var(--muted); margin-bottom: 0; }
+    .story-flow article:first-child { opacity: 1; }
+    .story-scene[data-stage="3"] .story-flow article:first-child { border-color: var(--red); }
+    .story-scene[data-stage="4"] .story-flow article { opacity: 1; border-color: var(--cyan); }
+    .story-scene[data-stage="4"] .story-flow article:nth-child(2) { transition-delay: .3s; }
+    .story-scene[data-stage="4"] .story-flow article:nth-child(3) { transition-delay: .9s; }
+    .story-caption { min-height: 3em; margin: 0; font-size: clamp(16px, 1.5vw, 22px); line-height: 1.4; }
+    .story-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .story-actions button { border: 1px solid var(--cyan); border-radius: 10px; padding: 9px 14px; color: var(--text); background: var(--ink-2); cursor: pointer; }
+    .story-actions button:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+    .story-actions button:disabled { opacity: .4; cursor: default; }
+    .story-step { color: var(--muted); font-size: 13px; }
+    @media (max-width: 560px) {
+      .story-customers { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+      .story-customer svg { height: 18px; }
+      .story-flow { grid-template-columns: 1fr; }
+    }
+    @media print {
+      .story-actions { display: none; }
+      .story-customer, .story-flow article, .story-storm { opacity: 1 !important; }
+    }
+    .chain {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      width: min(1050px, 100%);
+      margin-top: clamp(28px, 5vh, 56px);
+    }
+    .chain-card, .entity-card {
+      position: relative;
+      min-width: 0;
+      padding: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(255,255,255,.07), rgba(255,255,255,.025));
+      box-shadow: 0 24px 70px rgba(0,0,0,.18);
+    }
+    .chain-card:not(:last-child)::after {
+      position: absolute;
+      top: 50%;
+      right: -15px;
+      z-index: 4;
+      width: 18px;
+      color: var(--cyan);
+      content: "→";
+      font-size: 20px;
+      transform: translateY(-50%);
+    }
+    .chain-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .chain-card strong { display: block; margin-top: 6px; font-size: clamp(15px, 1.5vw, 22px); }
+    .chain-card b { display: block; margin-top: 4px; color: var(--cyan); font-size: 11px; font-weight: 600; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(24px, 5vw, 76px);
+      align-items: center;
+      min-height: 0;
+    }
+    .card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .entity-card { padding: clamp(18px, 2.2vw, 28px); }
+    .entity-icon {
+      display: grid;
+      width: 52px;
+      height: 52px;
+      margin-bottom: 18px;
+      border-radius: 16px;
+      color: var(--ink);
+      background: var(--lime);
+      place-items: center;
+    }
+    .entity-icon svg { width: 27px; height: 27px; }
+    .entity-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .premium-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 7px 10px;
+      border: 1px solid rgba(183,236,106,.28);
+      border-radius: 999px;
+      color: var(--lime);
+      background: rgba(183,236,106,.08);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .relationship {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 140px 1fr;
+      align-items: center;
+      min-height: 310px;
+    }
+    .relationship-node {
+      position: relative;
+      z-index: 2;
+      padding: 30px 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      text-align: center;
+      backdrop-filter: blur(14px);
+    }
+    .relationship-node .entity-icon { margin: 0 auto 16px; }
+    .relationship-node p { margin-bottom: 0; color: var(--muted); font-size: 12px; }
+    .exchange { position: relative; height: 100%; }
+    .exchange::before, .exchange::after {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--blue), transparent);
+      content: "";
+    }
+    .exchange::before { top: 43%; }
+    .exchange::after { top: 57%; }
+    .exchange span {
+      position: absolute;
+      left: 50%;
+      width: max-content;
+      padding: 4px 8px;
+      color: var(--muted);
+      background: var(--ink);
+      font-size: 9px;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      transform: translateX(-50%);
+    }
+    .exchange span:first-child { top: calc(43% - 24px); }
+    .exchange span:last-child { top: calc(57% + 6px); }
+    .active .exchange::before { animation: flow-right 1.8s ease-in-out infinite; }
+    .active .exchange::after { animation: flow-left 1.8s ease-in-out .9s infinite; }
+    @keyframes flow-right { 50% { box-shadow: 45px 0 15px var(--blue); } }
+    @keyframes flow-left { 50% { box-shadow: -45px 0 15px var(--lime); } }
+
+    .portfolio-viz {
+      position: relative;
+      min-height: 420px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(145deg, rgba(73,169,255,.1), rgba(255,255,255,.02));
+    }
+    .customer-cloud {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 12px;
+      padding: 52px;
+    }
+    .customer-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: rgba(167,184,202,.28);
+    }
+    .active .customer-dot { animation: hit 3.4s ease-in-out infinite; animation-delay: calc(var(--i) * 35ms); }
+    @keyframes hit {
+      0%, 22%, 100% { background: rgba(167,184,202,.28); transform: scale(1); }
+      42%, 66% { background: var(--orange); box-shadow: 0 0 18px rgba(255,142,90,.5); transform: scale(1.12); }
+    }
+    .storm {
+      position: absolute;
+      top: 22px;
+      left: -140px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      color: var(--ink);
+      background: var(--amber);
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 12px 40px rgba(255,202,102,.28);
+    }
+    .active .storm { animation: storm-pass 3.4s var(--ease) infinite; }
+    @keyframes storm-pass { 0% { left: -140px; } 70%, 100% { left: calc(100% + 20px); } }
+    .risk-stat {
+      position: absolute;
+      right: 25px;
+      bottom: 24px;
+      padding: 18px 22px;
+      border: 1px solid rgba(255,107,116,.25);
+      border-radius: 16px;
+      background: rgba(7,17,31,.9);
+    }
+    .risk-stat strong { display: block; color: var(--red); font-size: 30px; letter-spacing: -.04em; }
+    .risk-stat span { color: var(--muted); font-size: 11px; }
+
+    .slip-flow {
+      display: grid;
+      grid-template-columns: 1fr 90px 1fr 90px 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+    .flow-card {
+      min-height: 230px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+    .flow-card .entity-icon { background: var(--blue); }
+    .flow-card:nth-child(3) .entity-icon { background: var(--amber); }
+    .flow-card:nth-child(5) .entity-icon { background: var(--lime); }
+    .flow-card p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .flow-arrow { position: relative; height: 2px; background: var(--line); }
+    .flow-arrow::after {
+      position: absolute;
+      top: 50%;
+      right: -1px;
+      border-width: 5px 0 5px 8px;
+      border-style: solid;
+      border-color: transparent transparent transparent var(--cyan);
+      content: "";
+      transform: translateY(-50%);
+    }
+    .flow-arrow i {
+      position: absolute;
+      top: -3px;
+      left: 0;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+    }
+    .active .flow-arrow i { animation: packet 1.7s ease-in-out infinite; }
+    @keyframes packet { to { left: calc(100% - 6px); } }
+    .slip {
+      display: grid;
+      gap: 6px;
+      margin-top: 18px;
+      padding: 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 10px;
+      background: rgba(255,255,255,.04);
+    }
+    .slip span { height: 3px; border-radius: 4px; background: rgba(255,255,255,.18); }
+    .slip span:nth-child(2) { width: 70%; }
+    .slip span:nth-child(3) { width: 84%; }
+
+    .layer-layout {
+      display: grid;
+      grid-template-columns: minmax(350px, .9fr) 1.1fr;
+      gap: clamp(28px, 5vw, 70px);
+      align-items: center;
+      min-height: 0;
+    }
+    .tower { display: flex; flex-direction: column; gap: 8px; }
+    .layer {
+      position: relative;
+      display: grid;
+      grid-template-columns: 110px 1fr 96px;
+      align-items: center;
+      min-height: 62px;
+      padding: 0 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(255,255,255,.035);
+    }
+    .layer::before {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: var(--fill, 0%);
+      background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 40%, transparent), color-mix(in srgb, var(--tone) 12%, transparent));
+      content: "";
+      transition: width 1.4s var(--ease);
+    }
+    .active .layer { animation: layer-in .6s var(--ease) both; animation-delay: var(--delay); }
+    @keyframes layer-in { from { opacity: 0; transform: translateX(-30px); } }
+    .layer > * { position: relative; z-index: 1; }
+    .layer b { color: var(--tone); }
+    .layer span { color: var(--muted); font-size: 11px; }
+    .layer strong { text-align: right; font-size: 13px; }
+    .retention { --tone: var(--blue); }
+    .l1 { --tone: var(--orange); }
+    .l2 { --tone: var(--amber); }
+    .l3 { --tone: var(--cyan); }
+    .l4 { --tone: var(--lime); }
+    .layer-copy {
+      padding: clamp(22px, 3vw, 38px);
+      border-left: 2px solid var(--cyan);
+      background: linear-gradient(90deg, rgba(102,228,224,.08), transparent);
+    }
+    .layer-copy .big {
+      display: block;
+      margin-bottom: 8px;
+      font-size: clamp(36px, 5vw, 70px);
+      font-weight: 700;
+      letter-spacing: -.06em;
+    }
+    .layer-copy p { color: var(--muted); font-size: 16px; line-height: 1.55; }
+
+    .claim-total {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .claim-total strong { color: var(--amber); font-size: clamp(54px, 7vw, 96px); letter-spacing: -.07em; }
+    .claim-total span { color: var(--muted); }
+    .payment-list { display: grid; gap: 10px; }
+    .payment {
+      display: grid;
+      grid-template-columns: 170px 1fr 90px;
+      align-items: center;
+      gap: 14px;
+    }
+    .payment label { color: var(--muted); font-size: 12px; }
+    .payment-track {
+      height: 15px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+    }
+    .payment-track i {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--tone);
+      box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 45%, transparent);
+    }
+    .active .payment-track i { animation: pay 1.25s var(--ease) forwards; animation-delay: var(--delay); }
+    @keyframes pay { to { width: var(--width); } }
+    .payment strong { color: var(--tone); text-align: right; font-size: 14px; }
+    .payment.zero { opacity: .46; }
+
+    .price-curve {
+      position: relative;
+      min-height: 390px;
+      padding: 30px 28px 48px 56px;
+      border-left: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .price-curve::before {
+      position: absolute;
+      top: 16px;
+      left: -46px;
+      color: var(--muted);
+      content: "PRICE";
+      font-size: 9px;
+      letter-spacing: .15em;
+      transform: rotate(-90deg);
+    }
+    .curve-bars {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      align-items: end;
+      height: 310px;
+    }
+    .curve-bar {
+      position: relative;
+      height: var(--height);
+      min-height: 28px;
+      border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
+      border-radius: 14px 14px 4px 4px;
+      background: linear-gradient(to top, color-mix(in srgb, var(--tone) 14%, transparent), color-mix(in srgb, var(--tone) 55%, transparent));
+      transform-origin: bottom;
+    }
+    .active .curve-bar { animation: grow .9s var(--ease) both; animation-delay: var(--delay); }
+    @keyframes grow { from { transform: scaleY(0); } }
+    .curve-bar b { position: absolute; top: -31px; left: 50%; color: var(--tone); transform: translateX(-50%); }
+    .curve-bar span { position: absolute; bottom: -28px; left: 50%; width: max-content; color: var(--muted); font-size: 11px; transform: translateX(-50%); }
+
+    .agents {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+    .agent {
+      position: relative;
+      min-height: 260px;
+      padding: 24px 20px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--panel);
+    }
+    .agent:not(:last-child)::after {
+      position: absolute;
+      top: 54px;
+      right: -18px;
+      z-index: 2;
+      color: var(--cyan);
+      content: "→";
+    }
+    .agent-number {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      margin-bottom: 24px;
+      border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+      border-radius: 11px;
+      color: var(--tone);
+      background: color-mix(in srgb, var(--tone) 8%, transparent);
+      font-size: 12px;
+      font-weight: 800;
+      place-items: center;
+    }
+    .agent p { color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .agent output {
+      display: block;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      color: var(--tone);
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+    .governance-orbit {
+      position: absolute;
+      inset: 17% 5% 12%;
+      z-index: -1;
+      border: 1px dashed rgba(183,236,106,.28);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .governance-badge {
+      position: absolute;
+      right: 7%;
+      bottom: 9%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 13px;
+      border: 1px solid rgba(183,236,106,.28);
+      border-radius: 999px;
+      color: var(--lime);
+      background: var(--ink);
+      font-size: 11px;
+      font-weight: 750;
+    }
+
+    .decision-ring {
+      position: relative;
+      display: grid;
+      width: min(450px, 70vh);
+      aspect-ratio: 1;
+      margin: auto;
+      border: 1px solid rgba(102,228,224,.2);
+      border-radius: 50%;
+      place-items: center;
+    }
+    .decision-ring::before, .decision-ring::after {
+      position: absolute;
+      border: 1px dashed rgba(73,169,255,.22);
+      border-radius: 50%;
+      content: "";
+      animation: orbit 18s linear infinite;
+    }
+    .decision-ring::before { inset: 11%; }
+    .decision-ring::after { inset: 23%; animation-direction: reverse; animation-duration: 12s; }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    .human {
+      z-index: 2;
+      display: grid;
+      width: 145px;
+      height: 145px;
+      padding: 20px;
+      border: 1px solid rgba(183,236,106,.32);
+      border-radius: 50%;
+      color: var(--lime);
+      background: radial-gradient(circle, rgba(183,236,106,.14), var(--ink-2) 70%);
+      text-align: center;
+      box-shadow: 0 0 70px rgba(183,236,106,.12);
+      place-items: center;
+    }
+    .human strong { display: block; font-size: 15px; }
+    .human span { display: block; color: var(--muted); font-size: 10px; }
+    .orbit-label {
+      position: absolute;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      background: var(--ink);
+      font-size: 10px;
+    }
+    .orbit-label:nth-of-type(1) { top: 6%; left: 38%; }
+    .orbit-label:nth-of-type(2) { top: 29%; right: -2%; }
+    .orbit-label:nth-of-type(3) { right: 8%; bottom: 12%; }
+    .orbit-label:nth-of-type(4) { bottom: 3%; left: 27%; }
+    .orbit-label:nth-of-type(5) { top: 33%; left: -3%; }
+
+    .takeaways { display: grid; gap: 14px; }
+    .takeaway {
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 16px;
+      align-items: start;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(255,255,255,.03);
+    }
+    .takeaway b {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      color: var(--ink);
+      background: var(--lime);
+      place-items: center;
+    }
+    .takeaway p { margin-bottom: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+    .brand {
+      position: fixed;
+      top: 24px;
+      left: clamp(24px, 4vw, 60px);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 750;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .brand-mark {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      color: var(--ink);
+      background: var(--lime);
+      font-weight: 900;
+      place-items: center;
+    }
+    .progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 30;
+      width: 100%;
+      height: 3px;
+      background: rgba(255,255,255,.04);
+    }
+    .progress i {
+      display: block;
+      width: 10%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--blue), var(--cyan), var(--lime));
+      transition: width .6s var(--ease);
+    }
+    .controls {
+      position: fixed;
+      right: clamp(22px, 4vw, 56px);
+      bottom: 22px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .control {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      color: var(--text);
+      background: rgba(12,26,46,.86);
+      cursor: pointer;
+      transition: border-color .2s, background .2s, transform .2s;
+      place-items: center;
+      backdrop-filter: blur(10px);
+    }
+    .control:hover { border-color: rgba(102,228,224,.45); background: rgba(24,47,75,.95); transform: translateY(-2px); }
+    .control:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .control svg { width: 16px; height: 16px; }
+    .slide-count {
+      min-width: 58px;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .hint {
+      position: fixed;
+      bottom: 29px;
+      left: clamp(24px, 4vw, 60px);
+      z-index: 20;
+      color: rgba(167,184,202,.52);
+      font-size: 10px;
+      letter-spacing: .06em;
+    }
+    .dots {
+      position: fixed;
+      top: 50%;
+      right: 18px;
+      z-index: 30;
+      display: grid;
+      gap: 8px;
+      transform: translateY(-50%);
+    }
+    .dot {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .dot::before {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.2);
+      content: "";
+      transition: height .25s, border-radius .25s, background .25s;
+      transform: translate(-50%, -50%);
+    }
+    .dot.active::before { height: 20px; border-radius: 4px; background: var(--cyan); }
+    .dot:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+    @media (max-width: 900px) {
+      .slide { overflow-y: auto; padding: 72px 28px 90px; }
+      .two-col, .layer-layout { grid-template-columns: 1fr; }
+      .chain { grid-template-columns: repeat(2, 1fr); }
+      .chain-card::after { display: none; }
+      .slip-flow { grid-template-columns: 1fr; }
+      .flow-arrow { width: 2px; height: 36px; margin: auto; }
+      .flow-arrow::after { top: auto; right: auto; bottom: -2px; left: 50%; border-width: 8px 5px 0; border-color: var(--cyan) transparent transparent; transform: translateX(-50%); }
+      .flow-arrow i { top: 0; left: -3px; }
+      .active .flow-arrow i { animation-name: packet-down; }
+      @keyframes packet-down { to { top: calc(100% - 6px); left: -3px; } }
+      .agents { grid-template-columns: 1fr 1fr; }
+      .agent:not(:last-child)::after { display: none; }
+      .dots, .hint { display: none; }
+    }
+    @media (max-width: 560px) {
+      h1 { font-size: 46px; }
+      h2 { font-size: 35px; }
+      .chain, .card-grid, .agents { grid-template-columns: 1fr; }
+      .relationship { grid-template-columns: 1fr; gap: 12px; }
+      .exchange { height: 70px; transform: rotate(90deg); }
+      .payment { grid-template-columns: 120px 1fr 60px; }
+      .layer { grid-template-columns: 85px 1fr 70px; padding: 0 12px; }
+      .slide-head { align-items: flex-start; }
+      .eyebrow-number { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+    @media print {
+      html, body { height: auto; overflow: visible; background: var(--ink); }
+      .deck { height: auto; }
+      .slide { position: relative; width: 100vw; height: 100vh; visibility: visible; opacity: 1; transform: none; break-after: page; }
+      .controls, .dots, .hint, .progress, .ambient { display: none; }
+      [data-animate] { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="i-farm" viewBox="0 0 24 24"><path d="M3 21V10l9-6 9 6v11M7 21v-7h10v7M4 10h16M9 10V7m6 3V7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 7.7 7.5 9.5 4.3-1.8 7.5-4.8 7.5-9.5V6L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8.7 12 2.1 2.1 4.7-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v5h5M9 12h6M9 16h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-atlas" viewBox="0 0 24 24"><path d="m12 3 9 18H3L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8 16 4-8 4 8H8Z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 21c.7-4.1 3.2-6 7.5-6s6.8 1.9 7.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-storm" viewBox="0 0 24 24"><path d="M6.5 17A4.5 4.5 0 0 1 7 8a6 6 0 0 1 11.6 2A3.5 3.5 0 1 1 19 17H6.5Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m11 14-2 4h3l-1 3 4-5h-3l1-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <main class="deck" aria-live="polite">
+    <div class="ambient one"></div><div class="ambient two"></div>
+    <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+    <div class="brand"><span class="brand-mark">A</span> Atlas AG</div>
+
+    <section class="slide hero active" data-title="Atlas Deal Desk">
+      <div class="hero-content">
+        <div class="kicker" data-animate>Agent-assisted reinsurance underwriting</div>
+        <h1 data-animate style="--delay:.08s">Atlas Deal Desk.<br><span class="accent">Evidence to decision.</span></h1>
+        <p class="lead" data-animate style="--delay:.17s">From broker submission to reviewed terms: five underwriting agents prepare the evidence. One underwriter makes the final call.</p>
+        <div class="chain" data-animate style="--delay:.28s">
+          <div class="chain-card"><span>Understand</span><strong>Intake &amp; reconstruction</strong><b>Turn documents into evidence</b></div>
+          <div class="chain-card"><span>Evaluate</span><strong>Pricing &amp; terms</strong><b>Make the risk explicit</b></div>
+          <div class="chain-card"><span>Check</span><strong>Governance</strong><b>Continuous oversight</b></div>
+          <div class="chain-card"><span>Decide</span><strong>The underwriter</strong><b>Final authority stays human</b></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="AGRAVIS: the business and why it buys insurance" id="agravisBusiness">
+      <header class="slide-head">
+        <div><div class="kicker">01 · The customer's business</div><h2>Keeping agriculture supplied.<br><span class="accent">Protecting the business behind it.</span></h2></div>
+        <div class="eyebrow-number">01</div>
+      </header>
+      <div class="reinsurance-story">
+        <p class="story-profile"><strong>AGRAVIS Raiffeisen AG</strong> is a German agricultural trading company headquartered in Münster. It supplies and supports agricultural businesses—not a single farm.</p>
+        <div class="two-col">
+          <div class="card-grid">
+            <article class="entity-card" data-animate>
+              <h3>Crop products &amp; grain</h3>
+              <p class="muted">Trades cereals and oilseeds; supplies seeds, fertilisers and crop protection products.</p>
+            </article>
+            <article class="entity-card" data-animate style="--delay:.12s">
+              <h3>Animal nutrition</h3>
+              <p class="muted">Produces and distributes feed and products supporting animal health and husbandry.</p>
+            </article>
+            <article class="entity-card" data-animate style="--delay:.24s">
+              <h3>Agricultural machinery</h3>
+              <p class="muted">Sells and services agricultural equipment that helps customers keep operating.</p>
+            </article>
+            <article class="entity-card" data-animate style="--delay:.36s">
+              <h3>Energy &amp; retail</h3>
+              <p class="muted">Operates energy businesses and Raiffeisen markets, including building materials.</p>
+            </article>
+          </div>
+          <div class="agravis-cover" data-animate style="--delay:.48s">
+            <h3>Why do we buy insurance?</h3>
+            <p class="lead">“Our buildings, machinery and stock keep customers supplied. A storm, fire or flood could damage them and interrupt operations. We insure to reduce the financial impact and help fund recovery.”</p>
+            <span class="premium-pill">AGRAVIS pays an insurance premium →</span>
+            <article class="entity-card">
+              <h3>Rheinland AG · Our insurer</h3>
+              <p class="muted">Pays covered claims under the agreed policy, helping repair or replace insured assets and cover insured business interruption.</p>
+            </article>
+          </div>
+        </div>
+        <p class="story-profile small">Business facts: <a href="https://www.agravis.de/en/the-company" target="_blank" rel="noopener noreferrer">AGRAVIS company profile</a>. The customer perspective and insurance purchase from Rheinland AG are illustrative, not a verified quotation or statement of actual insurance arrangements.</p>
+      </div>
+    </section>
+
+    <section class="slide" data-title="What is reinsurance?" id="reinsuranceStory">
+      <header class="slide-head">
+        <div><div class="kicker">02 · The reinsurance business</div><h2>One storm. Hundreds of claims.<br><span class="accent">Risk shared, not carried alone.</span></h2></div>
+        <div class="eyebrow-number">02</div>
+      </header>
+      <div class="reinsurance-story">
+        <p class="story-profile"><strong>AGRAVIS is one customer of Rheinland AG in our example.</strong> What happens when the same storm also hits hundreds of the insurer's other customers? Insurance relationships below are illustrative.</p>
+        <div class="story-scene" id="storyScene" data-stage="0">
+          <div class="story-storm" aria-hidden="true"><svg><use href="#i-storm"/></svg> One storm crosses the region</div>
+          <div class="story-customers" id="storyCustomers" aria-hidden="true"></div>
+          <div class="story-flow">
+            <article><h3>Insurer · Rheinland AG</h3><p id="storyInsurer">Insures the customer and pays covered claims.</p></article>
+            <article><h3>Broker · Meridian Re →</h3><p>Arranges reinsurance placement; does not carry the loss.</p></article>
+            <article><h3>Reinsurer · Atlas AG</h3><p>Accepts an agreed share of catastrophe risk for a premium.</p></article>
+          </div>
+        </div>
+        <p class="story-caption" id="storyCaption" aria-live="polite"></p>
+        <div class="story-actions">
+          <button type="button" id="storyPlay">Play animation</button>
+          <button type="button" id="storyNext">Next story step</button>
+          <span class="story-step" id="storyStep"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="The accumulation problem">
+      <header class="slide-head">
+        <div><div class="kicker">03 · Accumulation</div><h2>One customer is manageable. <span class="accent-blue">Thousands</span> can move together.</h2></div>
+        <div class="eyebrow-number">03</div>
+      </header>
+      <div class="two-col">
+        <div class="portfolio-viz" data-animate>
+          <div class="storm"><svg width="19" height="19"><use href="#i-storm"/></svg> One severe storm</div>
+          <div class="customer-cloud" id="customerCloud"></div>
+          <div class="risk-stat"><strong>€300m</strong><span>potential loss from one event</span></div>
+        </div>
+        <div data-animate style="--delay:.14s">
+          <h3>Correlation changes everything.</h3>
+          <p class="lead">Rheinland insures farms, homes, shops and factories across Germany. A major weather system does not damage just one policy—it can hit thousands at once.</p>
+          <div class="takeaway"><b>!</b><div><h3>Balance-sheet risk</h3><p>A single catastrophe could seriously weaken—or even sink—the insurer.</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Reinsurance">
+      <header class="slide-head">
+        <div><div class="kicker">04 · Risk transfer</div><h2>So the insurer buys insurance <span class="accent">for itself.</span></h2></div>
+        <div class="eyebrow-number">04</div>
+      </header>
+      <div class="slip-flow">
+        <article class="flow-card" data-animate>
+          <div class="entity-icon"><svg><use href="#i-shield"/></svg></div>
+          <h3>Rheinland AG</h3>
+          <p>Defines how much catastrophe risk it wants to retain and how much to transfer.</p>
+        </article>
+        <div class="flow-arrow" data-animate style="--delay:.1s"><i></i></div>
+        <article class="flow-card" data-animate style="--delay:.18s">
+          <div class="entity-icon"><svg><use href="#i-doc"/></svg></div>
+          <h3>Meridian Re</h3>
+          <p>Packages the risk, exposure data and offered price into the broker slip.</p>
+          <div class="slip" aria-label="Broker slip illustration"><span></span><span></span><span></span></div>
+        </article>
+        <div class="flow-arrow" data-animate style="--delay:.28s"><i></i></div>
+        <article class="flow-card" data-animate style="--delay:.36s">
+          <div class="entity-icon"><svg><use href="#i-atlas"/></svg></div>
+          <h3>Atlas AG</h3>
+          <p>Decides whether to participate, at what price, and for what share.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="slide" data-title="The layer stack">
+      <header class="slide-head">
+        <div><div class="kicker">05 · Catastrophe tower</div><h2>Think of cover as a stack of buckets.</h2></div>
+        <div class="eyebrow-number">05</div>
+      </header>
+      <div class="layer-layout">
+        <div class="tower" data-animate>
+          <div class="layer l4" style="--delay:.45s"><b>Layer 4</b><span>€350m – €600m</span><strong>€250m</strong></div>
+          <div class="layer l3" style="--delay:.35s"><b>Layer 3</b><span>€200m – €350m</span><strong>€150m</strong></div>
+          <div class="layer l2" style="--delay:.25s"><b>Layer 2</b><span>€100m – €200m</span><strong>€100m</strong></div>
+          <div class="layer l1" style="--delay:.15s"><b>Layer 1</b><span>€50m – €100m</span><strong>€50m</strong></div>
+          <div class="layer retention" style="--delay:.05s"><b>Rheinland</b><span>First €50m · excess</span><strong>€50m</strong></div>
+        </div>
+        <div class="layer-copy" data-animate style="--delay:.28s">
+          <span class="big">€600m</span>
+          <h3>Total protection tower</h3>
+          <p>Losses fill from the bottom. Rheinland keeps the first €50m. Reinsurers only begin paying when the loss crosses their attachment point.</p>
+          <p class="small">AGRAVIS Raiffeisen AG never sees this structure. Rheinland still pays its customer directly.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="A EUR 120m hailstorm">
+      <header class="slide-head">
+        <div><div class="kicker">06 · Loss in motion</div><h2>A hailstorm costs Rheinland <span class="accent">€120m.</span></h2></div>
+        <div class="eyebrow-number">06</div>
+      </header>
+      <div class="two-col">
+        <div>
+          <div class="claim-total" data-animate><strong>€120m</strong><span>total event loss</span></div>
+          <p class="lead" data-animate style="--delay:.08s">AGRAVIS Raiffeisen AG and 20,000 other customers are paid by Rheinland as normal. Behind the scenes, the tower allocates the cost.</p>
+          <div class="payment-list" data-animate style="--delay:.17s">
+            <div class="payment retention" style="--tone:var(--blue)"><label>Rheinland retains</label><div class="payment-track"><i style="--width:100%;--delay:.4s"></i></div><strong>€50m</strong></div>
+            <div class="payment l1" style="--tone:var(--orange)"><label>Layer 1 pays</label><div class="payment-track"><i style="--width:100%;--delay:.8s"></i></div><strong>€50m</strong></div>
+            <div class="payment l2" style="--tone:var(--amber)"><label>Layer 2 pays</label><div class="payment-track"><i style="--width:40%;--delay:1.2s"></i></div><strong>€20m</strong></div>
+            <div class="payment zero" style="--tone:var(--cyan)"><label>Layers 3 & 4</label><div class="payment-track"><i style="--width:0%;--delay:1.5s"></i></div><strong>€0</strong></div>
+          </div>
+        </div>
+        <div class="tower" data-animate style="--delay:.22s">
+          <div class="layer l4"><b>Layer 4</b><span>Not reached</span><strong>€0</strong></div>
+          <div class="layer l3"><b>Layer 3</b><span>Not reached</span><strong>€0</strong></div>
+          <div class="layer l2" style="--fill:20%"><b>Layer 2</b><span>Partly filled</span><strong>€20m</strong></div>
+          <div class="layer l1" style="--fill:100%"><b>Layer 1</b><span>Fully filled</span><strong>€50m</strong></div>
+          <div class="layer retention" style="--fill:100%"><b>Rheinland</b><span>Fully retained</span><strong>€50m</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Why price varies">
+      <header class="slide-head">
+        <div><div class="kicker">07 · Risk-based price</div><h2>The closer to the ground, the more often a layer gets wet.</h2></div>
+        <div class="eyebrow-number">07</div>
+      </header>
+      <div class="two-col">
+        <div class="price-curve" data-animate>
+          <div class="curve-bars">
+            <div class="curve-bar" style="--height:86%;--tone:var(--orange);--delay:.1s"><b>18%</b><span>Layer 1</span></div>
+            <div class="curve-bar" style="--height:59%;--tone:var(--amber);--delay:.22s"><b>10%</b><span>Layer 2</span></div>
+            <div class="curve-bar" style="--height:35%;--tone:var(--cyan);--delay:.34s"><b>5.4%</b><span>Layer 3</span></div>
+            <div class="curve-bar" style="--height:18%;--tone:var(--lime);--delay:.46s"><b>2.6%</b><span>Layer 4</span></div>
+          </div>
+        </div>
+        <div data-animate style="--delay:.18s">
+          <h3>Frequency drives price.</h3>
+          <p class="lead">Layer 1 starts paying after €50m, so it can be hit by comparatively frequent events. Its €50m cover at 18% costs <strong class="accent">€9m a year</strong>.</p>
+          <p class="lead">Layer 4 only responds above €350m—a rare, severe catastrophe—so its rate is much lower.</p>
+          <div class="takeaway"><b>≠</b><div><h3>Offered price is not always the right price</h3><p>Atlas may conclude that Layer 1 should be 24%, not the broker's 18%.</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="The five agents">
+      <header class="slide-head">
+        <div><div class="kicker">08 · Atlas workbench</div><h2>Five agents turn a broker submission into a decision.</h2></div>
+        <div class="eyebrow-number">08</div>
+      </header>
+      <div style="position:relative">
+        <div class="agents">
+          <article class="agent" style="--tone:var(--blue)" data-animate><span class="agent-number">01</span><h3>Intake</h3><p>Reads the slip and spreadsheets. Extracts treaty facts and flags missing evidence.</p><output>Structured submission</output></article>
+          <article class="agent" style="--tone:var(--cyan)" data-animate style="--delay:.1s;--tone:var(--cyan)"><span class="agent-number">02</span><h3>Exposure Reconstruction</h3><p>Compares this year, prior years and catastrophe model views.</p><output>“Bavaria grew 14%—why?”</output></article>
+          <article class="agent" style="--tone:var(--amber)" data-animate style="--delay:.2s;--tone:var(--amber)"><span class="agent-number">03</span><h3>Pricing</h3><p>Calculates technical rates and tests the broker's offered economics.</p><output>“Layer 1 needs 24%.”</output></article>
+          <article class="agent" style="--tone:var(--orange)" data-animate style="--delay:.3s;--tone:var(--orange)"><span class="agent-number">04</span><h3>Terms Drafting</h3><p>Assembles approved clauses and produces controlled wording.</p><output>Versioned contract draft</output></article>
+          <article class="agent" style="--tone:var(--lime)" data-animate style="--delay:.4s;--tone:var(--lime)"><span class="agent-number">05</span><h3>Governance</h3><p>Watches provenance, authority and audit evidence throughout.</p><output>Continuous control</output></article>
+        </div>
+        <div class="governance-orbit"></div>
+        <div class="governance-badge">● Governance is always on</div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="Human authority">
+      <header class="slide-head">
+        <div><div class="kicker">09 · Decision authority</div><h2>The agents inform. <span class="accent">The underwriter decides.</span></h2></div>
+        <div class="eyebrow-number">09</div>
+      </header>
+      <div class="two-col">
+        <div class="decision-ring" data-animate>
+          <div class="human"><div><svg width="28" height="28" style="margin:0 auto 8px"><use href="#i-user"/></svg><strong>Underwriter</strong><span>Final authority</span></div></div>
+          <span class="orbit-label">Evidence</span><span class="orbit-label">Exposure</span><span class="orbit-label">Price</span><span class="orbit-label">Terms</span><span class="orbit-label">Controls</span>
+        </div>
+        <div class="takeaways">
+          <div class="takeaway" data-animate><b>1</b><div><h3>Customer promise stays intact</h3><p>AGRAVIS Raiffeisen AG deals only with Rheinland. The reinsurance operates behind the scenes.</p></div></div>
+          <div class="takeaway" data-animate style="--delay:.1s"><b>2</b><div><h3>Large events become shareable</h3><p>Layers protect Rheinland's balance sheet while defining exactly who pays what.</p></div></div>
+          <div class="takeaway" data-animate style="--delay:.2s"><b>3</b><div><h3>Decision quality becomes visible</h3><p>Atlas combines evidence, pricing, wording and governance—without automating away accountability.</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide hero" data-title="Closing">
+      <div class="hero-content">
+        <div class="kicker" data-animate>The complete story</div>
+        <h1 data-animate style="--delay:.08s">One storm. Four companies. Five agents. <span class="accent">One accountable decision.</span></h1>
+        <p class="lead" data-animate style="--delay:.18s">Atlas helps the underwriter understand the risk, challenge the price and control the contract—before choosing whether to put Atlas capital on the line.</p>
+        <div class="chain" data-animate style="--delay:.3s">
+          <div class="chain-card"><span>Protect</span><strong>AGRAVIS Raiffeisen AG</strong><b>Customer certainty</b></div>
+          <div class="chain-card"><span>Stabilize</span><strong>Rheinland</strong><b>Balance-sheet resilience</b></div>
+          <div class="chain-card"><span>Structure</span><strong>Meridian Re</strong><b>Efficient placement</b></div>
+          <div class="chain-card"><span>Decide</span><strong>Atlas AG</strong><b>Disciplined capital</b></div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="dots" id="dots" aria-label="Slide navigation"></nav>
+    <div class="hint">← → navigate · F fullscreen · Home restart</div>
+    <nav class="controls" aria-label="Presentation controls">
+      <button class="control" id="prev" aria-label="Previous slide" title="Previous slide"><svg style="transform:rotate(180deg)"><use href="#i-chevron"/></svg></button>
+      <span class="slide-count" id="slideCount">01 / 11</span>
+      <button class="control" id="next" aria-label="Next slide" title="Next slide"><svg><use href="#i-chevron"/></svg></button>
+      <button class="control" id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg><use href="#i-full"/></svg></button>
+    </nav>
+  </main>
+
+  <script>
+    (() => {
+      const slides = [...document.querySelectorAll(".slide")];
+      const dots = document.getElementById("dots");
+      const count = document.getElementById("slideCount");
+      const progress = document.getElementById("progressBar");
+      let current = Math.max(0, Math.min(slides.length - 1, Number(location.hash.slice(1)) - 1 || 0));
+      let touchStartX = 0;
+      const storySlide = document.getElementById("reinsuranceStory");
+      const storyScene = document.getElementById("storyScene");
+      const storyPlay = document.getElementById("storyPlay");
+      const storyNext = document.getElementById("storyNext");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const storyCaptions = [
+        "Start with one customer: AGRAVIS pays an insurance premium. Rheinland promises to pay its covered claims.",
+        "A severe storm damages the customer's buildings, machinery or stock. The customer claims from Rheinland—not from a reinsurer.",
+        "Now imagine hundreds of insured customers hit by the same storm. Each symbol represents several customers: their claims arrive together.",
+        "Those simultaneous claims can exceed the catastrophe risk Rheinland can safely retain on its own.",
+        "That is reinsurance: insurance for insurers. Through Meridian Re, Rheinland buys cover from Atlas AG to share agreed catastrophe losses. Placement happens before the storm; Rheinland still pays its customers."
+      ];
+      let storyStage = 0;
+      let storyTimer;
+
+      const stopStory = () => {
+        clearTimeout(storyTimer);
+        storyTimer = undefined;
+        storyPlay.textContent = storyStage === 0 ? "Play animation" : "Replay animation";
+      };
+      const renderStory = (stage) => {
+        storyStage = stage;
+        storyScene.dataset.stage = String(stage);
+        document.getElementById("storyCaption").textContent = storyCaptions[stage];
+        document.getElementById("storyStep").textContent = `Story step ${stage + 1} / ${storyCaptions.length}`;
+        document.getElementById("storyInsurer").textContent = stage >= 3
+          ? "Hundreds of claims together → more catastrophe risk than it can safely retain."
+          : "Insures the customer and pays covered claims.";
+        storyNext.disabled = stage === storyCaptions.length - 1;
+      };
+      const resetStory = () => {
+        stopStory();
+        renderStory(reducedMotion.matches ? storyCaptions.length - 1 : 0);
+        stopStory();
+      };
+      storyPlay.addEventListener("click", () => {
+        resetStory();
+        if (reducedMotion.matches) return;
+        storyPlay.textContent = "Restart animation";
+        const advance = () => {
+          renderStory(storyStage + 1);
+          if (storyStage < storyCaptions.length - 1) storyTimer = setTimeout(advance, 5000);
+          else stopStory();
+        };
+        storyTimer = setTimeout(advance, 5000);
+      });
+      storyNext.addEventListener("click", () => {
+        stopStory();
+        renderStory(Math.min(storyCaptions.length - 1, storyStage + 1));
+      });
+      reducedMotion.addEventListener("change", () => {
+        if (reducedMotion.matches) {
+          stopStory();
+          renderStory(storyCaptions.length - 1);
+        }
+      });
+      for (let i = 0; i < 100; i += 1) {
+        const customer = document.createElement("span");
+        customer.className = "story-customer";
+        customer.style.setProperty("--customer-index", i);
+        customer.innerHTML = '<svg viewBox="0 0 24 24"><use href="#i-farm"/></svg>';
+        document.getElementById("storyCustomers").append(customer);
+      }
+      resetStory();
+
+      const pad = (value) => String(value).padStart(2, "0");
+
+      slides.forEach((slide, index) => {
+        slide.setAttribute("role", "group");
+        slide.setAttribute("aria-roledescription", "slide");
+        slide.setAttribute("aria-label", `${index + 1} of ${slides.length}: ${slide.dataset.title}`);
+        const dot = document.createElement("button");
+        dot.className = "dot";
+        dot.type = "button";
+        dot.title = slide.dataset.title;
+        dot.setAttribute("aria-label", `Go to slide ${index + 1}: ${slide.dataset.title}`);
+        dot.addEventListener("click", () => show(index));
+        dots.append(dot);
+      });
+
+      const restartAnimations = (slide) => {
+        slide.querySelectorAll("[data-animate], .payment-track i, .curve-bar, .layer").forEach((node) => {
+          node.style.animation = "none";
+          void node.offsetWidth;
+          node.style.animation = "";
+        });
+      };
+
+      const show = (next, direction = 0) => {
+        next = Math.max(0, Math.min(slides.length - 1, next));
+        if (next === current && slides[next].classList.contains("active")) {
+          restartAnimations(slides[next]);
+          if (slides[next] === storySlide) resetStory();
+          return;
+        }
+        stopStory();
+        slides.forEach((slide, index) => {
+          slide.classList.toggle("leaving", index === current && direction >= 0);
+          slide.classList.toggle("active", index === next);
+          slide.setAttribute("aria-hidden", index === next ? "false" : "true");
+          slide.toggleAttribute("inert", index !== next);
+        });
+        current = next;
+        [...dots.children].forEach((dot, index) => {
+          dot.classList.toggle("active", index === current);
+          dot.setAttribute("aria-current", index === current ? "true" : "false");
+        });
+        count.textContent = `${pad(current + 1)} / ${pad(slides.length)}`;
+        progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+        history.replaceState(null, "", `#${current + 1}`);
+        restartAnimations(slides[current]);
+        if (slides[current] === storySlide) resetStory();
+        document.title = `${slides[current].dataset.title} | Atlas AG`;
+      };
+
+      const move = (delta) => show(current + delta, delta);
+      document.getElementById("prev").addEventListener("click", () => move(-1));
+      document.getElementById("next").addEventListener("click", () => move(1));
+      document.getElementById("fullscreen").addEventListener("click", async () => {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+        if (event.key === " " && event.target instanceof Element && event.target.closest("button, a")) return;
+        if (["ArrowRight", "PageDown", " "].includes(event.key)) { event.preventDefault(); move(1); }
+        if (["ArrowLeft", "PageUp"].includes(event.key)) { event.preventDefault(); move(-1); }
+        if (event.key === "Home") { event.preventDefault(); show(0, -1); }
+        if (event.key === "End") { event.preventDefault(); show(slides.length - 1, 1); }
+        if (event.key.toLowerCase() === "f") document.getElementById("fullscreen").click();
+      });
+      document.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0].screenX; }, { passive: true });
+      document.addEventListener("touchend", (event) => {
+        const delta = event.changedTouches[0].screenX - touchStartX;
+        if (Math.abs(delta) > 60) move(delta < 0 ? 1 : -1);
+      }, { passive: true });
+
+      const customerCloud = document.getElementById("customerCloud");
+      for (let i = 0; i < 64; i += 1) {
+        const dot = document.createElement("i");
+        dot.className = "customer-dot";
+        dot.style.setProperty("--i", i);
+        customerCloud.append(dot);
+      }
+
+      show(current);
+    })();
+  </script>
+</body>
+</html>
