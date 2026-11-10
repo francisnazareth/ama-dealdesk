@@ -192,6 +192,8 @@ export function ExposureReconstructionView({
     (finding) => filter !== "all" && finding.severity !== filter,
   ).length;
   const currency = result?.summary.currency ?? treaty.currency;
+  const readyForPricing = result?.status === "READY_FOR_PRICING" &&
+    result.summary.openEscalationCount === 0 && openEscalations.length === 0;
 
   const toggleFinding = (findingId: string) => {
     setCheckedFindingIds((current) => {
@@ -443,6 +445,28 @@ export function ExposureReconstructionView({
               ))}
             </div>
           </section>
+          <div className="reconstruction-footer-spacer" aria-hidden="true" />
+          <footer className="submission-footer reconstruction-footer" aria-label="Reconstruction next step">
+            <div>
+              <strong>{readyForPricing ? "Step 2 complete" : "Step 2 review"}</strong>
+              <span>
+                {readyForPricing
+                  ? "Your reviews are saved. Continue to Step 3 to review technical pricing."
+                  : openEscalations.length > 0
+                    ? `${openEscalations.length} open ${openEscalations.length === 1 ? "finding needs" : "findings need"} review before Step 3.`
+                    : result.blockedReason ?? "Technical pricing is not ready. Check the reconstruction status above."}
+              </span>
+            </div>
+            <div>
+              <button
+                className="button primary"
+                disabled={!readyForPricing || loading || submitting || !onReadyForPricing}
+                onClick={onReadyForPricing}
+              >
+                Continue to Technical Pricing <ArrowRight aria-hidden="true" />
+              </button>
+            </div>
+          </footer>
         </>
       )}
 

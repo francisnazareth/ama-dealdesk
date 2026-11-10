@@ -130,6 +130,9 @@ Start by uploading a ZIP containing only these four readable documents:
 Do not upload `agravis-seed-data.zip`: it is a separate reference/test pack,
 not a submission. No supporting-file upload or preliminary review is required.
 Confirm the extracted treaty details, then start the normal underwriting flow.
+After reviewing Step 2, the fixed footer provides **Continue to Technical Pricing**,
+including when reopening an already-reviewed submission from Home. It stays
+disabled while findings remain open or reconstruction is blocked.
 Current financial inputs come from the four uploaded documents, not seed
 current-year fixtures. Normalized v1.6 artifacts retain agricultural exposure,
 broker/slip terms, loss-indexing basis, development and model metadata.

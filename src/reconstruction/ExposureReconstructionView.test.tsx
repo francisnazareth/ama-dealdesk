@@ -134,6 +134,7 @@ describe("reconstruction checkbox review", () => {
   });
 
   it("selects only open escalations, supports partial selection, select all and deselect all", async () => {
+    expect(button("Continue to Technical Pricing").disabled).toBe(true);
     expect(container.querySelectorAll('.finding-row input[type="checkbox"]')).toHaveLength(3);
     expect(button("Review selected").disabled).toBe(true);
     expect(selectAll().checked).toBe(false);
@@ -152,6 +153,56 @@ describe("reconstruction checkbox review", () => {
     await checkFinding("r1-open-1");
     expect(container.textContent).toContain("0 of 3 selected");
   });
+
+  it("offers an explicit next step when a completed review is reopened without recording another decision", async () => {
+    for (const id of ["r1-open-1", "r1-open-2", "r2-open"]) {
+      current = resolvedResult(current, id, "ACCEPTED");
+    }
+    vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
+    await act(async () => root.render(
+      <ExposureReconstructionView
+        key="reopened" treaty={treaties[0]} user={demoUsers[0]}
+        onOpenTimeline={vi.fn()} onReadyForPricing={ready}
+      />,
+    ));
+    expect(container.textContent).toContain("Step 2 complete");
+    const next = button("Continue to Technical Pricing");
+    expect(next.disabled).toBe(false);
+    expect(ready).not.toHaveBeenCalled();
+    expect(reconstructionService.resolveFinding).not.toHaveBeenCalled();
+    await act(async () => next.click());
+    expect(ready).toHaveBeenCalledOnce();
+    expect(reconstructionService.resolveFinding).not.toHaveBeenCalled();
+  });
+
+  it("does not allow a ready status to bypass an outstanding broker query", async () => {
+    current = {
+      ...current, status: "READY_FOR_PRICING",
+      summary: { ...current.summary, openEscalationCount: 0 },
+      findings: [finding("query", { status: "QUERY_BROKER" })],
+    };
+    vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
+    await act(async () => button("Refresh").click());
+    expect(button("Continue to Technical Pricing").disabled).toBe(true);
+    expect(container.textContent).toContain("1 open finding needs review before Step 3.");
+    expect(ready).not.toHaveBeenCalled();
+  });
+
+  it.each(["BLOCKED", "BLOCKED_MISSING_PRIOR_DATA"] as const)(
+    "keeps continuation disabled for %s even with no open findings",
+    async (status) => {
+      current = {
+        ...current, status, findings: [],
+        summary: { ...current.summary, openEscalationCount: 0 },
+        blockedReason: "Prior bound records are missing.",
+      };
+      vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
+      await act(async () => button("Refresh").click());
+      expect(button("Continue to Technical Pricing").disabled).toBe(true);
+      expect(container.textContent).toContain("Prior bound records are missing.");
+      expect(ready).not.toHaveBeenCalled();
+    },
+  );
 
   it("includes all severities in select all and discloses hidden selections", async () => {
     await act(async () => button("critical").click());

@@ -413,6 +413,8 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .reconstruction-review-gate h2 { margin: 0 0 3px; color: var(--text); font-size: 13px; }
 .reconstruction-review-gate p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .reconstruction-review-gate .button { flex: 0 0 auto; white-space: nowrap; }
+.reconstruction-footer-spacer { height: 96px; }
+.reconstruction-footer > div:first-child strong { color: var(--text); }
 .finding-selection-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--content-bg); }
 .finding-selection-actions > span { color: var(--muted); font-size: 11px; }
 .finding-selection-actions > button { margin-left: auto; }
@@ -1184,6 +1186,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .intake-status-banner { grid-template-columns: 22px minmax(0, 1fr); }
   .intake-status-banner > .button, .intake-confirmed { grid-column: 1 / -1; width: fit-content; }
   .submission-footer { align-items: stretch; flex-direction: column; padding: 11px 14px; }
+  .reconstruction-footer-spacer { height: 160px; }
   .submission-footer > div:first-child { width: 100%; }
   .submission-footer > div:last-child { justify-content: flex-end; }
   .unassigned-file { grid-template-columns: 1fr; }
