@@ -145,7 +145,7 @@ function decidedPricingResult(result, decisionCount) {
         ? layer.counterOfferRateOnLine
         : layer.proposedRateOnLine,
     reason: "Synthetic contract example.",
-    decidedBy: "maya.chen@atlas.ch",
+    decidedBy: "maya.chen@alpenkreuz.ch",
     decidedAt,
   }));
   const complete = layers.length === result.layers.length;

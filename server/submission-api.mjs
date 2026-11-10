@@ -240,7 +240,7 @@ export function validateSerializedSession(serialized) {
     if (
       typeof session.userId !== "string" ||
       typeof session.email !== "string" ||
-      !session.email.toLowerCase().endsWith("@atlas.ch")
+      !session.email.toLowerCase().endsWith("@alpenkreuz.ch")
     ) {
       return null;
     }

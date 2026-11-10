@@ -851,9 +851,11 @@ function draftToSubmission(draft: SubmissionDraftSummary): TreatySubmission {
 
 export default function App() {
   const { t } = useI18n();
-  const [currentUser, setCurrentUser] = useState<DemoUser | null>(() =>
-    restoreDemoSession(localStorage.getItem(SESSION_STORAGE_KEY)),
-  );
+  const [currentUser, setCurrentUser] = useState<DemoUser | null>(() => {
+    const user = restoreDemoSession(localStorage.getItem(SESSION_STORAGE_KEY));
+    if (user) localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(user));
+    return user;
+  });
   const [path, setPath] = useState(() => window.location.pathname);
   const [view, setView] = useState<View>("queue");
   const [selectedTreaty, setSelectedTreaty] = useState<TreatySubmission>(treaties[0]);

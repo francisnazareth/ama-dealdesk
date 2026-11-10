@@ -434,16 +434,20 @@ with the Git commit SHA, deploys the App Service package, updates
 
 ## Demo sign-in
 
-Use any valid `@atlas.ch` email address with any non-empty password. Unlisted addresses receive a synthetic Treaty Underwriter profile. The predefined accounts below retain their role-specific access:
+Use any valid `@alpenkreuz.ch` email address with any non-empty password for Alpenkreuz Re AG. Unlisted addresses receive a synthetic Treaty Underwriter profile. The predefined accounts below retain their role-specific access:
+
+Existing browser sessions migrate to the new email domain on reload, retaining
+user IDs, roles and access to saved submissions. Historical audit records retain
+the email addresses recorded when the original actions occurred.
 
 | Email | Role |
 |---|---|
-| `maya.chen@atlas.ch` | Treaty Underwriter |
-| `elena.rossi@atlas.ch` | Underwriting Manager |
-| `noah.williams@atlas.ch` | Pricing Actuary |
-| `aisha.rahman@atlas.ch` | Model Risk Reviewer |
-| `lucas.meyer@atlas.ch` | Compliance Reviewer |
-| `sofia.andersson@atlas.ch` | Platform Administrator |
+| `maya.chen@alpenkreuz.ch` | Treaty Underwriter |
+| `elena.rossi@alpenkreuz.ch` | Underwriting Manager |
+| `noah.williams@alpenkreuz.ch` | Pricing Actuary |
+| `aisha.rahman@alpenkreuz.ch` | Model Risk Reviewer |
+| `lucas.meyer@alpenkreuz.ch` | Compliance Reviewer |
+| `sofia.andersson@alpenkreuz.ch` | Platform Administrator |
 
 The selected demo identity is stored in browser local storage so refreshes preserve the session. Use the profile menu to sign out or switch roles. Only the Treaty Underwriter role can record the final bind decision.
 
@@ -520,7 +524,7 @@ Use the profile menu to sign out. Fixture data is immutable and no decisions are
 ## Limitations
 
 - No real insurer or broker data; synthetic examples only.
-- Authentication is a local `@atlas.ch` dummy-login simulation and is not a security boundary or Entra ID integration.
+- Authentication is a local `@alpenkreuz.ch` dummy-login simulation and is not a security boundary or Entra ID integration.
 - The audit export is generated locally and is not cryptographically signed.
 - Pricing calculations are deterministic demonstration fixtures, not actuarial advice.
 - Regulatory mappings are review aids only, not legal advice or compliance certification.

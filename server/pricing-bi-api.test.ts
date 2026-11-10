@@ -73,7 +73,7 @@ describe("BI approval HTTP and queued rerun", () => {
   let source: Record<string, unknown>;
   let blocked: Record<string, unknown>;
   let runtime: Map<string, Record<string, unknown>>;
-  const session = JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@atlas.ch" });
+  const session = JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" });
 
   async function call(method: string, path: string, body?: unknown, serializedSession: string | null = session) {
     const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
@@ -239,7 +239,7 @@ describe("BI approval HTTP and queued rerun", () => {
     const input = await approvalInput();
     const path = "/api/technical-pricing/blocked-result/bi-adjustment";
     expect((await call("POST", path, input, null)).status).toBe(401);
-    expect((await call("POST", path, input, JSON.stringify({ userId: "usr-model-risk", email: "risk@atlas.ch" }))).status).toBe(403);
+    expect((await call("POST", path, input, JSON.stringify({ userId: "usr-model-risk", email: "risk@alpenkreuz.ch" }))).status).toBe(403);
     expect((await call("POST", path, { ...input, modelHash: "stale" })).status).toBe(409);
     expect((await call("POST", path, { ...input, confirmAdditional: false })).status).toBe(400);
     expect(cloud.send).not.toHaveBeenCalled();

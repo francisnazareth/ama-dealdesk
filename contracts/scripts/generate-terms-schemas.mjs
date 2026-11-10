@@ -160,7 +160,7 @@ function approval(escalation, index, action, actorRole) {
     alternativeClauseId:
       action === "REJECT" ? escalation.standardAlternative ?? null : null,
     rateOnLine: null,
-    decidedBy: "elena.rossi@atlas.ch",
+    decidedBy: "elena.rossi@alpenkreuz.ch",
     actorRole,
     decidedAt: "2026-11-08T12:00:00Z",
   };
@@ -262,7 +262,7 @@ function lifecycleDrafts(initial, library) {
         kind: "RELEASE",
         action: "APPROVE",
         reason: "Approved for release.",
-        decidedBy: "maya.chen@atlas.ch",
+        decidedBy: "maya.chen@alpenkreuz.ch",
         actorRole: "TreatyUnderwriter",
         decidedAt: "2026-11-08T12:30:00Z",
       },
@@ -270,7 +270,7 @@ function lifecycleDrafts(initial, library) {
     auditEvents: [
       ...ready.auditEvents,
       auditEvent(initial, "TermsReleased", {
-        releasedBy: "maya.chen@atlas.ch",
+        releasedBy: "maya.chen@alpenkreuz.ch",
       }),
       auditEvent(initial, "ModelGovernanceRequested", {
         modelGovernanceRequestId:

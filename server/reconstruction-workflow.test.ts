@@ -71,7 +71,7 @@ describe("reconstruction escalation workflow", () => {
       findingId: "finding-1",
       action: "ACCEPTED",
       comment: "Checked against the broker schedule.",
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
       occurredAt: "2027-01-03T10:00:00Z",
     });
 
@@ -93,7 +93,7 @@ describe("reconstruction escalation workflow", () => {
       findingId: "finding-1",
       action: "QUERY_BROKER",
       comment: "Please confirm the layer change.",
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
     });
     expect(updated.status).toBe("AWAITING_UNDERWRITER_REVIEW");
     expect(updated.summary.openEscalationCount).toBe(1);
@@ -106,7 +106,7 @@ describe("reconstruction escalation workflow", () => {
       findingId: "finding-1",
       action: "OVERRIDDEN",
       comment: "Approved exception.",
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
     });
     const request = buildTechnicalPricingRequest(updated, "2027-01-03T10:05:00Z");
     expect(() => validateContract("technical-pricing-request", request)).not.toThrow();
@@ -130,7 +130,7 @@ describe("reconstruction escalation workflow", () => {
           rule: "R6",
           underwriterAction: "OVERRIDDEN",
           note: "Approved exception.",
-          resolvedBy: "maya.chen@atlas.ch",
+          resolvedBy: "maya.chen@alpenkreuz.ch",
         },
       ],
       exposureSummary: {

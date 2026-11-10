@@ -19,7 +19,7 @@ vi.mock("../governance/governanceService", () => ({
 }));
 
 const user: DemoUser = {
-  id: "test", name: "Test", email: "test@example.com",
+  id: "test", name: "Test", email: "test@alpenkreuz.ch",
   role: "Treaty Underwriter", initials: "TT",
 };
 

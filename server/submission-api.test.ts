@@ -164,14 +164,17 @@ describe("submission API helpers", () => {
   it("authenticates and publishes submission-scoped WebSocket events", () => {
     expect(
       validateSerializedSession(
-        JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@atlas.ch" }),
+        JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" }),
       ),
     ).toEqual({
       userId: "usr-underwriter",
-      email: "maya.chen@atlas.ch",
+      email: "maya.chen@alpenkreuz.ch",
     });
 
     expect(validateSerializedSession("{}")).toBeNull();
+    expect(validateSerializedSession(JSON.stringify({
+      userId: "usr-underwriter", email: "maya.chen@atlas.ch",
+    }))).toBeNull();
 
     const send = vi.fn();
     const unsubscribe = subscribeToSubmissionEvents("SUB-20261105-TEST0001", {
@@ -208,7 +211,7 @@ describe("submission API helpers", () => {
   });
 
   it("restricts draft access to its creator and maps saved files", () => {
-    const actor = { userId: "usr-underwriter", email: "maya.chen@atlas.ch" };
+    const actor = { userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" };
     expect(() =>
       assertDraftAccess(
         { status: "draft", createdBy: actor },

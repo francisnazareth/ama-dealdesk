@@ -15,18 +15,19 @@ describe("demo authentication", () => {
     }
   });
 
-  it("creates an underwriter profile for any atlas.ch email", () => {
-    expect(authenticateDemoUser("john.smith@atlas.ch", "any password")).toEqual({
+  it("creates an underwriter profile for any alpenkreuz.ch email", () => {
+    expect(authenticateDemoUser("john.smith@alpenkreuz.ch", "any password")).toEqual({
       id: "usr-atlas-john.smith",
       name: "John Smith",
-      email: "john.smith@atlas.ch",
+      email: "john.smith@alpenkreuz.ch",
       role: "Treaty Underwriter",
       initials: "JS",
     });
   });
 
-  it("rejects non-atlas emails and empty passwords", () => {
+  it("rejects other email domains and empty passwords", () => {
     expect(() => authenticateDemoUser("unknown@example.com", DEMO_PASSWORD)).toThrow();
+    expect(() => authenticateDemoUser("maya.chen@atlas.ch", DEMO_PASSWORD)).toThrow("@alpenkreuz.ch");
     expect(() => authenticateDemoUser(demoUsers[0].email, "")).toThrow();
   });
 
@@ -36,9 +37,21 @@ describe("demo authentication", () => {
     expect(restoreDemoSession("invalid-json")).toBeNull();
   });
 
-  it("restores dynamically created atlas.ch users", () => {
-    const user = authenticateDemoUser("new.user@atlas.ch", "password");
+  it("restores dynamically created alpenkreuz.ch users", () => {
+    const user = authenticateDemoUser("new.user@alpenkreuz.ch", "password");
     expect(restoreDemoSession(serializeDemoSession(user))).toEqual(user);
+  });
+
+  it("migrates existing sessions without changing user IDs or role-specific access", () => {
+    expect(restoreDemoSession(JSON.stringify({
+      userId: "usr-manager", email: "elena.rossi@atlas.ch",
+    }))).toEqual(demoUsers[1]);
+    const restored = restoreDemoSession(JSON.stringify({
+      userId: "usr-atlas-john.smith", email: "john.smith@atlas.ch",
+    }));
+    expect(restored).toMatchObject({
+      id: "usr-atlas-john.smith", email: "john.smith@alpenkreuz.ch",
+    });
   });
 
   it("restricts final bind decisions to treaty underwriters", () => {

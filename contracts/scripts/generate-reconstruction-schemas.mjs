@@ -388,7 +388,7 @@ function outputExamples() {
       findingId: "finding-1",
       action: "ACCEPTED",
       comment: "Reviewed against the broker schedule.",
-      resolvedBy: "underwriter@example.com",
+      resolvedBy: "underwriter@alpenkreuz.ch",
       resolvedAt: now,
     },
     "reconstruction-audit-event": {

@@ -104,7 +104,7 @@ describe("technical pricing L2 workflow", () => {
         action: "ACCEPT_RECOMMENDATION",
         reason: "Use the technical counter.",
       },
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
       occurredAt: "2026-11-08T10:00:00Z",
     });
     expect(original.underwriterDecision).toBeNull();
@@ -128,7 +128,7 @@ describe("technical pricing L2 workflow", () => {
         rateOnLine: 0.235,
         reason: "Selected an agreed commercial rate.",
       },
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
     }).updated;
     expect(() => buildTermsDraftingRequest(first)).toThrow("Every pricing layer");
 
@@ -140,7 +140,7 @@ describe("technical pricing L2 workflow", () => {
         rateOnLine: 0.025,
         reason: "Selected commercial rate.",
       },
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
     }).updated;
     const request = buildTermsDraftingRequest(
       second,

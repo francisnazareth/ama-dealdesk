@@ -140,7 +140,7 @@ describe("terms drafting L3 workflow", () => {
         ...item,
         text: index === 0 ? "Edited condition." : item.text,
       })),
-      actor: { email: "maya.chen@atlas.ch" },
+      actor: { email: "maya.chen@alpenkreuz.ch" },
       reason: "Updated the final wording.",
       occurredAt: "2026-11-08T13:00:00Z",
     });
@@ -171,7 +171,7 @@ describe("terms drafting L3 workflow", () => {
         escalationKey: escalationKey(value.escalations[0]),
         input: { action: "APPROVE", reason: "Commercially justified." },
         actor: {
-          email: "maya.chen@atlas.ch",
+          email: "maya.chen@alpenkreuz.ch",
           role: "TreatyUnderwriter",
         },
         clauseLibrary: library,
@@ -190,7 +190,7 @@ describe("terms drafting L3 workflow", () => {
         alternativeClauseId: "CL-EXC-020",
       },
       actor: {
-        email: "maya.chen@atlas.ch",
+        email: "maya.chen@alpenkreuz.ch",
         role: "TreatyUnderwriter",
       },
       clauseLibrary: library,
@@ -207,7 +207,7 @@ describe("terms drafting L3 workflow", () => {
     expect(() =>
       releaseTermsDraft({
         draft: draft(),
-        actor: { email: "maya.chen@atlas.ch", role: "TreatyUnderwriter" },
+        actor: { email: "maya.chen@alpenkreuz.ch", role: "TreatyUnderwriter" },
       }),
     ).toThrow("unresolved");
     const ready = {
@@ -222,7 +222,7 @@ describe("terms drafting L3 workflow", () => {
     };
     const { updated } = releaseTermsDraft({
       draft: ready,
-      actor: { email: "maya.chen@atlas.ch", role: "TreatyUnderwriter" },
+      actor: { email: "maya.chen@alpenkreuz.ch", role: "TreatyUnderwriter" },
       occurredAt: "2026-11-08T12:30:00Z",
     });
     expect(updated.status).toBe("RELEASED");

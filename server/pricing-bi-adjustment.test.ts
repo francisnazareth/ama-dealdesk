@@ -27,7 +27,7 @@ async function fixture() {
 
 describe("explicit BI adjustment approval", () => {
   let context: Awaited<ReturnType<typeof fixture>>;
-  const actor = { userId: "usr-underwriter", email: "maya.chen@atlas.ch" };
+  const actor = { userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" };
   const approvedAt = "2026-11-09T19:30:00Z";
   beforeEach(async () => { context = await fixture(); });
 

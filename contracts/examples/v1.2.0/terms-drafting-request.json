@@ -18,7 +18,7 @@
       "proposedRateOnLine": 0.18,
       "deviationFromTechnical": 0.0012515644555695093,
       "reason": "Synthetic contract example.",
-      "decidedBy": "maya.chen@atlas.ch",
+      "decidedBy": "maya.chen@alpenkreuz.ch",
       "decidedAt": "2026-11-08T08:40:00Z"
     },
     {
@@ -29,7 +29,7 @@
       "proposedRateOnLine": 0.095,
       "deviationFromTechnical": 0.01799242424242431,
       "reason": "Synthetic contract example.",
-      "decidedBy": "maya.chen@atlas.ch",
+      "decidedBy": "maya.chen@alpenkreuz.ch",
       "decidedAt": "2026-11-08T08:40:00Z"
     },
     {
@@ -40,7 +40,7 @@
       "proposedRateOnLine": 0.05,
       "deviationFromTechnical": -0.007936507936507908,
       "reason": "Synthetic contract example.",
-      "decidedBy": "maya.chen@atlas.ch",
+      "decidedBy": "maya.chen@alpenkreuz.ch",
       "decidedAt": "2026-11-08T08:40:00Z"
     },
     {
@@ -51,7 +51,7 @@
       "proposedRateOnLine": 0.026,
       "deviationFromTechnical": 0.1659192825112108,
       "reason": "Synthetic contract example.",
-      "decidedBy": "maya.chen@atlas.ch",
+      "decidedBy": "maya.chen@alpenkreuz.ch",
       "decidedAt": "2026-11-08T08:40:00Z"
     }
   ],

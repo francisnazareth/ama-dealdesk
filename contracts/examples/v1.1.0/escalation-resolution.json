@@ -4,6 +4,6 @@
   "findingId": "finding-1",
   "action": "ACCEPTED",
   "comment": "Reviewed against the broker schedule.",
-  "resolvedBy": "underwriter@example.com",
+  "resolvedBy": "underwriter@alpenkreuz.ch",
   "resolvedAt": "2027-01-02T10:00:00Z"
 }

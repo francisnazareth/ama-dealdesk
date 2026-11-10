@@ -6,7 +6,7 @@ import { homeSubmission } from "./home-dashboard.mjs";
 const files = ["broker_slip", "exposure_schedule", "loss_triangles", "cat_model_outputs"]
   .map(documentType => ({ documentType, state: "ready" }));
 const draft = {
-  submissionId: "SUB-AGRAVIS", status: "draft", createdBy: { userId: "usr-underwriter", email: "maya.chen@atlas.ch" },
+  submissionId: "SUB-AGRAVIS", status: "draft", createdBy: { userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" },
   createdAt: "2026-11-08T09:00:00Z", updatedAt: "2026-11-09T09:00:00Z",
   treatyDetailsConfirmed: true, exposureReconstructionRequest: { requestId: "request" },
   treatyDetails: { cedent: "Rheinland Mutual", programme: "Agri", broker: "Meridian Re",

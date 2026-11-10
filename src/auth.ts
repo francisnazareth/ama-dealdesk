@@ -2,48 +2,48 @@ import type { DemoUser } from "./domain";
 
 export const DEMO_PASSWORD = "atlas-demo";
 export const SESSION_STORAGE_KEY = "atlas.demo.session";
-const ATLAS_EMAIL_PATTERN = /^[^\s@]+@atlas\.ch$/i;
+const COMPANY_EMAIL_PATTERN = /^[^\s@]+@alpenkreuz\.ch$/i;
 
 export const demoUsers: DemoUser[] = [
   {
     id: "usr-underwriter",
     name: "Maya Chen",
-    email: "maya.chen@atlas.ch",
+    email: "maya.chen@alpenkreuz.ch",
     role: "Treaty Underwriter",
     initials: "MC",
   },
   {
     id: "usr-manager",
     name: "Elena Rossi",
-    email: "elena.rossi@atlas.ch",
+    email: "elena.rossi@alpenkreuz.ch",
     role: "Underwriting Manager",
     initials: "ER",
   },
   {
     id: "usr-pricing",
     name: "Noah Williams",
-    email: "noah.williams@atlas.ch",
+    email: "noah.williams@alpenkreuz.ch",
     role: "Pricing Actuary",
     initials: "NW",
   },
   {
     id: "usr-model-risk",
     name: "Aisha Rahman",
-    email: "aisha.rahman@atlas.ch",
+    email: "aisha.rahman@alpenkreuz.ch",
     role: "Model Risk Reviewer",
     initials: "AR",
   },
   {
     id: "usr-compliance",
     name: "Lucas Meyer",
-    email: "lucas.meyer@atlas.ch",
+    email: "lucas.meyer@alpenkreuz.ch",
     role: "Compliance Reviewer",
     initials: "LM",
   },
   {
     id: "usr-admin",
     name: "Sofia Andersson",
-    email: "sofia.andersson@atlas.ch",
+    email: "sofia.andersson@alpenkreuz.ch",
     role: "Platform Administrator",
     initials: "SA",
   },
@@ -51,8 +51,8 @@ export const demoUsers: DemoUser[] = [
 
 export function authenticateDemoUser(email: string, password: string): DemoUser {
   const normalizedEmail = email.trim().toLowerCase();
-  if (!ATLAS_EMAIL_PATTERN.test(normalizedEmail) || !password) {
-    throw new Error("Enter an @atlas.ch email address and any password.");
+  if (!COMPANY_EMAIL_PATTERN.test(normalizedEmail) || !password) {
+    throw new Error("Enter an @alpenkreuz.ch email address and any password.");
   }
 
   const user = demoUsers.find(
@@ -89,8 +89,10 @@ export function restoreDemoSession(serialized: string | null): DemoUser | null {
     if (typeof stored.userId !== "string") return null;
     const configuredUser = demoUsers.find((user) => user.id === stored.userId);
     if (configuredUser) return configuredUser;
-    if (typeof stored.email !== "string" || !ATLAS_EMAIL_PATTERN.test(stored.email)) return null;
-    return authenticateDemoUser(stored.email, DEMO_PASSWORD);
+    if (typeof stored.email !== "string") return null;
+    const email = stored.email.replace(/@atlas\.ch$/i, "@alpenkreuz.ch");
+    if (!COMPANY_EMAIL_PATTERN.test(email)) return null;
+    return authenticateDemoUser(email, DEMO_PASSWORD);
   } catch {
     return null;
   }
