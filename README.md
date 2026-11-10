@@ -91,6 +91,8 @@ re-reads a concurrently completed blocked result before surfacing a dispatch
 block, keeping its explicit BI review accessible.
 Word schedules use the uploaded interest, territory and perils wording when
 available, rather than the older property demonstration's schedule text.
+Saved Terms approvals advance both submission and drafting-request pointers;
+an older worker pointer cannot make finalization forget an approval.
 
 The web API and orchestrator use Microsoft Entra managed identities and:
 

@@ -3126,7 +3126,10 @@ export async function loadTermsDraft(referenceId, results) {
   ) {
     return draft;
   }
-  return (await findTermsDraft(results, draft.requestId)) ?? draft;
+  const requestDraft = await findTermsDraft(results, draft.requestId);
+  return requestDraft &&
+    requestDraft.draftVersion.localeCompare(draft.draftVersion, "en", { numeric: true }) > 0
+    ? requestDraft : draft;
 }
 
 export async function persistTermsDraft(draft, results, submissionId) {
@@ -3150,6 +3153,7 @@ export async function persistTermsDraft(draft, results, submissionId) {
     persistTermsPointer(results, draft.treatyId, draft, blobName),
     persistTermsPointer(results, resolvedSubmissionId, draft, blobName),
     persistTermsPointer(results, draft.id, draft, blobName),
+    persistTermsPointer(results, draft.requestId, draft, blobName),
   ]);
 }
 

@@ -171,6 +171,29 @@ describe("submission API helpers", () => {
       draftId: draft.id,
       draftVersion: "0.2",
     });
+    expect(blobs.get(`terms-drafting/${requestId}/latest.json`)).toMatchObject({
+      draftId: draft.id, draftVersion: "0.2",
+    });
+    await expect(loadTermsDraft(requestId, container)).resolves.toEqual(draft);
+  });
+
+  it("does not discard a saved approval through a stale worker request pointer", async () => {
+    const requestId = "terms-request-SUB-NMA";
+    const initial = {
+      id: "td-initial", docType: "TermsDraft", treatyId: "TR-NMA",
+      requestId, draftVersion: "0.1", status: "AWAITING_UNDERWRITER_APPROVAL", approvals: [],
+    };
+    const approved = {
+      ...initial, id: "td-approved", draftVersion: "0.2", status: "READY_FOR_RELEASE",
+      approvals: [{ kind: "ESCALATION", escalationKey: "non_standard_clause::CL-EXC-021:" }],
+    };
+    const { container } = jsonBlobContainer({
+      "terms-drafting/SUB-NMA/latest.json": { blobName: "terms-drafting/TR-NMA/drafts/approved.json" },
+      [`terms-drafting/${requestId}/latest.json`]: { blobName: "terms-drafting/TR-NMA/drafts/initial.json" },
+      "terms-drafting/TR-NMA/drafts/initial.json": initial,
+      "terms-drafting/TR-NMA/drafts/approved.json": approved,
+    });
+    await expect(loadTermsDraft("SUB-NMA", container)).resolves.toEqual(approved);
   });
 
   it("creates storage-safe, human-readable submission IDs", () => {
