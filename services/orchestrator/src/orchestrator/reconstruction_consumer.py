@@ -281,7 +281,7 @@ class ReconstructionConsumer:
                 document = json.loads(downloaded[key])
                 schema_version = artifact_reference["schemaVersion"]
                 supported_versions = (
-                    {"1.6.0"} if key == "supportingEvidence" else {"1.0.0", "1.6.0"}
+                    {"1.6.0", "1.8.0"} if key == "supportingEvidence" else {"1.0.0", "1.6.0"}
                 )
                 if (
                     artifact_reference["schemaName"] != name
@@ -655,7 +655,9 @@ def persist_stage_result(
 def _validate_contract(
     contract_name: str, value: object, *, schema_version: str = "1.0.0",
 ) -> None:
-    if schema_version not in {"1.0.0", "1.6.0"}:
+    if schema_version not in {"1.0.0", "1.6.0"} and not (
+        contract_name == "supporting-evidence" and schema_version == "1.8.0"
+    ):
         raise ReconstructionRequestError(
             f"Unsupported normalized contract version: {schema_version}"
         )

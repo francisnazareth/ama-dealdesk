@@ -32,3 +32,10 @@ for (const name of ["supporting-evidence", "supporting-evidence-intake"]) {
   };
   await writeFile(new URL(`schemas/v1.8.0/${name}.schema.json`, root), `${JSON.stringify(schema, null, 2)}\n`);
 }
+const terms = JSON.parse(await readFile(new URL("schemas/v1.5.0/treaty-terms.schema.json", root), "utf8"));
+terms.$id = terms.$id.replace("v1.5.0", "v1.8.0");
+terms.properties.schemaVersion.enum.push("1.8.0");
+terms.properties.clauseRefs = {
+  type: "array", uniqueItems: true, items: { type: "string", pattern: "^CL-[A-Z]+-[0-9]{3}$" },
+};
+await writeFile(new URL("schemas/v1.8.0/treaty-terms.schema.json", root), `${JSON.stringify(terms, null, 2)}\n`);

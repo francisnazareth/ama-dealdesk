@@ -154,6 +154,10 @@ def test_nordmarsch_live_sources_preserve_account_identity_and_followup_conflict
     assert account["name"] == "Nordmarsch Agrar eG"
     assert account["topSites"][0]["siteId"] == "NMA-001"
     assert account["topSites"][0]["floodZone"] == "ZUERS 3"
+    terms = repo.getById(request["treatyTermsRef"])
+    assert terms["schemaVersion"] == "1.8.0"
+    assert terms["clauseRefs"] == artifacts["treatyTerms"]["clauseRefs"]
+    assert "CL-EXC-021" in terms["clauseRefs"]
     assert all(set(row["keyAccountShareIndexed"]) == {"KA-NORDMARSCH"} for row in loss["events"])
     if preload or uploaded_support:
         sabine = next(row for row in loss["events"] if row["event"] == "Storm Sabine")
@@ -515,7 +519,7 @@ def test_docx_regeneration_is_identical_across_clock_boundaries(monkeypatch, tmp
     assert render_docx_bytes(draft, terms) == first
 
 
-def install_v16_handoff(downloads, *, support_failure=None):
+def install_v16_handoff(downloads, *, support_failure=None, support_version="1.6.0"):
     def update(request, storage):
         for reference in request["inputs"].values():
             document = json.loads(storage[reference["uri"]])
@@ -544,7 +548,7 @@ def install_v16_handoff(downloads, *, support_failure=None):
             storage[reference["uri"]] = content
             reference["sha256"] = hashlib.sha256(content).hexdigest()
         support = {
-            "schemaName": "supporting-evidence", "schemaVersion": "1.6.0",
+            "schemaName": "supporting-evidence", "schemaVersion": support_version,
             "submissionId": request["submissionId"], "umr": "B9999MRB2701234",
             "asOfDate": "2026-09-30", "usage": "demonstration",
             "reviewStatus": "pending_review",
@@ -563,7 +567,7 @@ def install_v16_handoff(downloads, *, support_failure=None):
         content = json.dumps(support).encode()
         reference = {
             "artifactId": "support-1", "schemaName": "supporting-evidence",
-            "schemaVersion": "1.6.0", "uri": "https://storage.example/support.json",
+            "schemaVersion": support_version, "uri": "https://storage.example/support.json",
             "sha256": hashlib.sha256(content).hexdigest(),
         }
         if support_failure == "hash":
@@ -575,13 +579,14 @@ def install_v16_handoff(downloads, *, support_failure=None):
     return install_handoff(downloads, mutate=update)
 
 
+@pytest.mark.parametrize("support_version", ["1.6.0", "1.8.0"])
 def test_v16_normalized_inputs_and_optional_support_are_verified_before_adapter(
-    monkeypatch, tmp_path,
+    monkeypatch, tmp_path, support_version,
 ):
     from exposure_reconstruction.repository import DocumentValidationError
 
     instance, _, downloads, calls = consumer(monkeypatch, FakeCosmos(source_documents()), tmp_path)
-    _, envelope = install_v16_handoff(downloads)
+    _, envelope = install_v16_handoff(downloads, support_version=support_version)
     captured = []
     def adapter(repository, handoff, artifacts):
         captured.append(artifacts)
@@ -590,7 +595,8 @@ def test_v16_normalized_inputs_and_optional_support_are_verified_before_adapter(
     state = instance._process(envelope)
     assert state["state"] == "blocked" and state["reason"] == "verified adapter boundary"
     assert len(calls) == 6
-    assert all(document["schemaVersion"] == "1.6.0" for document in captured[0].values())
+    assert all(document["schemaVersion"] == "1.6.0" for key, document in captured[0].items() if key != "supportingEvidence")
+    assert captured[0]["supportingEvidence"]["schemaVersion"] == support_version
     assert captured[0]["supportingEvidence"]["reviewStatus"] == "pending_review"
 
 

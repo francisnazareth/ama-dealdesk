@@ -126,9 +126,15 @@ describe("Cosmos live workflow", () => {
     currentModel.runs.find((run: { vendor: string }) => run.vendor === "Vendor B")
       .perilsModelled.push(" River and flash flood ");
     const currentLoss = structuredClone(await workflow.source(context, "losshistory-TR-2027-RMV-001-intake-v1", "LossHistory"));
+    const exposure = structuredClone(await workflow.source(context, "exposure-TR-2027-RMV-001-intake-v1", "CanonicalExposureDataset"));
+    exposure.keyAccounts = [{
+      ungeocodedLocations: 38, topSites: [{ note: "Acquired business; survey outstanding" }],
+    }];
+    exposure.dataQuality.issues.push({ category: "unknown_hail_class" });
     currentLoss.events = currentLoss.events.filter((event: { accidentYear: number }) => event.accidentYear !== 2020);
     runtime.set(`${context.treatyLineageId}/${currentModel.id}`, currentModel);
     runtime.set(`${context.treatyLineageId}/${currentLoss.id}`, currentLoss);
+    runtime.set(`${context.treatyLineageId}/${exposure.id}`, exposure);
     const result = {
       ...example, treatyId: context.treatyId, submissionId: "SUB-LIVE",
       summary: { ...example.summary, openEscalationCount: 0, currentTiv: 434000000000 },
@@ -140,12 +146,16 @@ describe("Cosmos live workflow", () => {
       inputRefs: {
         ...example.inputRefs, lineage: context.lineage.id,
         current_model: currentModel.id, current_loss: currentLoss.id,
+        current_exposure: exposure.id,
         prior_loss: "losshistory-TR-2026-RMV-001-at-renewal",
         current_terms: "terms-SUB-LIVE", prior_terms: "terms-TR-2026-RMV-001",
         prior_model: "catmodel-TR-2026-RMV-001-pricing",
       },
     };
     const request = await workflow.pricingRequest(result);
+    expect(request.adjustmentsFromExposureReconstruction.openIssues).toEqual([
+      "missing_location_data", "risk_survey_outstanding", "greenhouse_hail_class_missing",
+    ]);
     expect(request.adjustmentsFromExposureReconstruction.vendorBFloodReplacement.apply).toBe(false);
     expect(request.partitionKey).toBe(context.treatyLineageId);
     expect(request.adjustmentsFromExposureReconstruction.vendorBTivGrossUp.modelledTiv).toBe(431800000000);
@@ -157,5 +167,42 @@ describe("Cosmos live workflow", () => {
     });
     expect(request.escalationResolutions.filter((item: { rule: string }) => item.rule === "model_version_change"))
       .toSatisfy((items: unknown[]) => items.length > 0);
+  });
+
+  it("carries actual live clauses, approved parameters and unresolved source conditions into terms", async () => {
+    const { workflow, runtime } = fixture();
+    const context = await workflow.programme({ umr: "B9999MRB2701401" });
+    const configuration = await workflow.template(context, "TermsDraftingRequest");
+    const terms = structuredClone(await workflow.source(context, configuration.treatyTermsRef, "TreatyTerms"));
+    terms.id = "live-terms";
+    terms.schemaVersion = "1.8.0";
+    terms.clauseRefs = configuration.slipClauseReferences;
+    runtime.set(`${context.treatyLineageId}/${terms.id}`, terms);
+    runtime.set(`${context.treatyLineageId}/pricing-live`, {
+      id: "pricing-live", docType: "TechnicalPricingRequest",
+      treatyId: context.treatyId,
+      adjustmentsFromExposureReconstruction: {
+        openIssues: ["missing_location_data", "risk_survey_outstanding", "greenhouse_hail_class_missing"],
+      },
+    });
+    const result = JSON.parse(await readFile(join("sample-documents", "nordmarsch-seed", "95_expected_pricing_result.json"), "utf8"));
+    Object.assign(result, {
+      requestId: "pricing-live", resultId: "pricing-result-live", resultVersion: 1,
+      underwritingYear: 2027, correlationId: "corr-nma-live",
+      provenance: { agentVersion: "1.0.0" },
+      inputRefs: { terms: { id: terms.id } },
+      underwriterDecision: {
+        status: "COMPLETE",
+        layers: configuration.layerDecisions.map((item: Document) => ({
+          ...item, action: item.underwriterAction,
+        })),
+      },
+    });
+    const request = await workflow.termsRequest(result, "SUB-NMA-LIVE");
+    expect(request.slipClauseReferences).toContain("CL-EXC-021");
+    expect(request.slipClauseParameters).toEqual(configuration.slipClauseParameters);
+    expect(request.openIssues).toEqual([
+      "missing_location_data", "risk_survey_outstanding", "greenhouse_hail_class_missing",
+    ]);
   });
 });

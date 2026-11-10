@@ -11,6 +11,7 @@ import {
   extractZipToTemp,
   loadTermsDraft,
   normalizeDocumentType,
+  resumePendingPricingResult,
   persistTermsDraft,
   publishSubmissionEvent,
   safeFileName,
@@ -21,6 +22,7 @@ import {
   validateArchiveEntryName,
   toSavedFile,
 } from "./submission-api.mjs";
+import { WorkflowReferenceError } from "./cosmos-workflow.mjs";
 
 function jsonBlobContainer(initial: Record<string, unknown>) {
   const blobs = new Map(Object.entries(initial));
@@ -64,6 +66,34 @@ function jsonBlobContainer(initial: Record<string, unknown>) {
 }
 
 describe("submission API helpers", () => {
+  it("returns the worker's newly persisted blocked pricing result instead of trapping Step 3", async () => {
+    const request = {
+      id: "pricing-request", requestId: "pricing-request", docType: "TechnicalPricingRequest",
+      submissionId: "SUB-1", treatyId: "TR-1",
+    };
+    const blocked = {
+      id: "pricing-result", resultId: "pricing-result", docType: "TechnicalPricingResult",
+      submissionId: "SUB-1", treatyId: "TR-1", resultVersion: 1,
+      status: "BLOCKED_PRECONDITION",
+    };
+    const { container, blobs } = jsonBlobContainer({
+      "technical-pricing/TR-1/pricing-request.json": request,
+    });
+    const publish = vi.fn(async () => {
+      blobs.set("technical-pricing/TR-1/pricing-result.json", blocked);
+      throw new WorkflowReferenceError("BI adjustment needs review.");
+    });
+    await expect(resumePendingPricingResult(container, "SUB-1", publish)).resolves.toEqual(blocked);
+    expect(publish).toHaveBeenCalledOnce();
+    blobs.delete("technical-pricing/TR-1/pricing-result.json");
+    await expect(resumePendingPricingResult(container, "SUB-1", async () => {
+      throw new WorkflowReferenceError("Missing prior data.");
+    })).rejects.toThrow("Missing prior data.");
+    await expect(resumePendingPricingResult(container, "SUB-1", async () => {
+      throw new Error("Dispatch connection failed.");
+    })).rejects.toThrow("Dispatch connection failed.");
+  });
+
   it("surfaces the worker's terminal reason instead of requeueing blocked stages", async () => {
     const { container } = jsonBlobContainer({
       "orchestration/SUB-1/pricing-1.json": {

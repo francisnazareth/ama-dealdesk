@@ -107,11 +107,12 @@ export class CosmosWorkflow {
   async pricingRequest(result) {
     const context = await this.programme({ treatyId: result.treatyId });
     const template = await this.template(context, "TechnicalPricingRequest");
-    const [catModel, currentLoss, priorLoss, config] = await Promise.all([
+    const [catModel, currentLoss, priorLoss, config, exposure] = await Promise.all([
       this.document(context, result.inputRefs.current_model, "CatModelResults"),
       this.document(context, result.inputRefs.current_loss, "LossHistory"),
       this.source(context, result.inputRefs.prior_loss, "LossHistory"),
       this.source(context, "config-exposure-reconstruction", "AgentConfig"),
+      this.document(context, result.inputRefs.current_exposure, "CanonicalExposureDataset"),
     ]);
     const vendorB = exactlyOne(catModel.runs.filter((run) => run.vendor === "Vendor B"), "Vendor B model run");
     const request = buildTechnicalPricingRequest(result);
@@ -147,7 +148,13 @@ export class CosmosWorkflow {
         apply: vendorB.tivModelled < result.summary.currentTiv,
         modelledTiv: vendorB.tivModelled, scheduleTiv: result.summary.currentTiv,
       },
-      lossHistoryBackfills: backfills, openIssues: [],
+      lossHistoryBackfills: backfills,
+      openIssues: [
+        ...((exposure.keyAccounts ?? []).some((account) => account.ungeocodedLocations > 0) ? ["missing_location_data"] : []),
+        ...((exposure.keyAccounts ?? []).some((account) =>
+          account.topSites.some((site) => /survey outstanding|awaiting (?:risk )?survey/i.test(site.note ?? ""))) ? ["risk_survey_outstanding"] : []),
+        ...(exposure.dataQuality.issues.some((issue) => issue.category === "unknown_hail_class") ? ["greenhouse_hail_class_missing"] : []),
+      ],
     };
     validateContract("technical-pricing-request", request);
     return request;
@@ -157,6 +164,22 @@ export class CosmosWorkflow {
     const context = await this.programme({ treatyId: result.treatyId });
     const configuration = await this.template(context, "TermsDraftingRequest");
     const terms = await this.document(context, result.inputRefs.terms.id, "TreatyTerms");
+    const pricingRequest = await this.document(context, result.requestId, "TechnicalPricingRequest");
+    const library = await this.source(context, configuration.clauseLibraryRef, "ClauseLibrary");
+    const slipClauseParameters = structuredClone(terms.slipClauseParameters ?? {});
+    for (const clause of library.clauses.filter((item) => terms.clauseRefs?.includes(item.clauseId))) {
+      if (!clause.parameters) continue;
+      const parameters = slipClauseParameters[clause.clauseId] ??= {};
+      for (const [name, definition] of Object.entries(clause.parameters)) {
+        if (parameters[name] !== undefined) continue;
+        const peril = name.endsWith("_hours") ? name.slice(0, -"_hours".length) : null;
+        const value = peril ? terms.hoursClauses[peril] : definition.standard;
+        if (value === undefined) {
+          throw new WorkflowReferenceError(`Missing approved parameter ${clause.clauseId}.${name}.`);
+        }
+        parameters[name] = value;
+      }
+    }
     // Only version references come from the reference request; live slip content is never copied from a demo.
     const request = buildTermsDraftingRequest(result, undefined, {
       submissionId,
@@ -164,7 +187,8 @@ export class CosmosWorkflow {
       clauseLibraryRef: configuration.clauseLibraryRef,
       draftingRulesRef: configuration.draftingRulesRef,
       slipClauseReferences: terms.clauseRefs ?? [],
-      slipClauseParameters: terms.slipClauseParameters ?? {},
+      slipClauseParameters,
+      openIssues: pricingRequest.adjustmentsFromExposureReconstruction.openIssues,
     });
     request.partitionKey = context.treatyLineageId;
     validateContract("terms-drafting-request", request);

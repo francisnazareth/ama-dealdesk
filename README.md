@@ -82,6 +82,14 @@ then run the usual contract generation/check/tests. Reference engine expected
 figures are comparison oracles, not a replacement for live pricing and its
 explicitly approved BI adjustment.
 
+Readable slip clause identifiers also persist in canonical TreatyTerms v1.8,
+so non-standard broker wording reaches the real drafting referral instead of
+silently becoming a standard clause. Missing account geocodes, outstanding site
+surveys and unknown hail-resistance evidence carry into pricing and Terms
+subjectivities; receiving a survey does not close its conditions. Step 3 also
+re-reads a concurrently completed blocked result before surfacing a dispatch
+block, keeping its explicit BI review accessible.
+
 The web API and orchestrator use Microsoft Entra managed identities and:
 
 ```text

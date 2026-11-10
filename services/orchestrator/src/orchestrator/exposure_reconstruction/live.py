@@ -213,6 +213,8 @@ def _map_artifacts(
         if terms["umr"] != treaty["umr"]:
             raise ValueError("Uploaded UMR does not match selected programme lineage")
         terms_doc["broker"] = deepcopy(terms["broker"])
+        terms_doc["schemaVersion"] = "1.8.0"
+        terms_doc["clauseRefs"] = deepcopy(terms["clauseRefs"])
         terms_doc["hoursClauses"] = {
             peril: row["hours"] for row in terms["hoursClauses"] for peril in row["perils"]
         }

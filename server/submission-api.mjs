@@ -2846,11 +2846,7 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
     }
   }
   if (!result && process.env.DATA_PROVIDER === "cosmos" && results) {
-    const pricingRequest = await findTechnicalPricingRequest(results, referenceId);
-    if (pricingRequest) {
-      await publishLiveStage(pricingRequest, "technical-pricing",
-        `technical-pricing/${pricingRequest.treatyId}/${pricingRequest.requestId}.json`);
-    }
+    result = await resumePendingPricingResult(results, referenceId);
   }
   if (!result) throw new ApiError(404, "No technical pricing result was found.");
   if (result.status === "BLOCKED_PRECONDITION" &&
@@ -2898,6 +2894,23 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
     reference: result.resultId,
   });
   sendJson(response, 200, result);
+}
+
+export async function resumePendingPricingResult(results, referenceId, publish = publishLiveStage) {
+  const pricingRequest = await findTechnicalPricingRequest(results, referenceId);
+  if (!pricingRequest) return null;
+  let blocked;
+  try {
+    await publish(pricingRequest, "technical-pricing",
+      `technical-pricing/${pricingRequest.treatyId}/${pricingRequest.requestId}.json`);
+  } catch (error) {
+    if (!(error instanceof WorkflowReferenceError)) throw error;
+    blocked = error;
+  }
+  // The worker can persist a blocked result while the initial result scan is in flight.
+  const result = await findTechnicalPricingResult(results, referenceId);
+  if (!result && blocked) throw blocked;
+  return result;
 }
 
 async function dispatchBiPricingRequest(results, pricingRequest) {
