@@ -18,7 +18,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Parse readable supporting documents without accessing Cosmos."
     )
-    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--source", type=Path, action="append", required=True)
     parser.add_argument(
         "--as-of-date",
         default=datetime.now(timezone.utc).date().isoformat(),
@@ -26,12 +26,13 @@ def main() -> None:
     arguments = parser.parse_args()
     documents = [
         validate_document(path.name, path.read_bytes())
-        for path in sorted(arguments.source.iterdir())
+        for folder in arguments.source
+        for path in sorted(folder.iterdir())
         if path.is_file() and path.suffix.lower() in {".csv", ".docx", ".xlsx"}
     ]
     evidence = normalize_supporting_evidence(
         documents,
-        submission_id="agravis-evidence-import",
+        submission_id="supporting-evidence-import",
         as_of_date=arguments.as_of_date,
     )
     if evidence is None:

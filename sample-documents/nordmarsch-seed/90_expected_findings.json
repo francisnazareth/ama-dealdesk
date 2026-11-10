@@ -1,0 +1,286 @@
+{
+  "id": "expected-findings-TR-2027-WSV-AGR-001",
+  "docType": "TestExpectations",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-WSV-AGR-001",
+  "findings": [
+    {
+      "rule": "broker_vs_bound",
+      "level": "programme",
+      "brokerStated": 61500000000,
+      "bound": 61000000000,
+      "deltaPct": 0.0082,
+      "escalate": true,
+      "note": "Broker-stated expiring includes EUR 500m of mid-term additions in North Rhine-Westphalia that are not in the bound records"
+    },
+    {
+      "rule": "broker_vs_bound",
+      "level": "region",
+      "regionCode": "DE-NW",
+      "brokerStated": 12400000000,
+      "bound": 11900000000,
+      "deltaPct": 0.042,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "programme",
+      "current": 65200000000,
+      "priorBound": 61000000000,
+      "deltaPct": 0.0689,
+      "deltaPctVsBrokerStated": 0.0602,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-NI",
+      "current": 18100000000,
+      "priorBound": 16800000000,
+      "deltaPct": 0.0774,
+      "deltaPctVsBrokerStated": 0.0774,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-NW",
+      "current": 13500000000,
+      "priorBound": 11900000000,
+      "deltaPct": 0.1345,
+      "deltaPctVsBrokerStated": 0.0887,
+      "escalate": true,
+      "note": "Below threshold on the broker's expiring figure, above threshold against bound records"
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-SH",
+      "current": 8200000000,
+      "priorBound": 7900000000,
+      "deltaPct": 0.038,
+      "deltaPctVsBrokerStated": 0.038,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-MV",
+      "current": 6500000000,
+      "priorBound": 6300000000,
+      "deltaPct": 0.0317,
+      "deltaPctVsBrokerStated": 0.0317,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-BY",
+      "current": 9000000000,
+      "priorBound": 8600000000,
+      "deltaPct": 0.0465,
+      "deltaPctVsBrokerStated": 0.0465,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-ST-BB",
+      "current": 5500000000,
+      "priorBound": 5200000000,
+      "deltaPct": 0.0577,
+      "deltaPctVsBrokerStated": 0.0577,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region",
+      "regionCode": "DE-OTH",
+      "current": 4400000000,
+      "priorBound": 4300000000,
+      "deltaPct": 0.0233,
+      "deltaPctVsBrokerStated": 0.0233,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "farm_buildings",
+      "current": 36279000000,
+      "priorBound": 35015000000,
+      "deltaPct": 0.0361,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "greenhouses",
+      "current": 5591000000,
+      "priorBound": 4703000000,
+      "deltaPct": 0.1888,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "agribusiness",
+      "current": 13819000000,
+      "priorBound": 12663000000,
+      "deltaPct": 0.0913,
+      "escalate": false
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "lob",
+      "lineOfBusiness": "agri_processing",
+      "current": 9511000000,
+      "priorBound": 8619000000,
+      "deltaPct": 0.1035,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region_x_lob",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "greenhouses",
+      "current": 2534000000,
+      "priorBound": 1848000000,
+      "deltaPct": 0.3712,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region_x_lob",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agribusiness",
+      "current": 3240000000,
+      "priorBound": 2618000000,
+      "deltaPct": 0.2376,
+      "escalate": true
+    },
+    {
+      "rule": "exposure_delta",
+      "level": "region_x_lob",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agri_processing",
+      "current": 2430000000,
+      "priorBound": 1904000000,
+      "deltaPct": 0.2763,
+      "escalate": true
+    },
+    {
+      "rule": "key_account",
+      "account": "KA-NORDMARSCH",
+      "metric": "tiv_change",
+      "current": 6080000000,
+      "prior": 4950000000,
+      "deltaPct": 0.2283,
+      "escalate": true
+    },
+    {
+      "rule": "key_account",
+      "account": "KA-NORDMARSCH",
+      "metric": "share_of_programme_tiv",
+      "value": 0.0933,
+      "threshold": 0.08,
+      "escalate": true,
+      "note": "Single-site accumulation: NMA-001 (EUR 740m PD+BI) sits in flood zone ZUERS 3 and is geocoded to postcode centroid only"
+    },
+    {
+      "rule": "model_vs_schedule_tiv",
+      "vendor": "Vendor A",
+      "tivModelled": 65200000000,
+      "scheduleTiv": 65200000000,
+      "deltaPct": 0.0,
+      "escalate": false
+    },
+    {
+      "rule": "model_vs_schedule_tiv",
+      "vendor": "Vendor B",
+      "tivModelled": 64380000000,
+      "scheduleTiv": 65200000000,
+      "deltaPct": -0.0126,
+      "escalate": true
+    },
+    {
+      "rule": "model_coverage_gap",
+      "vendor": "Vendor B",
+      "coverage": "business_interruption",
+      "tivExcluded": 1450000000,
+      "shareOfScheduleTiv": 0.0222,
+      "escalate": true,
+      "note": "The slip covers business interruption where insured; Vendor B models property damage only"
+    },
+    {
+      "rule": "modelled_loss_delta",
+      "metric": "OEP 1-in-100 blended",
+      "current": 86500000.0,
+      "prior": 76500000.0,
+      "deltaPct": 0.1307,
+      "tivDeltaPct": 0.0689,
+      "escalate": true,
+      "note": "Modelled loss growth outpaces TIV growth"
+    },
+    {
+      "rule": "modelled_loss_delta",
+      "metric": "AAL blended",
+      "current": 11500000,
+      "prior": 10200000,
+      "deltaPct": 0.1275,
+      "escalate": true,
+      "driver": "hail AAL +19.0%"
+    },
+    {
+      "rule": "model_version_change",
+      "vendor": "Vendor A",
+      "prior": "22.0.1",
+      "current": "23.1.4",
+      "escalate": true
+    },
+    {
+      "rule": "model_version_change",
+      "vendor": "Vendor B",
+      "prior": "10.4.0",
+      "current": "11.0.2",
+      "escalate": true
+    },
+    {
+      "rule": "layer_structure_change",
+      "layer": "Layer 4",
+      "priorLimit": 70000000,
+      "currentLimit": 90000000,
+      "deltaPct": 0.2857,
+      "programmeTopPrior": 190000000,
+      "programmeTopCurrent": 210000000,
+      "escalate": true
+    },
+    {
+      "rule": "loss_development",
+      "event": "Flood, June 2024",
+      "priorIndexedRestated": 41720000,
+      "currentIndexed": 49000000,
+      "deltaPct": 0.1745,
+      "escalate": true
+    },
+    {
+      "rule": "backfill_missing_year",
+      "accidentYear": 2020,
+      "action": "backfill from prior-year records, restated x1.02, flagged imputed",
+      "priorIncurredLatest": 22000000.0,
+      "restatedAggregate": 22440000,
+      "largestEvent": {
+        "event": "Storm Sabine",
+        "dateOfLoss": "2020-02-09",
+        "priorIndexed": 17000000.0,
+        "restatedIndexed": 17340000
+      },
+      "layerImpact": "Storm Sabine restated EUR 17.34m exceeds the Layer 1 attachment (EUR 15m)",
+      "escalate": false
+    },
+    {
+      "rule": "rate_vs_exposure",
+      "note": "Proposed ROL down 3.4-7.7% on all layers while bound exposure +6.9%, Nordmarsch +22.8% and modelled 1-in-100 +13.1%. Pass to Technical Pricing, no escalation by this agent.",
+      "escalate": false
+    }
+  ]
+}

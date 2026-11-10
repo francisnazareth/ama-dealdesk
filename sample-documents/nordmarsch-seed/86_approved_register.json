@@ -1,0 +1,251 @@
+{
+  "id": "approved-register-v2026.11b",
+  "docType": "ApprovedRegister",
+  "partitionKey": "config",
+  "schemaVersion": "1.0.0",
+  "version": "2026.11b",
+  "owner": "Model Risk Management (fictitious)",
+  "note": "Fictitious register for the Atlas demo.",
+  "allowedRegions": [
+    "swedencentral",
+    "switzerlandnorth"
+  ],
+  "llmDeployments": [
+    {
+      "deployment": "gpt-4.1-intake-swn",
+      "model": "gpt-4.1",
+      "region": "switzerlandnorth",
+      "approvedRef": "MRM-LLM-011",
+      "approvedFrom": "2026-09-15",
+      "uses": [
+        "submission-intake"
+      ]
+    },
+    {
+      "deployment": "gpt-4.1-pricing-swn",
+      "model": "gpt-4.1",
+      "region": "switzerlandnorth",
+      "approvedRef": "MRM-LLM-012",
+      "approvedFrom": "2026-09-15",
+      "uses": [
+        "technical-pricing"
+      ]
+    },
+    {
+      "deployment": "gpt-4.1-drafting-swn",
+      "model": "gpt-4.1",
+      "region": "switzerlandnorth",
+      "approvedRef": "MRM-LLM-013",
+      "approvedFrom": "2026-10-01",
+      "uses": [
+        "terms-drafting"
+      ]
+    },
+    {
+      "deployment": "gpt-4.1-er-swc",
+      "model": "gpt-4.1",
+      "region": "swedencentral",
+      "approvedRef": "MRM-LLM-014",
+      "approvedFrom": "2026-10-01",
+      "uses": [
+        "exposure-reconstruction"
+      ]
+    }
+  ],
+  "knownUnapprovedDeployments": [
+    {
+      "deployment": "gpt-4.1-shared-eus2",
+      "region": "eastus2",
+      "note": "Shared dev deployment, not approved for production data"
+    }
+  ],
+  "promptVersions": [
+    {
+      "agent": "submission-intake",
+      "promptVersion": "intake-extract-v7",
+      "approvedRef": "MRM-PRM-031"
+    },
+    {
+      "agent": "exposure-reconstruction",
+      "promptVersion": "er-narrative-v2",
+      "approvedRef": "MRM-PRM-040"
+    },
+    {
+      "agent": "technical-pricing",
+      "promptVersion": "pricing-narrative-v1",
+      "approvedRef": "MRM-PRM-044"
+    },
+    {
+      "agent": "terms-drafting",
+      "promptVersion": "drafting-comments-v1",
+      "approvedRef": "MRM-PRM-047"
+    }
+  ],
+  "agentVersions": [
+    {
+      "agent": "submission-intake",
+      "version": "1.4.0",
+      "autonomyLevel": "L4"
+    },
+    {
+      "agent": "exposure-reconstruction",
+      "version": "1.0.0",
+      "autonomyLevel": "L3"
+    },
+    {
+      "agent": "technical-pricing",
+      "version": "1.0.0",
+      "autonomyLevel": "L2"
+    },
+    {
+      "agent": "terms-drafting",
+      "version": "1.0.0",
+      "autonomyLevel": "L3"
+    },
+    {
+      "agent": "model-governance",
+      "version": "1.0.0",
+      "autonomyLevel": "L4"
+    },
+    {
+      "agent": "exposure-reconstruction",
+      "version": "1.1.0",
+      "autonomyLevel": "L3"
+    },
+    {
+      "agent": "technical-pricing",
+      "version": "1.1.0",
+      "autonomyLevel": "L2"
+    },
+    {
+      "agent": "terms-drafting",
+      "version": "1.1.0",
+      "autonomyLevel": "L3"
+    }
+  ],
+  "rulesetsAndAssumptions": [
+    {
+      "kind": "ExposureRules",
+      "version": "er-rules-v1",
+      "approvedRef": "MRM-RUL-007",
+      "effectiveFrom": "2026-10-15"
+    },
+    {
+      "kind": "PricingEngine",
+      "version": "1.0.0",
+      "approvedRef": "MRM-ENG-003",
+      "effectiveFrom": "2026-10-01"
+    },
+    {
+      "kind": "PricingAssumptions",
+      "version": "2027.1",
+      "approvedRef": "PRC-2026-017",
+      "effectiveFrom": "2026-10-01"
+    },
+    {
+      "kind": "ClauseLibrary",
+      "version": "2026.4",
+      "approvedRef": "LEG-2026-031",
+      "effectiveFrom": "2026-09-01"
+    },
+    {
+      "kind": "DraftingRules",
+      "version": "2026.4",
+      "approvedRef": "LEG-2026-031",
+      "effectiveFrom": "2026-09-01"
+    },
+    {
+      "kind": "ExposureRules",
+      "version": "er-rules-v1.1",
+      "approvedRef": "MRM-RUL-009",
+      "effectiveFrom": "2026-11-01"
+    },
+    {
+      "kind": "PricingEngine",
+      "version": "1.1.0",
+      "approvedRef": "MRM-ENG-004",
+      "effectiveFrom": "2026-11-01"
+    },
+    {
+      "kind": "PricingAssumptions",
+      "version": "2027.2",
+      "approvedRef": "PRC-2026-021",
+      "effectiveFrom": "2026-11-01"
+    },
+    {
+      "kind": "DraftingRules",
+      "version": "2026.5",
+      "approvedRef": "LEG-2026-036",
+      "effectiveFrom": "2026-11-01"
+    }
+  ],
+  "catModels": [
+    {
+      "vendor": "Vendor A",
+      "version": "23.1.4",
+      "approvedRef": "MG-2026-044",
+      "approvedFrom": "2026-09-30"
+    },
+    {
+      "vendor": "Vendor B",
+      "version": "11.0.2",
+      "approvedRef": "MG-2026-044",
+      "approvedFrom": "2026-09-30"
+    },
+    {
+      "vendor": "Vendor A",
+      "version": "22.0.1",
+      "approvedRef": "MG-2025-019",
+      "approvedFrom": "2025-09-01",
+      "retiredFrom": "2026-12-31"
+    },
+    {
+      "vendor": "Vendor B",
+      "version": "10.4.0",
+      "approvedRef": "MG-2025-019",
+      "approvedFrom": "2025-09-01",
+      "retiredFrom": "2026-12-31"
+    }
+  ],
+  "users": [
+    {
+      "userId": "uw.anna.keller",
+      "name": "Anna Keller",
+      "roles": [
+        "Underwriter"
+      ]
+    },
+    {
+      "userId": "uw.markus.brunner",
+      "name": "Markus Brunner",
+      "roles": [
+        "Underwriter",
+        "SeniorUnderwriter"
+      ]
+    },
+    {
+      "userId": "legal.sofia.meier",
+      "name": "Sofia Meier",
+      "roles": [
+        "GroupLegal"
+      ]
+    },
+    {
+      "userId": "mrm.lukas.huber",
+      "name": "Lukas Huber",
+      "roles": [
+        "ModelRiskOfficer"
+      ]
+    }
+  ],
+  "knownUnapprovedPromptVersions": [
+    {
+      "agent": "terms-drafting",
+      "promptVersion": "drafting-comments-v2",
+      "note": "In validation; not approved for production"
+    }
+  ],
+  "changeLog": [
+    "2026.11b: adds agent versions 1.1.0, er-rules-v1.1, pricing engine 1.1.0, pricing assumptions 2027.2 and drafting rules 2026.5. All 2026.11 entries kept, so the original data set still passes."
+  ]
+}

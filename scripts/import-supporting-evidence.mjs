@@ -16,7 +16,7 @@ import {
 async function main() {
   const { values } = parseArgs({
     options: {
-      source: { type: "string", default: join("sample-documents", "agravis") },
+      source: { type: "string", multiple: true },
       "as-of-date": { type: "string", default: new Date().toISOString().slice(0, 10) },
       "dry-run": { type: "boolean", default: false },
       verify: { type: "boolean", default: false },
@@ -30,7 +30,10 @@ async function main() {
   const parsed = spawnSync("uv", [
     "run", "--project", intakeProject, "python",
     join(REPOSITORY_ROOT, "scripts", "prepare-supporting-evidence.py"),
-    "--source", resolve(values.source), "--as-of-date", values["as-of-date"],
+    ...(values.source ?? [join("sample-documents", "agravis")]).flatMap(
+      (source) => ["--source", resolve(source)],
+    ),
+    "--as-of-date", values["as-of-date"],
   ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024, windowsHide: true });
   if (parsed.error) throw parsed.error;
   if (parsed.status !== 0) {

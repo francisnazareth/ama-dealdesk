@@ -14,7 +14,7 @@ const object = (properties, required = Object.keys(properties)) => ({ type: "obj
 await mkdir(new URL("schemas/v1.6.0/", root), { recursive: true });
 const common = await read("1.0.0", "common");
 common.$id = common.$id.replace("v1.0.0", "v1.6.0");
-common.$defs.ArtifactReference.properties.schemaVersion = { type: "string", enum: ["1.0.0", "1.6.0"] };
+common.$defs.ArtifactReference.properties.schemaVersion = { type: "string", enum: ["1.0.0", "1.6.0", "1.8.0"] };
 await write("common", common);
 for (const name of ["canonical-exposure", "treaty-terms", "loss-history", "cat-model-results"]) {
   const schema = await read("1.0.0", name);
@@ -110,10 +110,10 @@ Object.assign(canonical.properties, {
 canonical.required = Object.keys(canonical.properties);
 await write("supporting-evidence", canonical);
 const registry = JSON.parse(await readFile(new URL("versions.json", root), "utf8"));
-registry.registryVersion = "1.6.0";
+if (registry.registryVersion.localeCompare("1.6.0", "en", { numeric: true }) < 0) registry.registryVersion = "1.6.0";
 for (const name of ["canonical-exposure-intake", "treaty-terms-intake", "loss-history-intake", "cat-model-results-intake"]) delete registry.contracts[name];
 for (const name of ["supporting-evidence", "supporting-evidence-intake"]) {
   const file = name === "supporting-evidence-intake" ? name : name.replace(/-intake$/, "");
-  registry.contracts[name] = { current: "1.6.0", supported: name.endsWith("-intake") && !name.startsWith("supporting") ? ["1.0.0", "1.6.0"] : ["1.6.0"], schema: `schemas/v1.6.0/${file}.schema.json` };
+  registry.contracts[name] ??= { current: "1.6.0", supported: ["1.6.0"], schema: `schemas/v1.6.0/${file}.schema.json` };
 }
 await writeFile(new URL("versions.json", root), `${JSON.stringify(registry, null, 2)}\n`);

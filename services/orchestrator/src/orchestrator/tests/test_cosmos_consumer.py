@@ -13,13 +13,13 @@ from test_cosmos_repository import FakeCosmos, ROOT, repository, source_document
 from test_reconstruction_consumer import request_and_envelope
 
 
-def readable_agravis_case(monkeypatch, tmp_path, *, preload=True, uploaded_support=False):
+def readable_agravis_case(monkeypatch, tmp_path, *, preload=True, uploaded_support=False, scenario="agravis"):
     import subprocess
     from exposure_reconstruction.live import supporting_evidence_record
     from exposure_reconstruction.repository import CosmosTreatyDataRepository
 
     intake_path = ROOT / "services" / "submission-intake" / "src" / "submission_intake"
-    source = ROOT / "sample-documents" / "agravis"
+    source = ROOT / "sample-documents" / ("nordmarsch-inputs" if scenario == "nordmarsch" else "agravis")
     script = """
 import json, pathlib
 from archive import validate_document
@@ -28,6 +28,9 @@ from supporting_evidence import normalize_supporting_evidence
 source = pathlib.Path(__import__('sys').argv[1])
 documents = [validate_document(path.name, path.read_bytes())
              for path in source.iterdir() if path.suffix in {'.docx', '.xlsx', '.csv'}]
+if __import__('sys').argv[2] == 'nordmarsch':
+    documents += [validate_document(path.name, path.read_bytes())
+                  for path in (source.parent / 'nordmarsch-broker-follow-up').glob('*.csv')]
 primary = [row for row in documents if row.file_name.endswith('.xlsx') or 'Broker' in row.file_name]
 print(json.dumps({
     'artifacts': normalize_documents(primary, submission_id='LIVE-AGR', as_of_date='2026-11-09'),
@@ -35,24 +38,25 @@ print(json.dumps({
 }))
 """
     generated = json.loads(subprocess.check_output(
-        ["uv", "run", "--project", str(intake_path), "python", "-c", script, str(source)],
+        ["uv", "run", "--project", str(intake_path), "python", "-c", script, str(source), scenario],
         cwd=intake_path, text=True,
     ))
     artifacts, evidence = generated["artifacts"], generated["evidence"]
-    treaty_id = "TR-2027-RMV-AGR-001"
+    treaty_id = "TR-2027-WSV-AGR-001" if scenario == "nordmarsch" else "TR-2027-RMV-AGR-001"
+    seed = source.parent / "nordmarsch-seed" if scenario == "nordmarsch" else source / "agravis-seed-data"
     # Only prior bound financial history, lineage, and actual configuration are available.
     references = [
         json.loads(path.read_text(encoding="utf-8"))
-        for path in (source / "agravis-seed-data").glob("*.json")
+        for path in seed.glob("*.json")
         if int(path.name.split("_", 1)[0]) in {0, 10, 11, 12, 13, 40}
     ]
     cosmos = FakeCosmos([
         {"id": row["id"], "docType": "TreatyReferenceData",
-         "partitionKey": "agri-agravis", "document": row,
+         "partitionKey": f"agri-{scenario}", "document": row,
          "validation": {"compatible": True}} for row in references
     ])
     repo = CosmosTreatyDataRepository(
-        scenario_id="agri-agravis", treaty_id=treaty_id, container=cosmos,
+        scenario_id=f"agri-{scenario}", treaty_id=treaty_id, container=cosmos,
         data_runs_dir=tmp_path,
     )
     record = supporting_evidence_record(
@@ -128,6 +132,55 @@ def test_supporting_evidence_multiple_applicable_versions_are_explicit_conflict(
     other["asOfDate"] = "2026-11-10"
     repo.save(other)
     with pytest.raises(DocumentValidationError, match="Conflicting applicable"):
+        materialize_handoff(repo, handoff, artifacts)
+
+
+@pytest.mark.parametrize("preload,uploaded_support", [(False, False), (True, False), (False, True)])
+def test_nordmarsch_live_sources_preserve_account_identity_and_followup_conflicts(
+    monkeypatch, tmp_path, preload, uploaded_support,
+):
+    from exposure_reconstruction.live import materialize_handoff
+    from exposure_reconstruction.engine import ExposureReconstructionEngine
+
+    repo, handoff, artifacts, record = readable_agravis_case(
+        monkeypatch, tmp_path, preload=preload, uploaded_support=uploaded_support, scenario="nordmarsch",
+    )
+    request = repo.getById(materialize_handoff(repo, handoff, artifacts))
+    exposure = repo.getById(request["exposureRef"])
+    loss = repo.getById(request["lossHistoryRef"])
+    assert exposure["totals"]["tivTotal"] == 65_200_000_000
+    account = exposure["keyAccounts"][0]
+    assert account["accountId"] == "KA-NORDMARSCH"
+    assert account["name"] == "Nordmarsch Agrar eG"
+    assert account["topSites"][0]["siteId"] == "NMA-001"
+    assert account["topSites"][0]["floodZone"] == "ZUERS 3"
+    assert all(set(row["keyAccountShareIndexed"]) == {"KA-NORDMARSCH"} for row in loss["events"])
+    if preload or uploaded_support:
+        sabine = next(row for row in loss["events"] if row["event"] == "Storm Sabine")
+        assert sabine["grossIncurredIndexed"] == 17_430_000
+        assert sabine["keyAccountShareIndexed"] == {"KA-NORDMARSCH": 1_900_000}
+        assert loss["missingAccidentYears"] == []
+        assert record["siteGeocodes"][0]["flood_zone_zuers"] == "ZUERS 4"
+    else:
+        assert loss["missingAccidentYears"] == [2020]
+    assert ExposureReconstructionEngine(repo).reconstruct(request["id"]).document["status"] == "AWAITING_UNDERWRITER_REVIEW"
+
+
+@pytest.mark.parametrize("field,value,message", [
+    ("key_account_id", "KA-AGRAVIS", "key account"),
+    ("valuation_date", "2024-12-31", "valuation"),
+])
+def test_nordmarsch_confirmation_rejects_mismatched_account_or_valuation(
+    monkeypatch, tmp_path, field, value, message,
+):
+    from exposure_reconstruction.live import materialize_handoff
+    from exposure_reconstruction.repository import DocumentValidationError
+
+    repo, handoff, artifacts, _ = readable_agravis_case(
+        monkeypatch, tmp_path, preload=False, uploaded_support=True, scenario="nordmarsch",
+    )
+    artifacts["supportingEvidence"]["lossConfirmation"]["events"][0][field] = value
+    with pytest.raises(DocumentValidationError, match=message):
         materialize_handoff(repo, handoff, artifacts)
 
 

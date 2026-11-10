@@ -1,0 +1,572 @@
+{
+  "id": "exposure-TR-2026-WSV-AGR-001-bound",
+  "docType": "CanonicalExposureDataset",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyLineageId": "WSV-AGRI-CAT-XOL",
+  "treatyId": "TR-2026-WSV-AGR-001",
+  "underwritingYear": 2026,
+  "schemaVersion": "1.0.0",
+  "datasetId": "exposure-TR-2026-WSV-AGR-001-bound",
+  "source": "reinsurer_records_as_bound",
+  "granularity": "aggregate_region_lob",
+  "currency": "EUR",
+  "unitMultiplier": 1,
+  "asAtDate": "2025-09-30",
+  "inforceBasis": "actual",
+  "sourceFiles": [
+    {
+      "fileName": "Weserstein Agri 2026 - Exposure Schedule (bound).xlsx",
+      "sha256": "3b115f5a37d185c86a666da146a9f50a80329c906459ba3f8526ce6fc2be48fc",
+      "documentType": "exposure_schedule"
+    }
+  ],
+  "records": [
+    {
+      "recordId": "2026-DE-NI-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 9893,
+      "locationCount": 17807,
+      "tivTotal": 8904000000,
+      "floodZoneShareHigh": 0.07,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-GREENHOUSES",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 840,
+      "locationCount": 1092,
+      "tivTotal": 1848000000,
+      "floodZoneShareHigh": 0.049,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 543,
+      "locationCount": 1303,
+      "tivTotal": 3528000000,
+      "floodZoneShareHigh": 0.084,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NI-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 90,
+      "locationCount": 180,
+      "tivTotal": 2520000000,
+      "floodZoneShareHigh": 0.091,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 7140,
+      "locationCount": 12852,
+      "tivTotal": 6426000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-GREENHOUSES",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 433,
+      "locationCount": 563,
+      "tivTotal": 952000000,
+      "floodZoneShareHigh": 0.045,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-AGRIBUSINESS",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 403,
+      "locationCount": 967,
+      "tivTotal": 2618000000,
+      "floodZoneShareHigh": 0.078,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-NW-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 68,
+      "locationCount": 136,
+      "tivTotal": 1904000000,
+      "floodZoneShareHigh": 0.085,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-SH-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 5442,
+      "locationCount": 9796,
+      "tivTotal": 4898000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-SH-GREENHOUSES",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 215,
+      "locationCount": 280,
+      "tivTotal": 474000000,
+      "floodZoneShareHigh": 0.042,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-SH-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 243,
+      "locationCount": 583,
+      "tivTotal": 1580000000,
+      "floodZoneShareHigh": 0.072,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-SH-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 34,
+      "locationCount": 68,
+      "tivTotal": 948000000,
+      "floodZoneShareHigh": 0.078,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-MV-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 4620,
+      "locationCount": 8316,
+      "tivTotal": 4158000000,
+      "floodZoneShareHigh": 0.05,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-MV-GREENHOUSES",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 86,
+      "locationCount": 112,
+      "tivTotal": 189000000,
+      "floodZoneShareHigh": 0.035,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-MV-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 184,
+      "locationCount": 442,
+      "tivTotal": 1197000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-MV-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 27,
+      "locationCount": 54,
+      "tivTotal": 756000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 5542,
+      "locationCount": 9976,
+      "tivTotal": 4988000000,
+      "floodZoneShareHigh": 0.08,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-GREENHOUSES",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 274,
+      "locationCount": 356,
+      "tivTotal": 602000000,
+      "floodZoneShareHigh": 0.056,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 278,
+      "locationCount": 667,
+      "tivTotal": 1806000000,
+      "floodZoneShareHigh": 0.096,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-BY-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 43,
+      "locationCount": 86,
+      "tivTotal": 1204000000,
+      "floodZoneShareHigh": 0.104,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-ST-BB-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 3640,
+      "locationCount": 6552,
+      "tivTotal": 3276000000,
+      "floodZoneShareHigh": 0.055,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-ST-BB-GREENHOUSES",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 95,
+      "locationCount": 124,
+      "tivTotal": 208000000,
+      "floodZoneShareHigh": 0.038,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-ST-BB-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 152,
+      "locationCount": 365,
+      "tivTotal": 988000000,
+      "floodZoneShareHigh": 0.066,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-ST-BB-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 26,
+      "locationCount": 52,
+      "tivTotal": 728000000,
+      "floodZoneShareHigh": 0.072,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 2628,
+      "locationCount": 4730,
+      "tivTotal": 2365000000,
+      "floodZoneShareHigh": 0.05,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-GREENHOUSES",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 195,
+      "locationCount": 254,
+      "tivTotal": 430000000,
+      "floodZoneShareHigh": 0.035,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 146,
+      "locationCount": 350,
+      "tivTotal": 946000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    },
+    {
+      "recordId": "2026-DE-OTH-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 20,
+      "locationCount": 40,
+      "tivTotal": 559000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98
+    }
+  ],
+  "keyAccounts": [
+    {
+      "accountId": "KA-NORDMARSCH",
+      "name": "Nordmarsch Agrar eG",
+      "description": "Agricultural trading and services group, Oldenburg, Lower Saxony, revenue approx. USD 9.7bn",
+      "disclaimer": "Fictitious sample data. Nordmarsch Agrar eG is named as the largest account for the demo story only; no values are provided by or about Nordmarsch.",
+      "tivTotal": 4950000000,
+      "locationCount": 610,
+      "byRegion": [
+        {
+          "regionCode": "DE-NI",
+          "tivTotal": 2150000000,
+          "locationCount": 262
+        },
+        {
+          "regionCode": "DE-NW",
+          "tivTotal": 1620000000,
+          "locationCount": 171
+        },
+        {
+          "regionCode": "DE-SH",
+          "tivTotal": 260000000,
+          "locationCount": 38
+        },
+        {
+          "regionCode": "DE-MV",
+          "tivTotal": 210000000,
+          "locationCount": 29
+        },
+        {
+          "regionCode": "DE-BY",
+          "tivTotal": 120000000,
+          "locationCount": 14
+        },
+        {
+          "regionCode": "DE-ST-BB",
+          "tivTotal": 380000000,
+          "locationCount": 58
+        },
+        {
+          "regionCode": "DE-OTH",
+          "tivTotal": 210000000,
+          "locationCount": 38
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "tivTotal": 61000000000,
+    "byRegion": [
+      {
+        "regionCode": "DE-NI",
+        "tivTotal": 16800000000
+      },
+      {
+        "regionCode": "DE-NW",
+        "tivTotal": 11900000000
+      },
+      {
+        "regionCode": "DE-SH",
+        "tivTotal": 7900000000
+      },
+      {
+        "regionCode": "DE-MV",
+        "tivTotal": 6300000000
+      },
+      {
+        "regionCode": "DE-BY",
+        "tivTotal": 8600000000
+      },
+      {
+        "regionCode": "DE-ST-BB",
+        "tivTotal": 5200000000
+      },
+      {
+        "regionCode": "DE-OTH",
+        "tivTotal": 4300000000
+      }
+    ],
+    "byLineOfBusiness": [
+      {
+        "lineOfBusiness": "farm_buildings",
+        "tivTotal": 35015000000
+      },
+      {
+        "lineOfBusiness": "greenhouses",
+        "tivTotal": 4703000000
+      },
+      {
+        "lineOfBusiness": "agribusiness",
+        "tivTotal": 12663000000
+      },
+      {
+        "lineOfBusiness": "agri_processing",
+        "tivTotal": 8619000000
+      }
+    ],
+    "reconciledToSourceTotal": true,
+    "reconciliationDelta": 0
+  },
+  "gnpi": {
+    "period": 2026,
+    "total": 296000000,
+    "byLineOfBusiness": [
+      {
+        "lineOfBusiness": "farm_buildings",
+        "gnpi": 152000000
+      },
+      {
+        "lineOfBusiness": "greenhouses",
+        "gnpi": 31000000
+      },
+      {
+        "lineOfBusiness": "agribusiness",
+        "gnpi": 64000000
+      },
+      {
+        "lineOfBusiness": "agri_processing",
+        "gnpi": 49000000
+      }
+    ]
+  },
+  "dataQuality": {
+    "completenessScore": 0.98,
+    "geocodingScore": 0.96,
+    "issues": []
+  }
+}

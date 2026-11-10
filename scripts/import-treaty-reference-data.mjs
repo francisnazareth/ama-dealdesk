@@ -18,7 +18,7 @@ async function main() {
     allowPositionals: false,
   });
   if (values.help) {
-    console.log("Usage: npm run reference:import -- [--dry-run] [--verify] [--revalidate] [--scenario property-rmv|agri-agravis] [--credential default|azure-cli]");
+    console.log("Usage: npm run reference:import -- [--dry-run] [--verify] [--revalidate] [--scenario property-rmv|agri-agravis|agri-nordmarsch] [--credential default|azure-cli]");
     return;
   }
   if (!["default", "azure-cli"].includes(values.credential)) {

@@ -57,6 +57,31 @@ repository-root defaults. The deployed workflow uses `DATA_PROVIDER=cosmos`;
 
 ### Live Cosmos workflow
 
+The Nordmarsch demonstration is registered as `agri-nordmarsch`: Nordmarsch
+Agrar eG is the insured account, Weserstein Versicherung AG the cedent, and
+Alpenkreuz Re AG the reinsurer. Atlas Workbench remains the product name.
+Upload the four primary Office documents from `sample-documents/nordmarsch-inputs`
+in a ZIP (leave the NMA-007 survey out of the primary bundle).
+Reference import includes only the 21 numbered input JSON files from
+`sample-documents/nordmarsch-seed`; expected outputs and the event replay are
+never imported into the live workflow.
+
+```powershell
+npm run reference:import -- --scenario agri-nordmarsch --dry-run --verify
+node scripts\import-supporting-evidence.mjs --source sample-documents\nordmarsch-inputs --source sample-documents\nordmarsch-broker-follow-up --as-of-date 2026-11-10 --dry-run
+```
+
+Follow-up evidence is optional, immutable and pending review. Its NMA-001
+rooftop ZUERS 4 does not replace the submitted ZUERS 3; its confirmed Storm
+Sabine loss of EUR 17.43m backfills missing AY2020 without replacing other
+submitted events. Account-specific loss shares are attributed to
+`KA-NORDMARSCH`, not AGRAVIS. Supporting-evidence v1.8 adds named account
+shares while continuing to validate existing v1.6 AGRAVIS records. Regenerate
+these schemas with `node contracts\scripts\generate-account-evidence-schemas.mjs`,
+then run the usual contract generation/check/tests. Reference engine expected
+figures are comparison oracles, not a replacement for live pricing and its
+explicitly approved BI adjustment.
+
 The web API and orchestrator use Microsoft Entra managed identities and:
 
 ```text

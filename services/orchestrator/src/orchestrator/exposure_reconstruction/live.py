@@ -242,13 +242,17 @@ def _map_artifacts(
             for year, values in zip(triangle["accidentYears"], triangle["values"], strict=True)
         ]
     if loss["schemaVersion"] == "1.6.0":
+        accounts = exposure_doc.get("keyAccounts", [])
+        if len(accounts) != 1:
+            raise DocumentValidationError("Uploaded loss shares require exactly one exposure key account")
+        account_id = accounts[0]["accountId"]
         for name in ("indexBasisYear", "lossBasis", "eventThreshold", "yearsWithNoEventAboveThreshold"):
             loss_doc[name] = deepcopy(loss[name])
         loss_doc["missingAccidentYears"] = deepcopy(loss["missingYears"])
         for target, source in zip(loss_doc["events"], loss["events"], strict=True):
             for name in ("grossIncurredNominal", "grossIncurredIndexed"):
                 target[name] = source[name]
-            target["keyAccountShareIndexed"] = {"KA-AGRAVIS": source["keyAccountShareIndexed"]}
+            target["keyAccountShareIndexed"] = {account_id: source["keyAccountShareIndexed"]}
         for name in ("incurredTriangle", "paidTriangle"):
             for row in loss_doc[name]:
                 row["cumulative"] = _canonical_cumulative(row["cumulative"])
@@ -394,18 +398,26 @@ def _apply_evidence(mapped, evidence):
     loss = mapped["lossHistory"]
     # Confirmations augment only the submitted missing years, not replace uploaded events.
     missing = set(loss.get("missingAccidentYears", []))
+    account_ids = {row["accountId"] for row in mapped["exposure"].get("keyAccounts", [])}
     for row in confirmation["events"]:
         if row["accident_year"] not in missing:
             continue
         indexed = round(row["gross_incurred_2027_indexed_eur_m"] * 1_000_000)
         if indexed <= loss["eventThreshold"]:
             continue
+        account_id = row.get("key_account_id", "KA-AGRAVIS")
+        if account_id not in account_ids:
+            raise DocumentValidationError("Loss confirmation key account does not match uploaded exposure")
+        if row["valuation_date"] != loss["valuationDate"]:
+            raise DocumentValidationError("Loss confirmation valuation does not match uploaded loss history")
+        share_column = ("of_which_key_account_indexed_eur_m" if "key_account_id" in row
+                        else "of_which_agravis_indexed_eur_m")
         loss["events"].append({
             "accidentYear": row["accident_year"], "event": row["event"],
             "dateOfLoss": row["date_of_loss"], "peril": row["peril"],
             "grossIncurredNominal": round(row["gross_incurred_nominal_eur_m"] * 1_000_000),
             "grossIncurredIndexed": indexed,
-            "keyAccountShareIndexed": {"KA-AGRAVIS": round(row["of_which_agravis_indexed_eur_m"] * 1_000_000)},
+            "keyAccountShareIndexed": {account_id: round(row[share_column] * 1_000_000)},
         })
     for year in sorted(missing):
         rows = [row for row in confirmation["development"] if row["accident_year"] == year]

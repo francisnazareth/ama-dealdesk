@@ -1,0 +1,39 @@
+{
+  "id": "lineage-WSV-AGRI-CAT-XOL",
+  "docType": "TreatyLineage",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyLineageId": "WSV-AGRI-CAT-XOL",
+  "treatyId": null,
+  "underwritingYear": null,
+  "schemaVersion": "1.0.0",
+  "cedent": {
+    "name": "Weserstein Versicherung AG",
+    "division": "Agricultural Division",
+    "country": "DE",
+    "city": "Bremen"
+  },
+  "programme": "Agricultural and Agribusiness Property Catastrophe Excess of Loss",
+  "territory": "DE (incidental AT, DK, NL <= 5%)",
+  "currency": "EUR",
+  "treaties": [
+    {
+      "underwritingYear": 2026,
+      "treatyId": "TR-2026-WSV-AGR-001",
+      "umr": "B9999MRB2601402",
+      "status": "bound",
+      "inception": "2026-01-01",
+      "expiry": "2026-12-31",
+      "priorTreatyId": null
+    },
+    {
+      "underwritingYear": 2027,
+      "treatyId": "TR-2027-WSV-AGR-001",
+      "umr": "B9999MRB2701401",
+      "status": "in_underwriting",
+      "inception": "2027-01-01",
+      "expiry": "2027-12-31",
+      "priorTreatyId": "TR-2026-WSV-AGR-001"
+    }
+  ],
+  "notes": "Lookup path for the Exposure Reconstruction Agent: current treatyId -> priorTreatyId -> prior-year bound records. Fictitious sample data. Nordmarsch Agrar eG is named as the largest account for the demo story only; no values are provided by or about Nordmarsch."
+}

@@ -208,7 +208,7 @@ async function syncFile(filePath, content) {
 }
 
 for (const version of schemaVersions) {
-  strictDomainModels = ["v1.5.0", "v1.6.0", "v1.7.0"].includes(version);
+  strictDomainModels = ["v1.5.0", "v1.6.0", "v1.7.0", "v1.8.0"].includes(version);
   const schemaRoot = path.join(contractsRoot, "schemas", version);
   const schemaFiles = (await readdir(schemaRoot))
     .filter((name) => name.endsWith(".schema.json"))

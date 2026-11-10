@@ -87,9 +87,16 @@ def normalize_supporting_evidence(documents, *, submission_id: str, as_of_date: 
             elif "hail_resistance_class" in columns:
                 target, numbers = result["hailResistance"], HAIL_NUMBERS
             elif "record_type" in columns:
+                shares = [key for key in columns if re.fullmatch(r"of_which_[a-z0-9_]+_indexed_eur_m", key)]
+                if len(shares) != 1:
+                    raise ValueError("Loss confirmation requires exactly one named key-account share column")
+                share_column = shares[0]
+                account_id = "KA-" + share_column.removeprefix("of_which_").removesuffix("_indexed_eur_m").replace("_", "-").upper()
+                if share_column != "of_which_agravis_indexed_eur_m":
+                    result["schemaVersion"] = "1.8.0"
                 if result["lossConfirmation"] is None:
                     result["lossConfirmation"] = {"events": [], "development": []}
-                target, numbers = None, LOSS_NUMBERS
+                target, numbers = None, LOSS_NUMBERS | {share_column}
             else:
                 continue
             for index, source in enumerate(reader, 2):
@@ -100,6 +107,9 @@ def normalize_supporting_evidence(documents, *, submission_id: str, as_of_date: 
                         row[key] = int(row[key])
                 row["sourceRef"] = {"fileName": name, "sha256": digest, "row": index}
                 if target is None:
+                    if share_column != "of_which_agravis_indexed_eur_m":
+                        row["key_account_id"] = account_id
+                        row["of_which_key_account_indexed_eur_m"] = row.pop(share_column)
                     kind = {"EVENT": "events", "DEVELOPMENT": "development"}.get(row["record_type"])
                     if kind is None:
                         raise ValueError(f"Unsupported confirmation row type: {row['record_type']}")
@@ -108,8 +118,9 @@ def normalize_supporting_evidence(documents, *, submission_id: str, as_of_date: 
                     target.append(row)
                 if "hail_resistance_class" in row and row["hail_resistance_class"].casefold() in {"unknown", "", "not known"}:
                     issue("unknown_hail_class", f"{row['site_id']}: hail resistance remains unknown.", row["sourceRef"])
-                if row.get("site_id") == "AGX-001" and row.get("flood_zone_zuers") == "ZUERS 4":
-                    issue("flood_zone_conflict", "AGX-001 evidence states ZUERS 4; submitted original states ZUERS 3. Preserve both pending review.", row["sourceRef"])
+                previous = re.search(r"\bZUERS \d\b", row.get("previous_geocode", ""))
+                if previous and row.get("flood_zone_zuers") != previous.group():
+                    issue("flood_zone_conflict", f"{row['site_id']} evidence states {row['flood_zone_zuers']}; submitted original states {previous.group()}. Preserve both pending review.", row["sourceRef"])
         else:
             continue
         result["sourceFiles"].append({

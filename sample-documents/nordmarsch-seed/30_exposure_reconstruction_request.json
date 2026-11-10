@@ -1,0 +1,66 @@
+{
+  "id": "err-TR-2027-WSV-AGR-001-v1",
+  "docType": "ExposureReconstructionRequest",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyLineageId": "WSV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-WSV-AGR-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "requestId": "err-TR-2027-WSV-AGR-001-v1",
+  "submissionId": "SUB-20261110-7C3D90E2",
+  "intakeResultId": "intake-SUB-20261110-7C3D90E2",
+  "intakeResultVersion": 2,
+  "correlationId": "corr-5b81c4d7",
+  "createdAt": "2026-11-09T09:20:00Z",
+  "treatyTermsRef": "terms-TR-2027-WSV-AGR-001-intake-v1",
+  "exposureRef": "exposure-TR-2027-WSV-AGR-001-intake-v1",
+  "lossHistoryRef": "losshistory-TR-2027-WSV-AGR-001-intake-v1",
+  "catModelResultsRef": "catmodel-TR-2027-WSV-AGR-001-intake-v1",
+  "priorYear": {
+    "treatyId": null,
+    "exposureDatasetId": null,
+    "lookup": "resolve via TreatyLineage.priorTreatyId"
+  },
+  "exposureSummary": {
+    "tivTotal": 65200000000,
+    "tivTotalBrokerStatedPrior": 61500000000,
+    "granularity": "aggregate_region_lob_with_key_account_sites"
+  },
+  "issuesCarriedForward": [
+    "EXP-001",
+    "EXP-002",
+    "EXP-003",
+    "EXP-004",
+    "EXP-005",
+    "LH-001 Accident year 2020 missing",
+    "CM-001 Vendor B does not model business interruption (EUR 1,450m BI TIV excluded)",
+    "CM-002 Vendor B dropped 1,950 locations (EUR 820m TIV)",
+    "CM-003 Greenhouse hail uses a generic glass vulnerability curve"
+  ],
+  "escalationThresholds": {
+    "exposureDeltaPct": 0.1
+  },
+  "confidence": {
+    "overall": 0.9,
+    "byComponent": {
+      "treatyTerms": 0.97,
+      "exposure": 0.86,
+      "lossHistory": 0.89,
+      "catModel": 0.9
+    }
+  },
+  "provenance": {
+    "agentName": "submission-intake",
+    "agentVersion": "1.4.0",
+    "modelDeployments": [
+      "gpt-4.1-intake-swn"
+    ],
+    "promptVersions": [
+      "intake-extract-v7"
+    ],
+    "parserVersions": [
+      "openpyxl-3.1",
+      "docintel-layout-2024-11-30"
+    ]
+  }
+}

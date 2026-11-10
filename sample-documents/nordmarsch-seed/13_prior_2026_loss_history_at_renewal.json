@@ -1,0 +1,293 @@
+{
+  "id": "losshistory-TR-2026-WSV-AGR-001-at-renewal",
+  "docType": "LossHistory",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyLineageId": "WSV-AGRI-CAT-XOL",
+  "treatyId": "TR-2026-WSV-AGR-001",
+  "underwritingYear": 2026,
+  "schemaVersion": "1.0.0",
+  "valuationDate": "2024-12-31",
+  "indexBasisYear": 2026,
+  "currency": "EUR",
+  "lossBasis": "gross_of_reinsurance_all_cat_events",
+  "eventThreshold": 10000000,
+  "events": [
+    {
+      "accidentYear": 2016,
+      "event": "Hail and heavy rain, June",
+      "dateOfLoss": "2016-06-23",
+      "peril": "hail",
+      "grossIncurredIndexed": 20600000
+    },
+    {
+      "accidentYear": 2017,
+      "event": "Storm Xavier",
+      "dateOfLoss": "2017-10-05",
+      "peril": "windstorm",
+      "grossIncurredIndexed": 12700000
+    },
+    {
+      "accidentYear": 2018,
+      "event": "Storm Friederike",
+      "dateOfLoss": "2018-01-18",
+      "peril": "windstorm",
+      "grossIncurredIndexed": 17600000
+    },
+    {
+      "accidentYear": 2019,
+      "event": "Hail, June (Bavaria)",
+      "dateOfLoss": "2019-06-10",
+      "peril": "hail",
+      "grossIncurredIndexed": 23500000
+    },
+    {
+      "accidentYear": 2020,
+      "event": "Storm Sabine",
+      "dateOfLoss": "2020-02-09",
+      "peril": "windstorm",
+      "grossIncurredIndexed": 17000000
+    },
+    {
+      "accidentYear": 2021,
+      "event": "Flood Bernd",
+      "dateOfLoss": "2021-07-14",
+      "peril": "flood",
+      "grossIncurredIndexed": 93200000
+    },
+    {
+      "accidentYear": 2022,
+      "event": "Storms Ylenia and Zeynep",
+      "dateOfLoss": "2022-02-17",
+      "peril": "windstorm",
+      "grossIncurredIndexed": 26100000
+    },
+    {
+      "accidentYear": 2023,
+      "event": "Hail, August (greenhouses)",
+      "dateOfLoss": "2023-08-26",
+      "peril": "hail",
+      "grossIncurredIndexed": 38600000
+    },
+    {
+      "accidentYear": 2024,
+      "event": "Flood, June",
+      "dateOfLoss": "2024-06-01",
+      "peril": "flood",
+      "grossIncurredIndexed": 40900000
+    }
+  ],
+  "yearsWithNoEventAboveThreshold": [],
+  "developmentAgesMonths": [
+    12,
+    24,
+    36,
+    48,
+    60,
+    72,
+    84,
+    96,
+    108
+  ],
+  "incurredTriangle": [
+    {
+      "accidentYear": 2016,
+      "cumulative": [
+        24300000,
+        28500000,
+        29800000,
+        30200000,
+        30400000,
+        30400000,
+        30400000,
+        30400000,
+        30400000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2017,
+      "cumulative": [
+        14900000,
+        17500000,
+        18200000,
+        18500000,
+        18600000,
+        18600000,
+        18600000,
+        18600000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2018,
+      "cumulative": [
+        19600000,
+        23000000,
+        24000000,
+        24400000,
+        24500000,
+        24500000,
+        24500000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2019,
+      "cumulative": [
+        25900000,
+        30400000,
+        31700000,
+        32200000,
+        32400000,
+        32400000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2020,
+      "cumulative": [
+        17600000,
+        20700000,
+        21600000,
+        21900000,
+        22000000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2021,
+      "cumulative": [
+        76900000,
+        97700000,
+        106000000,
+        108700000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2022,
+      "cumulative": [
+        28300000,
+        33300000,
+        34800000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2023,
+      "cumulative": [
+        43200000,
+        50800000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2024,
+      "cumulative": [
+        52500000
+      ],
+      "status": "reported"
+    }
+  ],
+  "paidTriangle": [
+    {
+      "accidentYear": 2016,
+      "cumulative": [
+        12700000,
+        22200000,
+        26800000,
+        28800000,
+        29800000,
+        30100000,
+        30200000,
+        30400000,
+        30400000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2017,
+      "cumulative": [
+        7800000,
+        13600000,
+        16400000,
+        17700000,
+        18200000,
+        18400000,
+        18500000,
+        18600000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2018,
+      "cumulative": [
+        10300000,
+        17800000,
+        21600000,
+        23300000,
+        24000000,
+        24300000,
+        24400000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2019,
+      "cumulative": [
+        13600000,
+        23600000,
+        28400000,
+        30700000,
+        31700000,
+        32100000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2020,
+      "cumulative": [
+        9200000,
+        16100000,
+        19400000,
+        20900000,
+        21600000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2021,
+      "cumulative": [
+        46100000,
+        80200000,
+        96700000,
+        104300000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2022,
+      "cumulative": [
+        14900000,
+        25900000,
+        31200000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2023,
+      "cumulative": [
+        22600000,
+        39400000
+      ],
+      "status": "reported"
+    },
+    {
+      "accidentYear": 2024,
+      "cumulative": [
+        27500000
+      ],
+      "status": "reported"
+    }
+  ]
+}

@@ -1,0 +1,805 @@
+{
+  "id": "exposure-TR-2027-WSV-AGR-001-intake-v1",
+  "docType": "CanonicalExposureDataset",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyLineageId": "WSV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-WSV-AGR-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "datasetId": "exposure-TR-2027-WSV-AGR-001-intake-v1",
+  "source": "broker_submission",
+  "submissionId": "SUB-20261110-7C3D90E2",
+  "granularity": "aggregate_region_lob_with_key_account_sites",
+  "currency": "EUR",
+  "unitMultiplier": 1,
+  "asAtDate": "2026-09-30",
+  "inforceBasis": "estimated",
+  "sourceFiles": [
+    {
+      "fileName": "Weserstein Agri 2027 - Exposure Schedule.xlsx",
+      "sha256": "8661d28658fa5254b246deb0c5b6b8a44e2fbca2318fa86a0853916f25a4f76a",
+      "documentType": "exposure_schedule"
+    }
+  ],
+  "records": [
+    {
+      "recordId": "2027-DE-NI-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 10056,
+      "locationCount": 18101,
+      "tivTotal": 9050000000,
+      "floodZoneShareHigh": 0.07,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 8904000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-NI-GREENHOUSES",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 1152,
+      "locationCount": 1498,
+      "tivTotal": 2534000000,
+      "floodZoneShareHigh": 0.049,
+      "dataStatus": "partial",
+      "confidence": 0.88,
+      "priorPeriodTivTotal": 1848000000,
+      "priorPeriodSource": "broker_stated_expiring",
+      "notes": "Greenhouse TIV +37% (new glasshouse capacity); hail resistance class not provided"
+    },
+    {
+      "recordId": "2027-DE-NI-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 585,
+      "locationCount": 1404,
+      "tivTotal": 3801000000,
+      "floodZoneShareHigh": 0.084,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 3528000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-NI-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Lower Saxony",
+      "regionCode": "DE-NI",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 97,
+      "locationCount": 194,
+      "tivTotal": 2715000000,
+      "floodZoneShareHigh": 0.091,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 2520000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-NW-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 7500,
+      "locationCount": 13500,
+      "tivTotal": 6750000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 6696000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-NW-GREENHOUSES",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 491,
+      "locationCount": 638,
+      "tivTotal": 1080000000,
+      "floodZoneShareHigh": 0.045,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 992000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-NW-AGRIBUSINESS",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 498,
+      "locationCount": 1195,
+      "tivTotal": 3240000000,
+      "floodZoneShareHigh": 0.078,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 2728000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-NW-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "North Rhine-Westphalia",
+      "regionCode": "DE-NW",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "mixed",
+      "policyCount": 87,
+      "locationCount": 174,
+      "tivTotal": 2430000000,
+      "floodZoneShareHigh": 0.085,
+      "dataStatus": "partial",
+      "confidence": 0.85,
+      "priorPeriodTivTotal": 1984000000,
+      "priorPeriodSource": "broker_stated_expiring",
+      "notes": "Includes new Nordmarsch grain and feed terminal on the Rhine (EUR 560m PD + EUR 180m BI), flood zone ZUERS 3, geocoded to postcode centroid only"
+    },
+    {
+      "recordId": "2027-DE-SH-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 5649,
+      "locationCount": 10168,
+      "tivTotal": 5084000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 4898000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-SH-GREENHOUSES",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 224,
+      "locationCount": 291,
+      "tivTotal": 492000000,
+      "floodZoneShareHigh": 0.042,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 474000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-SH-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 252,
+      "locationCount": 605,
+      "tivTotal": 1640000000,
+      "floodZoneShareHigh": 0.072,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 1580000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-SH-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Schleswig-Holstein",
+      "regionCode": "DE-SH",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 35,
+      "locationCount": 70,
+      "tivTotal": 984000000,
+      "floodZoneShareHigh": 0.078,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 948000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-MV-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 4767,
+      "locationCount": 8581,
+      "tivTotal": 4290000000,
+      "floodZoneShareHigh": 0.05,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 4158000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-MV-GREENHOUSES",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 89,
+      "locationCount": 116,
+      "tivTotal": 195000000,
+      "floodZoneShareHigh": 0.035,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 189000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-MV-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 190,
+      "locationCount": 456,
+      "tivTotal": 1235000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 1197000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-MV-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Mecklenburg-Western Pomerania",
+      "regionCode": "DE-MV",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 28,
+      "locationCount": 56,
+      "tivTotal": 780000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 756000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-BY-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 5800,
+      "locationCount": 10440,
+      "tivTotal": 5220000000,
+      "floodZoneShareHigh": 0.08,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 4988000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-BY-GREENHOUSES",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 286,
+      "locationCount": 372,
+      "tivTotal": 630000000,
+      "floodZoneShareHigh": 0.056,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 602000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-BY-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 291,
+      "locationCount": 698,
+      "tivTotal": 1890000000,
+      "floodZoneShareHigh": 0.096,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 1806000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-BY-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Bavaria",
+      "regionCode": "DE-BY",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 45,
+      "locationCount": 90,
+      "tivTotal": 1260000000,
+      "floodZoneShareHigh": 0.104,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 1204000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-ST-BB-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 3850,
+      "locationCount": 6930,
+      "tivTotal": 3465000000,
+      "floodZoneShareHigh": 0.055,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 3276000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-ST-BB-GREENHOUSES",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 100,
+      "locationCount": 130,
+      "tivTotal": 220000000,
+      "floodZoneShareHigh": 0.038,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 208000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-ST-BB-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 161,
+      "locationCount": 386,
+      "tivTotal": 1045000000,
+      "floodZoneShareHigh": 0.066,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 988000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-ST-BB-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Saxony-Anhalt and Brandenburg",
+      "regionCode": "DE-ST-BB",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 28,
+      "locationCount": 56,
+      "tivTotal": 770000000,
+      "floodZoneShareHigh": 0.072,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 728000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-OTH-FARM_BUILDINGS",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "farm_buildings",
+      "lineOfBusinessLabel": "Farm buildings and contents",
+      "geocodeQuality": "street",
+      "policyCount": 2689,
+      "locationCount": 4840,
+      "tivTotal": 2420000000,
+      "floodZoneShareHigh": 0.05,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 2365000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-OTH-GREENHOUSES",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "greenhouses",
+      "lineOfBusinessLabel": "Greenhouses and horticulture",
+      "geocodeQuality": "street",
+      "policyCount": 200,
+      "locationCount": 260,
+      "tivTotal": 440000000,
+      "floodZoneShareHigh": 0.035,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 430000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-OTH-AGRIBUSINESS",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "agribusiness",
+      "lineOfBusinessLabel": "Agribusiness (storage, trade, retail)",
+      "geocodeQuality": "street",
+      "policyCount": 149,
+      "locationCount": 358,
+      "tivTotal": 968000000,
+      "floodZoneShareHigh": 0.06,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 946000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    },
+    {
+      "recordId": "2027-DE-OTH-AGRI_PROCESSING",
+      "country": "DE",
+      "region": "Other states",
+      "regionCode": "DE-OTH",
+      "lineOfBusiness": "agri_processing",
+      "lineOfBusinessLabel": "Agri-processing and feed",
+      "geocodeQuality": "street",
+      "policyCount": 20,
+      "locationCount": 40,
+      "tivTotal": 572000000,
+      "floodZoneShareHigh": 0.065,
+      "dataStatus": "complete",
+      "confidence": 0.98,
+      "priorPeriodTivTotal": 559000000,
+      "priorPeriodSource": "broker_stated_expiring"
+    }
+  ],
+  "keyAccounts": [
+    {
+      "accountId": "KA-NORDMARSCH",
+      "name": "Nordmarsch Agrar eG",
+      "description": "Agricultural trading and services group, Oldenburg, Lower Saxony, revenue approx. USD 9.7bn",
+      "disclaimer": "Fictitious sample data. Nordmarsch Agrar eG is named as the largest account for the demo story only; no values are provided by or about Nordmarsch.",
+      "tivTotal": 6080000000,
+      "locationCount": 690,
+      "byRegion": [
+        {
+          "regionCode": "DE-NI",
+          "tivTotal": 2380000000,
+          "locationCount": 281
+        },
+        {
+          "regionCode": "DE-NW",
+          "tivTotal": 2410000000,
+          "locationCount": 214
+        },
+        {
+          "regionCode": "DE-SH",
+          "tivTotal": 280000000,
+          "locationCount": 40
+        },
+        {
+          "regionCode": "DE-MV",
+          "tivTotal": 230000000,
+          "locationCount": 31
+        },
+        {
+          "regionCode": "DE-BY",
+          "tivTotal": 130000000,
+          "locationCount": 15
+        },
+        {
+          "regionCode": "DE-ST-BB",
+          "tivTotal": 410000000,
+          "locationCount": 61
+        },
+        {
+          "regionCode": "DE-OTH",
+          "tivTotal": 240000000,
+          "locationCount": 48
+        }
+      ],
+      "priorPeriodTivTotal": 4950000000,
+      "priorLocationCount": 610,
+      "ungeocodedLocations": 38,
+      "topSites": [
+        {
+          "siteId": "NMA-001",
+          "siteType": "Grain and feed terminal (new 2027)",
+          "regionCode": "DE-NW",
+          "pdTiv": 560000000,
+          "biTiv": 180000000,
+          "floodZone": "ZUERS 3",
+          "geocodeQuality": "postcode_centroid",
+          "note": "New site, commissioned Sep 2026"
+        },
+        {
+          "siteId": "NMA-002",
+          "siteType": "Compound feed mill",
+          "regionCode": "DE-NI",
+          "pdTiv": 310000000,
+          "biTiv": 95000000,
+          "floodZone": "ZUERS 1",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-003",
+          "siteType": "Compound feed mill",
+          "regionCode": "DE-NW",
+          "pdTiv": 270000000,
+          "biTiv": 80000000,
+          "floodZone": "ZUERS 1",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-004",
+          "siteType": "Fertiliser warehouse",
+          "regionCode": "DE-NI",
+          "pdTiv": 220000000,
+          "biTiv": 40000000,
+          "floodZone": "ZUERS 3",
+          "geocodeQuality": "street",
+          "note": "Hazardous goods storage"
+        },
+        {
+          "siteId": "NMA-005",
+          "siteType": "Grain silo complex",
+          "regionCode": "DE-NI",
+          "pdTiv": 190000000,
+          "biTiv": 35000000,
+          "floodZone": "ZUERS 2",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-006",
+          "siteType": "Grain silo complex",
+          "regionCode": "DE-ST-BB",
+          "pdTiv": 160000000,
+          "biTiv": 30000000,
+          "floodZone": "ZUERS 2",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-007",
+          "siteType": "Feed mill (acquired Jul 2026)",
+          "regionCode": "DE-NW",
+          "pdTiv": 150000000,
+          "biTiv": 45000000,
+          "floodZone": "ZUERS 2",
+          "geocodeQuality": "postcode_centroid",
+          "note": "Acquired business; risk survey outstanding"
+        },
+        {
+          "siteId": "NMA-008",
+          "siteType": "Regional office, Muenster",
+          "regionCode": "DE-NW",
+          "pdTiv": 140000000,
+          "biTiv": 10000000,
+          "floodZone": "ZUERS 1",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-009",
+          "siteType": "Head office, Oldenburg",
+          "regionCode": "DE-NI",
+          "pdTiv": 120000000,
+          "biTiv": 10000000,
+          "floodZone": "ZUERS 1",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-010",
+          "siteType": "Grain silo, canal port",
+          "regionCode": "DE-SH",
+          "pdTiv": 110000000,
+          "biTiv": 20000000,
+          "floodZone": "ZUERS 3",
+          "geocodeQuality": "street",
+          "note": null
+        },
+        {
+          "siteId": "NMA-011",
+          "siteType": "Crop protection warehouse",
+          "regionCode": "DE-NI",
+          "pdTiv": 95000000,
+          "biTiv": 15000000,
+          "floodZone": "ZUERS 1",
+          "geocodeQuality": "street",
+          "note": "Hazardous goods storage"
+        },
+        {
+          "siteId": "NMA-012",
+          "siteType": "Agricultural machinery centre",
+          "regionCode": "DE-NW",
+          "pdTiv": 85000000,
+          "biTiv": 12000000,
+          "floodZone": "ZUERS 1",
+          "geocodeQuality": "street",
+          "note": null
+        }
+      ],
+      "biTivAllSites": 572000000
+    }
+  ],
+  "totals": {
+    "tivTotal": 65200000000,
+    "priorTivTotalBrokerStated": 61500000000,
+    "byRegion": [
+      {
+        "regionCode": "DE-NI",
+        "tivTotal": 18100000000
+      },
+      {
+        "regionCode": "DE-NW",
+        "tivTotal": 13500000000
+      },
+      {
+        "regionCode": "DE-SH",
+        "tivTotal": 8200000000
+      },
+      {
+        "regionCode": "DE-MV",
+        "tivTotal": 6500000000
+      },
+      {
+        "regionCode": "DE-BY",
+        "tivTotal": 9000000000
+      },
+      {
+        "regionCode": "DE-ST-BB",
+        "tivTotal": 5500000000
+      },
+      {
+        "regionCode": "DE-OTH",
+        "tivTotal": 4400000000
+      }
+    ],
+    "byLineOfBusiness": [
+      {
+        "lineOfBusiness": "farm_buildings",
+        "tivTotal": 36279000000
+      },
+      {
+        "lineOfBusiness": "greenhouses",
+        "tivTotal": 5591000000
+      },
+      {
+        "lineOfBusiness": "agribusiness",
+        "tivTotal": 13819000000
+      },
+      {
+        "lineOfBusiness": "agri_processing",
+        "tivTotal": 9511000000
+      }
+    ],
+    "biTivIncluded": 1450000000,
+    "reconciledToSourceTotal": true,
+    "reconciliationDelta": 0
+  },
+  "gnpi": {
+    "period": 2027,
+    "total": 320000000,
+    "byLineOfBusiness": [
+      {
+        "lineOfBusiness": "farm_buildings",
+        "gnpi": 160000000
+      },
+      {
+        "lineOfBusiness": "greenhouses",
+        "gnpi": 40000000
+      },
+      {
+        "lineOfBusiness": "agribusiness",
+        "gnpi": 68000000
+      },
+      {
+        "lineOfBusiness": "agri_processing",
+        "gnpi": 52000000
+      }
+    ]
+  },
+  "dataQuality": {
+    "completenessScore": 0.94,
+    "geocodingScore": 0.9,
+    "issues": [
+      {
+        "id": "EXP-001",
+        "severity": "warning",
+        "category": "concentration",
+        "message": "Key account Nordmarsch TIV +22.8% (EUR 4,950m to EUR 6,080m), 9.3% of programme TIV",
+        "documentRefs": [
+          "exposure_schedule:Key Account - Nordmarsch"
+        ]
+      },
+      {
+        "id": "EXP-002",
+        "severity": "warning",
+        "category": "geocoding",
+        "message": "Largest site NMA-001 (Rhine grain and feed terminal, EUR 560m PD + EUR 180m BI) in ZUERS 3, geocoded to postcode centroid only",
+        "documentRefs": [
+          "exposure_schedule:Key Account - Nordmarsch"
+        ]
+      },
+      {
+        "id": "EXP-003",
+        "severity": "warning",
+        "category": "missing_location_data",
+        "message": "38 new Nordmarsch locations without geocodes",
+        "documentRefs": [
+          "exposure_schedule:Key Account - Nordmarsch"
+        ]
+      },
+      {
+        "id": "EXP-004",
+        "severity": "warning",
+        "category": "missing_attribute",
+        "message": "Lower Saxony greenhouse TIV +37% with no hail resistance class",
+        "documentRefs": [
+          "exposure_schedule:TIV by State and LoB"
+        ]
+      },
+      {
+        "id": "EXP-005",
+        "severity": "info",
+        "category": "risk_survey_outstanding",
+        "message": "Acquired feed mill NMA-007 (EUR 150m) has no risk survey",
+        "documentRefs": [
+          "exposure_schedule:Key Account - Nordmarsch"
+        ]
+      }
+    ]
+  }
+}

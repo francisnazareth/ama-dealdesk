@@ -39,11 +39,18 @@ def enrich_exposure(result, workbook):
     for row in [*result["records"], *result["totals"]["byRegion"]]:
         if row["region"]["code"] == "DE-OTHER":
             row["region"]["code"] = "DE-OTH"
-    sheet = workbook["Key Account - Agravis"]
+    sheets = [name for name in workbook.sheetnames if name.startswith("Key Account - ")]
+    if len(sheets) != 1:
+        raise ValueError("Exposure requires exactly one key-account worksheet")
+    suffix = sheets[0].removeprefix("Key Account - ").strip()
+    if not re.fullmatch(r"[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*", suffix):
+        raise ValueError("Invalid key-account worksheet identity")
+    sheet = workbook[sheets[0]]
     rows = list(sheet.values)
     total = next(row for row in rows if row[0] == "Total")
     account = {
-        "accountId": "KA-AGRAVIS", "name": _text(rows[0][0]).split(": ", 1)[-1].split(", insured")[0],
+        "accountId": "KA-" + re.sub(r"[ -]+", "-", suffix).upper(),
+        "name": _text(rows[0][0]).split(": ", 1)[-1].split(", insured")[0],
         "description": _text(rows[1][0]), "disclaimer": _text(rows[1][0]),
         "tivTotal": _money(total[4]), "priorPeriodTivTotal": _money(total[3]),
         "locationCount": total[2], "priorLocationCount": total[1],
@@ -55,7 +62,7 @@ def enrich_exposure(result, workbook):
         "topSites": [],
     }
     for row in rows:
-        if not _text(row[0]).startswith("AGX-"):
+        if not re.fullmatch(r"[A-Z][A-Z0-9]*-\d{3,}", _text(row[0])):
             continue
         location = _text(row[2])
         code = next((normalize_region(label)[1] for label in (

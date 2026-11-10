@@ -1,0 +1,94 @@
+{
+  "id": "terms-TR-2027-WSV-AGR-001-intake-v1",
+  "docType": "TreatyTerms",
+  "partitionKey": "WSV-AGRI-CAT-XOL",
+  "treatyLineageId": "WSV-AGRI-CAT-XOL",
+  "treatyId": "TR-2027-WSV-AGR-001",
+  "underwritingYear": 2027,
+  "schemaVersion": "1.0.0",
+  "umr": "B9999MRB2701401",
+  "cedent": {
+    "name": "Weserstein Versicherung AG",
+    "division": "Agricultural Division",
+    "country": "DE",
+    "city": "Bremen"
+  },
+  "broker": {
+    "name": "Meridian Re Brokers Ltd",
+    "city": "London"
+  },
+  "status": "submitted",
+  "programmeName": "Agricultural and Agribusiness Property Catastrophe Excess of Loss Programme 2027",
+  "period": {
+    "inception": "2027-01-01",
+    "expiry": "2027-12-31",
+    "basis": "losses_occurring"
+  },
+  "currency": "EUR",
+  "interest": "All business written or renewed by the Reinsured's Agricultural Division and classified as Property: farm buildings and contents, greenhouses and horticulture, agribusiness (storage, trading and retail) and agri-processing and feed, including business interruption where insured, net of other inuring reinsurance",
+  "territory": "Germany, including incidental exposure in Austria, Denmark and the Netherlands not exceeding 5% of total sums insured",
+  "perils": "Windstorm, hail, river and flash flood, heavy rain, snow pressure, storm surge, earthquake and other natural perils, as original. Crop and livestock yield covers excluded",
+  "layers": [
+    {
+      "name": "Layer 1",
+      "limit": 15000000,
+      "attachment": 15000000,
+      "exhaustion": 30000000,
+      "proposedRateOnLine": 0.3,
+      "expiringRateOnLineBrokerStated": 0.32,
+      "depositPremium100Pct": 4500000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 2",
+      "limit": 30000000,
+      "attachment": 30000000,
+      "exhaustion": 60000000,
+      "proposedRateOnLine": 0.13,
+      "expiringRateOnLineBrokerStated": 0.14,
+      "depositPremium100Pct": 3900000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 3",
+      "limit": 60000000,
+      "attachment": 60000000,
+      "exhaustion": 120000000,
+      "proposedRateOnLine": 0.06,
+      "expiringRateOnLineBrokerStated": 0.065,
+      "depositPremium100Pct": 3600000,
+      "reinstatements": "1 @ 100%"
+    },
+    {
+      "name": "Layer 4",
+      "limit": 90000000,
+      "attachment": 120000000,
+      "exhaustion": 210000000,
+      "proposedRateOnLine": 0.028,
+      "expiringRateOnLineBrokerStated": 0.029,
+      "depositPremium100Pct": 2520000,
+      "reinstatements": "1 @ 100%"
+    }
+  ],
+  "expiringStructureNote": "Layer 4 expiring limit EUR 70m xs EUR 120m; proposed EUR 90m xs EUR 120m",
+  "programmeLimit": 195000000,
+  "programmeAttachment": 15000000,
+  "programmeTop": 210000000,
+  "gnpiEstimate": 320000000,
+  "gnpiPriorActual": 296000000,
+  "depositPremiumTotal100Pct": 14520000,
+  "minimumAndDepositPct": 0.9,
+  "hoursClauses": {
+    "windstorm": 72,
+    "hail": 72,
+    "tornado": 72,
+    "flood": 168,
+    "earthquake": 72
+  },
+  "claimsAgreementThreshold": 5000000,
+  "brokeragePct": 0.1,
+  "sourceRef": {
+    "fileName": "Weserstein Agri 2027 - Broker Slip.docx",
+    "section": "Section 1: Risk Details"
+  }
+}

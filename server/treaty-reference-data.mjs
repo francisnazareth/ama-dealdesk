@@ -21,6 +21,9 @@ export const SCENARIO_SOURCES = Object.freeze({
   "agri-agravis": Object.freeze([
     join("sample-documents", "agravis", "agravis-seed-data"),
   ]),
+  "agri-nordmarsch": Object.freeze([
+    join("sample-documents", "nordmarsch-seed"),
+  ]),
 });
 const OUTPUT_TYPES = new Set([
   "TestExpectations", "ExposureReconstructionResult", "TechnicalPricingResult",

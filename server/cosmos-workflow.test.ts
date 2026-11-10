@@ -51,6 +51,8 @@ describe("Cosmos live workflow", () => {
       .toMatchObject({ scenarioId: "property-rmv", treatyId: "TR-2027-RMV-001" });
     expect(await workflow.programme({ umr: "B9999MRB2701301", inceptionDate: "2027-01-01" }))
       .toMatchObject({ scenarioId: "agri-agravis", treatyId: "TR-2027-RMV-AGR-001" });
+    expect(await workflow.programme({ umr: "B9999MRB2701401", inceptionDate: "2027-01-01" }))
+      .toMatchObject({ scenarioId: "agri-nordmarsch", treatyId: "TR-2027-WSV-AGR-001", treatyLineageId: "WSV-AGRI-CAT-XOL" });
     await expect(workflow.programme({ umr: "UNKNOWN" })).rejects.toThrow("found 0");
     await expect(workflow.programme({ umr: "B9999MRB2701301", inceptionDate: "2026-01-01" }))
       .rejects.toThrow("inception date");

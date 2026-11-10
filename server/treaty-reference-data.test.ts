@@ -64,7 +64,7 @@ function fakeContainer(initial: Envelope[] = []) {
 describe("source-preserving reference catalog", () => {
   it("collects only seed inputs, reports lineage and compatibility without changing sources", async () => {
     const collection = await collectReferenceData();
-    expect(collection.envelopes).toHaveLength(42);
+    expect(collection.envelopes).toHaveLength(63);
     expect(collection.duplicates).toBe(0);
     for (const item of collection.envelopes) {
       expect(item.source.fileName).not.toMatch(/expected|golden|\.jsonl|\.docx|\.zip/i);
@@ -76,6 +76,9 @@ describe("source-preserving reference catalog", () => {
     const report = summarizeReferenceData(collection);
     expect(report.scenarios["property-rmv"].items).toBe(21);
     expect(report.scenarios["agri-agravis"].items).toBe(21);
+    expect(report.scenarios["agri-nordmarsch"].items).toBe(21);
+    expect(report.scenarios["agri-nordmarsch"].lineageIds).toEqual(["WSV-AGRI-CAT-XOL"]);
+    expect(report.scenarios["agri-nordmarsch"].validation).toEqual({ compatible: 21, incompatible: 0, unregistered: 0 });
     expect(report.scenarios["property-rmv"].lineageIds).toContain("RMV-PROPCAT-XOL");
     expect(report.scenarios["agri-agravis"].lineageIds).toContain("RMV-AGRI-CAT-XOL");
     expect(report.scenarios["agri-agravis"].validation).toEqual({ compatible: 21, incompatible: 0, unregistered: 0 });
@@ -90,9 +93,9 @@ describe("source-preserving reference catalog", () => {
     ], { cwd: REPOSITORY_ROOT, env: { ...process.env, COSMOS_ENDPOINT: "" }, encoding: "utf8" });
     const report = JSON.parse(output);
     expect(report.mode).toBe("dry-run (no Cosmos calls)");
-    expect(report.totalItems).toBe(42);
+    expect(report.totalItems).toBe(63);
     expect(report.scenarios["agri-agravis"].validation.compatible).toBe(21);
-  });
+  }, 15_000);
 
   it("excludes renamed expectations, outputs, replay events, scripts and archives before import", async () => {
     const files = {
@@ -189,7 +192,7 @@ describe("source-preserving reference catalog", () => {
     const fake = fakeContainer([historical]);
     const repository = new TreatyReferenceRepository(fake.container);
     const report = await createReferenceValidation(current);
-    expect(report.contractRegistryVersion).toBe("1.7.0");
+    expect(report.contractRegistryVersion).toBe("1.8.0");
     expect(report.validation).toEqual({ status: "compatible", errors: [] });
     expect(report.sourceRef).toEqual({ id: current.id, sha256: current.source.sha256 });
     expect((await repository.revalidate([current], { verify: true })).scenarios["agri-agravis"])

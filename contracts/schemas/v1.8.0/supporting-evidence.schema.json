@@ -1,0 +1,900 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.8.0/supporting-evidence.schema.json",
+  "title": "SupportingEvidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "umr",
+    "asOfDate",
+    "usage",
+    "reviewStatus",
+    "sourceFiles",
+    "siteGeocodes",
+    "lossConfirmation",
+    "hailResistance",
+    "riskSurveys",
+    "issues",
+    "id",
+    "docType",
+    "partitionKey",
+    "treatyLineageId",
+    "treatyId",
+    "scenarioId",
+    "underwritingYear"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "enum": [
+        "1.6.0",
+        "1.8.0"
+      ]
+    },
+    "umr": {
+      "type": "string",
+      "minLength": 1
+    },
+    "asOfDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "usage": {
+      "type": "string",
+      "const": "demonstration"
+    },
+    "reviewStatus": {
+      "type": "string",
+      "const": "pending_review"
+    },
+    "sourceFiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SourceFile"
+      },
+      "minItems": 1
+    },
+    "siteGeocodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SiteGeocode"
+      }
+    },
+    "lossConfirmation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LossConfirmation"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hailResistance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HailResistance"
+      }
+    },
+    "riskSurveys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RiskSurvey"
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EvidenceIssue"
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^supporting-evidence-[a-f0-9]{64}$"
+    },
+    "docType": {
+      "type": "string",
+      "const": "SupportingEvidence"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "treatyLineageId": {
+      "type": "string"
+    },
+    "treatyId": {
+      "type": "string"
+    },
+    "scenarioId": {
+      "type": "string"
+    },
+    "underwritingYear": {
+      "type": "integer"
+    }
+  },
+  "$defs": {
+    "SourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileName",
+        "sha256"
+      ],
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 2
+        }
+      }
+    },
+    "SourceFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileName",
+        "sha256",
+        "contentType"
+      ],
+      "properties": {
+        "fileName": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "contentType": {
+          "type": "string"
+        }
+      }
+    },
+    "SiteGeocode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "site_id",
+        "account",
+        "site_type",
+        "federal_state",
+        "region_code",
+        "city",
+        "postcode",
+        "latitude",
+        "longitude",
+        "geocode_quality",
+        "flood_zone_zuers",
+        "pd_tiv_eur_m",
+        "bi_tiv_eur_m",
+        "previous_geocode",
+        "note",
+        "sourceRef"
+      ],
+      "properties": {
+        "site_id": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "site_type": {
+          "type": "string"
+        },
+        "federal_state": {
+          "type": "string"
+        },
+        "region_code": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "postcode": {
+          "type": "string"
+        },
+        "latitude": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "longitude": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "geocode_quality": {
+          "type": "string"
+        },
+        "flood_zone_zuers": {
+          "type": "string"
+        },
+        "pd_tiv_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "bi_tiv_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "previous_geocode": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "HailResistance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "site_id",
+        "policy_id",
+        "district",
+        "postcode",
+        "glass_type",
+        "hail_resistance_class",
+        "class_source",
+        "glasshouse_area_m2",
+        "tiv_eur_m",
+        "year_built",
+        "new_capacity_2027",
+        "sourceRef"
+      ],
+      "properties": {
+        "site_id": {
+          "type": "string"
+        },
+        "policy_id": {
+          "type": "string"
+        },
+        "district": {
+          "type": "string"
+        },
+        "postcode": {
+          "type": "string"
+        },
+        "glass_type": {
+          "type": "string"
+        },
+        "hail_resistance_class": {
+          "type": "string"
+        },
+        "class_source": {
+          "type": "string"
+        },
+        "glasshouse_area_m2": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tiv_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "year_built": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "new_capacity_2027": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "Recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "recommendation",
+        "priority",
+        "dueDate"
+      ],
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "recommendation": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "High",
+            "Medium",
+            "Low"
+          ]
+        },
+        "dueDate": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "RiskSurvey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "siteId",
+        "surveyDate",
+        "reportDate",
+        "sourceRef",
+        "sourceStatus",
+        "paragraphs",
+        "recommendations",
+        "acceptance",
+        "reviewStatus"
+      ],
+      "properties": {
+        "siteId": {
+          "type": "string"
+        },
+        "surveyDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "reportDate": {
+          "type": "string",
+          "format": "date"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "sourceStatus": {
+          "type": "string"
+        },
+        "paragraphs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Recommendation"
+          }
+        },
+        "acceptance": {
+          "const": "subject_to_R1_R2",
+          "type": "string"
+        },
+        "reviewStatus": {
+          "const": "pending_review",
+          "type": "string"
+        }
+      }
+    },
+    "EvidenceIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "survey_subjectivities",
+            "future_dated_survey",
+            "unknown_hail_class",
+            "flood_zone_conflict",
+            "demo_pending_review"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "LegacyConfirmedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "accident_year",
+        "event_id",
+        "event",
+        "date_of_loss",
+        "peril",
+        "main_regions",
+        "gross_incurred_nominal_eur_m",
+        "index_factor_to_2027",
+        "gross_incurred_2027_indexed_eur_m",
+        "of_which_agravis_indexed_eur_m",
+        "development_age_months",
+        "incurred_cumulative_2027_indexed_eur_m",
+        "paid_cumulative_2027_indexed_eur_m",
+        "valuation_date",
+        "index_basis",
+        "note",
+        "sourceRef"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "EVENT",
+          "type": "string"
+        },
+        "accident_year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "date_of_loss": {
+          "type": "string"
+        },
+        "peril": {
+          "type": "string"
+        },
+        "main_regions": {
+          "type": "string"
+        },
+        "gross_incurred_nominal_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "index_factor_to_2027": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gross_incurred_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "of_which_agravis_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "development_age_months": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "incurred_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "paid_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "valuation_date": {
+          "type": "string"
+        },
+        "index_basis": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "AccountConfirmedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "accident_year",
+        "event_id",
+        "event",
+        "date_of_loss",
+        "peril",
+        "main_regions",
+        "gross_incurred_nominal_eur_m",
+        "index_factor_to_2027",
+        "gross_incurred_2027_indexed_eur_m",
+        "development_age_months",
+        "incurred_cumulative_2027_indexed_eur_m",
+        "paid_cumulative_2027_indexed_eur_m",
+        "valuation_date",
+        "index_basis",
+        "note",
+        "sourceRef",
+        "key_account_id",
+        "of_which_key_account_indexed_eur_m"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "EVENT",
+          "type": "string"
+        },
+        "accident_year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "date_of_loss": {
+          "type": "string"
+        },
+        "peril": {
+          "type": "string"
+        },
+        "main_regions": {
+          "type": "string"
+        },
+        "gross_incurred_nominal_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "index_factor_to_2027": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gross_incurred_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "development_age_months": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "incurred_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "paid_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "valuation_date": {
+          "type": "string"
+        },
+        "index_basis": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "key_account_id": {
+          "type": "string",
+          "pattern": "^KA-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+        },
+        "of_which_key_account_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "ConfirmedEvent": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LegacyConfirmedEvent"
+        },
+        {
+          "$ref": "#/$defs/AccountConfirmedEvent"
+        }
+      ]
+    },
+    "LegacyConfirmedDevelopment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "accident_year",
+        "event_id",
+        "event",
+        "date_of_loss",
+        "peril",
+        "main_regions",
+        "gross_incurred_nominal_eur_m",
+        "index_factor_to_2027",
+        "gross_incurred_2027_indexed_eur_m",
+        "of_which_agravis_indexed_eur_m",
+        "development_age_months",
+        "incurred_cumulative_2027_indexed_eur_m",
+        "paid_cumulative_2027_indexed_eur_m",
+        "valuation_date",
+        "index_basis",
+        "note",
+        "sourceRef"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "DEVELOPMENT",
+          "type": "string"
+        },
+        "accident_year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "date_of_loss": {
+          "type": "string"
+        },
+        "peril": {
+          "type": "string"
+        },
+        "main_regions": {
+          "type": "string"
+        },
+        "gross_incurred_nominal_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "index_factor_to_2027": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gross_incurred_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "of_which_agravis_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "development_age_months": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "incurred_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "paid_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "valuation_date": {
+          "type": "string"
+        },
+        "index_basis": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      }
+    },
+    "AccountConfirmedDevelopment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_type",
+        "accident_year",
+        "event_id",
+        "event",
+        "date_of_loss",
+        "peril",
+        "main_regions",
+        "gross_incurred_nominal_eur_m",
+        "index_factor_to_2027",
+        "gross_incurred_2027_indexed_eur_m",
+        "development_age_months",
+        "incurred_cumulative_2027_indexed_eur_m",
+        "paid_cumulative_2027_indexed_eur_m",
+        "valuation_date",
+        "index_basis",
+        "note",
+        "sourceRef",
+        "key_account_id",
+        "of_which_key_account_indexed_eur_m"
+      ],
+      "properties": {
+        "record_type": {
+          "const": "DEVELOPMENT",
+          "type": "string"
+        },
+        "accident_year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "date_of_loss": {
+          "type": "string"
+        },
+        "peril": {
+          "type": "string"
+        },
+        "main_regions": {
+          "type": "string"
+        },
+        "gross_incurred_nominal_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "index_factor_to_2027": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gross_incurred_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "development_age_months": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "incurred_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "paid_cumulative_2027_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "valuation_date": {
+          "type": "string"
+        },
+        "index_basis": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "key_account_id": {
+          "type": "string",
+          "pattern": "^KA-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+        },
+        "of_which_key_account_indexed_eur_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "ConfirmedDevelopment": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LegacyConfirmedDevelopment"
+        },
+        {
+          "$ref": "#/$defs/AccountConfirmedDevelopment"
+        }
+      ]
+    },
+    "LossConfirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events",
+        "development"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfirmedEvent"
+          }
+        },
+        "development": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfirmedDevelopment"
+          }
+        }
+      }
+    }
+  }
+}

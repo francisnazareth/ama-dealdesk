@@ -273,7 +273,7 @@ def normalize_exposure(
                 "issues": issues,
             },
         }
-        if "Key Account - Agravis" in workbook.sheetnames:
+        if any(name.startswith("Key Account - ") for name in workbook.sheetnames):
             from readable_primaries import enrich_exposure
 
             enrich_exposure(result, workbook)

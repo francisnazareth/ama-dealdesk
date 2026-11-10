@@ -1,5 +1,5 @@
 {
-  "registryVersion": "1.7.0",
+  "registryVersion": "1.8.0",
   "contracts": {
     "supporting-evidence-selection": {
       "current": "1.0.0",
@@ -211,18 +211,20 @@
       "schema": "schemas/v1.5.0/approved-register.schema.json"
     },
     "supporting-evidence": {
-      "current": "1.6.0",
+      "current": "1.8.0",
       "supported": [
-        "1.6.0"
+        "1.6.0",
+        "1.8.0"
       ],
-      "schema": "schemas/v1.6.0/supporting-evidence.schema.json"
+      "schema": "schemas/v1.8.0/supporting-evidence.schema.json"
     },
     "supporting-evidence-intake": {
-      "current": "1.6.0",
+      "current": "1.8.0",
       "supported": [
-        "1.6.0"
+        "1.6.0",
+        "1.8.0"
       ],
-      "schema": "schemas/v1.6.0/supporting-evidence-intake.schema.json"
+      "schema": "schemas/v1.8.0/supporting-evidence-intake.schema.json"
     }
   }
 }

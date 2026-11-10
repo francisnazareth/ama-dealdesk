@@ -43,7 +43,7 @@ def validate_normalized_artifacts(
             )
             continue
         version = artifact.get("schemaVersion")
-        if version not in {"1.0.0", "1.6.0"}:
+        if version not in {"1.0.0", "1.6.0"} and not (artifact_name == "supportingEvidence" and version == "1.8.0"):
             errors.append({"artifact": artifact_name, "path": "$.schemaVersion", "message": "Unsupported normalized version"})
             continue
         validator = Draft202012Validator(
