@@ -89,6 +89,8 @@ surveys and unknown hail-resistance evidence carry into pricing and Terms
 subjectivities; receiving a survey does not close its conditions. Step 3 also
 re-reads a concurrently completed blocked result before surfacing a dispatch
 block, keeping its explicit BI review accessible.
+Word schedules use the uploaded interest, territory and perils wording when
+available, rather than the older property demonstration's schedule text.
 
 The web API and orchestrator use Microsoft Entra managed identities and:
 

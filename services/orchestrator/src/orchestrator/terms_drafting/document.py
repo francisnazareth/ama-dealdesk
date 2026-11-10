@@ -132,13 +132,16 @@ def build_docx(td, terms, path):
         f"the underwriter's pricing decisions and clause library {td['clauseLibraryVersion']}. Changes against the slip are shown as tracked changes "
         f"with comments. Status: {td['status'].replace('_', ' ').lower()}."); r.italic = True
     doc.add_heading('Article 1 - Schedule', 1)
-    kv_table(doc, [('Type', 'Property Catastrophe Excess of Loss Reinsurance, in four layers'),
+    schedule = [('Type', 'Property Catastrophe Excess of Loss Reinsurance, in four layers'),
         ('Reinsured', f"{terms['cedent']['name']}, {terms['cedent']['city']}, Germany, and its affiliated and subsidiary companies"),
         ('Reinsurers', 'The reinsurers named in the signing schedule, each for its own proportion (see Several liability)'),
         ('Period', '12 months at 1 January 2027, both days inclusive, losses occurring during basis'),
-        ('Territory', 'Germany, including incidental exposure in Austria and the Benelux not exceeding 5% of total sums insured'),
-        ('Perils', 'Windstorm, hail, flood, storm surge, earthquake, snow pressure, tornado and other natural perils, as original'),
-        ('Currency', 'EUR')])
+        ('Territory', terms.get('territory', 'Germany, including incidental exposure in Austria and the Benelux not exceeding 5% of total sums insured')),
+        ('Perils', terms.get('perils', 'Windstorm, hail, flood, storm surge, earthquake, snow pressure, tornado and other natural perils, as original')),
+        ('Currency', terms['currency'])]
+    if terms.get('interest'):
+        schedule.insert(2, ('Interest', terms['interest']))
+    kv_table(doc, schedule)
     doc.add_heading('Article 2 - Limits, retentions and rates', 1)
     t = doc.add_table(rows=1, cols=7); t.style = 'Table Grid'
     for i, h in enumerate(['Layer', 'Limit (EUR m)', 'Excess of (EUR m)', 'Reinstatements', 'Rate on line', 'Deposit premium (EUR m)', 'Adjustment rate (% GNPI)']):

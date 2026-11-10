@@ -91,6 +91,21 @@ def test_is_idempotent_immutable_and_loads_multiple_seed_dirs(
     assert repository.getDraftingRules("2026.4")["mandatoryClauses"]
 
 
+def test_nordmarsch_word_schedule_preserves_source_interest_territory_and_perils(drafted, tmp_path):
+    from terms_drafting.document import build_docx
+
+    terms = json.loads((ROOT / "sample-documents" / "nordmarsch-seed" /
+                       "21_current_2027_treaty_terms_from_slip.json").read_text(encoding="utf-8"))
+    path = tmp_path / "source-schedule.docx"
+    build_docx(drafted, terms, path)
+    with ZipFile(path) as archive:
+        text = unescape(re.sub(r"<[^>]+>", "", archive.read("word/document.xml").decode("utf-8")))
+    for field in ("territory", "perils", "interest"):
+        assert terms[field] in text
+    assert "Weserstein Versicherung AG" in text
+    assert "the Benelux" not in text
+
+
 def test_docx_has_articles_tracked_changes_comments_and_verbatim_clauses(
     repository: JsonFileTreatyDataRepository,
     drafted: dict[str, Any],
