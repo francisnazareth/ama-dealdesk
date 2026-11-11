@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties } from "react";
-import { GERMANY_STATES, exposureColour, exposureGroup, project, statePath, treemapGroups } from "./geometry";
+import { GERMANY_STATES, exposureColour, exposureColours, exposureGroup, project, statePath, treemapGroups } from "./geometry";
 import type { ExposureData, ExposureSite, ExposureState } from "./parseExposureSchedule";
 import "./exposure.css";
 
@@ -120,32 +120,49 @@ function ExposureMap({ data }: { data: ExposureData }) {
 function ExposureTreemap({ data }: { data: ExposureData }) {
   const [detail, setDetail] = useState("Focus or hover a tile to inspect the state, line of business and data status.");
   const tooltipId = useId();
-  const clipPrefix = useId().replace(/:/g, "");
   const groups = treemapGroups(data.linesOfBusiness);
-  return <section className="exposure-treemap-view"><h3>State → line of business</h3>
-    <p>Area = 2027 TIV. Blue intensity = change up to 8%; amber = change &gt;8%. ⚠ marks non-Complete data.</p>
+  return <section className="exposure-treemap-view">
+    <div className="exposure-treemap-heading">
+      <div><h3>State → line of business</h3><p>Tile area represents 2027 TIV. Colour shows change from 2026.</p></div>
+      <div className="exposure-treemap-legend" aria-label="Change colour scale">
+        <span><i className="exposure-treemap-gradient" />0–8% change</span>
+        <span><i className="exposure-accent" />Above 8%</span>
+      </div>
+    </div>
+    <p className="exposure-treemap-hint">Hover or focus a tile for full details. ⚠ marks incomplete data. Smaller screens can scroll across the chart.</p>
+    <div className="exposure-treemap-scroll" tabIndex={0} role="region" aria-label="Scrollable exposure treemap">
     <svg viewBox="0 0 1000 640" className="exposure-treemap" role="group" aria-label="2027 exposure treemap grouped by state and line of business">
-      {groups.map((group, groupIndex) => <g key={group.state}>
-        {group.tiles.map((tile, index) => {
+      {groups.map(group => <g key={group.state}>
+        {group.tiles.map(tile => {
           const warning = tile.row.status.toLowerCase() !== "complete";
           const label = `${stateDetail(tile.row)} ${tile.row.lob}. Data status: ${tile.row.status}.`;
-          const clipId = `${clipPrefix}-${groupIndex}-${index}`;
+          const colours = exposureColours(tile.row.change, 0, 1, "change");
+          const labelHeight = Math.max(0, Math.min(tile.height - 20, group.y + group.height - 40 - tile.y));
+          const showName = tile.width >= 90 && labelHeight >= 72;
           return <g key={tile.row.lob} tabIndex={0} role="img" aria-label={label} aria-describedby={tooltipId}
             className="exposure-tile" onFocus={() => setDetail(label)} onMouseEnter={() => setDetail(label)}>
             <title>{label}</title>
-            <defs><clipPath id={clipId}><rect x={tile.x + 4} y={tile.y + 3} width={Math.max(0, tile.width - 8)} height={Math.max(0, tile.height - 6)} /></clipPath></defs>
-            <rect x={tile.x} y={tile.y} width={tile.width} height={tile.height} fill={exposureColour(tile.row.change, 0, 1, "change")} />
-            <g clipPath={`url(#${clipId})`} className="exposure-tile-label">
-              <text x={tile.x + 9} y={tile.y + 22}>{warning ? "⚠ " : ""}{shortLob(tile.row.lob)}</text>
-              <text x={tile.x + 9} y={tile.y + 43}>{number(tile.row.tiv2027)} · {change(tile.row.change)}</text>
-            </g>
+            <rect x={tile.x + 2} y={tile.y + 2} width={Math.max(0, tile.width - 4)} height={Math.max(0, tile.height - 4)} rx="5" fill={colours.background} />
+            {warning && !showName && tile.width >= 24 && tile.height >= 28 && <text className="exposure-tile-warning"
+              x={tile.x + tile.width - 10} y={tile.y + 24} textAnchor="end" fill={colours.color} aria-hidden="true">⚠</text>}
+            {tile.width >= 90 && labelHeight >= 24 && <foreignObject x={tile.x + 12} y={tile.y + 12}
+              width={Math.max(0, tile.width - 24 - (warning && !showName ? 18 : 0))} height={labelHeight} aria-hidden="true">
+              <div className="exposure-tile-label" style={{ color: colours.color }}>
+                {showName && <span className="exposure-tile-name">{warning ? "⚠ " : ""}{shortLob(tile.row.lob)}</span>}
+                <strong className="exposure-tile-value">{number(tile.row.tiv2027)}</strong>
+                {showName && <span className="exposure-tile-change">{change(tile.row.change)}{warning && " · Check data"}</span>}
+              </div>
+            </foreignObject>}
           </g>;
         })}
         <rect className="exposure-state-outline" x={group.x} y={group.y} width={group.width} height={group.height} />
-        <rect x={group.x + 3} y={group.y + group.height - 24} width={Math.max(0, group.width - 6)} height="21" fill="white" opacity=".96" />
-        <text className="exposure-state-label" x={group.x + 8} y={group.y + group.height - 9}>{shortState(group.state)}</text>
+        <rect x={group.x + 3} y={group.y + group.height - 28} width={Math.max(0, group.width - 6)} height="25" fill="#f8fafc" />
+        <foreignObject x={group.x + 12} y={group.y + group.height - 25} width={Math.max(0, group.width - 24)} height="22">
+          <div className="exposure-state-label" title={group.state}>{shortState(group.state)}</div>
+        </foreignObject>
       </g>)}
     </svg>
+    </div>
     <div id={tooltipId} className="exposure-detail" role="status" aria-live="polite">{detail}</div>
     <h3>Data quality exceptions</h3>
     <ul className="exposure-status-list">{data.linesOfBusiness.filter(row => row.status.toLowerCase() !== "complete").map(row =>

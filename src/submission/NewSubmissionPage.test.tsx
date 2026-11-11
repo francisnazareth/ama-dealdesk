@@ -762,6 +762,48 @@ describe("NewSubmissionPage", () => {
     await act(async () => root.unmount());
   });
 
+  it.each(["READY_FOR_EXPOSURE_RECONSTRUCTION", "INTAKE_COMPLETE"] as const)(
+    "enables saved-intake step navigation only after handoff (%s)",
+    async status => {
+      const base = createTestSubmissionService();
+      const patchSubmission = vi.fn(async () => undefined);
+      const onStepSelect = vi.fn();
+      const service: SubmissionService = {
+        ...base,
+        patchSubmission,
+        async getDraft(submissionId) {
+          return {
+            ...await base.getDraft(submissionId),
+            intakeResult: {
+              schemaName: "intake-result", schemaVersion: "1.0.0",
+              intakeResultId: "INTAKE-NAVIGATION", submissionId, version: 1,
+              status, statusReasons: [], createdAt: "2026-11-11T09:00:00Z",
+              treatyDetailsConfirmed: true, overallConfidence: 1, sha256: "a".repeat(64),
+            },
+          };
+        },
+      };
+      const container = document.createElement("div");
+      containers.push(container);
+      document.body.append(container);
+      const root = createRoot(container);
+      await act(async () => root.render(<NewSubmissionPage currentUser={demoUsers[0]}
+        submissionId="SUB-NAVIGATION" onCancel={vi.fn()} onDirtyChange={vi.fn()}
+        onSubmitted={vi.fn()} onStepSelect={onStepSelect} service={service} />));
+      const buttons = [...container.querySelectorAll<HTMLButtonElement>(".underwriting-wizard button")];
+      expect(buttons).toHaveLength(5);
+      expect(buttons.every(button => button.disabled)).toBe(status !== "READY_FOR_EXPOSURE_RECONSTRUCTION");
+      await act(async () => buttons[2].click());
+      if (status === "READY_FOR_EXPOSURE_RECONSTRUCTION") {
+        expect(onStepSelect).toHaveBeenCalledWith("pricing");
+      } else {
+        expect(onStepSelect).not.toHaveBeenCalled();
+      }
+      expect(patchSubmission).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
+    },
+  );
+
   it("does not overwrite a manually filled field when AI extraction finishes later", async () => {
     let finishExtraction:
       | ((status: Awaited<ReturnType<SubmissionService["getFileStatus"]>>) => void)

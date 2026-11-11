@@ -88,11 +88,17 @@ describe("ExposureVisualisation", () => {
     await render("treemap");
     expect(container.querySelectorAll(".exposure-tile")).toHaveLength(28);
     expect(container.querySelectorAll(".exposure-state-outline")).toHaveLength(7);
+    const textColours = new Set([...container.querySelectorAll<HTMLElement>(".exposure-tile-label")].map(label => label.style.color));
+    expect(textColours).toEqual(new Set(["rgb(20, 46, 75)", "rgb(255, 255, 255)"]));
+    expect(container.querySelectorAll(".exposure-state-label")).toHaveLength(7);
+    expect(container.querySelector('[aria-label="Scrollable exposure treemap"]')?.getAttribute("tabindex")).toBe("0");
     const greenhouse = container.querySelector('.exposure-tile[aria-label*="Lower Saxony:"][aria-label*="Greenhouses"]');
     await focus(greenhouse);
     expect(container.querySelector('[role="status"]')?.textContent).toContain("hail resistance class not provided");
     expect(container.querySelector(".exposure-status-list")?.textContent).toContain("Greenhouse TIV +37%");
     expect(greenhouse?.textContent).toContain("⚠");
+    expect(greenhouse?.querySelector(".exposure-tile-name")?.textContent).toContain("Greenhouses");
+    expect(greenhouse?.querySelector(".exposure-tile-change")?.textContent).toContain("+37.1%");
   });
 
   it("renders 12 descending stacked site bars, zone/geocode badges and the key-account state table", async () => {

@@ -36,6 +36,12 @@ the relevant existing workflow step without repeating approvals. The queue
 shows ten exception-first rows by default, with View all, loading/error/retry
 states, and mobile row cards; the workflow strip appears only for an empty queue.
 
+The five-step workflow navigation can reopen Document Intake for the same saved
+submission from any later step. Once intake has handed off to underwriting, its
+step navigation also allows returning to the other stages without submitting
+again. Unsaved-change confirmation and the existing approval/release gates
+remain in effect; incomplete intake cannot use the step navigation to skip handoff.
+
 ### Run the Exposure Reconstruction Agent locally
 
 The immutable reference inputs are in `exposure-reconstruction-data-seed`.
@@ -455,7 +461,10 @@ Cards stay the same height and removing a file clears its preview.
 
 - **Exposure schedule:** year-on-year state bars, an offline German states map,
   state/LoB treemap and Nordmarsch top sites. Optional uploaded site-geocodes CSVs
-  replace explicitly approximate state anchors. The bundled Natural Earth
+  replace explicitly approximate state anchors. Treemap labels adapt to tile
+  brightness for AA contrast; narrow screens scroll the chart to retain legible
+  text, with full values and data-quality details available on hover or focus.
+  The bundled Natural Earth
   boundaries are public domain; attribution accompanies the assets in
   [public/assets](public/assets/). No map tiles or external map service are used.
 - **Loss triangles:** incurred/paid heatmaps, development curves and reserves

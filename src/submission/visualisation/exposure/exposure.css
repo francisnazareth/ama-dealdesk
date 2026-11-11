@@ -71,14 +71,27 @@
 .exposure-viz th:first-child { text-align: left; }
 .exposure-viz th { font-weight: 600; color: #26394d; }
 .exposure-viz thead th { background: #f0f4f8; }
-.exposure-treemap { width: 100%; display: block; height: auto; margin: 16px 0; overflow: visible; }
+.exposure-treemap-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 20px; }
+.exposure-treemap-heading h3 { margin: 0 0 6px; color: #172b45; font-size: 16px; }
+.exposure-treemap-heading p { margin: 0; color: #475569; font-size: 13px; }
+.exposure-treemap-legend { display: flex; flex-wrap: wrap; gap: 16px; color: #334155; font-size: 12px; }
+.exposure-treemap-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.exposure-treemap-legend i { width: 28px; height: 10px; border-radius: 3px; }
+.exposure-treemap-gradient { background: linear-gradient(90deg, #e8eff7, #234f80); }
+.exposure-treemap-hint { margin: 12px 0; color: #475569; font-size: 12px; }
+.exposure-treemap-scroll { overflow-x: auto; margin: 16px 0; padding: 8px; border: 1px solid #dce4ee; border-radius: 12px; background: #ffffff; }
+.exposure-treemap { width: 100%; min-width: 1000px; display: block; height: auto; }
 .exposure-tile { cursor: help; }
 .exposure-tile > rect { stroke: white; stroke-width: 2; }
 .exposure-tile:focus { outline: none; }
 .exposure-tile:focus > rect, .exposure-tile:hover > rect { stroke: #142e4b; stroke-width: 5; }
-.exposure-tile-label text { fill: #182b3d; stroke: white; stroke-width: 4px; paint-order: stroke; font-size: 14px; font-weight: 600; }
+.exposure-tile-label { display: flex; flex-direction: column; gap: 5px; overflow: hidden; pointer-events: none; line-height: 1.3; }
+.exposure-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.exposure-tile-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.exposure-tile-change { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.exposure-tile-warning { font-size: 13px; pointer-events: none; }
 .exposure-state-outline { stroke: white; stroke-width: 5; fill: none; pointer-events: none; }
-.exposure-state-label { fill: #182b3d; font-size: 14px; font-weight: 700; pointer-events: none; }
+.exposure-state-label { color: #1e3a56; font-size: 12px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .exposure-status-list { padding: 0; list-style: none; display: grid; gap: 8px; }
 .exposure-status-list li { border-left: 3px solid var(--exposure-accent); padding: 6px 10px; background: #fff6eb; line-height: 1.6; }
 .exposure-status-list span { display: block; color: #61401f; }

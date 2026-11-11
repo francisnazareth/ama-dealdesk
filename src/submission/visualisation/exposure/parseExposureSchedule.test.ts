@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { csvRows, exposureFindings, parseExposureSchedule } from "./parseExposureSchedule";
-import { exposureColour, exposureGroup, GERMANY_STATES, statePath, treemapGroups } from "./geometry";
+import { exposureColour, exposureColours, exposureGroup, GERMANY_STATES, statePath, treemapGroups } from "./geometry";
 
 const workbook = readFileSync(join("sample-documents", "nordmarsch-inputs", "Weserstein Agri 2027 - Exposure Schedule.xlsx"));
 export function fixtureFile(bytes: Uint8Array = workbook) {
@@ -165,6 +165,10 @@ describe("offline geometry and treemap", () => {
       ["#26394d", "#ffffff"], ["#526174", "#ffffff"], ["#85400f", "#ffffff"],
       ["#ffffff", "#234f80"], ["#182b3d", "#ffffff"], ["#26394d", "#f0f4f8"],
       ["#75390d", "#ffecd7"], ["#42505f", "#edf0f3"], ["#61401f", "#fff6eb"],
+      ...[0, .015, .03, .045, .06, .075, .08, .37].map(change => {
+        const { color, background } = exposureColours(change, 0, 1, "change");
+        return [color, background];
+      }),
     ]) {
       const values = [luminance(foreground), luminance(background)].sort((a, b) => a - b);
       expect((values[1] + .05) / (values[0] + .05)).toBeGreaterThanOrEqual(4.5);

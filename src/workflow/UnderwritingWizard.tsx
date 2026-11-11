@@ -33,7 +33,7 @@ export function UnderwritingWizard({
         {steps.map((step, index) => {
           const complete = index < currentIndex;
           const current = index === currentIndex;
-          const selectable = Boolean(onStepSelect) && step.id !== "intake";
+          const selectable = Boolean(onStepSelect);
           return (
             <li
               className={`${complete ? "complete" : ""}${current ? " current" : ""}`}

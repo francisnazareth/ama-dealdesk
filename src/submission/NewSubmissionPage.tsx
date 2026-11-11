@@ -38,6 +38,7 @@ export function NewSubmissionPage({
   onDirtyChange,
   onIssuesChange,
   onSubmitted,
+  onStepSelect,
   service,
 }: NewSubmissionPageProps & { service?: SubmissionService }) {
   const upload = useSubmissionUpload({
@@ -167,7 +168,11 @@ export function NewSubmissionPage({
 
   return (
     <div className="new-submission-page">
-      <UnderwritingWizard currentStep="intake" />
+      <UnderwritingWizard currentStep="intake" onStepSelect={
+        submissionId && upload.intakeResult?.status === "READY_FOR_EXPOSURE_RECONSTRUCTION"
+          ? onStepSelect
+          : undefined
+      } />
       <header className="page-header submission-page-header">
         <div>
           <div className="submission-draft-id">

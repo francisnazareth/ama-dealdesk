@@ -26,11 +26,16 @@ export function exposureGroup(name: string, rows: ExposureState[]) {
   return rows.find(row => row.state === combined) ?? rows.find(row => row.state === "Other states");
 }
 
-export function exposureColour(change: number, value: number, maximum: number, mode: "tiv" | "change") {
-  if (mode === "change" && change > 0.08) return "#a65518";
+export function exposureColours(change: number, value: number, maximum: number, mode: "tiv" | "change") {
+  if (mode === "change" && change > 0.08) return { background: "#a65518", color: "#ffffff" };
   const fraction = Math.max(0, Math.min(1, mode === "change" ? Math.max(0, change) / 0.08 : value / (maximum || 1)));
   const shades = ["#e8eff7", "#c5d8ec", "#9ebdde", "#739cc8", "#4675a7", "#234f80"];
-  return shades[Math.min(5, Math.floor(fraction * 6))];
+  const index = Math.min(5, Math.floor(fraction * 6));
+  return { background: shades[index], color: index >= 4 ? "#ffffff" : "#142e4b" };
+}
+
+export function exposureColour(change: number, value: number, maximum: number, mode: "tiv" | "change") {
+  return exposureColours(change, value, maximum, mode).background;
 }
 
 export interface Rectangle { x: number; y: number; width: number; height: number }

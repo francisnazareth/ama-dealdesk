@@ -1123,6 +1123,20 @@ export default function App() {
     navigate("/", nextView);
   };
 
+  const navigateWorkflowStep = (step: UnderwritingWizardStep) => {
+    const submissionId = editingDraftId ?? selectedTreaty.id;
+    if (step === "intake") {
+      if (!isSubmissionEditor) {
+        navigate(`/submissions/${encodeURIComponent(submissionId)}/edit`, "queue");
+      }
+      return;
+    }
+    navigate(
+      `/treaties/${encodeURIComponent(submissionId)}/${step}`,
+      step === "reconstruction" ? "reconciliation" : step,
+    );
+  };
+
   const completeSubmission = (result: SubmissionResult) => {
     const newTreaty: TreatySubmission = {
       id: result.submissionId,
@@ -1392,6 +1406,7 @@ export default function App() {
               onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
               onIssuesChange={setIntakeIssues}
               onSubmitted={completeSubmission}
+              onStepSelect={navigateWorkflowStep}
             />
           ) : (
             <>
@@ -1405,16 +1420,7 @@ export default function App() {
                       ? "reconstruction"
                       : view
                   }
-                  onStepSelect={(step: UnderwritingWizardStep) => {
-                    if (step === "intake") return;
-                    const nextView =
-                      step === "reconstruction" ? "reconciliation" : step;
-                    navigate(
-                      `/treaties/${encodeURIComponent(selectedTreaty.id)}/${step}`,
-                      nextView,
-                      true,
-                    );
-                  }}
+                  onStepSelect={navigateWorkflowStep}
                 />
               )}
               {view === "queue" && (

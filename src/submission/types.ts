@@ -1,4 +1,5 @@
 import type { DemoUser } from "../domain";
+import type { UnderwritingWizardStep } from "../workflow/UnderwritingWizard";
 
 export type DocumentType =
   | "broker_slip"
@@ -228,6 +229,7 @@ export interface NewSubmissionPageProps {
   onDirtyChange: (dirty: boolean) => void;
   onIssuesChange?: (issues: SubmissionIssueNotification[]) => void;
   onSubmitted: (result: SubmissionResult) => void;
+  onStepSelect?: (step: UnderwritingWizardStep) => void;
 }
 
 export const REQUIRED_DOCUMENT_TYPES: DocumentType[] = [
