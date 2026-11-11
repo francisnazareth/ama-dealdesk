@@ -82,10 +82,12 @@ export function HomeDashboard({
   return (
     <div className="home-page work-dashboard">
       <header className="home-heading">
-        <div>
-          <h1>{greeting}, {user.name.split(" ")[0]}</h1>
-          <p>{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}
-            {stats.inSeason && " · 1/1 renewal season"}</p>
+        <div className="home-greeting">
+          {user.id === "usr-underwriter" && <img className="home-profile-photo" src="/maya-chen.png" alt="Maya Chen" width={56} height={56} />}
+          <div className="home-greeting-copy">
+            <h1>{greeting}, {user.name.split(" ")[0]}</h1>
+            <p>{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}</p>
+          </div>
         </div>
         <button className="button primary" onClick={onNewSubmission}><Upload size={16} /> New submission</button>
       </header>

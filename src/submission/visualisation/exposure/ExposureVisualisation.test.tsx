@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +11,7 @@ let root: Root | undefined;
 let container: HTMLDivElement;
 beforeAll(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const bytes = readFileSync("sample-documents\\nordmarsch-inputs\\Weserstein Agri 2027 - Exposure Schedule.xlsx");
+  const bytes = readFileSync(join("sample-documents", "nordmarsch-inputs", "Weserstein Agri 2027 - Exposure Schedule.xlsx"));
   const blob = new Blob([bytes]);
   Object.defineProperty(blob, "arrayBuffer", { value: async () => new Uint8Array(bytes).buffer });
   data = await parseExposureSchedule(blob);

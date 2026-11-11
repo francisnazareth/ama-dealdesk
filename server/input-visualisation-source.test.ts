@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { selectLossHistory, selectInputReferences, readExtractedSlip } from "./input-visualisation-source.mjs";
 
-const document = (name: string) => JSON.parse(readFileSync(`sample-documents\\nordmarsch-seed\\${name}`, "utf8"));
+const document = (name: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", name), "utf8"));
 const lineage = document("00_treaty_lineage.json");
 const loss = document("23_current_2027_loss_history_from_intake.json");
 const prior = document("13_prior_2026_loss_history_at_renewal.json");

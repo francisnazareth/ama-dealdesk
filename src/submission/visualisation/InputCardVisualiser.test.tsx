@@ -2,12 +2,13 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { LossTriangleCard } from "../triangles/LossTriangleCard";
 import { SlipInputCard } from "./SlipVisualisation";
 import { createTestSubmissionService, type SubmissionService } from "../submissionService";
 import type { SubmissionFile } from "../types";
 
-const lossHistory = JSON.parse(readFileSync("sample-documents\\nordmarsch-seed\\23_current_2027_loss_history_from_intake.json", "utf8"));
+const lossHistory = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "23_current_2027_loss_history_from_intake.json"), "utf8"));
 let root: Root, container: HTMLDivElement;
 const upload: SubmissionFile = {
   localId: "loss-1", fileId: "stored-loss-1", file: new File([], "Loss triangles.xlsx"),
@@ -119,8 +120,8 @@ describe("InputCardVisualiser and triangle explorer", () => {
     expect(container.textContent).toContain("Loss triangles.xlsx");
   });
   it("waits for slip extraction, then uses structured terms and an explicit unloaded-model message", async () => {
-    const currentTerms = JSON.parse(readFileSync("sample-documents\\nordmarsch-seed\\21_current_2027_treaty_terms_from_slip.json", "utf8"));
-    const priorTerms = JSON.parse(readFileSync("sample-documents\\nordmarsch-seed\\10_prior_2026_bound_treaty_terms.json", "utf8"));
+    const currentTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "21_current_2027_treaty_terms_from_slip.json"), "utf8"));
+    const priorTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "10_prior_2026_bound_treaty_terms.json"), "utf8"));
     vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms });
     const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "processing" as const };
     const onData = vi.fn();

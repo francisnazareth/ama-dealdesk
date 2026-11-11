@@ -471,7 +471,7 @@ export function ExposureReconstructionView({
       )}
 
       {selectedFindings.length > 0 && (
-        <div className="modal-backdrop" role="presentation">
+        <div className="modal-backdrop finding-review-backdrop" role="presentation">
           <section className="modal resolution-modal" role="dialog" aria-modal="true" aria-labelledby="resolution-title">
             <span className="eyebrow">
               {selectedFindings.length === 1

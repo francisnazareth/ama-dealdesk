@@ -748,8 +748,8 @@
     .human {
       z-index: 2;
       display: grid;
-      width: 145px;
-      height: 145px;
+      width: 180px;
+      height: 180px;
       padding: 20px;
       border: 1px solid rgba(183,236,106,.32);
       border-radius: 50%;
@@ -759,6 +759,7 @@
       box-shadow: 0 0 70px rgba(183,236,106,.12);
       place-items: center;
     }
+    .human .presenter-photo { display: block; margin: 0 auto 8px; }
     .human strong { display: block; font-size: 15px; }
     .human span { display: block; color: var(--muted); font-size: 12px; }
     .orbit-label {
@@ -978,7 +979,7 @@
     <section class="slide hero active" data-title="Atlas Workbench">
       <div class="hero-content">
         <div class="kicker" data-animate>Agent-assisted reinsurance underwriting</div>
-        <h1 data-animate style="--delay:.08s">Atlas Workbench.<br><span class="accent">Evidence to decision.</span></h1>
+        <h1 data-animate style="--delay:.08s">Atlas Workbench<br><span class="accent">Evidence to decision</span></h1>
         <div class="presenter" data-animate style="--delay:.28s">
           <img class="presenter-photo" src="francis_profile_new_1.jpg" alt="Francis Simy Nazareth" width="88" height="88">
           <p class="lead"><strong>Francis Simy Nazareth</strong><br>Senior Solution Engineer, Apps &amp; AI · Microsoft</p>
@@ -991,11 +992,11 @@
         <h2>Agenda</h2>
       </header>
       <ol class="agenda-list">
-        <li data-animate><div><strong>Meet Nordmarsch:</strong><p>a farm business and the risks it carries</p></div></li>
-        <li data-animate style="--delay:.08s"><div><strong>Why insurers buy insurance:</strong><p>accumulation and reinsurance</p></div></li>
-        <li data-animate style="--delay:.16s"><div><strong>How a catastrophe tower works:</strong><p>who pays what</p></div></li>
-        <li data-animate style="--delay:.24s"><div><strong>The underwriter's challenge:</strong><p>why treaty renewals are hard</p></div></li>
-        <li class="featured" data-animate style="--delay:.32s"><div><strong>Atlas Workbench, live:</strong><p>five agents, one decision</p></div></li>
+        <li data-animate><div><strong>Meet Nordmarsch</strong><p>a farm business and the risks it carries</p></div></li>
+        <li data-animate style="--delay:.08s"><div><strong>Why insurers buy insurance</strong><p>accumulation and reinsurance</p></div></li>
+        <li data-animate style="--delay:.16s"><div><strong>How a catastrophe tower works</strong><p>who pays what</p></div></li>
+        <li data-animate style="--delay:.24s"><div><strong>The underwriter's challenge</strong><p>why treaty renewals are hard</p></div></li>
+        <li class="featured" data-animate style="--delay:.32s"><div><strong>Atlas Workbench, live</strong><p>five agents, one decision</p></div></li>
         <li data-animate style="--delay:.4s"><div><strong>Wrap-up and Q&amp;A</strong><p>Questions and discussion</p></div></li>
       </ol>
     </section>
@@ -1211,7 +1212,7 @@
       </header>
       <div class="two-col">
         <div class="decision-ring" data-animate>
-          <div class="human"><div><svg width="28" height="28" style="margin:0 auto 8px"><use href="#i-user"/></svg><strong>Underwriter</strong><span>Final authority</span></div></div>
+          <div class="human"><div><img class="presenter-photo" src="../public/maya-chen.png" alt="Maya Chen" width="88" height="88"><strong>Underwriter</strong><span>Final authority</span></div></div>
           <span class="orbit-label">Evidence</span><span class="orbit-label">Exposure</span><span class="orbit-label">Price</span><span class="orbit-label">Terms</span><span class="orbit-label">Controls</span>
         </div>
         <div class="takeaways">

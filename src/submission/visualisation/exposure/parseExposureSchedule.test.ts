@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { csvRows, exposureFindings, parseExposureSchedule } from "./parseExposureSchedule";
 import { exposureColour, exposureGroup, GERMANY_STATES, statePath, treemapGroups } from "./geometry";
 
-const workbook = readFileSync("sample-documents\\nordmarsch-inputs\\Weserstein Agri 2027 - Exposure Schedule.xlsx");
+const workbook = readFileSync(join("sample-documents", "nordmarsch-inputs", "Weserstein Agri 2027 - Exposure Schedule.xlsx"));
 export function fixtureFile(bytes: Uint8Array = workbook) {
   const blob = new Blob([new Uint8Array(bytes)]);
   Object.defineProperty(blob, "arrayBuffer", { value: async () => new Uint8Array(bytes).buffer });

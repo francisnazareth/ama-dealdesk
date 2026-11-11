@@ -130,6 +130,11 @@ describe("Agravis work-first Home", () => {
     expect(container.querySelector(".home-confidence.low")?.textContent).toBe("0.86");
     expect(container.querySelector(".home-confidence.high")?.textContent).toBe("0.92");
     expect(container.querySelector("h1")?.textContent).toBe("Good morning, Maya");
+    const portrait = container.querySelector<HTMLImageElement>(".home-greeting > img");
+    expect(portrait?.getAttribute("src")).toBe("/maya-chen.png");
+    expect(portrait?.alt).toBe("Maya Chen");
+    expect(portrait?.nextElementSibling?.querySelector("h1")?.textContent).toBe("Good morning, Maya");
+    expect(container.querySelector(".home-greeting-copy p")?.textContent).toBe("Tuesday, 10 November 2026");
     expect(container.querySelector('button[aria-label="Exceptions open: 1, 1 pricing, 0 exposure"]')).not.toBeNull();
     await act(async () => container.querySelector<HTMLAnchorElement>(".home-next-action")!.click());
     expect(open).toHaveBeenCalledWith(scenario[1]);

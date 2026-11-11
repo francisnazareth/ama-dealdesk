@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
@@ -8,7 +9,7 @@ import {
 } from "./CatModelVisualisation";
 import type { ProgrammeLayer } from "../types";
 
-const workbook = readFileSync("sample-documents\\nordmarsch-inputs\\Weserstein Agri 2027 - Cat Model Outputs.xlsx");
+const workbook = readFileSync(join("sample-documents", "nordmarsch-inputs", "Weserstein Agri 2027 - Cat Model Outputs.xlsx"));
 function file(bytes: Uint8Array = workbook) {
   const blob = new Blob([new Uint8Array(bytes)]);
   Object.defineProperty(blob, "arrayBuffer", { value: async () => new Uint8Array(bytes).buffer });

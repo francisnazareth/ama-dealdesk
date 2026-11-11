@@ -167,7 +167,7 @@ export function TermsDraftingView({
   };
 
   return (
-    <>
+    <div className="terms-workspace">
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Terms Drafting Agent · L3</span>
@@ -356,6 +356,6 @@ export function TermsDraftingView({
           </section>
         </div>
       )}
-    </>
+    </div>
   );
 }

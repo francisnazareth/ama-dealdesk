@@ -210,6 +210,7 @@ describe("reconstruction checkbox review", () => {
     expect(container.textContent).toContain("3 of 3 selected · 2 hidden by severity filter");
     await act(async () => button("Review selected").click());
     const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog?.parentElement?.classList.contains("finding-review-backdrop")).toBe(true);
     expect(dialog?.querySelectorAll(".resolution-group-list > div")).toHaveLength(3);
     expect(dialog?.textContent).toContain("r1-open-1");
     expect(dialog?.textContent).toContain("r1-open-2");
