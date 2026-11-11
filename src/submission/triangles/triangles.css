@@ -1,0 +1,77 @@
+.triangle-card-content, .triangle-card-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; gap: 6px; }
+.triangle-card-panel { overflow-y: auto; overflow-x: hidden; }
+.input-compact-chart { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.input-compact-footer { flex-shrink: 0; color: var(--text-muted-readable); font-size: 11px; line-height: 1.3; }
+.input-dialog-view { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.input-provenance { color: var(--text-muted-readable); font-size: 12px; line-height: 1.5; }
+.input-reading-skeleton { padding: 18px; border-radius: 8px; background: repeating-linear-gradient(0deg, #f1f3f7 0 16px, #fff 16px 25px); min-height: 80px; color: #344154; }
+.triangle-findings .input-finding-error { background: var(--red-soft); color: #922b32; }
+.triangle-tabs, .triangle-basis { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; }
+.triangle-tabs button, .triangle-basis button, .triangle-legend button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-bg); color: #344154; font-size: 13px; }
+.triangle-tabs button[aria-selected="true"], .triangle-basis button[aria-pressed="true"], .triangle-legend button[aria-pressed="true"] { border-color: #235ac5; background: #eaf0ff; color: #204fa8; font-weight: 600; }
+.triangle-basis button:disabled { opacity: 1; color: #5f6b7b; background: #f0f2f5; cursor: default; }
+.triangle-icon-button { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-bg); color: #344154; }
+.triangle-icon-button svg { width: 16px; height: 16px; }
+.triangle-heatmap { position: relative; min-width: 0; }
+.triangle-grid { display: grid; width: 100%; gap: 1px; align-items: stretch; font-size: 13px; }
+.triangle-grid-row { display: contents; }
+.triangle-grid [role="columnheader"], .triangle-grid [role="rowheader"] { display: flex; justify-content: center; align-items: center; min-height: 26px; color: #344154; font-weight: 600; }
+.triangle-cell-wrap { min-width: 0; }
+.triangle-cell { display: block; width: 100%; height: 100%; min-height: 36px; border: 0; padding: 6px 2px; font-size: 13px; line-height: 1.1; overflow-wrap: anywhere; }
+.triangle-cell:focus-visible { position: relative; z-index: 1; outline-offset: -2px; }
+.triangle-missing { display: flex; align-items: center; justify-content: center; padding: 6px; color: #344154; background: #e4e7ec; font-weight: 600; text-align: center; }
+.triangle-undeveloped { background: #f8fafc; }
+.triangle-tooltip { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 8px; border: 1px solid #52657d; border-radius: 6px; background: var(--shell-bg); color: #fff; font-size: 12px; pointer-events: none; }
+.triangle-heatmap.compact { flex: 1; }
+.triangle-heatmap.compact .triangle-grid { height: 100%; font-size: 11px; }
+.triangle-heatmap.compact .triangle-cell { min-height: 16px; padding: 0; font-size: 11px; }
+.triangle-heatmap.compact [role="columnheader"], .triangle-heatmap.compact [role="rowheader"] { min-height: 16px; }
+.triangle-heatmap.compact .triangle-missing { padding: 2px; font-size: 11px; }
+.triangle-findings { display: flex; align-items: center; flex-shrink: 0; gap: 5px; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; scrollbar-width: thin; }
+.triangle-findings span { padding: 3px 6px; border-radius: 10px; background: #fff0dd; color: #713708; font-size: 11px; }
+.triangle-loading { margin: 0; color: var(--text-muted-readable); font-size: 12px; }
+.triangle-dialog { position: fixed; inset: 0; display: flex; flex-direction: column; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 24px; border: 0; border-radius: 0; background: var(--content-bg); color: #172033; }
+.triangle-dialog:not([open]) { display: none; }
+.triangle-dialog::backdrop { background: rgba(11,26,46,.65); }
+.triangle-dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.triangle-dialog-header h2 { margin: 0 0 4px; font-family: Manrope, sans-serif; font-size: 22px; }
+.triangle-dialog-header p { margin: 0; font-size: 13px; color: var(--text-muted-readable); }
+.triangle-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 20px 0; }
+.triangle-dialog-body { display: flex; gap: 20px; flex: 1; min-height: 0; overflow: auto; }
+.triangle-full-chart { flex: 1; min-width: 0; padding: 20px; overflow: auto; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card-bg); }
+.triangle-full-chart .triangle-heatmap { min-width: 380px; }
+.triangle-full-chart .triangle-grid { min-height: min(65vh, 640px); }
+.triangle-events { width: 300px; flex-shrink: 0; padding: 16px; overflow: auto; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card-bg); font-size: 14px; }
+.triangle-events header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.triangle-events h3 { margin: 0; font-size: 18px; }
+.triangle-events h4 { margin: 16px 0 10px; }
+.triangle-events dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.triangle-events dt { color: var(--text-muted-readable); }
+.triangle-events dd { margin: 0; overflow-wrap: anywhere; }
+.triangle-dialog > footer { flex-shrink: 0; padding-top: 16px; color: var(--text-muted-readable); font-size: 12px; }
+.triangle-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; color: #344154; font-size: 13px; }
+.triangle-svg-scroll { overflow-x: auto; }
+.triangle-chart { display: block; width: 100%; min-width: 760px; max-height: 70vh; }
+.triangle-chart text { fill: #344154; font-family: "DM Sans", sans-serif; font-size: 16px; }
+.triangle-axis { stroke: #d7dfe8; stroke-width: 1; }
+.triangle-line { stroke: #52657d; fill: #52657d; cursor: pointer; }
+.triangle-line.highlighted { stroke: var(--accent); fill: var(--accent); }
+.triangle-line text { stroke: none; }
+.triangle-line.highlighted text { font-weight: 700; fill: #204fa8; }
+.triangle-line-hit { pointer-events: stroke; }
+.triangle-year-select { display: inline-flex; gap: 12px; align-items: center; margin-bottom: 16px; color: #344154; font-size: 14px; }
+.triangle-year-select select { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: white; color: #172033; }
+.triangle-reserves { fill: #f4dbc8; }
+.triangle-incurred { stroke: #9a3e00; fill: #9a3e00; }
+.triangle-paid { stroke: #176443; fill: #176443; }
+.triangle-chart path.triangle-incurred, .triangle-chart path.triangle-paid { fill: none; }
+.triangle-chart .triangle-reserve-label { fill: #713708; font-weight: 600; }
+.incurred-key { color: #9a3e00; }
+.paid-key { color: #176443; }
+@media (max-width: 700px) {
+  .triangle-dialog { padding: 14px; }
+  .triangle-toolbar { margin: 14px 0; }
+  .triangle-dialog-body { flex-direction: column; }
+  .triangle-full-chart { flex: 1 0 60%; padding: 10px; }
+  .triangle-events { width: 100%; flex-shrink: 0; max-height: 45vh; }
+}

@@ -446,6 +446,33 @@ and finding. Live events are also appended to
 records, portfolio alerts, and the DORA register remain immutable evidence
 under `data\runs\governance`.
 
+### Intake input previews
+
+The four required input cards retain their file summaries and offer **File / Visualise**
+tabs after successful parsing. Each preview opens a keyboard-accessible full-screen
+dialog with three views; Escape or Close returns focus to its maximise button.
+Cards stay the same height and removing a file clears its preview.
+
+- **Exposure schedule:** year-on-year state bars, an offline German states map,
+  state/LoB treemap and Nordmarsch top sites. Optional uploaded site-geocodes CSVs
+  replace explicitly approximate state anchors. The bundled Natural Earth
+  boundaries are public domain; attribution accompanies the assets in
+  [public/assets](public/assets/). No map tiles or external map service are used.
+- **Loss triangles:** incurred/paid heatmaps, development curves and reserves
+  comparisons. Missing accident years remain visible; future development is blank.
+  A matching programme's loss-history reference is preferred when available, with
+  EUR converted to millions; otherwise the uploaded workbook is read directly.
+- **Cat model outputs:** OEP/AEP curves, layer loss costs and peril AALs with run
+  provenance. Bands use parsed slip layers when available; differences are flagged.
+- **Broker slip:** the agent's hash-verified extracted terms, not browser-side Word
+  parsing, drive the tower, expiring comparison and key-terms views. Expiring terms
+  are selected from the matching programme, never an unrelated treaty.
+
+Previews are read-only and do not change underwriting inputs, approvals or workflow
+status. XLSX parsing uses a bounded lightweight ZIP reader and native XML parsing;
+unsupported or invalid preview sources show an error on File instead of invented
+chart data. Existing XLS/CSV uploads remain supported as files.
+
 The New Submission page uses the real same-origin API. Local API execution requires `az login`,
 network access to the private endpoints, and these environment variables:
 

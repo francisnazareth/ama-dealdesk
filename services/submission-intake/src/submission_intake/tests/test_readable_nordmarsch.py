@@ -1,6 +1,7 @@
 import importlib
 import json
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 from pydantic import ValidationError
@@ -27,6 +28,10 @@ def test_real_primaries_and_followups_are_valid_and_keep_original_facts():
     normalized = normalize_documents(sources(), submission_id="LIVE-NMA", as_of_date="2026-11-10")
     assert validate_normalized_artifacts(normalized) == []
     assert normalized["treatyTerms"]["umr"] == "B9999MRB2701401"
+    assert normalized["treatyTerms"]["broker"] == {
+        "name": "Wharfside Re Brokers Ltd",
+        "city": "London",
+    }
     assert normalized["exposure"]["totals"]["tivTotal"] == 65_200_000_000
     account = normalized["exposure"]["keyAccounts"][0]
     assert account["accountId"] == "KA-NORDMARSCH"
@@ -44,6 +49,34 @@ def test_real_primaries_and_followups_are_valid_and_keep_original_facts():
     assert sabine["gross_incurred_2027_indexed_eur_m"] == 17.43
     assert "flood_zone_conflict" in {row["code"] for row in evidence["issues"]}
     assert evidence["riskSurveys"][0]["siteId"] == "NMA-007"
+
+
+def test_refreshed_broker_bundle_matches_sources_and_seed_identity():
+    folder = ROOT / "sample-documents" / "nordmarsch-inputs"
+    primaries = {
+        path.name: path.read_bytes()
+        for path in folder.iterdir()
+        if path.suffix in {".docx", ".xlsx"} and "Risk Survey" not in path.name
+    }
+    with ZipFile(folder / "Weserstein Agri 2027 - Broker Bundle.zip") as bundle:
+        assert len(bundle.namelist()) == 4
+        assert set(bundle.namelist()) == set(primaries)
+        assert all(bundle.read(name) == content for name, content in primaries.items())
+        normalized = normalize_documents(
+            [validate_document(name, bundle.read(name)) for name in bundle.namelist()],
+            submission_id="LIVE-NMA-BROKER",
+            as_of_date="2026-11-10",
+        )
+    assert validate_normalized_artifacts(normalized) == []
+    for filename in (
+        "10_prior_2026_bound_treaty_terms.json",
+        "21_current_2027_treaty_terms_from_slip.json",
+    ):
+        seed = json.loads((ROOT / "sample-documents" / "nordmarsch-seed" / filename).read_text())
+        assert seed["broker"] == normalized["treatyTerms"]["broker"] == {
+            "name": "Wharfside Re Brokers Ltd",
+            "city": "London",
+        }
 
 
 def test_generated_evidence_model_accepts_both_versions_and_rejects_mixed_account_columns(monkeypatch):

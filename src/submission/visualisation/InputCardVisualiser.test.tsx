@@ -1,0 +1,137 @@
+import { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { LossTriangleCard } from "../triangles/LossTriangleCard";
+import { SlipInputCard } from "./SlipVisualisation";
+import { createTestSubmissionService, type SubmissionService } from "../submissionService";
+import type { SubmissionFile } from "../types";
+
+const lossHistory = JSON.parse(readFileSync("sample-documents\\nordmarsch-seed\\23_current_2027_loss_history_from_intake.json", "utf8"));
+let root: Root, container: HTMLDivElement;
+const upload: SubmissionFile = {
+  localId: "loss-1", fileId: "stored-loss-1", file: new File([], "Loss triangles.xlsx"),
+  displaySize: 2048, documentType: "loss_triangles", state: "needs_review", progress: 100,
+  facts: ["Nine reported accident years"], issues: [{ severity: "warning", message: "AY 2020 missing" }],
+};
+const service: SubmissionService = {
+  ...createTestSubmissionService(),
+  getInputVisualisationSource: vi.fn(async () => ({ lossHistory })),
+};
+const props = {
+  submissionId: "SUB-1", umr: "B9999MRB2701401", service, helperText: "Event listing and development triangles",
+  required: true, onFiles: vi.fn(), onRetry: vi.fn(),
+};
+function Harness() {
+  const [files, setFiles] = useState([upload]);
+  return <LossTriangleCard {...props} files={files} onRemove={() => setFiles([])} />;
+}
+async function click(element: Element | null) {
+  expect(element).not.toBeNull();
+  await act(async () => (element as HTMLElement).click());
+}
+function tab(label: string, scope: ParentNode = document) {
+  return [...scope.querySelectorAll('[role="tab"]')].find(element => element.textContent === label) ?? null;
+}
+async function mount() { await act(async () => root.render(<Harness />)); }
+
+describe("InputCardVisualiser and triangle explorer", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value() { this.setAttribute("open", ""); } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value() { this.removeAttribute("open"); } });
+    vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ lossHistory });
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+  it("keeps the existing file summary, exposes Visualise only after parsing, and restores the drop zone on removal", async () => {
+    await mount();
+    expect(container.textContent).toContain("Loss triangles.xlsx");
+    expect(container.textContent).toContain("2 KB");
+    await click(tab("Visualise", container));
+    expect(container.querySelectorAll('[role="rowheader"]')).toHaveLength(10);
+    expect(container.textContent).toContain("2020 missing from submission");
+    expect(container.textContent).toContain("2021 Flood Bernd +43%");
+    expect(container.textContent).toContain("2024 +17.5%");
+    await click(tab("File", container));
+    await click(container.querySelector('[aria-label="Remove Loss triangles.xlsx"]'));
+    expect(container.querySelector('[aria-label="Upload Loss triangles"]')).not.toBeNull();
+    expect(tab("Visualise", container)).toBeNull();
+  });
+  it("supports arrow-key tabs and a trapped full-screen dialog, closes on Escape/X and returns focus", async () => {
+    await mount();
+    const fileTab = tab("File", container)!;
+    await act(async () => fileTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(document.activeElement).toBe(tab("Visualise", container));
+    const maximise = container.querySelector<HTMLButtonElement>('[aria-label="Maximise triangle view"]')!;
+    maximise.focus();
+    await click(maximise);
+    const dialog = document.querySelector("dialog")!;
+    expect(dialog.hasAttribute("open")).toBe(true);
+    const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), select, [tabindex="0"]')].filter(e => e.tabIndex >= 0);
+    focusable[0].focus();
+    await act(async () => focusable[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(focusable[focusable.length - 1]);
+    await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(focusable[0]);
+    await act(async () => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(maximise);
+    await click(maximise);
+    await click(document.querySelector('[aria-label="Close loss triangles view"]'));
+    expect(document.activeElement).toBe(maximise);
+    expect(document.body.style.overflow).toBe("");
+  });
+  it("shows a 1.27x tooltip, opens event evidence by keyboard, highlights curves and compares reserves", async () => {
+    await mount();
+    await click(tab("Visualise", container));
+    await click(container.querySelector('[aria-label="Maximise triangle view"]'));
+    const dialog = document.querySelector("dialog")!;
+    const cell = dialog.querySelector<HTMLButtonElement>('[aria-label^="2021 / 24m"]')!;
+    await act(async () => cell.focus());
+    expect(dialog.querySelector('[role="tooltip"]')?.textContent).toContain("1.27x");
+    // Buttons implement Enter activation natively; click dispatch covers the resulting activation.
+    await click(cell);
+    const panel = dialog.querySelector('[aria-label="Events for accident year 2021"]')!;
+    expect(panel.textContent).toContain("Flood Bernd");
+    expect(panel.textContent).toContain("EUR 96.0m");
+    expect(panel.textContent).toContain("EUR 14.5m");
+    await click(tab("Development curves", dialog));
+    expect(dialog.querySelector(".triangle-line.highlighted")?.getAttribute("aria-label")).toContain("2021 Flood Bernd");
+    const legend = [...dialog.querySelectorAll(".triangle-legend button")].find(button => button.textContent?.startsWith("2024"))!;
+    await click(legend);
+    expect(dialog.querySelector(".triangle-line.highlighted")?.getAttribute("aria-label")).toContain("2024");
+    await click(tab("Paid vs incurred", dialog));
+    expect(dialog.querySelector("select")?.value).toBe("2021");
+    expect(dialog.querySelectorAll(".triangle-reserves").length).toBeGreaterThan(0);
+    expect(dialog.textContent).toContain("Reserves (still to pay)");
+  });
+  it("shows parsing errors on File and never exposes a success-shaped preview", async () => {
+    vi.mocked(service.getInputVisualisationSource!).mockRejectedValueOnce(new Error("Workbook could not be read"));
+    await mount();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Workbook could not be read");
+    expect(tab("Visualise", container)).toBeNull();
+    expect(container.textContent).toContain("Loss triangles.xlsx");
+  });
+  it("waits for slip extraction, then uses structured terms and an explicit unloaded-model message", async () => {
+    const currentTerms = JSON.parse(readFileSync("sample-documents\\nordmarsch-seed\\21_current_2027_treaty_terms_from_slip.json", "utf8"));
+    const priorTerms = JSON.parse(readFileSync("sample-documents\\nordmarsch-seed\\10_prior_2026_bound_treaty_terms.json", "utf8"));
+    vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms });
+    const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "processing" as const };
+    const onData = vi.fn();
+    await act(async () => root.render(<SlipInputCard {...props} files={[file]} onRemove={vi.fn()} onData={onData} />));
+    expect(container.textContent).toContain("Reading slip\u2026");
+    expect(tab("Visualise", container)).toBeNull();
+    await act(async () => root.render(<SlipInputCard {...props} files={[{ ...file, state: "ready" }]} onRemove={vi.fn()} onData={onData} />));
+    await click(tab("Visualise", container));
+    expect(container.textContent).toContain("L4 premium +24%");
+    expect(container.textContent).toContain("was 70 xs 120");
+    await click(container.querySelector('[aria-label="Maximise broker slip view"]'));
+    expect(document.querySelector("dialog")?.textContent).toContain("Load cat model outputs to overlay return periods");
+  });
+});

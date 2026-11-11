@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07111f">
-  <title>Atlas Deal Desk | Atlas AG</title>
+  <title>Atlas Workbench | Alpenkreuz Re AG</title>
   <style>
     :root {
       --ink: #07111f;
@@ -13,12 +13,12 @@
       --line: rgba(166, 196, 224, .18);
       --text: #f5f8fc;
       --muted: #a7b8ca;
-      --blue: #49a9ff;
-      --cyan: #66e4e0;
+      --blue: var(--lime);
+      --cyan: var(--lime);
       --lime: #b7ec6a;
-      --amber: #ffca66;
-      --orange: #ff8e5a;
-      --red: #ff6b74;
+      --amber: var(--lime);
+      --orange: var(--lime);
+      --red: var(--lime);
       --radius: 26px;
       --ease: cubic-bezier(.22, 1, .36, 1);
     }
@@ -106,12 +106,6 @@
       letter-spacing: .16em;
       text-transform: uppercase;
     }
-    .kicker::before {
-      width: 26px;
-      height: 2px;
-      background: currentColor;
-      content: "";
-    }
     h1, h2, h3, p { margin-top: 0; }
     h1 {
       max-width: 930px;
@@ -140,13 +134,6 @@
     .accent-blue { color: var(--blue); }
     .muted { color: var(--muted); }
     .small { font-size: 12px; }
-    .eyebrow-number {
-      color: rgba(255,255,255,.16);
-      font-size: clamp(54px, 7vw, 100px);
-      font-weight: 700;
-      letter-spacing: -.08em;
-      line-height: .75;
-    }
 
     [data-animate] {
       opacity: 0;
@@ -164,7 +151,54 @@
     }
     .hero-content { max-width: 1100px; }
     .hero .lead { max-width: 700px; }
-    #reinsuranceStory, #agravisBusiness { overflow-y: auto; }
+    .agenda-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; align-content: start; counter-reset: agenda; }
+    .agenda-list li { counter-increment: agenda; display: grid; grid-template-columns: 36px 1fr; gap: 16px; padding: 10px 0; font-size: clamp(18px, 1.65vw, 26px); }
+    .agenda-list li::before { content: counter(agenda, decimal-leading-zero); color: var(--muted); font-size: 16px; padding-top: 4px; }
+    .agenda-list strong { font-weight: 600; }
+    .agenda-list p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+    .agenda-list .featured, .agenda-list .featured::before { color: var(--lime); }
+    .presenter { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; margin-top: 28px; }
+    .presenter-photo { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+    .presenter .lead { flex: 1 1 240px; margin: 0; }
+    .video-slide { grid-template-rows: minmax(0, 1fr); place-items: center; }
+    .video-frame { position: relative; width: min(100%, calc((100vh - 180px) * 1.777778)); aspect-ratio: 16 / 9; }
+    .video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+    .slide-video { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s linear; }
+    .video-status { position: absolute; bottom: 76px; left: 7vw; margin: 0; color: var(--muted); font-size: 12px; }
+    .profile-slide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); }
+    .profile-figure { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 20px; min-height: 0; margin: 0; }
+    .profile-slide h2 { max-width: none; font-size: clamp(24px, 2.2vw, 34px); line-height: 1.25; }
+    .profile-image { width: 100%; height: 100%; min-height: 0; object-fit: contain; object-position: left center; }
+    .lydia-quotes { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 16px; min-height: 0; }
+    .lydia-quote { display: flex; align-items: center; gap: 16px; margin: 0; padding: 20px 24px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: clamp(18px, 1.35vw, 22px); line-height: 1.45; visibility: hidden; opacity: 0; transition: opacity .3s ease; }
+    .lydia-quote p { margin: 0; }
+    .quote-image { width: clamp(64px, 7vw, 104px); height: auto; aspect-ratio: 3 / 2; object-fit: cover; flex-shrink: 0; }
+    .quote-image.logo { object-fit: contain; background: var(--text); }
+    .lydia-quote.revealed { visibility: visible; opacity: 1; }
+    .trust-network { min-height: 0; overflow: auto; }
+    .trust-network svg { width: 100%; height: 100%; min-width: 760px; min-height: 440px; }
+    .trust-link { fill: none; stroke: var(--cyan); stroke-width: 1.25; opacity: .2; }
+    .trust-flow { fill: none; stroke: var(--cyan); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 5 95; opacity: 0; filter: drop-shadow(0 0 5px var(--cyan)); }
+    .active .trust-flow { animation: trust-flow 3.8s linear infinite; animation-delay: var(--delay); }
+    .trust-port { fill: var(--cyan); opacity: .7; }
+    .trust-company { opacity: 0; }
+    .active .trust-company { animation: reveal .6s var(--ease) both; animation-delay: var(--delay); }
+    .trust-company rect, .trust-centre rect { fill: #f5f8fc; stroke: var(--cyan); stroke-width: 1; }
+    .trust-company text { fill: var(--text); font-size: 18px; font-weight: 650; text-anchor: middle; }
+    .trust-company.featured rect { stroke: var(--lime); stroke-width: 3; }
+    .trust-company.featured text { fill: var(--lime); }
+    .trust-link.featured { stroke: var(--lime); stroke-width: 3; opacity: .7; }
+    .trust-flow.featured { stroke-width: 5; }
+    .trust-centre text { fill: var(--ink); font-size: 24px; font-weight: 700; text-anchor: middle; }
+    @keyframes trust-flow {
+      0% { stroke-dashoffset: 5; opacity: 0; }
+      12%, 80% { opacity: .9; }
+      100% { stroke-dashoffset: -100; opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .active .trust-flow { animation: none !important; opacity: .45; }
+      .trust-company { opacity: 1; }
+    }
     .agravis-cover { display: grid; gap: 14px; }
     .agravis-cover .premium-pill { margin: 0; justify-self: start; }
     .reinsurance-story { min-height: 0; display: grid; gap: 14px; align-content: start; }
@@ -241,12 +275,12 @@
     .chain-card span {
       display: block;
       color: var(--muted);
-      font-size: 10px;
+      font-size: 12px;
       letter-spacing: .12em;
       text-transform: uppercase;
     }
     .chain-card strong { display: block; margin-top: 6px; font-size: clamp(15px, 1.5vw, 22px); }
-    .chain-card b { display: block; margin-top: 4px; color: var(--cyan); font-size: 11px; font-weight: 600; }
+    .chain-card b { display: block; margin-top: 4px; color: var(--cyan); font-size: 12px; font-weight: 600; }
 
     .two-col {
       display: grid;
@@ -279,7 +313,7 @@
       border-radius: 999px;
       color: var(--lime);
       background: rgba(183,236,106,.08);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
     }
 
@@ -320,7 +354,7 @@
       padding: 4px 8px;
       color: var(--muted);
       background: var(--ink);
-      font-size: 9px;
+      font-size: 12px;
       letter-spacing: .1em;
       text-transform: uppercase;
       transform: translateX(-50%);
@@ -332,6 +366,7 @@
     @keyframes flow-right { 50% { box-shadow: 45px 0 15px var(--blue); } }
     @keyframes flow-left { 50% { box-shadow: -45px 0 15px var(--lime); } }
 
+    .accumulation-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; pointer-events: none; }
     .portfolio-viz {
       position: relative;
       min-height: 420px;
@@ -341,21 +376,22 @@
       background: linear-gradient(145deg, rgba(73,169,255,.1), rgba(255,255,255,.02));
     }
     .customer-cloud {
+      position: relative;
       display: grid;
       grid-template-columns: repeat(8, 1fr);
-      gap: 12px;
-      padding: 52px;
+      gap: 8px;
+      padding: 48px 40px 8px;
     }
     .customer-dot {
-      width: 22px;
-      height: 22px;
+      width: 20px;
+      height: 20px;
       border-radius: 7px;
       background: rgba(167,184,202,.28);
     }
     .active .customer-dot { animation: hit 3.4s ease-in-out infinite; animation-delay: calc(var(--i) * 35ms); }
     @keyframes hit {
       0%, 22%, 100% { background: rgba(167,184,202,.28); transform: scale(1); }
-      42%, 66% { background: var(--orange); box-shadow: 0 0 18px rgba(255,142,90,.5); transform: scale(1.12); }
+      42%, 66% { background: var(--lime); box-shadow: 0 0 18px rgba(183,236,106,.5); transform: scale(1.12); }
     }
     .storm {
       position: absolute;
@@ -384,12 +420,13 @@
       background: rgba(7,17,31,.9);
     }
     .risk-stat strong { display: block; color: var(--red); font-size: 30px; letter-spacing: -.04em; }
-    .risk-stat span { color: var(--muted); font-size: 11px; }
+    .risk-stat span { color: var(--muted); font-size: 12px; }
+    .grid-legend { position: relative; margin: 0 24px; color: var(--text); font-size: 12px; }
 
     .slip-flow {
       display: grid;
       grid-template-columns: 1fr 90px 1fr 90px 1fr;
-      align-items: center;
+      align-items: stretch;
       gap: 10px;
     }
     .flow-card {
@@ -400,10 +437,13 @@
       background: var(--panel);
     }
     .flow-card .entity-icon { background: var(--blue); }
+    .flow-card .entity-icon.company-logo { background: var(--text); }
+    .company-logo img { width: 100%; height: 100%; object-fit: contain; }
     .flow-card:nth-child(3) .entity-icon { background: var(--amber); }
     .flow-card:nth-child(5) .entity-icon { background: var(--lime); }
     .flow-card p { color: var(--muted); font-size: 13px; line-height: 1.55; }
     .flow-arrow { position: relative; height: 2px; background: var(--line); }
+    .slip-flow > .flow-arrow { align-self: center; }
     .flow-arrow::after {
       position: absolute;
       top: 50%;
@@ -445,8 +485,11 @@
       gap: clamp(28px, 5vw, 70px);
       align-items: center;
       min-height: 0;
+      padding-block: 32px;
     }
     .tower { display: flex; flex-direction: column; gap: 8px; }
+    .brick-layout { padding-block: 32px; }
+    .brick-tower { gap: 12px; height: 100%; min-height: 328px; max-height: 630px; }
     .layer {
       position: relative;
       display: grid;
@@ -471,13 +514,57 @@
     @keyframes layer-in { from { opacity: 0; transform: translateX(-30px); } }
     .layer > * { position: relative; z-index: 1; }
     .layer b { color: var(--tone); }
-    .layer span { color: var(--muted); font-size: 11px; }
+    .layer span { color: var(--muted); font-size: 12px; }
     .layer strong { text-align: right; font-size: 13px; }
     .retention { --tone: var(--blue); }
     .l1 { --tone: var(--orange); }
     .l2 { --tone: var(--amber); }
     .l3 { --tone: var(--cyan); }
     .l4 { --tone: var(--lime); }
+    .brick-tower .brick {
+      --brick-tone: var(--tone);
+      flex: var(--size) 0 56px;
+      min-height: 56px;
+      overflow: visible;
+      border-radius: 12px;
+      border-color: color-mix(in srgb, var(--brick-tone) 45%, transparent);
+      background: linear-gradient(180deg, rgba(255,255,255,.13), transparent 22%, rgba(0,0,0,.2)), color-mix(in srgb, var(--brick-tone) 24%, var(--ink-2));
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.18), inset 0 -5px 0 rgba(0,0,0,.22), 0 5px 8px rgba(0,0,0,.2);
+    }
+    .brick-tower .brick.retention { --brick-tone: #344b63; --tone: #c3d4e5; }
+    .brick b { color: var(--text); }
+    .brick span { text-align: center; color: var(--text); line-height: 1.4; }
+    .brick strong { font-size: 14px; }
+    .brick::after {
+      position: absolute;
+      top: -8px;
+      left: 12px;
+      right: 12px;
+      height: 12px;
+      background: radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--brick-tone) 55%, var(--ink-2)) 0 7px, transparent 7.5px) 0 0 / 25% 100% repeat-x;
+      filter: drop-shadow(0 -1px 0 rgba(255,255,255,.28));
+      content: "";
+    }
+    .brick::before {
+      inset: auto 0 0;
+      width: 100%;
+      height: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--brick-tone) 40%, var(--ink-2)), color-mix(in srgb, var(--brick-tone) 30%, var(--ink-2)));
+      transition: none;
+    }
+    .active .brick { animation: brick-drop 300ms ease-out both; animation-delay: var(--drop-delay); }
+    .active .brick::before { animation: brick-fill 450ms ease-out both; animation-delay: var(--fill-delay, 900ms); }
+    @keyframes brick-drop {
+      0% { opacity: 0; transform: translateY(-30px); }
+      75% { opacity: 1; transform: translateY(3px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes brick-fill { to { height: var(--fill, 0%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .active .brick { animation: none !important; opacity: 1; transform: none; }
+      .active .brick::before { animation: none !important; height: var(--fill, 0%); }
+    }
     .layer-copy {
       padding: clamp(22px, 3vw, 38px);
       border-left: 2px solid var(--cyan);
@@ -530,19 +617,19 @@
     .price-curve {
       position: relative;
       min-height: 390px;
-      padding: 30px 28px 48px 56px;
+      padding: 44px 28px 48px 52px;
       border-left: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
     }
     .price-curve::before {
       position: absolute;
-      top: 16px;
-      left: -46px;
+      top: 50%;
+      left: 12px;
       color: var(--muted);
-      content: "PRICE";
-      font-size: 9px;
-      letter-spacing: .15em;
-      transform: rotate(-90deg);
+      content: "Rate on line (premium as % of cover)";
+      font-size: 12px;
+      writing-mode: vertical-rl;
+      transform: translateY(-50%) rotate(180deg);
     }
     .curve-bars {
       display: grid;
@@ -554,7 +641,7 @@
     .curve-bar {
       position: relative;
       height: var(--height);
-      min-height: 28px;
+      min-height: 0;
       border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
       border-radius: 14px 14px 4px 4px;
       background: linear-gradient(to top, color-mix(in srgb, var(--tone) 14%, transparent), color-mix(in srgb, var(--tone) 55%, transparent));
@@ -563,12 +650,12 @@
     .active .curve-bar { animation: grow .9s var(--ease) both; animation-delay: var(--delay); }
     @keyframes grow { from { transform: scaleY(0); } }
     .curve-bar b { position: absolute; top: -31px; left: 50%; color: var(--tone); transform: translateX(-50%); }
-    .curve-bar span { position: absolute; bottom: -28px; left: 50%; width: max-content; color: var(--muted); font-size: 11px; transform: translateX(-50%); }
+    .curve-bar span { position: absolute; bottom: -28px; left: 50%; width: max-content; color: var(--muted); font-size: 12px; transform: translateX(-50%); }
 
     .agents {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 32px;
       align-items: stretch;
     }
     .agent {
@@ -582,7 +669,7 @@
     .agent:not(:last-child)::after {
       position: absolute;
       top: 54px;
-      right: -18px;
+      right: -26px;
       z-index: 2;
       color: var(--cyan);
       content: "→";
@@ -607,33 +694,36 @@
       padding-top: 14px;
       border-top: 1px solid var(--line);
       color: var(--tone);
-      font-size: 10px;
+      font-size: 12px;
       font-weight: 700;
       line-height: 1.45;
     }
-    .governance-orbit {
-      position: absolute;
-      inset: 17% 5% 12%;
-      z-index: -1;
-      border: 1px dashed rgba(183,236,106,.28);
-      border-radius: 50%;
-      pointer-events: none;
-    }
-    .governance-badge {
-      position: absolute;
-      right: 7%;
-      bottom: 9%;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      padding: 9px 13px;
+    .governance-band {
+      margin-top: 24px;
+      padding: 20px 24px;
       border: 1px solid rgba(183,236,106,.28);
-      border-radius: 999px;
+      border-radius: 16px;
       color: var(--lime);
       background: var(--ink);
-      font-size: 11px;
+      font-size: 16px;
       font-weight: 750;
     }
+    .challenge-layout { display: grid; grid-template-columns: .7fr 1.3fr; align-items: center; gap: 48px; }
+    .renewal-date strong { display: block; color: var(--lime); font-size: clamp(100px, 12vw, 180px); line-height: 1; letter-spacing: -.06em; }
+    .renewal-date p { max-width: 300px; margin: 16px 0 0; font-size: 22px; color: var(--muted); }
+    .challenge-rows { display: grid; gap: 16px; }
+    .challenge-row { display: grid; grid-template-columns: 28px 1fr; gap: 14px; align-items: start; }
+    .challenge-row svg { width: 24px; height: 24px; color: var(--lime); }
+    .challenge-row h3 { margin-bottom: 4px; }
+    .challenge-row p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.4; }
+    .challenge-foot { margin: 20px 0 0; color: var(--lime); font-size: 18px; }
+    .decision-quality { padding: 28px; border-color: var(--lime); }
+    .decision-quality h3 { font-size: 26px; }
+    .takeaway.decision-quality p { font-size: 18px; }
+    .takeaway.compact { align-items: center; padding: 12px 18px; }
+    .takeaway.compact h3 { margin: 0; font-size: 18px; }
+    #closer { padding-bottom: max(110px, 12vh); }
+    #closer h1 { max-width: 1100px; font-size: clamp(48px, 5vw, 80px); line-height: 1.04; }
 
     .decision-ring {
       position: relative;
@@ -670,7 +760,7 @@
       place-items: center;
     }
     .human strong { display: block; font-size: 15px; }
-    .human span { display: block; color: var(--muted); font-size: 10px; }
+    .human span { display: block; color: var(--muted); font-size: 12px; }
     .orbit-label {
       position: absolute;
       padding: 7px 10px;
@@ -678,7 +768,7 @@
       border-radius: 999px;
       color: var(--muted);
       background: var(--ink);
-      font-size: 10px;
+      font-size: 12px;
     }
     .orbit-label:nth-of-type(1) { top: 6%; left: 38%; }
     .orbit-label:nth-of-type(2) { top: 29%; right: -2%; }
@@ -776,7 +866,7 @@
     .slide-count {
       min-width: 58px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
       text-align: center;
       font-variant-numeric: tabular-nums;
     }
@@ -786,9 +876,10 @@
       left: clamp(24px, 4vw, 60px);
       z-index: 20;
       color: rgba(167,184,202,.52);
-      font-size: 10px;
+      font-size: 12px;
       letter-spacing: .06em;
     }
+    .slide:first-of-type.active ~ .hint { display: none; }
     .dots {
       position: fixed;
       top: 50%;
@@ -823,8 +914,15 @@
     .dot:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
     @media (max-width: 900px) {
+      .profile-slide { grid-template-columns: 1fr; grid-template-rows: max-content max-content; align-content: start; }
+      .profile-figure { grid-template-rows: auto auto; }
+      .profile-image { height: min(40vh, 360px); }
+      .lydia-quotes { display: flex; flex-direction: column; height: max-content; }
+      .lydia-quote { min-height: 104px; }
       .slide { overflow-y: auto; padding: 72px 28px 90px; }
       .two-col, .layer-layout { grid-template-columns: 1fr; }
+      .brick-tower { height: 400px; }
+      .challenge-layout { grid-template-columns: 1fr; }
       .chain { grid-template-columns: repeat(2, 1fr); }
       .chain-card::after { display: none; }
       .slip-flow { grid-template-columns: 1fr; }
@@ -846,13 +944,14 @@
       .payment { grid-template-columns: 120px 1fr 60px; }
       .layer { grid-template-columns: 85px 1fr 70px; padding: 0 12px; }
       .slide-head { align-items: flex-start; }
-      .eyebrow-number { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
     @media print {
       html, body { height: auto; overflow: visible; background: var(--ink); }
+      .trust-company { opacity: 1; }
+      .lydia-quote { visibility: visible; opacity: 1; }
       .deck { height: auto; }
       .slide { position: relative; width: 100vw; height: 100vh; visibility: visible; opacity: 1; transform: none; break-after: page; }
       .controls, .dots, .hint, .progress, .ambient { display: none; }
@@ -875,101 +974,103 @@
   <main class="deck" aria-live="polite">
     <div class="ambient one"></div><div class="ambient two"></div>
     <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
-    <div class="brand"><span class="brand-mark">A</span> Atlas AG</div>
 
-    <section class="slide hero active" data-title="Atlas Deal Desk">
+    <section class="slide hero active" data-title="Atlas Workbench">
       <div class="hero-content">
         <div class="kicker" data-animate>Agent-assisted reinsurance underwriting</div>
-        <h1 data-animate style="--delay:.08s">Atlas Deal Desk.<br><span class="accent">Evidence to decision.</span></h1>
-        <p class="lead" data-animate style="--delay:.17s">From broker submission to reviewed terms: five underwriting agents prepare the evidence. One underwriter makes the final call.</p>
-        <div class="chain" data-animate style="--delay:.28s">
-          <div class="chain-card"><span>Understand</span><strong>Intake &amp; reconstruction</strong><b>Turn documents into evidence</b></div>
-          <div class="chain-card"><span>Evaluate</span><strong>Pricing &amp; terms</strong><b>Make the risk explicit</b></div>
-          <div class="chain-card"><span>Check</span><strong>Governance</strong><b>Continuous oversight</b></div>
-          <div class="chain-card"><span>Decide</span><strong>The underwriter</strong><b>Final authority stays human</b></div>
+        <h1 data-animate style="--delay:.08s">Atlas Workbench.<br><span class="accent">Evidence to decision.</span></h1>
+        <div class="presenter" data-animate style="--delay:.28s">
+          <img class="presenter-photo" src="francis_profile_new_1.jpg" alt="Francis Simy Nazareth" width="88" height="88">
+          <p class="lead"><strong>Francis Simy Nazareth</strong><br>Senior Solution Engineer, Apps &amp; AI · Microsoft</p>
         </div>
       </div>
     </section>
 
-    <section class="slide" data-title="AGRAVIS: the business and why it buys insurance" id="agravisBusiness">
+    <section class="slide" data-title="Agenda" id="agenda">
       <header class="slide-head">
-        <div><div class="kicker">01 · The customer's business</div><h2>Keeping agriculture supplied.<br><span class="accent">Protecting the business behind it.</span></h2></div>
-        <div class="eyebrow-number">01</div>
+        <h2>Agenda</h2>
       </header>
-      <div class="reinsurance-story">
-        <p class="story-profile"><strong>AGRAVIS Raiffeisen AG</strong> is a German agricultural trading company headquartered in Münster. It supplies and supports agricultural businesses—not a single farm.</p>
-        <div class="two-col">
-          <div class="card-grid">
-            <article class="entity-card" data-animate>
-              <h3>Crop products &amp; grain</h3>
-              <p class="muted">Trades cereals and oilseeds; supplies seeds, fertilisers and crop protection products.</p>
-            </article>
-            <article class="entity-card" data-animate style="--delay:.12s">
-              <h3>Animal nutrition</h3>
-              <p class="muted">Produces and distributes feed and products supporting animal health and husbandry.</p>
-            </article>
-            <article class="entity-card" data-animate style="--delay:.24s">
-              <h3>Agricultural machinery</h3>
-              <p class="muted">Sells and services agricultural equipment that helps customers keep operating.</p>
-            </article>
-            <article class="entity-card" data-animate style="--delay:.36s">
-              <h3>Energy &amp; retail</h3>
-              <p class="muted">Operates energy businesses and Raiffeisen markets, including building materials.</p>
-            </article>
-          </div>
-          <div class="agravis-cover" data-animate style="--delay:.48s">
-            <h3>Why do we buy insurance?</h3>
-            <p class="lead">“Our buildings, machinery and stock keep customers supplied. A storm, fire or flood could damage them and interrupt operations. We insure to reduce the financial impact and help fund recovery.”</p>
-            <span class="premium-pill">AGRAVIS pays an insurance premium →</span>
-            <article class="entity-card">
-              <h3>Rheinland AG · Our insurer</h3>
-              <p class="muted">Pays covered claims under the agreed policy, helping repair or replace insured assets and cover insured business interruption.</p>
-            </article>
-          </div>
-        </div>
-        <p class="story-profile small">Business facts: <a href="https://www.agravis.de/en/the-company" target="_blank" rel="noopener noreferrer">AGRAVIS company profile</a>. The customer perspective and insurance purchase from Rheinland AG are illustrative, not a verified quotation or statement of actual insurance arrangements.</p>
+      <ol class="agenda-list">
+        <li data-animate><div><strong>Meet Nordmarsch:</strong><p>a farm business and the risks it carries</p></div></li>
+        <li data-animate style="--delay:.08s"><div><strong>Why insurers buy insurance:</strong><p>accumulation and reinsurance</p></div></li>
+        <li data-animate style="--delay:.16s"><div><strong>How a catastrophe tower works:</strong><p>who pays what</p></div></li>
+        <li data-animate style="--delay:.24s"><div><strong>The underwriter's challenge:</strong><p>why treaty renewals are hard</p></div></li>
+        <li class="featured" data-animate style="--delay:.32s"><div><strong>Atlas Workbench, live:</strong><p>five agents, one decision</p></div></li>
+        <li data-animate style="--delay:.4s"><div><strong>Wrap-up and Q&amp;A</strong><p>Questions and discussion</p></div></li>
+      </ol>
+    </section>
+
+    <section class="slide video-slide" data-title="Nordmarsch introduction" aria-label="Nordmarsch introduction">
+      <div class="video-frame">
+        <img class="video-poster" src="../public/images/nm-scene1-fields.png" alt="">
+        <video class="slide-video" controls muted playsinline preload="metadata" poster="../public/images/nm-scene1-fields.png" aria-label="Nordmarsch introduction video">
+          <source src="../videos/nordmarsch-intro-20s.mp4" type="video/mp4">
+          Your browser does not support video playback. <a href="../videos/nordmarsch-intro-20s.mp4">Open the Nordmarsch introduction video</a>.
+        </video>
+      </div>
+      <p class="video-status" role="status" hidden></p>
+    </section>
+
+    <section class="slide profile-slide" id="lydiaProfile" data-title="Lydia Brandt, Head of Risk, Nordmarsch Agrar eG">
+      <figure class="profile-figure">
+        <img class="profile-image" src="../public/images/lydia-nordmarsh.png" alt="Lydia Brandt, Head of Risk, Nordmarsch Agrar eG" width="1024" height="1024">
+        <figcaption><h2>Lydia Brandt<br>Head of Risk, Nordmarsch Agrar eG</h2><p class="small muted" style="margin:10px 0 0">Fictitious persona for demonstration</p></figcaption>
+      </figure>
+      <div class="lydia-quotes" aria-live="polite" aria-relevant="additions text">
+        <blockquote class="lydia-quote" aria-hidden="true">
+          <img class="quote-image" src="../public/images/nm-scene2-mill.png" alt="Grain terminal beside the river" width="1536" height="1024">
+          <p>&ldquo;Our new Rhine terminal is our biggest site, and it sits right by the river.&rdquo;</p>
+        </blockquote>
+        <blockquote class="lydia-quote" aria-hidden="true">
+          <img class="quote-image" src="../public/images/nm-scene3-greenhouse.png" alt="Glasshouses growing crops" width="1536" height="1024">
+          <p>&ldquo;Hail can wipe out a season of glasshouse crops in twenty minutes.&rdquo;</p>
+        </blockquote>
+        <blockquote class="lydia-quote" aria-hidden="true">
+          <img class="quote-image" src="../public/images/nm-scene1-fields.png" alt="Agricultural fields at sunrise" width="1536" height="1024">
+          <p>&ldquo;We grew fast this year. Our insurer needs to keep up with us.&rdquo;</p>
+        </blockquote>
+        <blockquote class="lydia-quote" aria-hidden="true">
+          <img class="quote-image logo" src="../public/images/logo-weserstein.png" alt="Weserstein logo" width="1254" height="1254">
+          <p>&ldquo;Weserstein knows our business, and they have earned our trust over many years.&rdquo;</p>
+        </blockquote>
       </div>
     </section>
 
-    <section class="slide" data-title="What is reinsurance?" id="reinsuranceStory">
+    <section class="slide" data-title="Weserstein Versicherung AG: Trust is our business." id="trustSlide">
       <header class="slide-head">
-        <div><div class="kicker">02 · The reinsurance business</div><h2>One storm. Hundreds of claims.<br><span class="accent">Risk shared, not carried alone.</span></h2></div>
-        <div class="eyebrow-number">02</div>
+        <h2>Weserstein Versicherung AG:<br><span class="accent">Trust is our business.</span></h2>
       </header>
-      <div class="reinsurance-story">
-        <p class="story-profile"><strong>AGRAVIS is one customer of Rheinland AG in our example.</strong> What happens when the same storm also hits hundreds of the insurer's other customers? Insurance relationships below are illustrative.</p>
-        <div class="story-scene" id="storyScene" data-stage="0">
-          <div class="story-storm" aria-hidden="true"><svg><use href="#i-storm"/></svg> One storm crosses the region</div>
-          <div class="story-customers" id="storyCustomers" aria-hidden="true"></div>
-          <div class="story-flow">
-            <article><h3>Insurer · Rheinland AG</h3><p id="storyInsurer">Insures the customer and pays covered claims.</p></article>
-            <article><h3>Broker · Meridian Re →</h3><p>Arranges reinsurance placement; does not carry the loss.</p></article>
-            <article><h3>Reinsurer · Atlas AG</h3><p>Accepts an agreed share of catastrophe risk for a premium.</p></article>
-          </div>
-        </div>
-        <p class="story-caption" id="storyCaption" aria-live="polite"></p>
-        <div class="story-actions">
-          <button type="button" id="storyPlay">Play animation</button>
-          <button type="button" id="storyNext">Next story step</button>
-          <span class="story-step" id="storyStep"></span>
-        </div>
+      <div class="trust-network">
+        <svg viewBox="0 0 1200 650" role="img" aria-labelledby="trustTitle trustDescription">
+          <title id="trustTitle">Weserstein Versicherung AG customer network</title>
+          <desc id="trustDescription">Fourteen customer company logos surround the German insurer Weserstein Versicherung AG. Glowing pulses travel along subtle curved connections from each customer towards Weserstein.</desc>
+          <g id="trustLinks" aria-hidden="true"></g>
+          <g id="trustCompanies"></g>
+          <g class="trust-centre">
+            <rect x="490" y="245" width="220" height="160" rx="20"/>
+            <image href="../public/images/logo-weserstein.png" x="550" y="252" width="100" height="100"/>
+            <text x="600" y="370">Weserstein<tspan x="600" dy="24" font-size="18">Versicherung AG</tspan></text>
+          </g>
+        </svg>
       </div>
     </section>
 
     <section class="slide" data-title="The accumulation problem">
       <header class="slide-head">
-        <div><div class="kicker">03 · Accumulation</div><h2>One customer is manageable. <span class="accent-blue">Thousands</span> can move together.</h2></div>
-        <div class="eyebrow-number">03</div>
+        <div><h2>One customer is manageable. <span class="accent">Thousands</span> can move together.</h2></div>
       </header>
       <div class="two-col">
         <div class="portfolio-viz" data-animate>
+          <img class="accumulation-image" src="../public/images/rhine-flood-farmland.png" alt="Flooded farmland near the Rhine">
           <div class="storm"><svg width="19" height="19"><use href="#i-storm"/></svg> One severe storm</div>
-          <div class="customer-cloud" id="customerCloud"></div>
-          <div class="risk-stat"><strong>€300m</strong><span>potential loss from one event</span></div>
+          <div class="customer-cloud" id="customerCloud" aria-hidden="true"></div>
+          <p class="grid-legend">Each square = a group of insured sites</p>
+          <div class="risk-stat"><strong>€86.5m</strong><span>modelled loss from a 1-in-100-year storm</span></div>
         </div>
         <div data-animate style="--delay:.14s">
           <h3>Correlation changes everything.</h3>
-          <p class="lead">Rheinland insures farms, homes, shops and factories across Germany. A major weather system does not damage just one policy—it can hit thousands at once.</p>
+          <p class="lead">Weserstein Versicherung AG has insured agricultural firms across Germany. A major weather system does not damage just one customer — it can hit many customers across many locations at once.</p>
+          <p class="lead">Weserstein's agricultural portfolio insures €65.2bn of property.</p>
           <div class="takeaway"><b>!</b><div><h3>Balance-sheet risk</h3><p>A single catastrophe could seriously weaken—or even sink—the insurer.</p></div></div>
         </div>
       </div>
@@ -977,26 +1078,25 @@
 
     <section class="slide" data-title="Reinsurance">
       <header class="slide-head">
-        <div><div class="kicker">04 · Risk transfer</div><h2>So the insurer buys insurance <span class="accent">for itself.</span></h2></div>
-        <div class="eyebrow-number">04</div>
+        <div><div class="kicker">Risk transfer</div><h2>So the insurer buys insurance <span class="accent">for itself.</span></h2></div>
       </header>
       <div class="slip-flow">
         <article class="flow-card" data-animate>
-          <div class="entity-icon"><svg><use href="#i-shield"/></svg></div>
-          <h3>Rheinland AG</h3>
+          <div class="entity-icon company-logo"><img src="../public/images/logo-weserstein.png" alt="Weserstein Versicherung AG logo" width="52" height="52"></div>
+          <h3>Weserstein Versicherung AG</h3>
           <p>Defines how much catastrophe risk it wants to retain and how much to transfer.</p>
         </article>
         <div class="flow-arrow" data-animate style="--delay:.1s"><i></i></div>
         <article class="flow-card" data-animate style="--delay:.18s">
           <div class="entity-icon"><svg><use href="#i-doc"/></svg></div>
-          <h3>Meridian Re</h3>
+          <h3>Wharfside Re Brokers Ltd, London</h3>
           <p>Packages the risk, exposure data and offered price into the broker slip.</p>
           <div class="slip" aria-label="Broker slip illustration"><span></span><span></span><span></span></div>
         </article>
         <div class="flow-arrow" data-animate style="--delay:.28s"><i></i></div>
         <article class="flow-card" data-animate style="--delay:.36s">
           <div class="entity-icon"><svg><use href="#i-atlas"/></svg></div>
-          <h3>Atlas AG</h3>
+          <h3>Alpenkreuz Re AG</h3>
           <p>Decides whether to participate, at what price, and for what share.</p>
         </article>
       </div>
@@ -1004,97 +1104,110 @@
 
     <section class="slide" data-title="The layer stack">
       <header class="slide-head">
-        <div><div class="kicker">05 · Catastrophe tower</div><h2>Think of cover as a stack of buckets.</h2></div>
-        <div class="eyebrow-number">05</div>
+        <div><div class="kicker">Catastrophe tower</div><h2>Think of cover as a stack of buckets.</h2></div>
       </header>
       <div class="layer-layout">
-        <div class="tower" data-animate>
-          <div class="layer l4" style="--delay:.45s"><b>Layer 4</b><span>€350m – €600m</span><strong>€250m</strong></div>
-          <div class="layer l3" style="--delay:.35s"><b>Layer 3</b><span>€200m – €350m</span><strong>€150m</strong></div>
-          <div class="layer l2" style="--delay:.25s"><b>Layer 2</b><span>€100m – €200m</span><strong>€100m</strong></div>
-          <div class="layer l1" style="--delay:.15s"><b>Layer 1</b><span>€50m – €100m</span><strong>€50m</strong></div>
-          <div class="layer retention" style="--delay:.05s"><b>Rheinland</b><span>First €50m · excess</span><strong>€50m</strong></div>
+        <div class="tower brick-tower proportional-tower">
+          <div class="layer brick l4" style="--size:90;--drop-delay:600ms"><b>Layer 4</b><span>€120m – €210m</span><strong>€90m</strong></div>
+          <div class="layer brick l3" style="--size:60;--drop-delay:450ms"><b>Layer 3</b><span>€60m – €120m</span><strong>€60m</strong></div>
+          <div class="layer brick l2" style="--size:30;--drop-delay:300ms"><b>Layer 2</b><span>€30m – €60m</span><strong>€30m</strong></div>
+          <div class="layer brick l1" style="--size:15;--drop-delay:150ms"><b>Layer 1</b><span>€15m – €30m</span><strong>€15m</strong></div>
+          <div class="layer brick retention" style="--size:15;--drop-delay:0ms"><b>Weserstein</b><span>Weserstein pays the first €15m of every event</span><strong>€15m</strong></div>
         </div>
         <div class="layer-copy" data-animate style="--delay:.28s">
-          <span class="big">€600m</span>
+          <span class="big">€210m</span>
           <h3>Total protection tower</h3>
-          <p>Losses fill from the bottom. Rheinland keeps the first €50m. Reinsurers only begin paying when the loss crosses their attachment point.</p>
-          <p class="small">AGRAVIS Raiffeisen AG never sees this structure. Rheinland still pays its customer directly.</p>
+          <p>Losses fill from the bottom. For each catastrophe, Weserstein Versicherung AG pays the first €15m itself (its retention). Reinsurers only start paying when the loss goes above their layer's starting point.</p>
+          <p class="small">Nordmarsch Agrar eG never sees this structure. Weserstein still pays its customer directly.</p>
         </div>
       </div>
     </section>
 
-    <section class="slide" data-title="A EUR 120m hailstorm">
+    <section class="slide" data-title="Hailstorm">
       <header class="slide-head">
-        <div><div class="kicker">06 · Loss in motion</div><h2>A hailstorm costs Rheinland <span class="accent">€120m.</span></h2></div>
-        <div class="eyebrow-number">06</div>
+        <div><div class="kicker">Loss in motion</div><h2>The tower decides who pays.</h2></div>
       </header>
-      <div class="two-col">
+      <div class="two-col brick-layout">
         <div>
-          <div class="claim-total" data-animate><strong>€120m</strong><span>total event loss</span></div>
-          <p class="lead" data-animate style="--delay:.08s">AGRAVIS Raiffeisen AG and 20,000 other customers are paid by Rheinland as normal. Behind the scenes, the tower allocates the cost.</p>
-          <div class="payment-list" data-animate style="--delay:.17s">
-            <div class="payment retention" style="--tone:var(--blue)"><label>Rheinland retains</label><div class="payment-track"><i style="--width:100%;--delay:.4s"></i></div><strong>€50m</strong></div>
-            <div class="payment l1" style="--tone:var(--orange)"><label>Layer 1 pays</label><div class="payment-track"><i style="--width:100%;--delay:.8s"></i></div><strong>€50m</strong></div>
-            <div class="payment l2" style="--tone:var(--amber)"><label>Layer 2 pays</label><div class="payment-track"><i style="--width:40%;--delay:1.2s"></i></div><strong>€20m</strong></div>
-            <div class="payment zero" style="--tone:var(--cyan)"><label>Layers 3 & 4</label><div class="payment-track"><i style="--width:0%;--delay:1.5s"></i></div><strong>€0</strong></div>
-          </div>
+          <div class="claim-total" data-animate><strong>€90m</strong><span>total event loss</span></div>
+          <p class="lead" data-animate style="--delay:.08s">Nordmarsch Agrar eG and 20,000 other customers are paid by Weserstein Versicherung AG as normal. Behind the scenes, the tower allocates the cost.</p>
         </div>
-        <div class="tower" data-animate style="--delay:.22s">
-          <div class="layer l4"><b>Layer 4</b><span>Not reached</span><strong>€0</strong></div>
-          <div class="layer l3"><b>Layer 3</b><span>Not reached</span><strong>€0</strong></div>
-          <div class="layer l2" style="--fill:20%"><b>Layer 2</b><span>Partly filled</span><strong>€20m</strong></div>
-          <div class="layer l1" style="--fill:100%"><b>Layer 1</b><span>Fully filled</span><strong>€50m</strong></div>
-          <div class="layer retention" style="--fill:100%"><b>Rheinland</b><span>Fully retained</span><strong>€50m</strong></div>
+        <div class="tower brick-tower">
+          <div class="layer brick l4" style="--size:90;--drop-delay:600ms"><b>Layer 4</b><span>Not reached</span><strong>€0</strong></div>
+          <div class="layer brick l3" style="--size:60;--drop-delay:450ms;--fill:50%;--fill-delay:2250ms"><b>Layer 3</b><span>Partly used</span><strong>€30m</strong></div>
+          <div class="layer brick l2" style="--size:30;--drop-delay:300ms;--fill:100%;--fill-delay:1800ms"><b>Layer 2</b><span>Fully used</span><strong>€30m</strong></div>
+          <div class="layer brick l1" style="--size:15;--drop-delay:150ms;--fill:100%;--fill-delay:1350ms"><b>Layer 1</b><span>Fully used</span><strong>€15m</strong></div>
+          <div class="layer brick retention" style="--size:15;--drop-delay:0ms;--fill:100%;--fill-delay:900ms"><b>Weserstein</b><span>Fully retained</span><strong>€15m</strong></div>
         </div>
       </div>
     </section>
 
     <section class="slide" data-title="Why price varies">
       <header class="slide-head">
-        <div><div class="kicker">07 · Risk-based price</div><h2>The closer to the ground, the more often a layer gets wet.</h2></div>
-        <div class="eyebrow-number">07</div>
+        <div><div class="kicker">Risk-based price</div><h2>The closer to the ground, the more often a layer gets wet.</h2></div>
       </header>
       <div class="two-col">
         <div class="price-curve" data-animate>
           <div class="curve-bars">
-            <div class="curve-bar" style="--height:86%;--tone:var(--orange);--delay:.1s"><b>18%</b><span>Layer 1</span></div>
-            <div class="curve-bar" style="--height:59%;--tone:var(--amber);--delay:.22s"><b>10%</b><span>Layer 2</span></div>
-            <div class="curve-bar" style="--height:35%;--tone:var(--cyan);--delay:.34s"><b>5.4%</b><span>Layer 3</span></div>
-            <div class="curve-bar" style="--height:18%;--tone:var(--lime);--delay:.46s"><b>2.6%</b><span>Layer 4</span></div>
+            <div class="curve-bar" style="--height:100%;--tone:var(--lime);--delay:.1s"><b>30%</b><span>Layer 1</span></div>
+            <div class="curve-bar" style="--height:calc(100% * 13 / 30);--tone:var(--lime);--delay:.22s"><b>13%</b><span>Layer 2</span></div>
+            <div class="curve-bar" style="--height:20%;--tone:var(--lime);--delay:.34s"><b>6%</b><span>Layer 3</span></div>
+            <div class="curve-bar" style="--height:calc(100% * 2.8 / 30);--tone:var(--lime);--delay:.46s"><b>2.8%</b><span>Layer 4</span></div>
           </div>
         </div>
         <div data-animate style="--delay:.18s">
           <h3>Frequency drives price.</h3>
-          <p class="lead">Layer 1 starts paying after €50m, so it can be hit by comparatively frequent events. Its €50m cover at 18% costs <strong class="accent">€9m a year</strong>.</p>
-          <p class="lead">Layer 4 only responds above €350m—a rare, severe catastrophe—so its rate is much lower.</p>
-          <div class="takeaway"><b>≠</b><div><h3>Offered price is not always the right price</h3><p>Atlas may conclude that Layer 1 should be 24%, not the broker's 18%.</p></div></div>
+          <p class="lead">Layer 1 starts paying after €15m, so it is hit by comparatively frequent events. Its €15m of cover at 30% costs <strong class="accent">€4.5m a year</strong>.</p>
+          <p class="lead">Layer 4 only responds above €120m (a rare, severe catastrophe), so its rate is much lower: €2.52m a year for €90m of cover.</p>
+          <div class="takeaway"><b>≠</b><div><h3>Offered price is not always the right price</h3><p>Atlas Workbench calculates 31.7% for Layer 1 against the 30% offered, and recommends a counter-offer.</p></div></div>
         </div>
+      </div>
+    </section>
+
+    <section class="slide" data-title="The underwriter's challenge">
+      <header class="slide-head">
+        <div><div class="kicker">The problem</div><h2>Hundreds of treaties. <span class="accent">One renewal date.</span></h2></div>
+      </header>
+      <div>
+        <div class="challenge-layout">
+          <div class="renewal-date" data-animate><strong>1/1</strong><p>Most European treaties renew on 1 January</p></div>
+          <div class="challenge-rows">
+            <div class="challenge-row" data-animate><svg aria-hidden="true"><use href="#i-doc"/></svg><div><h3>Messy submissions</h3><p>slips, spreadsheets and model files in every format</p></div></div>
+            <div class="challenge-row" data-animate style="--delay:.12s"><svg aria-hidden="true"><use href="#i-doc"/></svg><div><h3>Re-keying</h3><p>figures copied by hand into pricing spreadsheets</p></div></div>
+            <div class="challenge-row" data-animate style="--delay:.24s"><svg aria-hidden="true"><use href="#i-storm"/></svg><div><h3>Weeks per treaty</h3><p>while the quote deadline gets closer</p></div></div>
+            <div class="challenge-row" data-animate style="--delay:.36s"><svg aria-hidden="true"><use href="#i-shield"/></svg><div><h3>Regulators ask why</h3><p>every price and clause must be explainable (Solvency II, DORA, EU AI Act)</p></div></div>
+          </div>
+        </div>
+        <p class="challenge-foot" data-animate style="--delay:.48s">Atlas Workbench gives the underwriter the evidence, not just the answer.</p>
       </div>
     </section>
 
     <section class="slide" data-title="The five agents">
       <header class="slide-head">
-        <div><div class="kicker">08 · Atlas workbench</div><h2>Five agents turn a broker submission into a decision.</h2></div>
-        <div class="eyebrow-number">08</div>
+        <div><div class="kicker">Atlas Workbench</div><h2>Five agents turn a broker submission into a decision.</h2></div>
       </header>
       <div style="position:relative">
         <div class="agents">
-          <article class="agent" style="--tone:var(--blue)" data-animate><span class="agent-number">01</span><h3>Intake</h3><p>Reads the slip and spreadsheets. Extracts treaty facts and flags missing evidence.</p><output>Structured submission</output></article>
-          <article class="agent" style="--tone:var(--cyan)" data-animate style="--delay:.1s;--tone:var(--cyan)"><span class="agent-number">02</span><h3>Exposure Reconstruction</h3><p>Compares this year, prior years and catastrophe model views.</p><output>“Bavaria grew 14%—why?”</output></article>
-          <article class="agent" style="--tone:var(--amber)" data-animate style="--delay:.2s;--tone:var(--amber)"><span class="agent-number">03</span><h3>Pricing</h3><p>Calculates technical rates and tests the broker's offered economics.</p><output>“Layer 1 needs 24%.”</output></article>
-          <article class="agent" style="--tone:var(--orange)" data-animate style="--delay:.3s;--tone:var(--orange)"><span class="agent-number">04</span><h3>Terms Drafting</h3><p>Assembles approved clauses and produces controlled wording.</p><output>Versioned contract draft</output></article>
-          <article class="agent" style="--tone:var(--lime)" data-animate style="--delay:.4s;--tone:var(--lime)"><span class="agent-number">05</span><h3>Governance</h3><p>Watches provenance, authority and audit evidence throughout.</p><output>Continuous control</output></article>
+          <article class="agent" style="--tone:var(--lime)" data-animate><span class="agent-number">01</span><h3>Intake</h3><p>Reads the slip and spreadsheets. Extracts treaty facts and flags missing evidence.</p><output>Structured submission</output></article>
+          <article class="agent" style="--delay:.1s;--tone:var(--lime)" data-animate><span class="agent-number">02</span><h3>Exposure Reconstruction</h3><p>Compares this year, prior years and catastrophe model views.</p><output>Greenhouse values +37%: why?</output></article>
+          <article class="agent" style="--delay:.2s;--tone:var(--lime)" data-animate><span class="agent-number">03</span><h3>Pricing</h3><p>Calculates technical rates and tests the broker's offered economics.</p><output>Layer 1 needs 31.7%</output></article>
+          <article class="agent" style="--delay:.3s;--tone:var(--lime)" data-animate><span class="agent-number">04</span><h3>Terms Drafting</h3><p>Assembles approved clauses and produces controlled wording.</p><output>Versioned contract draft</output></article>
         </div>
-        <div class="governance-orbit"></div>
-        <div class="governance-badge">● Governance is always on</div>
+        <div class="governance-band" data-animate style="--delay:.4s">Governance: watches provenance, authority and audit evidence throughout · always on</div>
+      </div>
+    </section>
+
+    <section class="slide hero" data-title="Let's see it live" id="liveDemo">
+      <div class="hero-content">
+        <div class="kicker" data-animate>Live demo</div>
+        <h1 class="accent" data-animate style="--delay:.08s">Let's see it live.</h1>
+        <p class="lead" data-animate style="--delay:.18s">Weserstein Agri 2027 · submitted by Wharfside Re Brokers · underwritten by Alpenkreuz Re in Atlas Workbench</p>
       </div>
     </section>
 
     <section class="slide" data-title="Human authority">
       <header class="slide-head">
-        <div><div class="kicker">09 · Decision authority</div><h2>The agents inform. <span class="accent">The underwriter decides.</span></h2></div>
-        <div class="eyebrow-number">09</div>
+        <div><div class="kicker">Decision authority</div><h2>The agents inform. <span class="accent">The underwriter decides.</span></h2></div>
       </header>
       <div class="two-col">
         <div class="decision-ring" data-animate>
@@ -1102,32 +1215,37 @@
           <span class="orbit-label">Evidence</span><span class="orbit-label">Exposure</span><span class="orbit-label">Price</span><span class="orbit-label">Terms</span><span class="orbit-label">Controls</span>
         </div>
         <div class="takeaways">
-          <div class="takeaway" data-animate><b>1</b><div><h3>Customer promise stays intact</h3><p>AGRAVIS Raiffeisen AG deals only with Rheinland. The reinsurance operates behind the scenes.</p></div></div>
-          <div class="takeaway" data-animate style="--delay:.1s"><b>2</b><div><h3>Large events become shareable</h3><p>Layers protect Rheinland's balance sheet while defining exactly who pays what.</p></div></div>
-          <div class="takeaway" data-animate style="--delay:.2s"><b>3</b><div><h3>Decision quality becomes visible</h3><p>Atlas combines evidence, pricing, wording and governance—without automating away accountability.</p></div></div>
+          <div class="takeaway compact" data-animate><b>1</b><h3>Customer promise stays intact</h3></div>
+          <div class="takeaway compact" data-animate style="--delay:.1s"><b>2</b><h3>Large events become shareable</h3></div>
+          <div class="takeaway decision-quality" data-animate style="--delay:.2s"><b>3</b><div><h3>Decision quality becomes visible</h3><p>Atlas Workbench combines evidence, pricing, wording and governance—without automating away accountability.</p></div></div>
         </div>
       </div>
     </section>
 
-    <section class="slide hero" data-title="Closing">
+    <section class="slide hero" data-title="Closing" id="closer">
       <div class="hero-content">
         <div class="kicker" data-animate>The complete story</div>
         <h1 data-animate style="--delay:.08s">One storm. Four companies. Five agents. <span class="accent">One accountable decision.</span></h1>
-        <p class="lead" data-animate style="--delay:.18s">Atlas helps the underwriter understand the risk, challenge the price and control the contract—before choosing whether to put Atlas capital on the line.</p>
+        <p class="lead" data-animate style="--delay:.18s">Atlas Workbench helps the underwriter understand the risk, challenge the price and control the contract—before choosing whether to put Alpenkreuz Re AG capital on the line.</p>
         <div class="chain" data-animate style="--delay:.3s">
-          <div class="chain-card"><span>Protect</span><strong>AGRAVIS Raiffeisen AG</strong><b>Customer certainty</b></div>
-          <div class="chain-card"><span>Stabilize</span><strong>Rheinland</strong><b>Balance-sheet resilience</b></div>
-          <div class="chain-card"><span>Structure</span><strong>Meridian Re</strong><b>Efficient placement</b></div>
-          <div class="chain-card"><span>Decide</span><strong>Atlas AG</strong><b>Disciplined capital</b></div>
+          <div class="chain-card"><span>Protect</span><strong>Nordmarsch Agrar eG</strong><b>Customer certainty</b></div>
+          <div class="chain-card"><span>Stabilise</span><strong>Weserstein Versicherung AG</strong><b>Balance-sheet resilience</b></div>
+          <div class="chain-card"><span>Structure</span><strong>Wharfside Re Brokers Ltd, London</strong><b>Efficient placement</b></div>
+          <div class="chain-card"><span>Decide</span><strong>Alpenkreuz Re AG</strong><b>Disciplined capital</b></div>
         </div>
+      </div>
+    </section>
+
+    <section class="slide hero" data-title="Q/A" id="qa">
+      <div class="hero-content">
+        <h1 class="accent" data-animate>Q/A</h1>
       </div>
     </section>
 
     <nav class="dots" id="dots" aria-label="Slide navigation"></nav>
-    <div class="hint">← → navigate · F fullscreen · Home restart</div>
     <nav class="controls" aria-label="Presentation controls">
       <button class="control" id="prev" aria-label="Previous slide" title="Previous slide"><svg style="transform:rotate(180deg)"><use href="#i-chevron"/></svg></button>
-      <span class="slide-count" id="slideCount">01 / 11</span>
+      <span class="slide-count" id="slideCount">01 / 16</span>
       <button class="control" id="next" aria-label="Next slide" title="Next slide"><svg><use href="#i-chevron"/></svg></button>
       <button class="control" id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg><use href="#i-full"/></svg></button>
     </nav>
@@ -1141,72 +1259,79 @@
       const progress = document.getElementById("progressBar");
       let current = Math.max(0, Math.min(slides.length - 1, Number(location.hash.slice(1)) - 1 || 0));
       let touchStartX = 0;
-      const storySlide = document.getElementById("reinsuranceStory");
-      const storyScene = document.getElementById("storyScene");
-      const storyPlay = document.getElementById("storyPlay");
-      const storyNext = document.getElementById("storyNext");
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-      const storyCaptions = [
-        "Start with one customer: AGRAVIS pays an insurance premium. Rheinland promises to pay its covered claims.",
-        "A severe storm damages the customer's buildings, machinery or stock. The customer claims from Rheinland—not from a reinsurer.",
-        "Now imagine hundreds of insured customers hit by the same storm. Each symbol represents several customers: their claims arrive together.",
-        "Those simultaneous claims can exceed the catastrophe risk Rheinland can safely retain on its own.",
-        "That is reinsurance: insurance for insurers. Through Meridian Re, Rheinland buys cover from Atlas AG to share agreed catastrophe losses. Placement happens before the storm; Rheinland still pays its customers."
-      ];
-      let storyStage = 0;
-      let storyTimer;
-
-      const stopStory = () => {
-        clearTimeout(storyTimer);
-        storyTimer = undefined;
-        storyPlay.textContent = storyStage === 0 ? "Play animation" : "Replay animation";
+      const lydiaSlide = document.getElementById("lydiaProfile");
+      const lydiaQuotes = [...lydiaSlide.querySelectorAll(".lydia-quote")];
+      const revealNextQuote = () => {
+        const quote = lydiaQuotes.find((quote) => !quote.classList.contains("revealed"));
+        if (!quote) return false;
+        quote.classList.add("revealed");
+        quote.setAttribute("aria-hidden", "false");
+        return true;
       };
-      const renderStory = (stage) => {
-        storyStage = stage;
-        storyScene.dataset.stage = String(stage);
-        document.getElementById("storyCaption").textContent = storyCaptions[stage];
-        document.getElementById("storyStep").textContent = `Story step ${stage + 1} / ${storyCaptions.length}`;
-        document.getElementById("storyInsurer").textContent = stage >= 3
-          ? "Hundreds of claims together → more catastrophe risk than it can safely retain."
-          : "Insures the customer and pays covered claims.";
-        storyNext.disabled = stage === storyCaptions.length - 1;
-      };
-      const resetStory = () => {
-        stopStory();
-        renderStory(reducedMotion.matches ? storyCaptions.length - 1 : 0);
-        stopStory();
-      };
-      storyPlay.addEventListener("click", () => {
-        resetStory();
-        if (reducedMotion.matches) return;
-        storyPlay.textContent = "Restart animation";
-        const advance = () => {
-          renderStory(storyStage + 1);
-          if (storyStage < storyCaptions.length - 1) storyTimer = setTimeout(advance, 5000);
-          else stopStory();
-        };
-        storyTimer = setTimeout(advance, 5000);
-      });
-      storyNext.addEventListener("click", () => {
-        stopStory();
-        renderStory(Math.min(storyCaptions.length - 1, storyStage + 1));
-      });
-      reducedMotion.addEventListener("change", () => {
-        if (reducedMotion.matches) {
-          stopStory();
-          renderStory(storyCaptions.length - 1);
-        }
-      });
-      for (let i = 0; i < 100; i += 1) {
-        const customer = document.createElement("span");
-        customer.className = "story-customer";
-        customer.style.setProperty("--customer-index", i);
-        customer.innerHTML = '<svg viewBox="0 0 24 24"><use href="#i-farm"/></svg>';
-        document.getElementById("storyCustomers").append(customer);
-      }
-      resetStory();
-
+      lydiaSlide.addEventListener("click", () => revealNextQuote());
       const pad = (value) => String(value).padStart(2, "0");
+      document.querySelectorAll("video").forEach((video) => {
+        video.addEventListener("timeupdate", () => {
+          video.style.opacity = String(Math.max(0, Math.min(1, video.currentTime, video.duration - video.currentTime)));
+        });
+      });
+      const startSlideVideo = (slide) => {
+        const video = slide.querySelector("video");
+        if (!video) return;
+        const status = slide.querySelector(".video-status");
+        status.hidden = true;
+        video.muted = true;
+        video.play().catch((error) => {
+          if (!slide.classList.contains("active") && error.name === "AbortError") return;
+          video.style.opacity = "1";
+          status.textContent = `Video could not start automatically. Use Play to retry. ${error.message}`;
+          status.hidden = false;
+        });
+      };
+      const trustCompanies = [
+        ["Nordmarsch Agrar eG", "nm-logo.png"],
+        ["Ankerholt", "logo-ankerholt.png"],
+        ["Brachwind", "logo-brachwind.png"],
+        ["Deichwerk", "logo-deichwerk.png"],
+        ["Feldlerche", "logo-feldlerche.png"],
+        ["Hafenlicht", "logo-hafenlicht.png"],
+        ["Haselquell", "logo-haselquell.png"],
+        ["Klarwasser", "logo-klarwasser.png"],
+        ["Kupferweg", "logo-kupferweg.png"],
+        ["Lichtgrat", "logo-lichtgrat.png"],
+        ["Moewenkap", "logo-moewenkap.png"],
+        ["Seeklee", "logo-seeklee.png"],
+        ["Tannfels", "logo-tannfels.png"],
+        ["Ulmengrund", "logo-ulmengrund.png"]
+      ];
+      const svgElement = (tag, attributes) => {
+        const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, String(value)));
+        return element;
+      };
+      trustCompanies.forEach(([name, file], index) => {
+        const featured = index === 0;
+        const angle = featured ? Math.PI : Math.PI + .6 + (index - 1) * (2 * Math.PI - 1.2) / (trustCompanies.length - 2);
+        const x = 600 + 490 * Math.cos(angle);
+        const y = 325 + 260 * Math.sin(angle);
+        const endX = 600 + 135 * Math.cos(angle);
+        const endY = 325 + 100 * Math.sin(angle);
+        const controlX = (x + endX) / 2 - 60 * Math.sin(angle);
+        const controlY = (y + endY) / 2 + 60 * Math.cos(angle);
+        const d = `M ${x} ${y} Q ${controlX} ${controlY} ${endX} ${endY}`;
+        const links = document.getElementById("trustLinks");
+        links.append(svgElement("path", { d, class: `trust-link${featured ? " featured" : ""}` }));
+        links.append(svgElement("path", { d, class: `trust-flow${featured ? " featured" : ""}`, pathLength: 100, style: `--delay:${-index * .27}s` }));
+        links.append(svgElement("circle", { cx: endX, cy: endY, r: 2.5, class: "trust-port" }));
+        const scale = featured ? 1.4 : 1;
+        const group = svgElement("g", { class: `trust-company${featured ? " featured" : ""}`, style: `--delay:${index * .12}s` });
+        group.append(svgElement("rect", { x: x - 48 * scale, y: y - 45 * scale, width: 96 * scale, height: 80 * scale, rx: 12 }));
+        group.append(svgElement("image", { href: `../public/images/${file}`, x: x - 35 * scale, y: y - 40 * scale, width: 70 * scale, height: 70 * scale }));
+        const label = svgElement("text", { x, y: y + (featured ? 74 : 56) });
+        label.textContent = name;
+        group.append(label);
+        document.getElementById("trustCompanies").append(group);
+      });
 
       slides.forEach((slide, index) => {
         slide.setAttribute("role", "group");
@@ -1233,11 +1358,17 @@
         next = Math.max(0, Math.min(slides.length - 1, next));
         if (next === current && slides[next].classList.contains("active")) {
           restartAnimations(slides[next]);
-          if (slides[next] === storySlide) resetStory();
+          startSlideVideo(slides[next]);
           return;
         }
-        stopStory();
+        if (slides[next] === lydiaSlide) {
+          lydiaQuotes.forEach((quote) => {
+            quote.classList.remove("revealed");
+            quote.setAttribute("aria-hidden", "true");
+          });
+        }
         slides.forEach((slide, index) => {
+          if (index !== next) slide.querySelectorAll("video").forEach((video) => video.pause());
           slide.classList.toggle("leaving", index === current && direction >= 0);
           slide.classList.toggle("active", index === next);
           slide.setAttribute("aria-hidden", index === next ? "false" : "true");
@@ -1252,11 +1383,14 @@
         progress.style.width = `${((current + 1) / slides.length) * 100}%`;
         history.replaceState(null, "", `#${current + 1}`);
         restartAnimations(slides[current]);
-        if (slides[current] === storySlide) resetStory();
-        document.title = `${slides[current].dataset.title} | Atlas AG`;
+        startSlideVideo(slides[current]);
+        document.title = `${slides[current].dataset.title} | Atlas Workbench`;
       };
 
-      const move = (delta) => show(current + delta, delta);
+      const move = (delta) => {
+        if (delta > 0 && slides[current] === lydiaSlide && revealNextQuote()) return;
+        show(current + delta, delta);
+      };
       document.getElementById("prev").addEventListener("click", () => move(-1));
       document.getElementById("next").addEventListener("click", () => move(1));
       document.getElementById("fullscreen").addEventListener("click", async () => {
@@ -1264,7 +1398,7 @@
         else await document.documentElement.requestFullscreen();
       });
       document.addEventListener("keydown", (event) => {
-        if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+        if (event.target instanceof Element && event.target.closest("input, textarea, select, video, [contenteditable]")) return;
         if (event.key === " " && event.target instanceof Element && event.target.closest("button, a")) return;
         if (["ArrowRight", "PageDown", " "].includes(event.key)) { event.preventDefault(); move(1); }
         if (["ArrowLeft", "PageUp"].includes(event.key)) { event.preventDefault(); move(-1); }
@@ -1274,6 +1408,7 @@
       });
       document.addEventListener("touchstart", (event) => { touchStartX = event.changedTouches[0].screenX; }, { passive: true });
       document.addEventListener("touchend", (event) => {
+        if (event.target instanceof Element && event.target.closest("video")) return;
         const delta = event.changedTouches[0].screenX - touchStartX;
         if (Math.abs(delta) > 60) move(delta < 0 ? 1 : -1);
       }, { passive: true });

@@ -1,4 +1,5 @@
 import { SESSION_STORAGE_KEY } from "../auth";
+import type { VisualiserSource } from "./visualisation/types";
 import type {
   DocumentType,
   ExtractedUploadFile,
@@ -13,6 +14,7 @@ import type {
 } from "./types";
 
 export interface SubmissionService {
+  getInputVisualisationSource?(submissionId: string, fileId: string): Promise<VisualiserSource>;
   createSubmission(): Promise<{
     submissionId: string;
     intakeResult?: IntakeResult;
@@ -304,6 +306,24 @@ async function assertOk(response: Response): Promise<Response> {
 
 export function createRealSubmissionService(): SubmissionService {
   return {
+    async getInputVisualisationSource(submissionId, fileId) {
+      const response = await assertOk(await fetch(
+        `/api/submissions/${encodeURIComponent(submissionId)}/files/${encodeURIComponent(fileId)}/visualisation-source`,
+        { credentials: "same-origin", headers: requestHeaders() },
+      ));
+      if (response.headers.get("Content-Type")?.includes("application/json")) {
+        return response.json() as Promise<VisualiserSource>;
+      }
+      const file = await response.blob();
+      if (response.headers.get("X-Atlas-Input-Type") === "exposure_schedule") {
+        const geocodes = await assertOk(await fetch(
+          `/api/submissions/${encodeURIComponent(submissionId)}/visualisation-geocodes`,
+          { credentials: "same-origin", headers: requestHeaders() },
+        ));
+        return { file, ...await geocodes.json() as { geocodesCsv?: string } };
+      }
+      return { file };
+    },
     async createSubmission() {
       const response = await assertOk(
         await fetch("/api/submissions", {

@@ -5,7 +5,12 @@ import { DocumentCard } from "./DocumentCard";
 import { SubmissionFooter } from "./SubmissionFooter";
 import { SubmissionActivity } from "./SubmissionActivity";
 import { IntakeStatusBanner } from "./IntakeStatusBanner";
-import type { SubmissionService } from "./submissionService";
+import { submissionService, type SubmissionService } from "./submissionService";
+import { LossTriangleCard } from "./triangles/LossTriangleCard";
+import { ExposureInputCard } from "./visualisation/ExposureInputCard";
+import { CatModelInputCard } from "./visualisation/CatModelInputCard";
+import type { CatModelData } from "./visualisation/model/CatModelVisualisation";
+import { SlipInputCard, type SlipData } from "./visualisation/SlipVisualisation";
 import { TreatyDetailsPanel } from "./TreatyDetailsPanel";
 import {
   REQUIRED_DOCUMENT_TYPES,
@@ -41,6 +46,8 @@ export function NewSubmissionPage({
     submissionId,
   });
   const [showIssueDialog, setShowIssueDialog] = useState(false);
+  const [modelData, setModelData] = useState<CatModelData>();
+  const [slipData, setSlipData] = useState<SlipData>();
   const dirty = upload.state.files.length > 0;
   const manualAssignmentFiles = upload.filesByType.unassigned.filter(
     (file) =>
@@ -216,20 +223,26 @@ export function NewSubmissionPage({
 
       <div className="submission-work-area">
         <div className="document-card-grid">
-          {cardDetails.map(({ documentType, helperText }) => (
-            <DocumentCard
-              key={documentType}
-              documentType={documentType}
-              helperText={helperText}
-              files={upload.filesByType[documentType]}
-              required
-              missing={upload.state.missingTypes.includes(documentType)}
-              error={upload.errors[documentType]}
-              onFiles={(files, target) => void upload.addFiles(files, target)}
-              onRemove={(file) => void upload.removeFile(file)}
-              onRetry={(file) => void upload.retryFile(file)}
-            />
-          ))}
+          {cardDetails.map(({ documentType, helperText }) => {
+            const props = {
+              helperText,
+              files: upload.filesByType[documentType],
+              required: true,
+              missing: upload.state.missingTypes.includes(documentType),
+              error: upload.errors[documentType],
+              onFiles: (files: File[], target: DocumentType) => void upload.addFiles(files, target),
+              onRemove: (file: (typeof upload.state.files)[number]) => void upload.removeFile(file),
+              onRetry: (file: (typeof upload.state.files)[number]) => void upload.retryFile(file),
+              submissionId: upload.submissionId,
+              umr: upload.details.umr,
+              service: service ?? submissionService,
+            };
+            if (documentType === "broker_slip") return <SlipInputCard key={documentType} {...props} modelEp={modelData?.ep} onData={setSlipData} />;
+            if (documentType === "exposure_schedule") return <ExposureInputCard key={documentType} {...props}
+              sourceVersion={upload.filesByType.supporting.map(file => file.fileId ?? file.localId).join(",")} />;
+            if (documentType === "cat_model_outputs") return <CatModelInputCard key={documentType} {...props} slipLayers={slipData?.layers} onData={setModelData} />;
+            return <LossTriangleCard key={documentType} {...props} />;
+          })}
           <DocumentCard
             documentType="supporting"
             helperText="Additional correspondence, wordings and evidence"

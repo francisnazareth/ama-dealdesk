@@ -1,0 +1,77 @@
+.cat-model {
+  --cat-model-ink: #26364a;
+  --cat-model-muted: #526174;
+  --cat-model-a: #245c8d;
+  --cat-model-b: #748391;
+  --cat-model-accent: #925017;
+  color: var(--cat-model-ink);
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.cat-model *, .cat-model *::before, .cat-model *::after { box-sizing: border-box; }
+.cat-model-viewport { width: 100%; min-width: 0; }
+.cat-model svg { display: block; max-width: 100%; overflow: hidden; }
+.cat-model svg text { fill: var(--cat-model-ink); font-family: inherit; font-size: 12px; }
+.cat-model-chart-shell { position: relative; min-width: 0; }
+.cat-model-chart-shell-compact { height: 200px; }
+.cat-model-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cat-model-controls button {
+  color: var(--cat-model-ink);
+  background: #fff;
+  border: 1px solid #aeb9c4;
+  padding: 6px 12px;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.cat-model-controls button[aria-pressed="true"] { color: #fff; background: var(--cat-model-a); border-color: var(--cat-model-a); }
+.cat-model-controls button:focus-visible { outline: 2px solid var(--cat-model-accent); outline-offset: 3px; }
+.cat-model-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--cat-model-muted); font-size: 12px; }
+.cat-model-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.cat-model-swatch { display: inline-block; width: 14px; height: 5px; }
+.cat-model-a, .cat-model-bar-a { background: var(--cat-model-a); fill: var(--cat-model-a); }
+.cat-model-b, .cat-model-bar-b { background: var(--cat-model-b); fill: var(--cat-model-b); }
+.cat-model-blend { background: var(--cat-model-accent); }
+.cat-model-band-even { fill: #f3f5f7; }
+.cat-model-band-odd { fill: #e7edf3; }
+.cat-model-band line { stroke: #bdc9d4; stroke-width: 1; }
+.cat-model .cat-model-band text { fill: #34465b; font-size: 12px; }
+.cat-model-axis line, .cat-model-axis-line { stroke: #bac4ce; stroke-width: 1; }
+.cat-model .cat-model-axis text, .cat-model .cat-model-axis-title { fill: var(--cat-model-muted); font-size: 12px; }
+.cat-model-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.cat-model-line-a { stroke: var(--cat-model-a); }
+.cat-model-line-b { stroke: var(--cat-model-b); stroke-dasharray: 6 3; }
+.cat-model-line-blended { stroke: var(--cat-model-accent); stroke-width: 2.5; }
+.cat-model-marker { fill: var(--cat-model-accent); stroke: #fff; stroke-width: 1; }
+.cat-model-hit { fill: transparent; }
+.cat-model-blend-tick { stroke: var(--cat-model-accent); stroke-width: 2.5; }
+.cat-model-point, .cat-model-bar-group { cursor: help; }
+.cat-model-point:focus, .cat-model-bar-group:focus { outline: none; }
+.cat-model-point:focus-visible .cat-model-marker { stroke: var(--cat-model-ink); stroke-width: 3; }
+.cat-model-bar-group:focus-visible rect { stroke: var(--cat-model-ink); stroke-width: 2; }
+.cat-model-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  left: 8px;
+  right: 8px;
+  top: 24px;
+  padding: 9px 11px;
+  border: 1px solid #aeb9c4;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--cat-model-ink);
+  box-shadow: 0 3px 12px #1720331a;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.cat-model-tooltip-visible { display: block; }
+.cat-model-note { margin: 10px 0; color: var(--cat-model-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.cat-model-layer-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.cat-model-layer-details section { padding: 10px; background: #f3f5f7; border-radius: 6px; min-width: 0; }
+.cat-model-layer-details h4 { margin: 0 0 6px; font-size: 13px; }
+.cat-model-layer-details p { margin: 4px 0; color: var(--cat-model-muted); font-size: 12px; line-height: 1.5; }
+.cat-model-mismatch { display: inline-block; margin: 0 0 12px; padding: 5px 8px; background: #fff0ef; color: #a32121; border: 1px solid #e6b6b1; border-radius: 5px; font-size: 12px; font-weight: 600; }

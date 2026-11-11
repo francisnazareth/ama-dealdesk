@@ -3,14 +3,14 @@
 Self-contained JSON seed set for all agents, matching the four Nordmarsch sample documents
 (broker slip, exposure schedule, cat loss triangles, cat model outputs). Fictitious data.
 All companies named (Nordmarsch Agrar eG, Weserstein Versicherung AG, Alpenkreuz Re AG,
-Glaernisch Re AG, Meridian Re Brokers Ltd) are fictitious.
+Glaernisch Re AG, Wharfside Re Brokers Ltd) are fictitious.
 
 ## Cast
 | Role | Party |
 |---|---|
 | End customer (largest account) | Nordmarsch Agrar eG (EUR 6,080m TIV, 9.3% of programme) |
 | Cedent (insurer) | Weserstein Versicherung AG, Agricultural Division, Bremen |
-| Broker | Meridian Re Brokers Ltd, London |
+| Broker | Wharfside Re Brokers Ltd, London |
 | Reinsurer (proposed lead, us) | Alpenkreuz Re AG, Zurich |
 | Expiring lead (2026) | Glaernisch Re AG (Alpenkreuz Re wrote 25%) |
 
@@ -25,6 +25,11 @@ seed/agri-agravis/       <- earlier agri set (UMR ...1301)
 seed/agri-nordmarsch/    <- this folder (UMR ...1401)
 ```
 Point the app's seed loader at a folder. Check the reference engines with `python run_golden_checks.py`.
+
+The source Office documents and four-primary broker ZIP in `../nordmarsch-inputs`
+use Wharfside Re Brokers Ltd, London. Upload the refreshed ZIP for new submissions;
+this fixture rename does not migrate existing saved submissions. Treaty IDs, UMRs,
+financial inputs and expected financial outputs are unchanged.
 
 ## Files
 | File | Agent | What it is |

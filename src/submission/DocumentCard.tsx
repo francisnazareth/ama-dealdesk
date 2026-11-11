@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,7 +16,7 @@ import {
   type SubmissionFile,
 } from "./types";
 
-interface DocumentCardProps {
+export interface DocumentCardProps {
   documentType: DocumentType;
   helperText: string;
   files: SubmissionFile[];
@@ -28,6 +28,8 @@ interface DocumentCardProps {
   onFiles: (files: File[], documentType: DocumentType) => void;
   onRemove: (file: SubmissionFile) => void;
   onRetry: (file: SubmissionFile) => void;
+  headerAction?: ReactNode;
+  renderFiles?: (summary: ReactNode) => ReactNode;
 }
 
 function formatSize(size: number): string {
@@ -152,6 +154,8 @@ export function DocumentCard({
   onFiles,
   onRemove,
   onRetry,
+  headerAction,
+  renderFiles,
 }: DocumentCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(!collapsible);
@@ -182,6 +186,7 @@ export function DocumentCard({
             <ChevronDown className={expanded ? "expanded" : ""} />
           </button>
         )}
+        {headerAction}
       </header>
       {notices.length > 0 && (
         <div className="supporting-missing-notice" role="status">
@@ -238,14 +243,14 @@ export function DocumentCard({
               <small>{accepts.map((type) => type.slice(1).toUpperCase()).join(", ")}</small>
             </div>
           )}
-          {files.map((file) => (
+          {(renderFiles ?? ((summary) => summary))(files.map((file) => (
             <FileState
               key={file.localId}
               file={file}
               onRemove={() => onRemove(file)}
               onRetry={() => onRetry(file)}
             />
-          ))}
+          )))}
           {error && <p className="submission-inline-error" role="alert">{error}</p>}
         </>
       )}

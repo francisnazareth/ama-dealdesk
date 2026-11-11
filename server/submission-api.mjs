@@ -69,6 +69,7 @@ import {
   reconcileIntakeProvenance,
 } from "./intake-provenance.mjs";
 import { homeSubmission } from "./home-dashboard.mjs";
+import { loadTriangleLossHistory, loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -1780,6 +1781,59 @@ async function handleStatus(request, response, submissionId, fileId) {
     ...status,
     provenance: metadata.provenance,
   });
+}
+
+async function handleInputVisualisationSource(request, response, submissionId, fileId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  validateId(fileId, "File ID");
+  const { submissions, results } = getBackend();
+  const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  assertFileAccess(metadata, actor);
+  const type = normalizeDocumentType(metadata.documentType);
+  if (!["broker_slip", "loss_triangles", "exposure_schedule", "cat_model_outputs"].includes(type)) {
+    throw new ApiError(400, "This file does not have an input visualisation.");
+  }
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
+  if (type === "broker_slip") {
+    const analysis = await readAnalysis(submissionId, metadata.analysisBatchId ?? fileId);
+    const reference = analysis?.normalized_artifacts?.treatyTerms ??
+      analysis?.normalizedArtifacts?.treatyTerms ?? draft.normalizedArtifacts?.treatyTerms;
+    const currentTerms = await readExtractedSlip({ reference, results, submissionId, metadata });
+    const references = await loadInputVisualisationReferences({
+      ...draft.treatyDetails, umr: currentTerms.umr ?? draft.treatyDetails?.umr,
+    });
+    sendJson(response, 200, { currentTerms, priorTerms: references.priorTerms });
+    return;
+  }
+  if (type === "loss_triangles") {
+    const lossHistory = await loadTriangleLossHistory(draft.treatyDetails);
+    if (lossHistory) { sendJson(response, 200, { lossHistory }); return; }
+  }
+  const body = await submissions.getBlobClient(metadata.blobName).downloadToBuffer();
+  response.writeHead(200, {
+    "Content-Type": "application/octet-stream", "Content-Length": body.length,
+    "X-Atlas-Input-Type": type,
+    "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+  });
+  response.end(body);
+}
+
+async function handleVisualisationGeocodes(request, response, submissionId) {
+  const actor = parseActor(request);
+  validateId(submissionId, "Submission ID");
+  const { submissions } = getBackend();
+  const draft = await downloadJson(submissions, draftBlobName(submissionId));
+  assertDraftAccess(draft, actor);
+  const files = (await listSubmissionFiles(submissions, submissionId))
+    .filter(file => /site[\s_-]*geocodes.*\.csv$/i.test(file.fileName));
+  if (files.length > 1) throw new ApiError(409, "Multiple site-geocodes files found; keep only the current follow-up.");
+  if (!files.length) { sendJson(response, 200, {}); return; }
+  assertFileAccess(files[0], actor);
+  if (files[0].size > MAX_JSON_BYTES) throw new ApiError(413, "The site-geocodes CSV is too large to preview.");
+  const body = await submissions.getBlobClient(files[0].blobName).downloadToBuffer();
+  sendJson(response, 200, { geocodesCsv: body.toString("utf8") });
 }
 
 async function handleDelete(request, response, submissionId, fileId) {
@@ -3656,7 +3710,12 @@ export async function handleSubmissionApi(request, response, pathname) {
       await handleCreate(request, response);
       return true;
     }
-    let match = /^\/api\/submissions\/([^/]+)\/files$/.exec(pathname);
+    let match = /^\/api\/submissions\/([^/]+)\/visualisation-geocodes$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleVisualisationGeocodes(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/files$/.exec(pathname);
     if (request.method === "POST" && match) {
       await handleUpload(request, response, match[1]);
       return true;
@@ -3669,6 +3728,11 @@ export async function handleSubmissionApi(request, response, pathname) {
     match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/classify-bundle$/.exec(pathname);
     if (request.method === "POST" && match) {
       await handleClassifyBundle(request, response, match[1], match[2]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/visualisation-source$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleInputVisualisationSource(request, response, match[1], match[2]);
       return true;
     }
     match = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/status$/.exec(pathname);
@@ -3822,7 +3886,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return false;
   } catch (error) {
     const status = error instanceof ApiError ? error.status
-      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError ? error.statusCode : 500;
+      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError ? error.statusCode : 500;
     const message =
       error instanceof ApiError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
         ? error.message
