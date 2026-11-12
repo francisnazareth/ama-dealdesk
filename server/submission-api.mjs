@@ -1805,7 +1805,7 @@ async function handleInputVisualisationSource(request, response, submissionId, f
     const references = await loadInputVisualisationReferences({
       ...draft.treatyDetails, umr: currentTerms.umr ?? draft.treatyDetails?.umr,
     });
-    sendJson(response, 200, { currentTerms, priorTerms: references.priorTerms });
+    sendJson(response, 200, { currentTerms, priorTerms: references.priorTerms, clauseLibrary: references.clauseLibrary });
     return;
   }
   if (type === "loss_triangles") {

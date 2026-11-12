@@ -46,4 +46,11 @@ describe("loss triangle source selection", () => {
     await expect(readExtractedSlip({ ...args, reference: { ...reference, sha256: "wrong" } })).rejects.toThrow("hash");
     await expect(readExtractedSlip({ ...args, metadata: { ...metadata, sha256: "other-upload" } })).rejects.toThrow("uploaded slip");
   });
+  it("provides only the matching programme's clause library and rejects ambiguity", () => {
+    const library = document("71_clause_library.json");
+    const source = { partitionKey: "agri-nordmarsch", document: library };
+    expect(selectInputReferences([...envelopes, source], { umr: "B9999MRB2701401" }).clauseLibrary).toEqual(library);
+    expect(selectInputReferences([...envelopes, { ...source, partitionKey: "other" }], { umr: "B9999MRB2701401" }).clauseLibrary).toBeUndefined();
+    expect(() => selectInputReferences([...envelopes, source, source], { umr: "B9999MRB2701401" })).toThrow("Ambiguous clause library");
+  });
 });

@@ -542,7 +542,8 @@ under `data\runs\governance`.
 The four required input cards retain their file summaries and offer **File / Visualise**
 tabs after successful parsing. Each preview opens a keyboard-accessible full-screen
 dialog with three views; Escape or Close returns focus to its maximise button.
-Cards stay the same height and removing a file clears its preview.
+Cards retain their fixed height except the Broker slip Visualise tab, which expands
+to keep its proportional tower and layer details readable. Removing a file clears its preview.
 
 - **Exposure schedule:** year-on-year state bars, an offline German states map,
   state/LoB treemap and Nordmarsch top sites. Optional uploaded site-geocodes CSVs
@@ -561,6 +562,19 @@ Cards stay the same height and removing a file clears its preview.
 - **Broker slip:** the agent's hash-verified extracted terms, not browser-side Word
   parsing, drive the tower, expiring comparison and key-terms views. Expiring terms
   are selected from the matching programme, never an unrelated treaty.
+  The compact preview uses a to-scale tower with hatched additional limit, layer
+  premium details and the uploaded model's 100/250-year OEP markers and AAL note.
+  Missing model data is explicitly labelled. Pure calculations and focused tests
+  live in `src/features/slip/`. With Vite running, the Playwright helper
+  `smokeSlipCompact(page, { baseURL })` in `scripts/slip-compact-smoke.mjs` verifies
+  the complete 420px card, proportional bands, leader alignment, keyboard highlight
+  and unchanged File summary using the parsed sample sources. It also checks all
+  three maximised tabs at 1280px and 1920px and Escape/focus return.
+  The maximised views share the scaled tower, a reconciled premium bridge and
+  grouped key terms with separate placement/cover timeline scales. Supplemental
+  terms come from the extracted slip; absent clause lists, dates or payment terms
+  are labelled rather than inferred from the mockups. Clause matches use the
+  matching programme's reference library and flag changed/unmatched wording.
 
 Previews are read-only and do not change underwriting inputs, approvals or workflow
 status. XLSX parsing uses a bounded lightweight ZIP reader and native XML parsing;

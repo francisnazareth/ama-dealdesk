@@ -66,7 +66,9 @@ export function selectInputReferences(envelopes, details) {
   const prior = envelopes.filter(item => item.partitionKey === scenarioId &&
     item.document.docType === "BoundTreatyTerms" && item.document.treatyId === treaty.priorTreatyId);
   if (prior.length > 1) throw new Error("Ambiguous expiring terms for this submission.");
-  return { lossHistory, priorTerms: prior[0]?.document };
+  const libraries = envelopes.filter(item => item.partitionKey === scenarioId && item.document.docType === "ClauseLibrary");
+  if (libraries.length > 1) throw new Error("Ambiguous clause library for this submission.");
+  return { lossHistory, priorTerms: prior[0]?.document, ...(libraries[0] ? { clauseLibrary: libraries[0].document } : {}) };
 }
 
 export async function loadInputVisualisationReferences(details) {
@@ -82,6 +84,6 @@ export async function loadInputVisualisationReferences(details) {
   const matching = lineages.filter(item => item.document.treaties?.some(treaty =>
     normaliseUmr(treaty.umr) === normaliseUmr(details.umr)));
   const histories = await Promise.all([...new Set(matching.map(item => item.partitionKey))]
-    .flatMap(scenario => ["LossHistory", "BoundTreatyTerms"].map(type => repository.findBySourceType(scenario, type))));
+    .flatMap(scenario => ["LossHistory", "BoundTreatyTerms", "ClauseLibrary"].map(type => repository.findBySourceType(scenario, type))));
   return selectInputReferences([...lineages, ...histories.flat()], details);
 }

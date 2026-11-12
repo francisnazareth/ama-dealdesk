@@ -8,6 +8,7 @@ import { IntakeStatusBanner } from "./IntakeStatusBanner";
 import { submissionService, type SubmissionService } from "./submissionService";
 import { LossTriangleCard } from "./triangles/LossTriangleCard";
 import { ExposureInputCard } from "./visualisation/ExposureInputCard";
+import type { ExposureData } from "./visualisation/exposure/parseExposureSchedule";
 import { CatModelInputCard } from "./visualisation/CatModelInputCard";
 import type { CatModelData } from "./visualisation/model/CatModelVisualisation";
 import { SlipInputCard, type SlipData } from "./visualisation/SlipVisualisation";
@@ -48,6 +49,7 @@ export function NewSubmissionPage({
   });
   const [showIssueDialog, setShowIssueDialog] = useState(false);
   const [modelData, setModelData] = useState<CatModelData>();
+  const [exposureData, setExposureData] = useState<ExposureData>();
   const [slipData, setSlipData] = useState<SlipData>();
   const dirty = upload.state.files.length > 0;
   const manualAssignmentFiles = upload.filesByType.unassigned.filter(
@@ -242,9 +244,11 @@ export function NewSubmissionPage({
               umr: upload.details.umr,
               service: service ?? submissionService,
             };
-            if (documentType === "broker_slip") return <SlipInputCard key={documentType} {...props} modelEp={modelData?.ep} onData={setSlipData} />;
+            if (documentType === "broker_slip") return <SlipInputCard key={documentType} {...props} modelEp={modelData?.ep}
+              modelAal={modelData?.aalTotal.blended} modelLosses={modelData?.layerLossCost} exposure={exposureData}
+              quoteDeadline={upload.details.quoteDeadline} onData={setSlipData} />;
             if (documentType === "exposure_schedule") return <ExposureInputCard key={documentType} {...props}
-              sourceVersion={upload.filesByType.supporting.map(file => file.fileId ?? file.localId).join(",")} />;
+              sourceVersion={upload.filesByType.supporting.map(file => file.fileId ?? file.localId).join(",")} onData={setExposureData} />;
             if (documentType === "cat_model_outputs") return <CatModelInputCard key={documentType} {...props} slipLayers={slipData?.layers} onData={setModelData} />;
             return <LossTriangleCard key={documentType} {...props} />;
           })}

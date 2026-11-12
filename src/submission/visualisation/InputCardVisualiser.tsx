@@ -23,6 +23,7 @@ type Props<T> = InputCardUploadProps & Pick<DocumentCardProps, "documentType"> &
   provenance?: (data: T) => ReactNode;
   onData?: (data: T | undefined) => void;
   waitForExtraction?: boolean;
+  viewFooter?: (view: string) => ReactNode;
 };
 
 export function InputCardVisualiser<T>(props: Props<T>) {
@@ -30,7 +31,7 @@ export function InputCardVisualiser<T>(props: Props<T>) {
 }
 
 function InputCardContent<T>({
-  submissionId, umr, service, sourceVersion, views, parse, renderCompact, renderView, findings, provenance, onData, waitForExtraction,
+  submissionId, umr, service, sourceVersion, views, parse, renderCompact, renderView, findings, provenance, onData, waitForExtraction, viewFooter,
   ...props
 }: Props<T>) {
   const file = props.files[0];
@@ -89,15 +90,16 @@ function InputCardContent<T>({
         </>}
       </div>
       {maximised && data !== undefined && <InputVisualiserDialog title={label} views={views} onClose={() => setMaximised(false)}
-        returnFocus={maximiseButton} provenance={provenance?.(data)}>
+        returnFocus={maximiseButton} provenance={provenance?.(data)} viewFooter={viewFooter}>
         {view => renderView(data, view, selection)}
       </InputVisualiserDialog>}
     </div>} />;
 }
 
-export function InputVisualiserDialog({ title, views, onClose, returnFocus, provenance, children }: {
+export function InputVisualiserDialog({ title, views, onClose, returnFocus, provenance, children, viewFooter }: {
   title: string; views: { value: string; label: string }[]; onClose: () => void;
   returnFocus: RefObject<HTMLButtonElement>; provenance?: ReactNode; children: (view: string) => ReactNode;
+  viewFooter?: (view: string) => ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -134,6 +136,6 @@ export function InputVisualiserDialog({ title, views, onClose, returnFocus, prov
     </header>
     <div className="triangle-toolbar"><VisualiserTabs id={`${id}-views`} label={`${title} views`} value={view} onChange={setView} panelId={`${id}-panel`} options={views} /></div>
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-views-${view}`} className="input-dialog-view">{children(view)}</div>
-    <footer>{INPUT_VISUALISER_FOOTER}</footer>
+    <footer>{viewFooter?.(view)} {INPUT_VISUALISER_FOOTER}</footer>
   </dialog>, document.body);
 }

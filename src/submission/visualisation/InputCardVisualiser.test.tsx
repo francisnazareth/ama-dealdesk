@@ -130,9 +130,53 @@ describe("InputCardVisualiser and triangle explorer", () => {
     expect(tab("Visualise", container)).toBeNull();
     await act(async () => root.render(<SlipInputCard {...props} files={[{ ...file, state: "ready" }]} onRemove={vi.fn()} onData={onData} />));
     await click(tab("Visualise", container));
-    expect(container.textContent).toContain("L4 premium +24%");
-    expect(container.textContent).toContain("was 70 xs 120");
+    expect(container.querySelector(".slip-kpis")?.textContent).toContain("+24%L4 premium");
+    expect(container.textContent).toContain("+20m vs 70 xs 120");
     await click(container.querySelector('[aria-label="Maximise broker slip view"]'));
     expect(document.querySelector("dialog")?.textContent).toContain("Load cat model outputs to overlay return periods");
+  });
+  it("renders all redesigned slip tabs from parsed data, matches clauses and restores focus", async () => {
+    const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", file), "utf8"));
+    const clauseLibrary = read("71_clause_library.json");
+    const ids = ["CL-GEN-003", "CL-GEN-011", "CL-GEN-015", "CL-CAT-007", "CL-CLM-002",
+      "CL-REG-001", "CL-REG-006", "CL-SEC-004", "CL-EXC-014", "CL-EXC-019", "CL-EXC-021", "CL-EXC-002"];
+    const currentTerms = { ...read("21_current_2027_treaty_terms_from_slip.json"),
+      submissionDate: "2026-11-05", quoteDeadline: "2026-12-01", firmOrderDate: "2026-12-15",
+      paymentTerms: { instalments: 4, dates: ["2027-01-01", "2027-04-01", "2027-07-01", "2027-10-01"], days: 60 },
+      clauses: clauseLibrary.clauses.filter((clause: { clauseId: string }) => ids.includes(clause.clauseId)),
+    };
+    vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms: read("10_prior_2026_bound_treaty_terms.json"), clauseLibrary });
+    const model = read("22_current_2027_cat_model_results_from_intake.json");
+    const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "ready" as const };
+    await act(async () => root.render(<SlipInputCard {...props} files={[file]} onRemove={vi.fn()} onData={vi.fn()}
+      modelAal={model.aalTotal.blended / 1e6} modelEp={model.oep.map((point: { returnPeriod: number; blended: number }) => ({ returnPeriod: point.returnPeriod, oepBlended: point.blended / 1e6 }))} />));
+    await click(tab("Visualise", container));
+    const maximise = container.querySelector<HTMLButtonElement>('[aria-label="Maximise broker slip view"]')!;
+    await click(maximise);
+    const dialog = document.querySelector("dialog")!;
+    expect(dialog.textContent).toContain("Weserstein Versicherung AG");
+    expect([...dialog.querySelectorAll(".slip-status")].map(node => node.textContent)).toEqual(["Remote", "Mid", "Exposed", "Working"]);
+    expect(dialog.querySelector("table")).toBeNull();
+    const layer = dialog.querySelector<HTMLElement>(".slip-model-card")!;
+    await act(async () => layer.focus());
+    expect(layer.classList.contains("slip-layer-hovered")).toBe(true);
+    await click(tab("Expiring vs proposed", dialog));
+    expect(dialog.querySelectorAll(".slip-comparison-row")).toHaveLength(4);
+    expect(dialog.textContent).toContain("Lower rates save 0.97m; the extra 20m on L4 adds 0.56m.");
+    expect(dialog.textContent).toContain("Axis starts at 13");
+    expect(dialog.querySelector("table")).toBeNull();
+    await click(tab("Key terms", dialog));
+    expect(dialog.querySelectorAll(".slip-clause-row")).toHaveLength(12);
+    expect(dialog.querySelectorAll(".slip-clause-groups > section")).toHaveLength(4);
+    expect(dialog.querySelectorAll('[aria-label="Matched"]')).toHaveLength(11);
+    expect(dialog.querySelectorAll('[aria-label="Unmatched"]')).toHaveLength(1);
+    expect(dialog.textContent).toContain("EUR 13.07m");
+    expect(dialog.textContent).toContain("4 × EUR 3.63m");
+    expect(dialog.textContent).toContain("Max aggregate across programme: EUR 390m");
+    expect(dialog.textContent).toContain("Cover period · 12 months");
+    expect([...dialog.querySelectorAll(".slip-dialog-view svg")].every(node => node.getAttribute("role") === "img" && node.getAttribute("aria-label"))).toBe(true);
+    await act(async () => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(maximise);
   });
 });
