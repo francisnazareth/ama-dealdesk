@@ -13,6 +13,7 @@ jobs:
       contents: read
       id-token: write
     env:
+      DEMO_MODE: "true"
       INTAKE_IMAGE: acrdealdeskswe.azurecr.io/submission-intake:${{ github.sha }}
       ORCHESTRATOR_IMAGE: acrdealdeskswe.azurecr.io/treaty-orchestrator:${{ github.sha }}
 
@@ -130,12 +131,13 @@ jobs:
           slot-name: Production
           package: deploy
 
-      - name: Configure Azure Web App data provider
+      - name: Configure Azure Web App data provider and demo mode
         run: |
           az webapp config appsettings set \
             --resource-group rg-ama-2027 \
             --name ama-dealdesk-adafc151 \
             --settings DATA_PROVIDER=cosmos \
+              DEMO_MODE="${DEMO_MODE}" \
               COSMOS_ENDPOINT=https://amadealdeskcosmosfn01.documents.azure.com:443/ \
               COSMOS_DATABASE_NAME=atlas-dealdesk \
               COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \

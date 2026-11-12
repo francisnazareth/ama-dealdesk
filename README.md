@@ -28,6 +28,10 @@ it has no navigation link and no workbench shell. Production also requires
 `DEMO_MODE=true` on the Node server (off by default at both build and runtime).
 Example: `/drive?duration=300&hints=0&autostartMailAfter=0`.
 The fixed 1920×1080 dashboard scales with letterboxing.
+The main-branch deployment workflow enables demo mode for both the frontend
+build and the Azure Web App. After changing this flag, push and let the workflow
+rebuild/redeploy; changing only the Azure setting cannot enable a frontend
+that was built with demo mode off. Other deployments remain off by default.
 
 Click **Click to start** before sharing the screen to unlock audio. Hidden
 presenter keys: **M** mail, **Space** voice-button glow and (after reading) Atlas
