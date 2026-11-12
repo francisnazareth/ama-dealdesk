@@ -14,6 +14,7 @@ const contentTypes = {
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".map": "application/json; charset=utf-8",
+  ".mp3": "audio/mpeg",
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
@@ -21,6 +22,11 @@ const contentTypes = {
 
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+  if (pathname === "/drive" && process.env.DEMO_MODE !== "true") {
+    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    response.end("Page not found.");
+    return;
+  }
   if (pathname.startsWith("/api/")) {
     if (await handleSubmissionApi(request, response, pathname)) return;
     response.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { handleDriveApi } from "./drive-events.mjs";
 import {
   mkdir,
   mkdtemp,
@@ -3684,6 +3685,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleDriveApi(request, response, pathname, validateSerializedSession)) return true;
     if (request.method === "GET" && pathname === "/api/health") {
       sendJson(response, 200, {
         status: "healthy",

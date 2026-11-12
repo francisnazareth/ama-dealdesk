@@ -8,6 +8,9 @@ import { attachSubmissionWebSocketServer } from "./server/submission-websocket.m
 export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
   return {
+    define: {
+      "import.meta.env.DEMO_MODE": JSON.stringify(process.env.DEMO_MODE ?? "false"),
+    },
     plugins: [
       react(),
       {

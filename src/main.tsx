@@ -1,13 +1,25 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import { I18nProvider } from "./i18n";
-import "./styles.css";
+
+const isDrive = window.location.pathname === "/drive";
+const demoEnabled = import.meta.env.DEMO_MODE === "true";
+const Page = lazy(async () => {
+  if (isDrive) return import("./drive/DrivePage");
+  await import("./styles.css");
+  return import("./App");
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <I18nProvider>
-      <App />
-    </I18nProvider>
+    {isDrive && !demoEnabled ? (
+      <main><h1>Page not found</h1></main>
+    ) : (
+      <Suspense fallback={null}>
+        <I18nProvider>
+          <Page />
+        </I18nProvider>
+      </Suspense>
+    )}
   </StrictMode>,
 );

@@ -21,6 +21,68 @@ npm test
 npm run build
 ```
 
+### Driving display demo
+
+Set `DEMO_MODE=true` before starting Vite or building. Open `/drive` directly;
+it has no navigation link and no workbench shell. Production also requires
+`DEMO_MODE=true` on the Node server (off by default at both build and runtime).
+Example: `/drive?duration=300&hints=0&autostartMailAfter=0`.
+The fixed 1920×1080 dashboard scales with letterboxing.
+
+Click **Click to start** before sharing the screen to unlock audio. Hidden
+presenter keys: **M** mail, **Space** voice-button glow and (after reading) Atlas
+placeholder, **R** reset, **P** pause/resume motion, **H** hints. Auto-mail is
+queued until audio is unlocked. Reset cancels speech, notifications and timers,
+restarts the route, and rearms the configured auto-mail delay. At the destination
+the route parks; it never loops. Reduced-motion mode advances in two-second steps.
+Atlas conversation is intentionally not implemented.
+
+The map uses only local SVG geometry. This route does not load external fonts,
+map services or the workbench's APIs. With no saved Atlas session, or while
+offline, no event request is made. Local presenter controls still work. For a
+fully disconnected demo, serve the built assets locally; this is not an
+installable/offline-cached application.
+Real Zurich street names appear in the top turn card and just above the route,
+aligned with travel: Mythenquai, General-Guisan-Quai, Stockerstrasse, Bleicherweg,
+and Talstrasse. The city geometry remains illustrative, not geographic navigation.
+
+The assistant uses a local English browser voice (install an English female
+system voice for offline speech), or optionally
+`public/assets/voice/car-assistant-mail.mp3`, added **before building**.
+The recording is used only for the exact default email; live-mail content is
+spoken dynamically. Missing/unavailable audio produces an explicit caption
+notice rather than blocking the demo. Chimes are generated locally with WebAudio.
+
+#### Broker-mailbox connector
+
+No mailbox receiver exists in the workbench. Configure your trusted mailbox
+connector to POST each new broker submission to `/api/demo/drive-mail`. Set a
+server-only `DRIVE_MAILBOX_TOKEN` of at least 24 characters and send it as
+`Authorization: Bearer <token>` with `Content-Type: application/json`:
+
+```json
+{
+  "source": "broker-mailbox",
+  "messageId": "unique-provider-message-id",
+  "sender": "Wharfside Re Brokers",
+  "subject": "Weserstein Agri 2027: renewal submission",
+  "attachmentCount": 5
+}
+```
+
+Only forward messages from the broker mailbox after the connector's mailbox
+filtering/authentication. The endpoint emits a notification; it does not create
+or process a submission. Duplicate message IDs are suppressed in memory for up
+to 24 hours (bounded to 1,000 IDs); SSE reconnect replay is bounded to 100 events.
+This demo feed is process-local: use a single server instance and a trusted
+demo environment. It is not a durable mailbox integration.
+
+For live delivery, sign in to Atlas in the same browser origin first. The page
+subscribes to `/api/demo/drive-events` using the existing demo-session header,
+reconnects after interruptions, and never sends the mailbox token to the browser.
+Both endpoints return 404 outside demo mode. Feed problems are logged and shown
+when hints are enabled; the independent **M** trigger remains available.
+
 ### Work-first Home dashboard
 
 Home uses `/api/home-dashboard` to read the signed-in user's saved submissions
