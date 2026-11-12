@@ -6,6 +6,10 @@ param githubDeploymentIdentityName string
 param orchestratorPullIdentityName string
 param submissionIntakePullIdentityName string
 param githubRepository string = 'francisnazareth/ama-dealdesk'
+@description('Immutable GitHub owner ID in the repository OIDC subject.')
+param githubRepositoryOwnerId string = '73844173'
+@description('Immutable GitHub repository ID in the repository OIDC subject.')
+param githubRepositoryId string = '1431364368'
 param tags object = {
   application: 'atlas-dealdesk'
   environment: 'development'
@@ -37,7 +41,7 @@ resource githubMainFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/
   name: 'github-main'
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${githubRepository}:ref:refs/heads/main'
+    subject: 'repo:${split(githubRepository, '/')[0]}@${githubRepositoryOwnerId}/${split(githubRepository, '/')[1]}@${githubRepositoryId}:ref:refs/heads/main'
     audiences: [
       'api://AzureADTokenExchange'
     ]

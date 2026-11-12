@@ -21,6 +21,10 @@ npm test
 npm run build
 ```
 
+For CI build diagnosis, use `npx tsc -b --force` to bypass local incremental
+results. The Node/Vite declarations must not import browser-only source types
+or React components into `tsconfig.node.json`.
+
 ### GitHub deployment target
 
 The main-branch GitHub Actions workflow deploys to subscription
@@ -32,6 +36,13 @@ The deployment identity is `id-atlas-github-ce7a58d1`, federated only to
 `francisnazareth/ama-dealdesk` on `main`; Bicep grants resource-scoped
 Website Contributor, Container Apps Contributor and AcrPush permissions.
 The workflow checks the logged-in tenant/subscription before Azure writes.
+GitHub uses immutable IDs in its OIDC subject:
+`repo:francisnazareth@73844173/ama-dealdesk@1431364368:ref:refs/heads/main`.
+The bootstrap Bicep and the identity's `github-main` credential must match that
+exact subject, issuer `https://token.actions.githubusercontent.com` and audience
+`api://AzureADTokenExchange`. Confirm the current prefix using
+`gh api repos/francisnazareth/ama-dealdesk/actions/oidc/customization/sub`
+before changing these values; do not broaden the trust or disable immutable IDs.
 
 The web target is `atlas-workbench-ce7a58d1`, registry `acratlasce7a58d1`,
 and workers `aca-atlas-intake-ce7a58d1` and

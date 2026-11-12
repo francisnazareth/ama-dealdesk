@@ -1,30 +1,4 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { DocumentType, IntakeResult, TreatyDetails, TreatyFieldExtractions } from "../src/submission/types";
-
-export interface SubmissionBundle {
-  submissionId: string;
-  source: "upload" | "email";
-  umr?: string;
-  receivedAt: string;
-  sender?: { address: string; displayName: string; company: string };
-  subject?: string;
-  emailBodyHtml?: string;
-  files: { fileId: string; name: string; contentType: string; size: number; blobPath: string; role: DocumentType }[];
-}
-export function startIntake(bundle: SubmissionBundle, context: {
-  actor: { userId: string; email: string }; archiveFileId: string;
-}): Promise<{
-  files: { fileId: string; documentType: DocumentType; confidence: number }[];
-  missingDocuments: string[]; intakeResult: IntakeResult;
-}>;
-export function publishIntakeEvent(
-  bundle: SubmissionBundle & { sender: NonNullable<SubmissionBundle["sender"]> },
-  actor: { userId: string }, type: "submission.received" | "submission.updated",
-): void;
-export function mergeEmailExtraction(
-  draft: { treatyDetails?: Partial<TreatyDetails>; fieldExtractions?: TreatyFieldExtractions },
-  files: { extracted?: Partial<TreatyDetails>; fieldExtractions?: TreatyFieldExtractions }[],
-): { treatyDetails: Partial<TreatyDetails>; fieldExtractions: TreatyFieldExtractions };
 
 export class ApiError extends Error {
   status: number;

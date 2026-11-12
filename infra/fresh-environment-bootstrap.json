@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "793645274498831639"
+      "templateHash": "10494444905807912788"
     }
   },
   "parameters": {
@@ -27,6 +27,20 @@
     "githubRepository": {
       "type": "string",
       "defaultValue": "francisnazareth/ama-dealdesk"
+    },
+    "githubRepositoryOwnerId": {
+      "type": "string",
+      "defaultValue": "73844173",
+      "metadata": {
+        "description": "Immutable GitHub owner ID in the repository OIDC subject."
+      }
+    },
+    "githubRepositoryId": {
+      "type": "string",
+      "defaultValue": "1431364368",
+      "metadata": {
+        "description": "Immutable GitHub repository ID in the repository OIDC subject."
+      }
     },
     "tags": {
       "type": "object",
@@ -66,7 +80,7 @@
       "name": "[format('{0}/{1}', parameters('githubDeploymentIdentityName'), 'github-main')]",
       "properties": {
         "issuer": "https://token.actions.githubusercontent.com",
-        "subject": "[format('repo:{0}:ref:refs/heads/main', parameters('githubRepository'))]",
+        "subject": "[format('repo:{0}@{1}/{2}@{3}:ref:refs/heads/main', split(parameters('githubRepository'), '/')[0], parameters('githubRepositoryOwnerId'), split(parameters('githubRepository'), '/')[1], parameters('githubRepositoryId'))]",
         "audiences": [
           "api://AzureADTokenExchange"
         ]
