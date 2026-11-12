@@ -148,7 +148,13 @@ export interface SavedSubmissionFile {
   provenance?: ProcessingProvenance;
 }
 
-export interface SubmissionDraftSummary {
+export interface SubmissionOrigin {
+  source?: "upload" | "email";
+  sender?: { address: string; displayName: string; company: string };
+  receivedAt?: string;
+  intakeTimeline?: { id: string; source: "email"; evidenceRef: string; message: string; occurredAt: string }[];
+}
+export interface SubmissionDraftSummary extends SubmissionOrigin {
   submissionId: string;
   status: "draft";
   treatyDetails: Partial<TreatyDetails>;

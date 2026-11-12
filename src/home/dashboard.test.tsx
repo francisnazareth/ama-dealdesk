@@ -155,6 +155,15 @@ describe("Agravis work-first Home", () => {
     await act(async () => viewAll.click());
     expect(container.querySelectorAll("tbody tr")).toHaveLength(13);
   });
+  it("renders email provenance and received time on newly arriving rows without remounting", async () => {
+    await render([]);
+    await render([row({ id: "email", source: "email", receivedAt: "2026-11-10T08:30:00Z",
+      sender: { address: "andre@example.invalid", displayName: "Andre Lawson", company: "Wharfside Re Brokers" } }), row({ id: "upload" })]);
+    expect(container.querySelector('[data-submission-id="email"] .home-source-badge')?.textContent)
+      .toBe("Email · Andre Lawson, Wharfside Re Brokers");
+    expect(container.querySelector('[data-submission-id="email"] time')?.getAttribute("dateTime")).toBe("2026-11-10T08:30:00Z");
+    expect(container.querySelector('[data-submission-id="upload"] .home-source-badge')?.textContent).toBe("Upload");
+  });
   it("provides four loading cards and six skeleton rows without showing invented values", async () => {
     await render([], { loading: true });
     expect(container.querySelectorAll(".stat-value-skeleton")).toHaveLength(4);

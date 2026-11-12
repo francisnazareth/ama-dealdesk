@@ -14,6 +14,7 @@ import type {
 } from "./types";
 
 export interface SubmissionService {
+  connectInbox?(onChange: () => void): () => void;
   getInputVisualisationSource?(submissionId: string, fileId: string): Promise<VisualiserSource>;
   createSubmission(): Promise<{
     submissionId: string;
@@ -543,14 +544,29 @@ export function createRealSubmissionService(): SubmissionService {
         status: "intake" | "intake_exception";
       }>;
     },
+    connectInbox(onChange) {
+      return connectSocket("/api/submissions/events", event => {
+        if (event && typeof event === "object" && "type" in event &&
+          ["submission.received", "submission.updated", "submission.connected"].includes(String(event.type))) onChange();
+      });
+    },
     connectEvents(submissionId, onEvent) {
+      return connectSocket(`/api/submissions/${encodeURIComponent(submissionId)}/events`, value => {
+        const event = value as SubmissionActivityEvent | null;
+        if (event?.submissionId === submissionId && ["submission.activity", "submission.connected"].includes(event.type)) onEvent(event);
+      });
+    },
+  };
+}
+
+function connectSocket(path: string, onEvent: (event: unknown) => void) {
       let stopped = false;
       let retryTimer: number | undefined;
       let socket: WebSocket | undefined;
       const connect = () => {
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
         socket = new WebSocket(
-          `${protocol}//${window.location.host}/api/submissions/${encodeURIComponent(submissionId)}/events`,
+          `${protocol}//${window.location.host}${path}`,
         );
         socket.addEventListener("open", () => {
           socket?.send(
@@ -561,18 +577,14 @@ export function createRealSubmissionService(): SubmissionService {
           );
         });
         socket.addEventListener("message", (message) => {
+          let event: unknown;
           try {
-            const event = JSON.parse(String(message.data)) as SubmissionActivityEvent;
-            if (
-              event.submissionId === submissionId &&
-              (event.type === "submission.activity" ||
-                event.type === "submission.connected")
-            ) {
-              onEvent(event);
-            }
+            event = JSON.parse(String(message.data));
           } catch {
-            // Ignore malformed frames from outside the submission protocol.
+            console.warn("Atlas received a malformed submission event.");
+            return;
           }
+          onEvent(event);
         });
         socket.addEventListener("close", () => {
           if (!stopped) retryTimer = window.setTimeout(connect, 1500);
@@ -584,8 +596,6 @@ export function createRealSubmissionService(): SubmissionService {
         window.clearTimeout(retryTimer);
         socket?.close();
       };
-    },
-  };
 }
 
 export const submissionService = createRealSubmissionService();

@@ -93,6 +93,8 @@ export interface AuditEvent {
   fileHash?: string;
   agentName?: string;
   agentVersion?: string;
+  source?: "email";
+  evidenceRef?: string;
 }
 
 export interface GovernanceCheck {

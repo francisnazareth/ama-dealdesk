@@ -1,0 +1,18 @@
+{
+  "source": "email",
+  "internetMessageId": "<demo-001@caldova>",
+  "from": "AndreL@Caldova27253403.OnMicrosoft.com",
+  "to": "atlas-intake@alpenkreuz.ch",
+  "cc": "",
+  "subject": "Weserstein Versicherung AG - Property Cat XoL 1.1.2027 - Lead quote request - UMR B9999MRB2701401",
+  "receivedAt": "2026-11-12T17:50:00Z",
+  "umr": "B9999MRB2701401",
+  "body": "<html><body>Test-only dummy documents, not real Office files.</body></html>",
+  "files": [
+    { "name": "Broker Slip.docx", "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "size": 4, "contentBytes": "c2xpcA==" },
+    { "name": "Exposure Schedule.xlsx", "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": 8, "contentBytes": "ZXhwb3N1cmU=" },
+    { "name": "Cat Loss Triangles.xlsx", "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": 4, "contentBytes": "bG9zcw==" },
+    { "name": "Cat Model Outputs.xlsx", "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": 5, "contentBytes": "bW9kZWw=" },
+    { "name": "NMA-007 Risk Survey Report - Feed Mill Emmerich.docx", "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "size": 6, "contentBytes": "c3VydmV5" }
+  ]
+}

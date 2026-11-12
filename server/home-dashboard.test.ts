@@ -17,6 +17,13 @@ const input = { draft, files, intake: { treatyDetailsConfirmed: true, overallCon
   pricing: { ...pricing, status: "PRICED" }, terms: null, governance: { status: "GREEN" } };
 
 describe("persisted Home summary", () => {
+  it("preserves email origin and receipt evidence while defaulting older drafts to Upload", () => {
+    const origin = { source: "email", receivedAt: "2026-11-12T17:50:00Z",
+      sender: { address: "andre@example.invalid", displayName: "Andre Lawson", company: "Wharfside Re Brokers" },
+      intakeTimeline: [{ id: "receipt", source: "email", message: "Submission received", evidenceRef: "<email-1>", occurredAt: "2026-11-12T17:50:00Z" }] };
+    expect(homeSubmission({ ...input, draft: { ...draft, ...origin } })).toMatchObject(origin);
+    expect(homeSubmission(input)).toMatchObject({ source: "upload", receivedAt: draft.createdAt, intakeTimeline: [] });
+  });
   it("uses the actual priced programme and unresolved layer decisions, not seed display constants", () => {
     const result = homeSubmission(input);
     expect(result).toMatchObject({

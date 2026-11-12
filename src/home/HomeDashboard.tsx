@@ -143,7 +143,9 @@ export function HomeDashboard({
               <tbody>{shown.map(row => (
                 <tr key={row.id} data-submission-id={row.id}>
                   <td data-label="Treaty"><a className="treaty-link" href={actionPath(row)} onClick={event => open(event, row)} title={row.treatyName}>
-                    <strong>{row.treatyName}</strong></a><span className="home-broker">{row.broker}</span></td>
+                    <strong>{row.treatyName}</strong></a><span className="home-broker">{row.broker}</span>
+                    <span className="home-source-badge">{row.source === "email" ? `Email · ${row.sender?.displayName ?? "Unknown sender"}, ${row.sender?.company ?? "Unknown broker"}` : "Upload"}</span>
+                    {row.receivedAt && <time className="home-received" dateTime={row.receivedAt}>Received {updatedLabel(row.receivedAt)}</time>}</td>
                   <td data-label="Risk"><strong>{row.classOfBusiness}</strong></td>
                   <td data-label="Gross premium">{row.grossPremium === null || !row.currency ? "—" : `${row.currency} ${(row.grossPremium / 1e6).toFixed(1)}m`}</td>
                   <td data-label="Confidence">{row.confidence === null ? "—" : <span className={`pill home-confidence ${row.confidence >= 0.9 ? "high" : "low"}`}>{row.confidence.toFixed(2)}</span>}</td>

@@ -102,7 +102,7 @@ jobs:
       - name: Create deployment package
         run: |
           mkdir deploy
-          cp -r contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
+          cp -r appsettings contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
           cp -r exposure-reconstruction-data-seed deploy/
           mkdir -p deploy/scripts deploy/sample-documents/agravis
           cp scripts/import-treaty-reference-data.mjs deploy/scripts/

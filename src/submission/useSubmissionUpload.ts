@@ -236,6 +236,7 @@ export function useSubmissionUpload({
             localId: matchingFile.localId,
             changes: {
               activity: event.message,
+              ...(event.documentType ? { documentType: event.documentType } : {}),
               provenance: {
                 ...matchingFile.provenance,
                 agentName: event.agentName,

@@ -1,10 +1,11 @@
 import type { DemoUser } from "../domain";
+import type { SubmissionOrigin } from "../submission/types";
 
 export type DashboardStatus = "Draft" | "InReview" | "Exceptions" | "Ready" | "Bound";
 export type DashboardFilter = "all" | "review" | "exceptions" | "renewals" | "governance";
 export type DashboardStep = "intake" | "reconstruction" | "pricing" | "terms" | "contract" | "bind";
 
-export interface DashboardSubmission {
+export interface DashboardSubmission extends SubmissionOrigin {
   id: string;
   treatyKey: string;
   treatyName: string;

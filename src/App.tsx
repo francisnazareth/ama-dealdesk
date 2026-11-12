@@ -619,7 +619,9 @@ function InboxView({
   );
 }
 
-function AuditView({ treaty, events }: { treaty: TreatySubmission; events: AuditEvent[] }) {
+function AuditView({ treaty, events, intakeTimeline = [] }: {
+  treaty: TreatySubmission; events: AuditEvent[]; intakeTimeline?: DashboardSubmission["intakeTimeline"];
+}) {
   const { t } = useI18n();
   const [reconstructionEvents, setReconstructionEvents] = useState<AuditEvent[]>([]);
   useEffect(() => {
@@ -656,6 +658,11 @@ function AuditView({ treaty, events }: { treaty: TreatySubmission; events: Audit
     };
   }, [treaty.id]);
   const timelineEvents = [
+    ...intakeTimeline.map((event): AuditEvent => ({
+      id: event.id, treatyId: treaty.id, actor: "Atlas email intake", actorType: "System",
+      action: event.message, detail: `Source: email · Evidence: ${event.evidenceRef}`,
+      timestamp: new Date(event.occurredAt).toLocaleString("en-GB"), source: "email", evidenceRef: event.evidenceRef,
+    })),
     ...reconstructionEvents,
     ...events.filter((event) => event.treatyId === treaty.id),
   ];
@@ -959,11 +966,11 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, [isSubmissionEditor, path, view]);
 
-  const loadDrafts = useCallback(async () => {
+  const loadDrafts = useCallback(async (background = false) => {
     if (!currentUser) return;
     const requestId = ++homeRequestId.current;
     setDraftError("");
-    setHomeLoading(true);
+    if (!background) setHomeLoading(true);
     try {
       const data = await loadHomeData();
       if (requestId !== homeRequestId.current) return;
@@ -990,6 +997,11 @@ export default function App() {
   useEffect(() => {
     void loadDrafts();
   }, [loadDrafts]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    return submissionService.connectInbox?.(() => { void loadDrafts(true); });
+  }, [currentUser, loadDrafts]);
 
   useEffect(() => {
     const visible = view === "queue" && !isSubmissionEditor;
@@ -1502,7 +1514,7 @@ export default function App() {
                   submissions={submissionRows}
                 />
               )}
-              {view === "audit" && <AuditView treaty={selectedTreaty} events={auditLog} />}
+              {view === "audit" && <AuditView treaty={selectedTreaty} events={auditLog} intakeTimeline={homeRows.find(row => row.id === selectedTreaty.id)?.intakeTimeline} />}
               {view === "governance" && (
                 <ModelRiskView treaty={selectedTreaty} user={currentUser} />
               )}

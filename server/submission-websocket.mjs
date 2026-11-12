@@ -12,7 +12,8 @@ export function attachSubmissionWebSocketServer(server) {
       new URL(request.url ?? "/", "http://localhost").pathname,
     );
     const match = /^\/api\/submissions\/([^/]+)\/events$/.exec(pathname);
-    if (!match) return;
+    const inbox = pathname === "/api/submissions/events";
+    if (!match && !inbox) return;
     webSocketServer.handleUpgrade(request, socket, head, (webSocket) => {
       const authenticationTimeout = setTimeout(
         () => webSocket.close(4401, "Authentication required"),
@@ -31,13 +32,14 @@ export function attachSubmissionWebSocketServer(server) {
             webSocket.close(4401, "Invalid Atlas session");
             return;
           }
-          const unsubscribe = subscribeToSubmissionEvents(match[1], webSocket);
+          const submissionId = inbox ? `inbox-${actor.userId}` : match[1];
+          const unsubscribe = subscribeToSubmissionEvents(submissionId, webSocket);
           webSocket.on("close", unsubscribe);
           webSocket.send(
             JSON.stringify({
               id: randomUUID(),
               type: "submission.connected",
-              submissionId: match[1],
+              submissionId,
               timestamp: new Date().toISOString(),
             }),
           );

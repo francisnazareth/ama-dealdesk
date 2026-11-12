@@ -39,6 +39,8 @@ export function homeSubmission({ draft, files, intake, exposure, pricing, terms,
   const confidence = amount(intake?.overallConfidence);
   return {
     id: draft.submissionId,
+    source: draft.source ?? "upload", sender: draft.sender,
+    receivedAt: draft.receivedAt ?? draft.createdAt, intakeTimeline: draft.intakeTimeline ?? [],
     treatyKey: details.umr ? `${details.umr}:${details.inceptionDate ?? ""}` : exposure?.treatyId ?? draft.submissionId,
     treatyName, broker: details.broker || "Broker pending",
     classOfBusiness: details.lineOfBusiness || "Not classified",

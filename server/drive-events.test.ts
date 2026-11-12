@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleDriveApi } from "./drive-events.mjs";
+import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
 
 describe("demo mailbox feed", () => {
   let server: Server;
@@ -72,5 +72,17 @@ describe("demo mailbox feed", () => {
     expect(replayText).toContain("Missed renewal");
     expect(replayText).not.toContain('"subject":"A live renewal"');
     await replayReader.cancel();
+  });
+  it("pushes accepted intake receipts through the existing driving-display stream", async () => {
+    const response = await fetch(`${origin}/api/demo/drive-events`, { headers: { "x-atlas-demo-session": "valid-session" } });
+    const reader = response.body!.getReader();
+    await reader.read();
+    publishDriveMail({ submissionId: "SUB-EMAIL", sender: { displayName: "Andre Lawson", company: "Wharfside Re Brokers" },
+      subject: "Email intake renewal", attachmentCount: 5 });
+    const text = new TextDecoder().decode((await reader.read()).value);
+    expect(text).toContain('"submissionId":"SUB-EMAIL"');
+    expect(text).toContain('"sender":"Wharfside Re Brokers"');
+    expect(text).toContain('"subject":"Email intake renewal"');
+    await reader.cancel();
   });
 });

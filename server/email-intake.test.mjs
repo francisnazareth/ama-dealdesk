@@ -1,0 +1,230 @@
+// @vitest-environment node
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { zipSync, strToU8 } from "fflate";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEmailIntake } from "./email-intake.mjs";
+import { createSubmissionId, extractZipToTemp, safeFileName, mergeEmailExtraction } from "./submission-api.mjs";
+
+const fixture = JSON.parse(await readFile(new URL("./fixtures/email-submission.json", import.meta.url), "utf8"));
+const key = "test-only-intake-key";
+const storageError = statusCode => Object.assign(new Error("Storage operation failed"), { statusCode });
+it("hydrates extracted email details without overwriting provided UMR, manual values or edited provenance", () => {
+  const edited = { state: "edited", originalValue: "Old cedent" };
+  const draft = { treatyDetails: { umr: fixture.umr, broker: "Wharfside Re Brokers", cedent: "" }, fieldExtractions: { cedent: edited } };
+  const merged = mergeEmailExtraction(draft, [{
+    extracted: { umr: "WRONG", broker: "Different broker", cedent: "AI cedent", inceptionDate: "2027-01-01" },
+    fieldExtractions: { cedent: { state: "ai" }, inceptionDate: { state: "ai" } },
+  }]);
+  expect(merged).toMatchObject({ treatyDetails: { umr: fixture.umr, broker: "Wharfside Re Brokers", cedent: "", inceptionDate: "2027-01-01" },
+    fieldExtractions: { cedent: edited, inceptionDate: { state: "ai" } } });
+  expect(draft.treatyDetails).not.toHaveProperty("inceptionDate");
+});
+function backend() {
+  const data = new Map(), leases = new Map();
+  let failOn = "";
+  const submissions = {
+    getBlockBlobClient(name) {
+      return {
+        url: `https://private.invalid/submissions/${name}`,
+        async uploadData(content, options = {}) {
+          options.abortSignal?.throwIfAborted();
+          if (failOn && name.includes(failOn)) throw storageError(503);
+          if (options.conditions?.ifNoneMatch === "*" && data.has(name)) throw storageError(412);
+          if (leases.has(name) && options.conditions?.leaseId !== leases.get(name)) throw storageError(412);
+          data.set(name, Buffer.from(content));
+        },
+        getBlobLeaseClient() {
+          const leaseId = randomUUID();
+          return {
+            leaseId,
+            async acquireLease() {
+              if (leases.has(name)) throw storageError(409);
+              leases.set(name, leaseId);
+            },
+            async renewLease() { if (leases.get(name) !== leaseId) throw storageError(412); },
+            async releaseLease() {
+              if (leases.get(name) !== leaseId) throw storageError(412);
+              leases.delete(name);
+            },
+          };
+        },
+      };
+    },
+    async deleteBlob(name) { if (!data.delete(name)) throw storageError(404); },
+    async *listBlobsFlat({ prefix }) { for (const name of data.keys()) if (name.startsWith(prefix)) yield { name }; },
+  };
+  const uploadJson = (container, name, value, options) => container.getBlockBlobClient(name).uploadData(Buffer.from(JSON.stringify(value)), options);
+  const downloadJson = async (_container, name) => {
+    if (!data.has(name)) throw storageError(404);
+    return JSON.parse(data.get(name).toString());
+  };
+  const deps = {
+    getBackend: () => ({ submissions }), uploadJson, downloadJson, extractZip: extractZipToTemp, safeFileName, createSubmissionId,
+    saveFileMetadata: (container, value, options) => uploadJson(container, `${value.submissionId}/files/${value.fileId}.json`, value, options),
+    emit: vi.fn(), log: vi.fn(),
+    startIntake: vi.fn(async bundle => ({ files: bundle.files.map(file => ({ fileId: file.fileId, documentType: file.role })) })),
+  };
+  return { deps, data, failAt: name => { failOn = name; }, read: name => downloadJson(submissions, name) };
+}
+
+describe("Logic App email intake HTTP and durable work", () => {
+  let storage, intake, server, baseURL;
+  const post = (body = fixture, suppliedKey = key) => fetch(`${baseURL}/api/intake/submissions`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...(suppliedKey ? { "x-atlas-intake-key": suppliedKey } : {}) },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const status = id => fetch(`${baseURL}/api/intake/submissions/${id}`, { headers: { "x-atlas-intake-key": key } }).then(response => response.json());
+  beforeEach(async () => {
+    vi.stubEnv("ATLAS_INTAKE_KEY", key);
+    storage = backend();
+    intake = createEmailIntake(storage.deps);
+    server = createServer((request, response) => {
+      void intake.handle(request, response, new URL(request.url, "http://localhost").pathname).then(handled => {
+        if (!handled) { response.writeHead(404); response.end(); }
+      });
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    baseURL = `http://127.0.0.1:${server.address().port}`;
+  });
+  afterEach(async () => {
+    intake.stop();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    vi.unstubAllEnvs();
+  });
+  it("accepts five documents within five seconds, saves private evidence and deduplicates without side effects", async () => {
+    const started = performance.now(), response = await post();
+    expect(response.status).toBe(202);
+    expect(performance.now() - started).toBeLessThan(5000);
+    const accepted = await response.json();
+    expect(accepted.files.map(file => file.role)).toEqual(["broker_slip", "exposure_schedule", "loss_triangles", "cat_model_outputs", "supporting"]);
+    const emailPath = [...storage.data.keys()].find(name => name.endsWith("/email.json"));
+    expect(emailPath).toMatch(/^submissions\/B9999MRB2701401\/\d{8}-\d{6}\/email\.json$/);
+    const email = await storage.read(emailPath);
+    expect(email).toEqual(Object.fromEntries(["from", "to", "cc", "subject", "receivedAt", "internetMessageId", "body"].map(name => [name, fixture[name]])));
+    const draft = await storage.read(`${accepted.submissionId}/draft.json`);
+    expect(draft.intakeTimeline[0]).toMatchObject({
+      message: "Submission received by email from Andre Lawson, Wharfside Re Brokers · UMR B9999MRB2701401 · 5 files",
+      source: "email", evidenceRef: fixture.internetMessageId,
+    });
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "accepted", timelineCount: 1 });
+    expect(storage.deps.startIntake).not.toHaveBeenCalled();
+    const count = storage.data.size;
+    const duplicate = await post();
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toEqual({ submissionId: accepted.submissionId, status: "duplicate" });
+    expect(storage.data.size).toBe(count);
+    expect(storage.deps.emit).toHaveBeenCalledTimes(1);
+    expect(storage.deps.emit.mock.calls[0][0]).toMatchObject({ submissionId: accepted.submissionId, source: "email", sender: { displayName: "Andre Lawson", company: "Wharfside Re Brokers" } });
+    expect(JSON.stringify(storage.deps.log.mock.calls)).not.toContain(key);
+    expect(JSON.stringify(storage.deps.log.mock.calls)).not.toContain("c2xpcA==");
+  });
+  it.each([undefined, "wrong-key"])("rejects missing/wrong keys on both endpoints", async supplied => {
+    expect((await post(fixture, supplied ?? "")).status).toBe(401);
+    expect((await fetch(`${baseURL}/api/intake/submissions/SUB-missing`, { headers: supplied ? { "x-atlas-intake-key": supplied } : {} })).status).toBe(401);
+    expect(storage.data.size).toBe(0);
+  });
+  it.each([
+    ["no files", { ...fixture, files: [] }],
+    ["invalid base64", { ...fixture, files: [{ ...fixture.files[0], contentBytes: "!!!!" }] }],
+    ["wrong declared size", { ...fixture, files: [{ ...fixture.files[0], size: 99 }] }],
+    ["unsupported extension", { ...fixture, files: [{ ...fixture.files[0], name: "script.exe" }] }],
+    ["missing UMR", { ...fixture, umr: undefined, subject: "No reference" }],
+    ["malformed JSON", "{"],
+  ])("returns a clear 400 for %s", async (_label, payload) => {
+    const response = await post(payload);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBeTruthy();
+    expect(storage.data.size).toBe(0);
+  });
+  it("returns 413 for a 31 MB body without writing to storage", async () => {
+    const response = await post({ ...fixture, body: "x".repeat(31 * 1024 * 1024) });
+    expect(response.status).toBe(413);
+    expect(storage.data.size).toBe(0);
+  });
+  it("expands an emailed ZIP, ignores signature images, accepts missing roles and falls back for unknown senders", async () => {
+    const archive = Buffer.from(zipSync({ "Broker Slip.pdf": strToU8("pdf"), "Risk Survey.docx": strToU8("survey"), "image001.png": strToU8("image") }));
+    await expect(extractZipToTemp(archive)).rejects.toThrow("not a supported document type");
+    const response = await post({ ...fixture, from: "unknown@example.invalid", umr: undefined, files: [
+      { name: "bundle.zip", contentType: "application/zip", size: archive.length, contentBytes: archive.toString("base64") },
+      { name: "image001.png", contentType: "image/png", isInline: true },
+    ] });
+    expect(response.status).toBe(202);
+    const accepted = await response.json();
+    expect(accepted.files.map(file => file.role)).toEqual(["broker_slip", "supporting"]);
+    const job = await storage.read(`.intake/jobs/${accepted.submissionId}.json`);
+    expect(job.bundle.sender).toMatchObject({ displayName: "unknown@example.invalid", company: "Unknown broker" });
+    await intake.runJob(`.intake/jobs/${accepted.submissionId}.json`);
+    expect(storage.deps.startIntake.mock.calls[0][0].files).toHaveLength(2);
+  });
+  it("preserves ZIP-only CSV/XLS compatibility without allowing them as direct email attachments", async () => {
+    const archive = Buffer.from(zipSync({ "Exposure Schedule.csv": strToU8("id,value\n1,42"), "Loss Triangles.xls": strToU8("test spreadsheet") }));
+    const response = await post({ ...fixture, files: [{ name: "bundle.zip", contentType: "application/zip", size: archive.length, contentBytes: archive.toString("base64") }] });
+    expect(response.status).toBe(202);
+    expect((await response.json()).files.map(file => file.role)).toEqual(["exposure_schedule", "loss_triangles"]);
+    expect((await post({ ...fixture, internetMessageId: "<direct-csv>", files: [{ ...fixture.files[0], name: "Exposure.csv" }] })).status).toBe(400);
+  });
+  it("reports storage failure with correlation ID, cleans only its staging paths and permits retry", async () => {
+    storage.data.set("unrelated/evidence.pdf", Buffer.from("keep"));
+    storage.failAt("/email.json");
+    const response = await post();
+    expect(response.status).toBe(500);
+    expect((await response.json()).correlationId).toBeTruthy();
+    expect([...storage.data.keys()]).toEqual(["unrelated/evidence.pdf"]);
+    expect(storage.deps.emit).not.toHaveBeenCalled();
+    storage.failAt("");
+    expect((await post()).status).toBe(202);
+  });
+  it.each(["accepted", "processing"])("recovers %s jobs after restart and records completed status through the shared pipeline", async initialStatus => {
+    const accepted = await (await post()).json();
+    intake.stop();
+    intake = createEmailIntake(storage.deps);
+    const jobPath = `.intake/jobs/${accepted.submissionId}.json`;
+    const job = await storage.read(jobPath);
+    storage.data.set(jobPath, Buffer.from(JSON.stringify({ ...job, status: initialStatus })));
+    await intake.runJob(jobPath);
+    await intake.runJob(jobPath);
+    expect(storage.deps.startIntake).toHaveBeenCalledTimes(1);
+    expect(storage.deps.startIntake.mock.calls[0][0]).toMatchObject({ source: "email", umr: fixture.umr, receivedAt: fixture.receivedAt });
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "completed", timelineCount: 2 });
+  });
+  it("does not process a job before its message claim is committed", async () => {
+    const accepted = await (await post()).json(), name = `.intake/jobs/${accepted.submissionId}.json`;
+    const job = await storage.read(name);
+    storage.data.set(job.messagePath, Buffer.from(JSON.stringify({ submissionId: accepted.submissionId, status: "saving" })));
+    await intake.runJob(name);
+    expect(storage.deps.startIntake).not.toHaveBeenCalled();
+  });
+  it("uses a blob lease to prevent two instances processing the same submission", async () => {
+    const accepted = await (await post()).json();
+    intake.stop();
+    let finish, entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    const result = new Promise(resolve => { finish = resolve; });
+    storage.deps.startIntake.mockImplementationOnce(bundle => {
+      entered(bundle);
+      return result;
+    });
+    const name = `.intake/jobs/${accepted.submissionId}.json`, first = intake.runJob(name);
+    const bundle = await started;
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "processing" });
+    await createEmailIntake(storage.deps).runJob(name);
+    expect(storage.deps.startIntake).toHaveBeenCalledTimes(1);
+    finish({ files: bundle.files.map(file => ({ fileId: file.fileId, documentType: file.role })) });
+    await first;
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "completed" });
+    expect(storage.deps.log.mock.calls.some(([, message]) => message.includes("lease release failed"))).toBe(false);
+  });
+  it("records background failure in status, timeline and file metadata", async () => {
+    storage.deps.startIntake.mockRejectedValueOnce(new Error("worker unavailable"));
+    const accepted = await (await post()).json();
+    await intake.runJob(`.intake/jobs/${accepted.submissionId}.json`);
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "failed", error: expect.any(String), correlationId: expect.any(String), timelineCount: 2 });
+    const draft = await storage.read(`${accepted.submissionId}/draft.json`);
+    expect(draft.intakeTimeline.at(-1).message).toContain("Email intake failed");
+    const job = await storage.read(`.intake/jobs/${accepted.submissionId}.json`);
+    expect((await storage.read(`${accepted.submissionId}/files/${job.bundle.files[0].fileId}.json`)).state).toBe("failed");
+  });
+});

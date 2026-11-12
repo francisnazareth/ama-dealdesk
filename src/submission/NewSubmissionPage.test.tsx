@@ -616,6 +616,7 @@ describe("NewSubmissionPage", () => {
         },
       };
     });
+
     const service: SubmissionService = {
       ...createTestSubmissionService(), patchSubmission, confirmTreatyDetails,
       async getDraft() {
@@ -645,6 +646,34 @@ describe("NewSubmissionPage", () => {
     await act(async () => { confirm!.click(); });
     await waitFor(() => { expect(confirmTreatyDetails).toHaveBeenCalledOnce(); });
     expect(patchSubmission).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+  });
+
+  it("hydrates an emailed supporting survey as an extra document, not a checklist error", async () => {
+    const service: SubmissionService = {
+      ...createTestSubmissionService(),
+      async getDraft(submissionId) {
+        return {
+          submissionId, status: "draft", source: "email", treatyDetails: { umr: "B9999MRB2701401" },
+          fileCount: 1, createdAt: "2026-11-12T17:50:00Z", updatedAt: "2026-11-12T17:50:00Z",
+          files: [{ fileId: "survey", fileName: "NMA-007 Risk Survey Report - Feed Mill Emmerich.docx",
+            size: 1024, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            sha256: "a".repeat(64), documentType: "supporting", state: "ready", facts: ["Supporting evidence"], issues: [] }],
+        };
+      },
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(<NewSubmissionPage currentUser={demoUsers[0]} submissionId="SUB-EMAIL"
+      onCancel={vi.fn()} onDirtyChange={vi.fn()} onSubmitted={vi.fn()} service={service} />));
+    await waitFor(() => expect(container.querySelector(".supporting-card")).not.toBeNull());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Expand supporting documents"]')!.click());
+    const supporting = container.querySelector(".supporting-card")!;
+    expect(supporting.textContent).toContain("NMA-007 Risk Survey Report - Feed Mill Emmerich.docx");
+    expect(supporting.querySelector(".state-ready")).not.toBeNull();
+    expect(supporting.querySelector(".state-failed, .supporting-missing-notice")).toBeNull();
     await act(async () => root.unmount());
   });
 

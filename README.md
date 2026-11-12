@@ -40,6 +40,87 @@ create-only reference importer and all three scenario seeds because the
 new environment verifies them on startup using its managed identity.
 Existing old-tenant resources and secrets are not deleted or changed.
 
+### Logic App email intake
+
+Email intake and ZIP upload use the same Service Bus intake pipeline, AI
+classification, document-gap checks and persisted results. ZIP upload endpoints
+and their limits are unchanged. No Outlook connection is needed to test HTTP intake.
+
+Configure these **server-only** App Service settings (or environment variables
+before `npm run dev`). Never put the key in frontend/Vite variables or source:
+
+| Setting | Purpose |
+| --- | --- |
+| `ATLAS_INTAKE_KEY` | Strong random shared secret sent as `x-atlas-intake-key`; missing/wrong keys return 401. |
+| `ATLAS_INTAKE_OWNER_ID` | Queue owner; defaults to `usr-underwriter` (Maya Chen). |
+| `ATLAS_INTAKE_OWNER_EMAIL` | Owner email; defaults to `maya.chen@alpenkreuz.ch`. |
+
+Sender names/companies are mapped case-insensitively in
+[`appsettings/intake-senders.json`](appsettings/intake-senders.json). Unknown
+addresses display as themselves, with company `Unknown broker`. The deployment
+package includes this non-secret configuration.
+
+**POST `/api/intake/submissions`** with JSON and `x-atlas-intake-key`:
+
+```json
+{
+  "source": "email",
+  "internetMessageId": "<unique-mailbox-message-id>",
+  "from": "AndreL@Caldova27253403.OnMicrosoft.com",
+  "to": "atlas-intake@alpenkreuz.ch",
+  "cc": "",
+  "subject": "Lead quote request - UMR B9999MRB2701401",
+  "receivedAt": "2026-11-12T17:50:00Z",
+  "umr": "B9999MRB2701401",
+  "body": "<html><body>Please review the attached renewal.</body></html>",
+  "files": [
+    { "name": "Broker Slip.pdf", "contentType": "application/pdf", "size": 4, "contentBytes": "dGVzdA==" }
+  ]
+}
+```
+
+The example has dummy bytes, not a parseable PDF. Use the actual five documents
+with the [PowerShell](scripts/send-test-submission.ps1) or
+[Bash](scripts/send-test-submission.sh) sender; see
+[`samples/email-submission/README.md`](samples/email-submission/README.md).
+The tiny [automated-test payload](server/fixtures/email-submission.json) also
+contains dummy bytes and tests the transport, not document extraction.
+
+- Maximum JSON request: **30 MB including base64 overhead** (413 above this).
+  Direct attachments: `.docx`, `.xlsx`, `.pdf`, `.zip`. ZIPs expand to at most
+  10 documents / 200 MB, with the existing traversal, encryption and bomb checks.
+  Existing ZIP-only `.xls`/`.csv` support is preserved inside archives.
+  Inline signature images are ignored. Invalid payloads return 400.
+- UMR is required; when omitted, it is extracted from `UMR <reference>` in the
+  subject. Content bytes must be canonical base64 and match the declared size.
+- Files and `email.json` go to the existing private submissions container under
+  `submissions/<umr>/<yyyyMMdd-HHmmss>/`. Timestamp folders are reserved to avoid
+  collisions. No HTML body is rendered in the browser.
+- Success: **202** `{submissionId,status:"accepted",files:[{name,role}]}` after
+  private storage succeeds, without waiting for AI. Initial filename roles are
+  provisional; the shared Intake agent remains authoritative. Other documents
+  appear as supporting files; missing required inputs are recorded as gaps.
+- Message-ID claims are atomic and persisted. A repeated accepted
+  `internetMessageId` returns **200** `{submissionId,status:"duplicate"}` without
+  saving/dispatching again. A simultaneous save returns 409 and can be retried.
+- Durable blob-backed jobs resume after process restart and use leases to avoid
+  concurrent workers. **GET `/api/intake/submissions/{submissionId}`**, with the
+  same key, returns `status`, `files`, `timelineCount` and `error`/`correlationId`
+  on failure. Statuses: `accepted`, `processing`, `completed`, `failed`.
+- Storage failures return 500 with a correlation ID. Background failures persist
+  failed status, file errors and a decision-timeline entry. Logs contain IDs,
+  file names/sizes and duration, never attachment bytes or the intake key.
+
+The assigned owner's queue refreshes over its authenticated WebSocket, showing
+`Email · Andre Lawson, Wharfside Re Brokers` and received time. Uploads show
+`Upload`. The first decision-timeline entry preserves the original message ID
+as evidence. Email receipts also publish to the existing demo `/drive` SSE feed;
+the **M** hotkey remains available. The map itself still works offline.
+
+`authorizeIntake` in `server/email-intake.mjs` is the single authentication seam
+for replacing the key with Entra token validation later (`aud=api://atlas-intake`
+and the Logic App managed-identity object ID). It does not change other routes.
+
 ### Driving display demo
 
 Set `DEMO_MODE=true` before starting Vite or building. Open `/drive` directly;
@@ -78,8 +159,9 @@ notice rather than blocking the demo. Chimes are generated locally with WebAudio
 
 #### Broker-mailbox connector
 
-No mailbox receiver exists in the workbench. Configure your trusted mailbox
-connector to POST each new broker submission to `/api/demo/drive-mail`. Set a
+For actual document intake, use `/api/intake/submissions` above; it automatically
+notifies the driving display. The separate notification-only connector remains
+available: POST to `/api/demo/drive-mail`. Set a
 server-only `DRIVE_MAILBOX_TOKEN` of at least 24 characters and send it as
 `Authorization: Bearer <token>` with `Content-Type: application/json`:
 

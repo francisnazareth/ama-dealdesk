@@ -6,3 +6,6 @@ export function handleDriveApi(
   pathname: string,
   validateSession: (serialized: string) => unknown,
 ): Promise<boolean>;
+export function publishDriveMail(event: {
+  submissionId: string; sender: { displayName: string; company: string }; subject: string; attachmentCount: number;
+}): string;

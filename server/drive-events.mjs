@@ -21,6 +21,16 @@ function authorizedMailbox(request) {
 function eventText(event) {
   return `id: ${event.id}\nevent: mail\ndata: ${JSON.stringify(event.mail)}\n\n`;
 }
+export function publishDriveMail({ submissionId, sender, subject, attachmentCount }) {
+  const event = {
+    id: randomUUID(),
+    mail: { submissionId, sender: sender.company, displayName: sender.displayName, company: sender.company, subject, attachmentCount },
+  };
+  recent.push(event);
+  if (recent.length > 100) recent.shift();
+  for (const subscriber of subscribers) if (!subscriber.write(eventText(event))) subscriber.end();
+  return event.id;
+}
 
 export async function handleDriveApi(request, response, pathname, validateSession) {
   if (pathname !== "/api/demo/drive-events" && pathname !== "/api/demo/drive-mail") return false;

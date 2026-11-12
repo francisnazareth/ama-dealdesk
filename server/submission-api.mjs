@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { handleDriveApi } from "./drive-events.mjs";
+import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
+import { createEmailIntake, roleForFile } from "./email-intake.mjs";
 import {
   mkdir,
   mkdtemp,
@@ -442,7 +443,7 @@ function contentTypeFor(fileName) {
   }[extensionOf(fileName)] ?? "application/octet-stream";
 }
 
-export function validateArchiveEntryName(value) {
+function archiveEntryPath(value) {
   const normalized = value.replaceAll("\\", "/").normalize("NFKC");
   if (
     normalized.startsWith("/") ||
@@ -454,6 +455,10 @@ export function validateArchiveEntryName(value) {
   if (extensionOf(normalized) === ".zip") {
     throw new ApiError(400, `Nested archive ${value} is not supported.`);
   }
+  return normalized;
+}
+export function validateArchiveEntryName(value) {
+  const normalized = archiveEntryPath(value);
   const fileName = safeFileName(normalized.split("/").filter(Boolean).join("-"));
   if (!SUPPORTED_EXTENSIONS.has(extensionOf(fileName))) {
     throw new ApiError(415, `Archive entry ${value} is not a supported document type.`);
@@ -483,7 +488,7 @@ function openZipEntry(zipFile, entry) {
   });
 }
 
-export async function extractZipToTemp(content) {
+export async function extractZipToTemp(content, { ignoreInlineImages = false } = {}) {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "atlas-submission-"));
   const archivePath = join(temporaryDirectory, "bundle.zip");
   const expandedRoot = resolve(temporaryDirectory, "expanded");
@@ -520,6 +525,11 @@ export async function extractZipToTemp(content) {
           const unixMode = (entry.externalFileAttributes >>> 16) & 0o170000;
           if (unixMode === 0o120000) {
             throw new ApiError(400, `Symbolic link ${entry.fileName} is not supported.`);
+          }
+          if (ignoreInlineImages && /\.(png|jpe?g|gif|webp|svg|ico)$/i.test(entry.fileName)) {
+            archiveEntryPath(entry.fileName);
+            zipFile.readEntry();
+            return;
           }
           if (extractedPaths.length >= MAX_ARCHIVE_FILES) {
             throw new ApiError(400, `The archive contains more than ${MAX_ARCHIVE_FILES} files.`);
@@ -588,6 +598,7 @@ async function uploadJson(container, name, value, options = {}) {
   await container.getBlockBlobClient(name).upload(body, Buffer.byteLength(body), {
     blobHTTPHeaders: { blobContentType: "application/json; charset=utf-8" },
     conditions: options.conditions,
+    abortSignal: options.abortSignal,
   });
 }
 
@@ -597,8 +608,8 @@ async function streamToText(stream) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function downloadJson(container, name) {
-  const download = await container.getBlobClient(name).download();
+async function downloadJson(container, name, options = {}) {
+  const download = await container.getBlobClient(name).download(0, undefined, options);
   return JSON.parse(await streamToText(download.readableStreamBody));
 }
 
@@ -682,12 +693,13 @@ async function getFileMetadata(submissions, submissionId, fileId) {
   }
 }
 
-async function saveFileMetadata(submissions, metadata) {
+async function saveFileMetadata(submissions, metadata, options = {}) {
   metadata.updatedAt = new Date().toISOString();
   await uploadJson(
     submissions,
     fileMetadataBlobName(metadata.submissionId, metadata.fileId),
     metadata,
+    options,
   );
 }
 
@@ -1140,6 +1152,8 @@ async function handleListDrafts(request, response) {
     if (!draft.savedAt && files.length === 0 && !hasDetails) continue;
     drafts.push({
       submissionId: draft.submissionId,
+      source: draft.source ?? "upload", sender: draft.sender,
+      receivedAt: draft.receivedAt ?? draft.createdAt, intakeTimeline: draft.intakeTimeline ?? [],
       status: "draft",
       treatyDetails: normalizeTreatyDetails(draft.treatyDetails),
       fileCount: files.length,
@@ -1203,6 +1217,8 @@ async function handleHomeDashboard(request, response) {
       }));
       if (draft.status === "draft") summaries.push({
         submissionId: draft.submissionId, status: "draft",
+        source: draft.source ?? "upload", sender: draft.sender,
+        receivedAt: draft.receivedAt ?? draft.createdAt, intakeTimeline: draft.intakeTimeline ?? [],
         treatyDetails: normalizeTreatyDetails(draft.treatyDetails), fileCount: files.length,
         createdAt: draft.createdAt, updatedAt: draft.updatedAt,
       });
@@ -1238,6 +1254,8 @@ async function handleGetDraft(request, response, submissionId) {
   sendJson(response, 200, {
     submissionId,
     status: "draft",
+    source: draft.source ?? "upload", sender: draft.sender,
+    receivedAt: draft.receivedAt ?? draft.createdAt, intakeTimeline: draft.intakeTimeline ?? [],
     treatyDetails: normalizeTreatyDetails(draft.treatyDetails),
     fileCount: files.length,
     createdAt: draft.createdAt,
@@ -1588,7 +1606,7 @@ async function handleClassifyBundle(
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   validateId(archiveFileId, "Archive file ID");
-  const { submissions, results: resultArtifacts } = getBackend();
+  const { submissions } = getBackend();
   const archiveMetadata = await getFileMetadata(
     submissions,
     submissionId,
@@ -1611,6 +1629,32 @@ async function handleClassifyBundle(
       getFileMetadata(submissions, submissionId, file.fileId),
     ),
   );
+  for (const file of files) assertFileAccess(file, actor);
+  const result = await startIntake({
+    submissionId, source: "upload", receivedAt: archiveMetadata.createdAt,
+    files: files.map(file => ({ name: file.fileName, contentType: file.contentType, size: file.size,
+      blobPath: file.blobName, role: file.documentType ?? roleForFile(file.fileName), fileId: file.fileId })),
+  }, { actor, archiveFileId });
+  sendJson(response, 200, result);
+}
+
+export function mergeEmailExtraction(draft, files) {
+  const treatyDetails = { ...draft.treatyDetails }, fieldExtractions = { ...draft.fieldExtractions };
+  for (const file of files) {
+    for (const [field, extraction] of Object.entries(file.fieldExtractions ?? {})) {
+      if (draft.fieldExtractions?.[field]?.state !== "edited") fieldExtractions[field] = extraction;
+    }
+    for (const [field, value] of Object.entries(file.extracted ?? {})) {
+      if (!treatyDetails[field] && draft.fieldExtractions?.[field]?.state !== "edited" && value !== null) treatyDetails[field] = value;
+    }
+  }
+  return { treatyDetails, fieldExtractions };
+}
+export async function startIntake(bundle, { actor, archiveFileId }) {
+  const { submissionId } = bundle;
+  const { submissions, results: resultArtifacts } = getBackend();
+  const archiveMetadata = await getFileMetadata(submissions, submissionId, archiveFileId);
+  const files = await Promise.all(bundle.files.map(file => getFileMetadata(submissions, submissionId, file.fileId)));
   for (const file of files) {
     assertFileAccess(file, actor);
     file.state = "processing";
@@ -1630,7 +1674,7 @@ async function handleClassifyBundle(
 
   let analysis = await readAnalysis(submissionId, archiveFileId);
   if (!analysis) {
-    if (archiveMetadata.state !== "processing") {
+    if (archiveMetadata.state !== "processing" || bundle.source === "email") {
       archiveMetadata.state = "processing";
       await saveFileMetadata(submissions, archiveMetadata);
       await sendIntakeRequest(archiveMetadata, archiveFileId);
@@ -1655,11 +1699,13 @@ async function handleClassifyBundle(
     }
     const status = statusFromAnalysis(analysis, file.fileName);
     file.documentType = normalizeDocumentType(document.document_type);
+    if (bundle.source === "email" && file.documentType === "unassigned") file.documentType = roleForFile(file.fileName);
     file.confidence = Number(document.confidence ?? analysis.confidence ?? 0);
     file.state = status.state;
     file.facts = status.facts;
     file.issues = status.issues;
     file.fieldExtractions = status.fieldExtractions;
+    if (bundle.source === "email") file.extracted = status.extracted;
     file.provenance = {
       agentName: analysis.agent_name ?? "Atlas Submission Intake Agent",
       agentVersion: analysis.agent_version ?? "intake-2.0",
@@ -1705,7 +1751,9 @@ async function handleClassifyBundle(
   await assertGovernanceCanProceed(submissionId);
   draft.missingDocuments = analysis.missing_documents ?? [];
   draft.crossDocumentChecks = analysis.cross_document_checks ?? [];
-  draft.fieldExtractions = files.reduce(
+  if (bundle.source === "email") {
+    Object.assign(draft, mergeEmailExtraction(draft, files));
+  } else draft.fieldExtractions = files.reduce(
     (values, file) => ({ ...values, ...file.fieldExtractions }),
     draft.fieldExtractions ?? {},
   );
@@ -1744,11 +1792,11 @@ async function handleClassifyBundle(
     agentVersion: analysis.agent_version,
     modelDeployment: analysis.model_deployment,
   });
-  sendJson(response, 200, {
+  return {
     files: results,
     missingDocuments: draft.missingDocuments,
     intakeResult,
-  });
+  };
 }
 
 async function handleStatus(request, response, submissionId, fileId) {
@@ -3667,6 +3715,22 @@ class IntakeConflict extends ApiError {
   }
 }
 
+export function publishIntakeEvent(bundle, actor, type) {
+  const event = { type, submissionId: bundle.submissionId, sender: bundle.sender.displayName,
+    company: bundle.sender.company, subject: bundle.subject };
+  publishSubmissionEvent(`inbox-${actor.userId}`, event);
+  if (type === "submission.received") publishDriveMail({ submissionId: bundle.submissionId, sender: bundle.sender,
+    subject: bundle.subject, attachmentCount: bundle.files.length });
+}
+const emailIntake = createEmailIntake({
+  getBackend, startIntake, extractZip: extractZipToTemp, safeFileName, createSubmissionId,
+  uploadJson, downloadJson, saveFileMetadata, emit: publishIntakeEvent,
+});
+export function startEmailIntakeWorker() {
+  emailIntake.start();
+  return () => emailIntake.stop();
+}
+
 export async function handleSubmissionApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health/data") {
     try {
@@ -3685,6 +3749,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await emailIntake.handle(request, response, pathname)) return true;
     if (await handleDriveApi(request, response, pathname, validateSerializedSession)) return true;
     if (request.method === "GET" && pathname === "/api/health") {
       sendJson(response, 200, {

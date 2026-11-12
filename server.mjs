@@ -2,7 +2,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { handleSubmissionApi } from "./server/submission-api.mjs";
+import { handleSubmissionApi, startEmailIntakeWorker } from "./server/submission-api.mjs";
 import { attachSubmissionWebSocketServer } from "./server/submission-websocket.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
@@ -47,6 +47,8 @@ const server = createServer(async (request, response) => {
 });
 
 attachSubmissionWebSocketServer(server);
+const stopEmailWorker = startEmailIntakeWorker();
+server.once("close", stopEmailWorker);
 
 server.listen(port, () => {
   console.log(`Atlas Deal Desk listening on port ${port}`);
