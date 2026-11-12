@@ -2,6 +2,39 @@
 
 > **Status:** Validated
 
+## New-tenant deployment — 2026-11-12
+
+This deployment supersedes the historical target below. The user confirmed
+subscription `ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, tenant
+`33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, existing empty `rg-ama-2027`
+(metadata location East US), resource region Sweden Central, and the full
+application stack with new unique names. No old resources or data are deleted.
+
+Recipe: direct resource-group Bicep, incremental mode. Bootstrap ACR,
+GitHub main-branch federated identity and scoped ACR pull identities using
+`infra/fresh-environment-bootstrap.bicepparam`; remotely build both images;
+then deploy `infra/main.new-tenant.bicepparam`. Local Docker is unavailable.
+The deployment uses managed identities and private data/AI endpoints.
+The old GitHub workflow/credentials must not be assumed to target the new tenant.
+
+New regional model availability verified: `gpt-6.1-sol` version `2026-09-29`,
+GlobalStandard; quota 0/1000 used, requested capacity 125. Linux P0v4 is
+available in Sweden Central. ACR and storage names are available.
+Microsoft.ServiceBus registration is required. Existing policy assignments
+are the three Defender-managed policies; no allowed-location policy appeared.
+
+- [x] All infrastructure validation checks pass
+  - [x] Core validation: CLI, authentication, Bicep build, ARM validation, what-if
+  - [x] Azure Policy validation
+  - [x] Production build and contract generation check
+  - [x] Static scoped-role verification
+- [ ] Bootstrap deployed and ACR pull role propagation verified
+- [ ] Main infrastructure deployed
+- [ ] Application and worker deployments verified
+- [ ] Required reference and governance configuration initialized and verified
+
+Historical validation proof below applies to the old subscription only.
+
 Generated: 2026-10-23
 
 ---
@@ -166,6 +199,52 @@ The template declares the existing resources using their current names. Therefor
 ---
 
 ## 7. Validation Proof
+
+### New tenant infrastructure preflight — 2026-11-12
+
+- Shared `validate-deployment.ps1` passed CLI/authentication, compilation, ARM
+  validation and what-if for both `fresh-environment-bootstrap.bicepparam`
+  and `main.new-tenant.bicepparam`, explicitly targeting subscription
+  `ce7a58d1-520e-4caa-9d50-a91a2b6d9066` and `rg-ama-2027`.
+- Bootstrap preview: 8 creates, 0 modifies, 0 deletes. Main preview:
+  73 creates, 0 modifies, 0 deletes.
+- `DEMO_MODE=true npm run build` and `npm run contracts:check` passed.
+- Active tenant verified against the requested tenant. Target resource group
+  is empty. Model version/SKU/capacity and Linux P0v4 region availability
+  checked live. Three inherited Defender policy assignments were listed;
+  ARM preflight returned no policy denial.
+- Static identity review: bootstrap grants ACR pull only to the two pull
+  identities; main grants resource-scoped push to GitHub and scoped worker
+  deployment roles. Application data access uses Blob, Service Bus, Foundry
+  and Cosmos data-plane roles rather than generic management roles.
+- The user explicitly approved paid provisioning and scoped identity roles
+  after reviewing the resource preview, SKUs and model capacity.
+- Worker images must be remotely built after the ACR bootstrap and before
+  main deployment. No old-tenant image references may be used.
+
+### New-tenant deployment and CI/CD handoff — 2026-11-12
+
+- Bootstrap and main deployment `atlas-main-20261112` succeeded. Both
+  workers have ready revisions using images built in `acratlasce7a58d1`.
+- App Service is running at `https://atlas-workbench-ce7a58d1.azurewebsites.net`;
+  `/api/health/data` returned ready with Cosmos and schema validation enabled.
+  Startup imports and verifies all 63 canonical reference inputs through the
+  app's own managed identity and private network; existing records are immutable.
+- GitHub Actions now uses repository variables `AZURE_CLIENT_ID`,
+  `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` for new-tenant OIDC.
+  The variables were configured with the deployed federated identity.
+- Verified live grants: AcrPush on the new registry, Container Apps Contributor
+  on each new worker, and Website Contributor on the new web app.
+  The web-app grant was applied with a focused Bicep deployment and is also
+  declared in the main template for reproducibility.
+- Pipeline validation: YAML parses; old tenant resource/secret references are
+  absent; target guard checks tenant/subscription before writes; artifact
+  includes reference initializer and all scenario seeds; smoke checks cover
+  contracts, application/data health and `/drive`.
+- ARM serializes a boolean through `string()` as `True`; replaced that with
+  explicit lowercase strings for the runtime's strict demo-mode gate.
+- Workflow changes are local until committed and pushed to `main`. An actual
+  GitHub OIDC deployment run has not yet verified the modified workflow.
 
 ### AGRAVIS Four-File Intake and Evidence — 2026-11-09
 

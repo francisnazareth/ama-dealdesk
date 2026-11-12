@@ -21,6 +21,25 @@ npm test
 npm run build
 ```
 
+### GitHub deployment target
+
+The main-branch GitHub Actions workflow deploys to subscription
+`ce7a58d1-520e-4caa-9d50-a91a2b6d9066` in tenant
+`33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, resource group `rg-ama-2027`.
+It uses OIDC with repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`
+and `AZURE_SUBSCRIPTION_ID`, not the previous tenant's App Service secrets.
+The deployment identity is `id-atlas-github-ce7a58d1`, federated only to
+`francisnazareth/ama-dealdesk` on `main`; Bicep grants resource-scoped
+Website Contributor, Container Apps Contributor and AcrPush permissions.
+The workflow checks the logged-in tenant/subscription before Azure writes.
+
+The web target is `atlas-workbench-ce7a58d1`, registry `acratlasce7a58d1`,
+and workers `aca-atlas-intake-ce7a58d1` and
+`aca-atlas-orchestrator-ce7a58d1`. The deployment package includes the
+create-only reference importer and all three scenario seeds because the
+new environment verifies them on startup using its managed identity.
+Existing old-tenant resources and secrets are not deleted or changed.
+
 ### Driving display demo
 
 Set `DEMO_MODE=true` before starting Vite or building. Open `/drive` directly;

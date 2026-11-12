@@ -1,10 +1,14 @@
-name: Build and deploy Node.js app to Azure Web App - ama-dealdesk-adafc151
+name: Build and deploy Atlas - new tenant
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+
+concurrency:
+  group: atlas-new-tenant-production
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
@@ -14,8 +18,16 @@ jobs:
       id-token: write
     env:
       DEMO_MODE: "true"
-      INTAKE_IMAGE: acrdealdeskswe.azurecr.io/submission-intake:${{ github.sha }}
-      ORCHESTRATOR_IMAGE: acrdealdeskswe.azurecr.io/treaty-orchestrator:${{ github.sha }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      RESOURCE_GROUP: rg-ama-2027
+      WEB_APP_NAME: atlas-workbench-ce7a58d1
+      ACR_NAME: acratlasce7a58d1
+      INTAKE_APP_NAME: aca-atlas-intake-ce7a58d1
+      ORCHESTRATOR_APP_NAME: aca-atlas-orchestrator-ce7a58d1
+      COSMOS_ENDPOINT: https://cosmos-atlas-ce7a58d1.documents.azure.com:443/
+      INTAKE_IMAGE: acratlasce7a58d1.azurecr.io/submission-intake:${{ github.sha }}
+      ORCHESTRATOR_IMAGE: acratlasce7a58d1.azurecr.io/treaty-orchestrator:${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v5
@@ -91,7 +103,13 @@ jobs:
         run: |
           mkdir deploy
           cp -r contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
+          cp -r exposure-reconstruction-data-seed deploy/
+          mkdir -p deploy/scripts deploy/sample-documents/agravis
+          cp scripts/import-treaty-reference-data.mjs deploy/scripts/
+          cp -r sample-documents/agravis/agravis-seed-data deploy/sample-documents/agravis/
+          cp -r sample-documents/nordmarsch-seed deploy/sample-documents/
           npm ci --omit=dev --prefix deploy
+          node deploy/scripts/import-treaty-reference-data.mjs --dry-run
           test -f deploy/server/submission-api.mjs
           test -f deploy/server/submission-websocket.mjs
           test -f deploy/contracts/versions.json
@@ -105,13 +123,20 @@ jobs:
       - name: Login to Azure
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_B8F422FB71DE44F18652376EF027CBF4 }}
-          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_A7CA8CEDE2E14CA7AE0DBD0F3CB79BE1 }}
-          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_566C0F270B9947248538D99795B99E20 }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure deployment target
+        run: |
+          test "${AZURE_TENANT_ID}" = "33b4c8cd-cf87-4722-91c2-a7c23b67b41d"
+          test "${AZURE_SUBSCRIPTION_ID}" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
+          test "$(az account show --query tenantId --output tsv)" = "${AZURE_TENANT_ID}"
+          test "$(az account show --query id --output tsv)" = "${AZURE_SUBSCRIPTION_ID}"
 
       - name: Build immutable agent images
         run: |
-          az acr login --name acrdealdeskswe
+          az acr login --name "${ACR_NAME}"
           docker build \
             --tag "${INTAKE_IMAGE}" \
             --file services/submission-intake/src/submission_intake/Dockerfile \
@@ -127,18 +152,18 @@ jobs:
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
         with:
-          app-name: ama-dealdesk-adafc151
+          app-name: ${{ env.WEB_APP_NAME }}
           slot-name: Production
           package: deploy
 
       - name: Configure Azure Web App data provider and demo mode
         run: |
           az webapp config appsettings set \
-            --resource-group rg-ama-2027 \
-            --name ama-dealdesk-adafc151 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${WEB_APP_NAME}" \
             --settings DATA_PROVIDER=cosmos \
               DEMO_MODE="${DEMO_MODE}" \
-              COSMOS_ENDPOINT=https://amadealdeskcosmosfn01.documents.azure.com:443/ \
+              COSMOS_ENDPOINT="${COSMOS_ENDPOINT}" \
               COSMOS_DATABASE_NAME=atlas-dealdesk \
               COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
             --output none
@@ -146,19 +171,19 @@ jobs:
       - name: Deploy submission intake worker
         run: |
           az containerapp update \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-intake-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${INTAKE_APP_NAME}" \
             --image "${INTAKE_IMAGE}" \
             --output none
 
       - name: Deploy treaty orchestrator
         run: |
           az containerapp update \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-orchestrator-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${ORCHESTRATOR_APP_NAME}" \
             --image "${ORCHESTRATOR_IMAGE}" \
             --set-env-vars DATA_PROVIDER=cosmos \
-              COSMOS_ENDPOINT=https://amadealdeskcosmosfn01.documents.azure.com:443/ \
+              COSMOS_ENDPOINT="${COSMOS_ENDPOINT}" \
               COSMOS_DATABASE_NAME=atlas-dealdesk \
               COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
             --output none
@@ -166,8 +191,8 @@ jobs:
       - name: Verify submission intake revision
         run: |
           deployed_image="$(az containerapp show \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-intake-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${INTAKE_APP_NAME}" \
             --query "properties.template.containers[0].image" \
             --output tsv)"
           if [ "${deployed_image}" != "${INTAKE_IMAGE}" ]; then
@@ -176,8 +201,8 @@ jobs:
           fi
 
           active_revision="$(az containerapp revision list \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-intake-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${INTAKE_APP_NAME}" \
             --query "[?properties.active && properties.template.containers[0].image=='${INTAKE_IMAGE}'] | [0].name" \
             --output tsv)"
           if [ -z "${active_revision}" ]; then
@@ -186,16 +211,16 @@ jobs:
           fi
 
           az containerapp revision list \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-intake-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${INTAKE_APP_NAME}" \
             --query "[?properties.active].{name:name,health:properties.healthState,running:properties.runningState,image:properties.template.containers[0].image}" \
             --output table
 
       - name: Verify treaty orchestrator revision
         run: |
           deployed_image="$(az containerapp show \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-orchestrator-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${ORCHESTRATOR_APP_NAME}" \
             --query "properties.template.containers[0].image" \
             --output tsv)"
           if [ "${deployed_image}" != "${ORCHESTRATOR_IMAGE}" ]; then
@@ -204,8 +229,8 @@ jobs:
           fi
 
           active_revision="$(az containerapp revision list \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-orchestrator-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${ORCHESTRATOR_APP_NAME}" \
             --query "[?properties.active && properties.template.containers[0].image=='${ORCHESTRATOR_IMAGE}'] | [0].name" \
             --output tsv)"
           if [ -z "${active_revision}" ]; then
@@ -220,8 +245,8 @@ jobs:
             INTAKE_RESULTS_CONTAINER_NAME \
             DATA_PROVIDER; do
             configured="$(az containerapp show \
-              --resource-group rg-ama-2027 \
-              --name aca-ama-dealdesk-orchestrator-01 \
+              --resource-group "${RESOURCE_GROUP}" \
+              --name "${ORCHESTRATOR_APP_NAME}" \
               --query "properties.template.containers[0].env[?name=='${setting}'] | length(@)" \
               --output tsv)"
             if [ "${configured}" != "1" ]; then
@@ -231,8 +256,8 @@ jobs:
           done
 
           scale_queue="$(az containerapp show \
-            --resource-group rg-ama-2027 \
-            --name aca-ama-dealdesk-orchestrator-01 \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${ORCHESTRATOR_APP_NAME}" \
             --query "properties.template.scale.rules[?name=='orchestration-service-bus'].custom.metadata.queueName | [0]" \
             --output tsv)"
           if [ "${scale_queue}" != "agent-results" ]; then
@@ -242,7 +267,12 @@ jobs:
 
       - name: Smoke test deployed contracts and health
         run: |
-          base_url="https://ama-dealdesk-adafc151-cyethmcvhhh9g9f6.swedencentral-01.azurewebsites.net"
+          hostname="$(az webapp show \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${WEB_APP_NAME}" \
+            --query defaultHostName --output tsv)"
+          test -n "${hostname}"
+          base_url="https://${hostname}"
           expected_registry_version="$(node -p "require('./contracts/versions.json').registryVersion")"
           curl --fail --retry 6 --retry-delay 10 --retry-all-errors \
             "${base_url}/api/health" |
@@ -250,3 +280,8 @@ jobs:
           curl --fail --retry 3 --retry-delay 5 --retry-all-errors \
             "${base_url}/api/contracts/versions" |
             grep -q "\"registryVersion\":\"${expected_registry_version}\""
+          curl --fail --retry 6 --retry-delay 10 --retry-all-errors \
+            "${base_url}/api/health/data" |
+            grep -q '"status":"ready"'
+          curl --fail --retry 3 --retry-delay 5 --retry-all-errors \
+            "${base_url}/drive" > /dev/null

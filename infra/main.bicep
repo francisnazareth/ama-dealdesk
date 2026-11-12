@@ -3,6 +3,12 @@ targetScope = 'resourceGroup'
 @description('Azure region for all regional resources.')
 param location string = resourceGroup().location
 
+@description('Enable the standalone driving demo; the frontend must also be built with DEMO_MODE=true.')
+param demoMode bool = false
+
+@description('Initialize and verify immutable reference inputs before starting a fresh environment. The deployment package must include the importer and all scenario seed folders.')
+param initializeReferenceDataOnStartup bool = false
+
 @description('Tags applied to resources managed by this template.')
 param tags object = {
   application: 'atlas-dealdesk'
@@ -176,6 +182,7 @@ var cosmosDataContributorRoleDefinitionId = '00000000-0000-0000-0000-00000000000
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
 var containerAppsContributorRoleDefinitionId = '358470bc-b998-42bd-ab17-a7e34c199c0f'
+var websiteContributorRoleDefinitionId = 'de139f84-1756-47ae-9be6-808fbbe84772'
 var serviceBusDataSenderRoleDefinitionId = '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'
 var serviceBusDataReceiverRoleDefinitionId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
 
@@ -316,6 +323,10 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
     siteConfig: {
       appSettings: [
         {
+          name: 'DEMO_MODE'
+          value: demoMode ? 'true' : 'false'
+        }
+        {
           name: 'STORAGE_BLOB_ENDPOINT'
           value: storageAccount.properties.primaryEndpoints.blob
         }
@@ -357,6 +368,9 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
         }
       ]
       alwaysOn: true
+      appCommandLine: initializeReferenceDataOnStartup
+        ? 'node scripts/import-treaty-reference-data.mjs --verify && npm start'
+        : 'npm start'
       ftpsState: 'Disabled'
       http20Enabled: true
       linuxFxVersion: 'NODE|22-lts'
@@ -1019,6 +1033,16 @@ resource githubDeploymentIntakeContributorAssignment 'Microsoft.Authorization/ro
       'Microsoft.Authorization/roleDefinitions',
       containerAppsContributorRoleDefinitionId
     )
+  }
+}
+
+resource githubDeploymentWebContributorAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(webApp.id, githubDeploymentIdentity.id, websiteContributorRoleDefinitionId)
+  scope: webApp
+  properties: {
+    principalId: githubDeploymentIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', websiteContributorRoleDefinitionId)
   }
 }
 
