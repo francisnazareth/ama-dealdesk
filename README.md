@@ -63,13 +63,56 @@ before `npm run dev`). Never put the key in frontend/Vite variables or source:
 | Setting | Purpose |
 | --- | --- |
 | `ATLAS_INTAKE_KEY` | Strong random shared secret sent as `x-atlas-intake-key`; missing/wrong keys return 401. |
-| `ATLAS_INTAKE_OWNER_ID` | Queue owner; defaults to `usr-underwriter` (Maya Chen). |
-| `ATLAS_INTAKE_OWNER_EMAIL` | Owner email; defaults to `maya.chen@alpenkreuz.ch`. |
+| `ATLAS_INTAKE_OWNER_ID` | Queue owner; defaults to `usr-underwriter` (Charlotte Waltson). |
+| `ATLAS_INTAKE_OWNER_EMAIL` | Owner email; defaults to `charloette@alpenkreuz.ch`. |
 
 Sender names/companies are mapped case-insensitively in
 [`appsettings/intake-senders.json`](appsettings/intake-senders.json). Unknown
 addresses display as themselves, with company `Unknown broker`. The deployment
 package includes this non-secret configuration.
+
+#### Broker mailbox infrastructure
+
+[`infra/main.bicep`](infra/main.bicep) includes the optional
+[`broker-email-intake` module](infra/modules/broker-email-intake.bicep) and its
+[workflow definition](infra/modules/broker-email-intake.workflow.json).
+[`infra/main.new-tenant.bicepparam`](infra/main.new-tenant.bicepparam) adopts the
+existing Consumption Logic App `la-email-from-broker` in `rg-ama-2027`, Sweden
+Central, with its system-assigned identity and existing `office365` API connection.
+
+The captured workflow polls the shared mailbox
+`treaty-submissions@caldova27253403.onmicrosoft.com` every minute, filtering for
+mail from `AndreL@Caldova27253403.OnMicrosoft.com`, subject containing `UMR`, and
+attachments. It extracts the UMR and attachments, posts the intake JSON, then
+moves the email to the configured `Atlas – Received` folder after HTTP success.
+Polling retains the deployed `Arab Standard Time` setting.
+
+The Bicep version deliberately replaces the discovered test-webhook destination
+with the deployed Atlas app's `/api/intake/submissions` endpoint, adds
+`x-atlas-intake-key`, and disables Logic Apps' chunked-transfer protocol because
+Atlas accepts a single JSON request. HTTP inputs/outputs are hidden in Logic App
+run history to protect the key and payload. The same secure `atlasIntakeKey`
+parameter configures the workflow and the App Service's `ATLAS_INTAKE_KEY`.
+No credentials, callback signatures, or OAuth tokens are exported.
+
+Before deploying the new-tenant parameters, supply the existing Atlas intake key
+through a secret environment variable (for example, masked PowerShell input):
+
+```powershell
+$env:ATLAS_INTAKE_KEY = Read-Host 'Existing Atlas intake key' -MaskInput
+```
+
+Missing environment configuration fails parameter compilation rather than
+silently deploying an unauthenticated workflow. Do not print or commit compiled
+parameter JSON, which contains the supplied key. Clear the variable after use
+with `Remove-Item Env:\ATLAS_INTAKE_KEY`.
+
+`createOffice365Connection: false` preserves the existing authorised connection.
+For a fresh resource group, set it to `true`, then authorise the Office 365
+connection in Azure Portal using an account with access to the shared mailbox;
+delegated Outlook consent cannot be exported or provisioned as a secret in Bicep.
+The destination mail folder must already exist. Other parameter sets leave this
+module disabled through an empty `emailIntake.workflowName`.
 
 **POST `/api/intake/submissions`** with JSON and `x-atlas-intake-key`:
 
@@ -705,9 +748,13 @@ Existing browser sessions migrate to the new email domain on reload, retaining
 user IDs, roles and access to saved submissions. Historical audit records retain
 the email addresses recorded when the original actions occurred.
 
+The default underwriter is Charlotte Waltson, with the greeting
+"Welcome Charlotte". Existing Maya sessions restore this profile on reload,
+keeping the same `usr-underwriter` identity and access to saved submissions.
+
 | Email | Role |
 |---|---|
-| `maya.chen@alpenkreuz.ch` | Treaty Underwriter |
+| `charloette@alpenkreuz.ch` | Treaty Underwriter |
 | `elena.rossi@alpenkreuz.ch` | Underwriting Manager |
 | `noah.williams@alpenkreuz.ch` | Pricing Actuary |
 | `aisha.rahman@alpenkreuz.ch` | Model Risk Reviewer |

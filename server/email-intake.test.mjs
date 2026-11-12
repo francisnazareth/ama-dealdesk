@@ -95,6 +95,8 @@ describe("Logic App email intake HTTP and durable work", () => {
     vi.unstubAllEnvs();
   });
   it("accepts five documents within five seconds, saves private evidence and deduplicates without side effects", async () => {
+    vi.stubEnv("ATLAS_INTAKE_OWNER_ID", undefined);
+    vi.stubEnv("ATLAS_INTAKE_OWNER_EMAIL", undefined);
     const started = performance.now(), response = await post();
     expect(response.status).toBe(202);
     expect(performance.now() - started).toBeLessThan(5000);
@@ -105,6 +107,7 @@ describe("Logic App email intake HTTP and durable work", () => {
     const email = await storage.read(emailPath);
     expect(email).toEqual(Object.fromEntries(["from", "to", "cc", "subject", "receivedAt", "internetMessageId", "body"].map(name => [name, fixture[name]])));
     const draft = await storage.read(`${accepted.submissionId}/draft.json`);
+    expect(draft.createdBy).toEqual({ userId: "usr-underwriter", email: "charloette@alpenkreuz.ch" });
     expect(draft.intakeTimeline[0]).toMatchObject({
       message: "Submission received by email from Andre Lawson, Wharfside Re Brokers · UMR B9999MRB2701401 · 5 files",
       source: "email", evidenceRef: fixture.internetMessageId,

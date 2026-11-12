@@ -37,3 +37,14 @@ param containerAppsNetworkSecurityGroupName = 'nsg-atlas-workers-ce7a58d1'
 param foundryRoleAssignmentName = '8d7130a0-1731-4a56-92b5-1e1dc6427b22'
 param demoMode = true
 param initializeReferenceDataOnStartup = true
+
+param emailIntake = {
+  workflowName: 'la-email-from-broker'
+  mailboxAddress: 'treaty-submissions@caldova27253403.onmicrosoft.com'
+  senderFilter: 'AndreL@Caldova27253403.OnMicrosoft.com'
+  processedFolder: 'Atlas \u{2013} Received'
+  office365ConnectionName: 'office365'
+  office365ConnectionDisplayName: 'new_conn_be791'
+  createOffice365Connection: false
+}
+param atlasIntakeKey = readEnvironmentVariable('ATLAS_INTAKE_KEY')

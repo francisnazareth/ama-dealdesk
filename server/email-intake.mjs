@@ -99,7 +99,7 @@ function json(response, status, value) {
   response.end(JSON.stringify(value));
 }
 const pendingPrefix = ".intake/jobs/";
-const owner = () => ({ userId: process.env.ATLAS_INTAKE_OWNER_ID ?? "usr-underwriter", email: process.env.ATLAS_INTAKE_OWNER_EMAIL ?? "maya.chen@alpenkreuz.ch" });
+const owner = () => ({ userId: process.env.ATLAS_INTAKE_OWNER_ID ?? "usr-underwriter", email: process.env.ATLAS_INTAKE_OWNER_EMAIL ?? "charloette@alpenkreuz.ch" });
 
 export function createEmailIntake(deps) {
   let timer, scanning = false;

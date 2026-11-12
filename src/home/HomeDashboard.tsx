@@ -54,7 +54,6 @@ export function HomeDashboard({
   ));
   const shown = viewAll ? rows : rows.slice(0, 10);
   const available = !loading && !error;
-  const greeting = now.getHours() >= 18 ? "Good evening" : now.getHours() >= 12 ? "Good afternoon" : "Good morning";
   const open = (event: MouseEvent<HTMLAnchorElement>, row: DashboardSubmission) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -83,9 +82,9 @@ export function HomeDashboard({
     <div className="home-page work-dashboard">
       <header className="home-heading">
         <div className="home-greeting">
-          {user.id === "usr-underwriter" && <img className="home-profile-photo" src="/maya-chen.png" alt="Maya Chen" width={56} height={56} />}
+          {user.id === "usr-underwriter" && <img className="home-profile-photo" src="/maya-chen.png" alt={user.name} width={56} height={56} />}
           <div className="home-greeting-copy">
-            <h1>{greeting}, {user.name.split(" ")[0]}</h1>
+            <h1>Welcome {user.name.split(" ")[0]}</h1>
             <p>{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}</p>
           </div>
         </div>

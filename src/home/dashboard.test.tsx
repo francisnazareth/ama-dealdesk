@@ -129,11 +129,11 @@ describe("Agravis work-first Home", () => {
     expect(container.querySelector(".home-status-exceptions")?.textContent).toBe("Exceptions");
     expect(container.querySelector(".home-confidence.low")?.textContent).toBe("0.86");
     expect(container.querySelector(".home-confidence.high")?.textContent).toBe("0.92");
-    expect(container.querySelector("h1")?.textContent).toBe("Good morning, Maya");
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome Charlotte");
     const portrait = container.querySelector<HTMLImageElement>(".home-greeting > img");
     expect(portrait?.getAttribute("src")).toBe("/maya-chen.png");
-    expect(portrait?.alt).toBe("Maya Chen");
-    expect(portrait?.nextElementSibling?.querySelector("h1")?.textContent).toBe("Good morning, Maya");
+    expect(portrait?.alt).toBe("Charlotte Waltson");
+    expect(portrait?.nextElementSibling?.querySelector("h1")?.textContent).toBe("Welcome Charlotte");
     expect(container.querySelector(".home-greeting-copy p")?.textContent).toBe("Tuesday, 10 November 2026");
     expect(container.querySelector('button[aria-label="Exceptions open: 1, 1 pricing, 0 exposure"]')).not.toBeNull();
     await act(async () => container.querySelector<HTMLAnchorElement>(".home-next-action")!.click());
@@ -143,10 +143,10 @@ describe("Agravis work-first Home", () => {
     expect(container.querySelector(".home-hero")).toBeNull();
     expect(container.querySelector(".workflow-assurances")).toBeNull();
   });
-  it.each([[12, "Good afternoon"], [18, "Good evening"]] as const)("uses the local-time greeting at %i:00", async (hour, greeting) => {
+  it.each([12, 18])("keeps the Welcome Charlotte greeting at %i:00", async (hour) => {
     vi.setSystemTime(new Date(2026, 10, 10, hour));
     await render();
-    expect(container.querySelector("h1")?.textContent).toBe(`${greeting}, Maya`);
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome Charlotte");
   });
   it("limits the queue to 10 and makes View all show the rest", async () => {
     await render(Array.from({ length: 13 }, (_, index) => row({ id: `row-${index}` })));

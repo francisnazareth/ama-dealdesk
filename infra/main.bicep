@@ -1,5 +1,7 @@
 targetScope = 'resourceGroup'
 
+import { EmailIntakeSettings } from './modules/broker-email-intake.bicep'
+
 @description('Azure region for all regional resources.')
 param location string = resourceGroup().location
 
@@ -8,6 +10,21 @@ param demoMode bool = false
 
 @description('Initialize and verify immutable reference inputs before starting a fresh environment. The deployment package must include the importer and all scenario seed folders.')
 param initializeReferenceDataOnStartup bool = false
+
+@description('Broker mailbox workflow settings. An empty workflowName leaves email intake infrastructure disabled.')
+param emailIntake EmailIntakeSettings = {
+  workflowName: ''
+  mailboxAddress: ''
+  senderFilter: ''
+  processedFolder: ''
+  office365ConnectionName: 'office365'
+  office365ConnectionDisplayName: 'Atlas broker mailbox'
+  createOffice365Connection: false
+}
+
+@description('Shared server-only email intake key. Required when the email workflow is enabled; supply securely, never commit it.')
+@secure()
+param atlasIntakeKey string = ''
 
 @description('Tags applied to resources managed by this template.')
 param tags object = {
@@ -321,7 +338,7 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
     publicNetworkAccess: 'Enabled'
     virtualNetworkSubnetId: appServiceSubnet.id
     siteConfig: {
-      appSettings: [
+      appSettings: concat([
         {
           name: 'DEMO_MODE'
           value: demoMode ? 'true' : 'false'
@@ -366,7 +383,12 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'COSMOS_REFERENCE_CONTAINER_NAME'
           value: cosmosReferenceContainerName
         }
-      ]
+      ], !empty(emailIntake.workflowName) ? [
+        {
+          name: 'ATLAS_INTAKE_KEY'
+          value: atlasIntakeKey
+        }
+      ] : [])
       alwaysOn: true
       appCommandLine: initializeReferenceDataOnStartup
         ? 'node scripts/import-treaty-reference-data.mjs --verify && npm start'
@@ -378,6 +400,16 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
       vnetRouteAllEnabled: true
       webSocketsEnabled: true
     }
+  }
+}
+
+module brokerEmailIntake './modules/broker-email-intake.bicep' = if (!empty(emailIntake.workflowName)) {
+  params: {
+    location: location
+    tags: tags
+    settings: emailIntake
+    intakeUri: 'https://${webApp.properties.defaultHostName}/api/intake/submissions'
+    atlasIntakeKey: atlasIntakeKey
   }
 }
 
@@ -1617,6 +1649,7 @@ resource orchestratorCosmosDataContributorAssignment 'Microsoft.DocumentDB/datab
 }
 
 output webAppUrl string = 'https://${webApp.properties.defaultHostName}'
+output emailIntakeLogicAppId string = !empty(emailIntake.workflowName) ? (brokerEmailIntake.?outputs.workflowId ?? '') : ''
 output webAppPrincipalId string = webApp.identity.principalId
 output storageBlobEndpoint string = storageAccount.properties.primaryEndpoints.blob
 output cosmosEndpoint string = cosmosAccount.properties.documentEndpoint

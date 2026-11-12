@@ -15,6 +15,20 @@ describe("demo authentication", () => {
     }
   });
 
+  it("keeps the existing underwriter identity for Charlotte's login and saved Maya sessions", () => {
+    const user = authenticateDemoUser(" CHARLOETTE@ALPENKREUZ.CH ", DEMO_PASSWORD);
+    expect(user).toEqual({
+      id: "usr-underwriter",
+      name: "Charlotte Waltson",
+      email: "charloette@alpenkreuz.ch",
+      role: "Treaty Underwriter",
+      initials: "CW",
+    });
+    expect(restoreDemoSession(JSON.stringify({
+      userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch",
+    }))).toEqual(user);
+  });
+
   it("creates an underwriter profile for any alpenkreuz.ch email", () => {
     expect(authenticateDemoUser("john.smith@alpenkreuz.ch", "any password")).toEqual({
       id: "usr-atlas-john.smith",

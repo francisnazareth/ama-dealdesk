@@ -1,0 +1,305 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1300" viewBox="0 0 1920 1300" role="img" aria-labelledby="architecture-title architecture-description" style="max-width:100%;height:auto;display:block">
+  <title id="architecture-title">Atlas Workbench Azure architecture</title>
+  <desc id="architecture-description">Verified 12 November 2026: 44 resources in rg-ama-2027, with regional workloads in Sweden Central. A public App Service connects through Service Bus to an internal Container Apps intake worker and orchestrator. Blob Storage, Cosmos DB, Document Intelligence and Microsoft Foundry use four private endpoints. GitHub Actions deploys through OIDC and separate identities pull images. Monitoring uses Log Analytics, Application Insights and a failure alert. The live Logic App posts to a test webhook; its secure Atlas connection is defined in Bicep but not deployed. Detailed inventory and Mermaid diagrams accompany this SVG.</desc>
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="135%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#173454" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#0078d4"/></marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#13795b"/></marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#bd5b10"/></marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#b4232a"/></marker>
+    <marker id="arrow-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#718096"/></marker>
+    <symbol id="web-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8"><circle cx="16" cy="16" r="12"/><ellipse cx="16" cy="16" rx="5" ry="12"/><path d="M4 16h24M7 9h18M7 23h18"/></g></symbol>
+    <symbol id="mail-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="26" height="20" rx="3"/><path d="m4 8 12 9L28 8"/></g></symbol>
+    <symbol id="worker-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="5" width="22" height="22" rx="4"/><path d="m12 11-4 5 4 5m8-10 4 5-4 5m-2-12-4 16"/></g></symbol>
+    <symbol id="database-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8"><ellipse cx="16" cy="7" rx="11" ry="4"/><path d="M5 7v17c0 5 22 5 22 0V7M5 15c0 5 22 5 22 0"/></g></symbol>
+    <symbol id="document-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h12l6 6v20H7ZM19 3v7h6M11 15h10m-10 5h10m-10 5h6"/></g></symbol>
+    <symbol id="model-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8"><path d="m16 3 4 9 9 4-9 4-4 9-4-9-9-4 9-4Z"/><circle cx="16" cy="16" r="3"/></g></symbol>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill:#1b2433; }
+      .page-title { font-size:34px; font-weight:700; letter-spacing:-0.8px; }
+      .subtitle { font-size:16px; fill:#5b6878; }
+      .section { font-size:13px; font-weight:700; letter-spacing:1.2px; fill:#52667c; }
+      .heading { font-size:20px; font-weight:650; }
+      .name { font-size:13px; font-weight:600; fill:#43566e; }
+      .body { font-size:14px; fill:#43566e; }
+      .small { font-size:13px; fill:#5b6878; }
+      .edge-label { font-size:12px; font-weight:600; fill:#31618b; }
+      .card { fill:#fff; stroke:#d4dfec; stroke-width:1.3; filter:url(#shadow); }
+      .flow { fill:none; stroke:#0078d4; stroke-width:2.6; stroke-linejoin:round; marker-end:url(#arrow-blue); }
+      .private-trunk { fill:none; stroke:#13795b; stroke-width:2.2; stroke-linejoin:round; }
+      .private-flow { fill:none; stroke:#13795b; stroke-width:2.2; marker-end:url(#arrow-green); }
+      .planned { fill:none; stroke:#bd5b10; stroke-width:2.8; stroke-dasharray:8 6; stroke-linejoin:round; marker-end:url(#arrow-orange); }
+      .current-test { fill:none; stroke:#b4232a; stroke-width:2.6; stroke-linejoin:round; marker-end:url(#arrow-red); }
+      .association { fill:none; stroke:#718096; stroke-width:1.8; marker-end:url(#arrow-grey); }
+    </style>
+  </defs>
+
+  <rect width="1920" height="1300" fill="#f3f6fb"/>
+  <rect x="40" y="36" width="54" height="54" rx="14" fill="#0078d4"/>
+  <text x="67" y="75" text-anchor="middle" style="font-size:37px;font-weight:700;fill:white">A</text>
+  <text class="page-title" x="112" y="67">Atlas Workbench</text>
+  <text class="subtitle" x="114" y="95">Azure component architecture / rg-ama-2027 / Sweden Central workloads / verified 12 Nov 2026</text>
+  <rect x="1580" y="44" width="300" height="48" rx="24" fill="#e1effc"/>
+  <text x="1730" y="74" text-anchor="middle" style="font-size:17px;font-weight:650;fill:#0063b1">44 Azure resources verified</text>
+  <text class="small" x="42" y="132">EXTERNAL ACTORS</text>
+  <text class="small" x="330" y="132">APPLICATION + MESSAGING</text>
+  <text class="small" x="1040" y="132">PRIVATE EXECUTION + SERVICES</text>
+  <rect x="300" y="156" width="1580" height="974" rx="24" fill="#fff" stroke="#cfdded" stroke-width="1.5"/>
+  <text class="section" x="328" y="192">AZURE RESOURCE GROUP / rg-ama-2027</text>
+  <text class="small" x="1840" y="192" text-anchor="end">Regional services: Sweden Central / resource-group metadata: East US</text>
+
+  <g class="node" id="browser" transform="translate(40 230)">
+    <rect class="card" width="220" height="110" rx="14"/>
+    <text class="heading" x="18" y="33">Underwriter</text>
+    <text class="body" x="18" y="60">Atlas UI / presenter</text>
+    <text class="small" x="18" y="86">Browser + ZIP upload</text>
+  </g>
+  <path class="flow" d="M260 285H330"/>
+  <text class="edge-label" x="270" y="272">HTTPS</text>
+
+  <g class="node" id="web-app" transform="translate(330 230)">
+    <rect class="card" width="290" height="140" rx="14"/>
+    <rect x="16" y="18" width="38" height="38" rx="10" fill="#0078d4"/>
+    <use href="#web-glyph" x="22" y="24" width="26" height="26"/>
+    <text class="heading" x="66" y="43">Atlas Workbench</text>
+    <text class="name" x="18" y="80">atlas-workbench-ce7a58d1</text>
+    <text class="body" x="18" y="104">App Service / Node.js 22 + React</text>
+    <text class="small" x="18" y="127">Plan: asp-atlas-ce7a58d1 / P0v4</text>
+  </g>
+
+  <g class="node" id="mailbox" transform="translate(40 448)">
+    <rect class="card" width="220" height="95" rx="14"/>
+    <text class="heading" x="18" y="31">Broker mailbox</text>
+    <text class="body" x="18" y="57">Exchange Online</text>
+    <text class="small" x="18" y="79">Shared mailbox + files</text>
+  </g>
+  <path class="flow" d="M260 483H330"/>
+  <text class="edge-label" x="270" y="469">Poll 1m</text>
+
+  <g class="node" id="office365" transform="translate(330 448)">
+    <rect class="card" width="290" height="72" rx="14"/>
+    <rect x="16" y="16" width="38" height="38" rx="10" fill="#0078d4"/>
+    <use href="#mail-glyph" x="22" y="22" width="26" height="26"/>
+    <text x="66" y="30" style="font-size:18px;font-weight:650">Office 365 connector</text>
+    <text class="small" x="66" y="53">office365 / delegated OAuth</text>
+  </g>
+  <path class="flow" d="M475 520V550"/>
+
+  <g class="node" id="logic-app" transform="translate(330 550)">
+    <rect class="card" width="290" height="115" rx="14"/>
+    <text class="heading" x="18" y="32">Broker email intake</text>
+    <text class="name" x="18" y="58">la-email-from-broker</text>
+    <text class="body" x="18" y="82">Consumption / UMR + attachments</text>
+    <text class="small" x="18" y="103">Move email after HTTP acceptance</text>
+  </g>
+  <path class="planned" d="M330 585H315V330H330"/>
+  <rect x="330" y="392" width="290" height="35" rx="10" fill="#fff7ef" stroke="#ebbf97"/>
+  <text x="475" y="414" text-anchor="middle" style="font-size:13px;font-weight:650;fill:#a64e0a">Bicep only: POST + secure intake key</text>
+
+  <g class="node" id="test-webhook" transform="translate(40 600)">
+    <rect width="220" height="95" rx="14" fill="#fff5f5" stroke="#dd9aa0"/>
+    <text x="18" y="31" style="font-size:18px;font-weight:650;fill:#a9232a">Live test destination</text>
+    <text class="body" x="18" y="57">webhook.site</text>
+    <text class="small" x="18" y="79">Not the Atlas intake endpoint</text>
+  </g>
+  <path class="current-test" d="M330 620H285V650H260"/>
+  <text x="49" y="725" style="font-size:13px;fill:#a9232a">Current workflow target; no test</text>
+  <text x="49" y="745" style="font-size:13px;fill:#a9232a">emails were sent for this diagram.</text>
+
+  <rect x="675" y="230" width="300" height="435" rx="16" fill="#f2f7fe" stroke="#c9dbef"/>
+  <text class="heading" x="695" y="266">Azure Service Bus</text>
+  <text class="name" x="695" y="290">sb-atlas-ce7a58d1</text>
+  <text class="small" x="695" y="312">Standard / public TLS / Entra ID</text>
+  <g class="node" id="queue-intake" transform="translate(695 330)">
+    <rect class="card" width="260" height="72" rx="12"/>
+    <text x="16" y="30" style="font-size:18px;font-weight:650">submission-intake</text>
+    <text class="small" x="16" y="53">Commands / queue-driven scale</text>
+  </g>
+  <g class="node" id="queue-results" transform="translate(695 442)">
+    <rect class="card" width="260" height="72" rx="12"/>
+    <text x="16" y="30" style="font-size:18px;font-weight:650">agent-results</text>
+    <text class="small" x="16" y="53">Typed results + workflow events</text>
+  </g>
+  <g class="node" id="queue-review" transform="translate(695 560)">
+    <rect class="card" width="260" height="72" rx="12"/>
+    <text x="16" y="30" style="font-size:18px;font-weight:650">human-review</text>
+    <text class="small" x="16" y="53">Human-review exceptions</text>
+  </g>
+  <path class="flow" d="M620 280H660V355H695"/>
+  <text class="edge-label" x="625" y="267">Intake</text>
+  <path class="flow" d="M620 308H650V478H695"/>
+  <text class="edge-label" x="652" y="433">Events</text>
+
+  <rect x="1035" y="230" width="300" height="435" rx="16" fill="#f0f5ff" stroke="#cbd8ef"/>
+  <text x="1055" y="266" style="font-size:19px;font-weight:650">Container Apps / internal</text>
+  <text class="name" x="1055" y="290">cae-atlas-ce7a58d1</text>
+  <text class="small" x="1055" y="312">Consumption / no public ingress</text>
+  <g class="node" id="intake-worker" transform="translate(1055 330)">
+    <rect class="card" width="260" height="118" rx="12"/>
+    <rect x="16" y="16" width="34" height="34" rx="9" fill="#386bc0"/>
+    <use href="#worker-glyph" x="20" y="20" width="26" height="26"/>
+    <text x="62" y="39" style="font-size:19px;font-weight:650">Intake worker</text>
+    <text class="name" x="16" y="72">aca-atlas-intake-ce7a58d1</text>
+    <text class="small" x="16" y="99">1 vCPU / 2 GiB / 0-3 replicas</text>
+  </g>
+  <g class="node" id="orchestrator" transform="translate(1055 515)">
+    <rect class="card" width="260" height="119" rx="12"/>
+    <rect x="16" y="16" width="34" height="34" rx="9" fill="#386bc0"/>
+    <use href="#worker-glyph" x="20" y="20" width="26" height="26"/>
+    <text x="62" y="39" style="font-size:18px;font-weight:650">Orchestrator</text>
+    <text x="16" y="72" style="font-size:12px;font-weight:600;fill:#43566e">aca-atlas-orchestrator-ce7a58d1</text>
+    <text class="small" x="16" y="100">0.5 vCPU / 1 GiB / 0-1 replicas</text>
+  </g>
+  <path class="flow" d="M955 366H1055"/>
+  <text class="edge-label" x="973" y="354">Receive</text>
+  <path class="flow" d="M1055 415H1010V478H955"/>
+  <text class="edge-label" x="976" y="463">Results</text>
+  <path class="flow" d="M955 497H1020V574H1055"/>
+  <text class="edge-label" x="976" y="532">Receive</text>
+  <path class="flow" d="M1055 608H1010V596H955"/>
+  <text class="edge-label" x="975" y="632">Review</text>
+
+  <rect x="1390" y="230" width="450" height="540" rx="16" fill="#f0f8f4" stroke="#c7e0d4"/>
+  <text class="section" x="1410" y="258">PRIVATE DATA + AI</text>
+  <text class="small" x="1410" y="282">Public access disabled / scoped managed-identity access</text>
+  <path class="private-trunk" d="M620 345H640V748H1370V345"/>
+  <text x="635" y="731" transform="rotate(-90 635 731)" style="font-size:12px;fill:#13795b">App Service private outbound routing</text>
+  <path class="private-trunk" d="M1315 390H1370M1315 574H1370"/>
+  <path class="private-flow" d="M1370 345H1410"/>
+  <path class="private-flow" d="M1370 457H1410"/>
+  <path class="private-flow" d="M1370 569H1410"/>
+  <path class="private-flow" d="M1370 692H1410"/>
+  <text x="1356" y="710" transform="rotate(-90 1356 710)" style="font-size:12px;fill:#13795b">Private Link x4 / role-scoped access</text>
+  <g class="node" id="blob-storage" transform="translate(1410 300)">
+    <rect class="card" width="410" height="90" rx="12"/>
+    <rect x="16" y="16" width="38" height="38" rx="10" fill="#13795b"/>
+    <use href="#database-glyph" x="22" y="22" width="26" height="26"/>
+    <text class="heading" x="66" y="35">Blob Storage</text>
+    <text class="name" x="66" y="58">statlasce7a58d1 / Standard_LRS</text>
+    <text class="small" x="16" y="79">submissions / intake-results / diagnostic archives</text>
+  </g>
+  <g class="node" id="cosmos-db" transform="translate(1410 412)">
+    <rect class="card" width="410" height="90" rx="12"/>
+    <rect x="16" y="16" width="38" height="38" rx="10" fill="#13795b"/>
+    <use href="#database-glyph" x="22" y="22" width="26" height="26"/>
+    <text class="heading" x="66" y="35">Cosmos DB / NoSQL</text>
+    <text class="name" x="66" y="58">cosmos-atlas-ce7a58d1</text>
+    <text class="small" x="16" y="79">atlas-dealdesk / treaty-reference-data / API + orchestrator</text>
+  </g>
+  <g class="node" id="document-intelligence" transform="translate(1410 524)">
+    <rect class="card" width="410" height="90" rx="12"/>
+    <rect x="16" y="16" width="38" height="38" rx="10" fill="#13795b"/>
+    <use href="#document-glyph" x="22" y="22" width="26" height="26"/>
+    <text class="heading" x="66" y="35">Document Intelligence</text>
+    <text class="name" x="66" y="58">di-atlas-ce7a58d1 / S0</text>
+    <text class="small" x="16" y="79">Document extraction / API + intake worker</text>
+  </g>
+  <g class="node" id="foundry" transform="translate(1410 636)">
+    <rect class="card" width="410" height="112" rx="12"/>
+    <rect x="16" y="16" width="38" height="38" rx="10" fill="#6a4fb5"/>
+    <use href="#model-glyph" x="22" y="22" width="26" height="26"/>
+    <text class="heading" x="66" y="35">Microsoft Foundry</text>
+    <text class="name" x="66" y="58">foundry-atlas-ce7a58d1 / S0</text>
+    <text class="body" x="16" y="82">Project: atlas / model: gpt-6.1-sol</text>
+    <text class="small" x="16" y="102">Account deployment / GlobalStandard / capacity 125</text>
+  </g>
+
+  <rect x="330" y="790" width="1510" height="142" rx="16" fill="#f5f8fc" stroke="#d4dfec"/>
+  <text class="section" x="350" y="819">PRIVATE ROUTING / 3 SUBNETS / 3 NSGs</text>
+  <text class="name" x="1818" y="819" text-anchor="end">vnet-atlas-ce7a58d1 / 10.0.0.0/23</text>
+  <g class="node" id="web-subnet" transform="translate(350 841)">
+    <rect width="465" height="72" rx="10" fill="white" stroke="#dce4ef"/>
+    <text x="14" y="25" style="font-size:14px;font-weight:650">snet-appservice-outbound / 10.0.0.32/27</text>
+    <text class="small" x="14" y="48">nsg-atlas-web-ce7a58d1</text>
+    <text class="small" x="14" y="65">Delegated: Microsoft.Web/serverFarms</text>
+  </g>
+  <g class="node" id="worker-subnet" transform="translate(837 841)">
+    <rect width="465" height="72" rx="10" fill="white" stroke="#dce4ef"/>
+    <text x="14" y="25" style="font-size:14px;font-weight:650">snet-container-apps / 10.0.0.64/27</text>
+    <text class="small" x="14" y="48">nsg-atlas-workers-ce7a58d1</text>
+    <text class="small" x="14" y="65">Delegated: Microsoft.App/environments</text>
+  </g>
+  <g class="node" id="private-endpoint-subnet" transform="translate(1324 841)">
+    <rect width="495" height="72" rx="10" fill="white" stroke="#dce4ef"/>
+    <text x="14" y="25" style="font-size:14px;font-weight:650">snet-pe / 10.0.0.0/27</text>
+    <text class="small" x="14" y="48">nsg-atlas-private-ce7a58d1</text>
+    <text class="small" x="14" y="65">4 approved private endpoints + 4 managed NICs</text>
+  </g>
+  <text class="small" x="350" y="953">6 private DNS zones + 6 VNet links: Blob, Cosmos, Cognitive Services, OpenAI, Foundry Services and internal Container Apps.</text>
+
+  <g class="node" id="github-actions" transform="translate(40 970)">
+    <rect class="card" width="220" height="136" rx="14"/>
+    <text class="heading" x="18" y="34">GitHub Actions</text>
+    <text class="body" x="18" y="62">main branch</text>
+    <text class="small" x="18" y="89">Build / test / deploy</text>
+    <text class="small" x="18" y="113">Web + two agent images</text>
+  </g>
+  <path class="flow" d="M260 1030H330"/>
+  <text class="edge-label" x="272" y="1017">OIDC</text>
+  <g class="node" id="deployment-identity" transform="translate(330 970)">
+    <rect class="card" width="300" height="136" rx="14"/>
+    <text x="18" y="33" style="font-size:18px;font-weight:650">GitHub deployment identity</text>
+    <text class="name" x="18" y="59">id-atlas-github-ce7a58d1</text>
+    <text class="body" x="18" y="84">Entra ID / main-branch federation</text>
+    <text class="small" x="18" y="107">Scoped web + worker deployment</text>
+    <text class="small" x="18" y="126">AcrPush on registry</text>
+  </g>
+  <path class="flow" d="M630 1030H675"/>
+  <text class="edge-label" x="637" y="1017">Push</text>
+  <g class="node" id="container-registry" transform="translate(675 970)">
+    <rect class="card" width="300" height="136" rx="14"/>
+    <text x="16" y="29" style="font-size:18px;font-weight:650">Container Registry / Standard</text>
+    <text class="name" x="16" y="52">acratlasce7a58d1</text>
+    <text class="small" x="16" y="74">Commit-SHA-tagged worker images</text>
+    <text class="small" x="16" y="95">AcrPull identities:</text>
+    <text x="16" y="113" style="font-size:12px;fill:#43566e">id-atlas-intake-pull-ce7a58d1</text>
+    <text x="16" y="129" style="font-size:12px;fill:#43566e">id-atlas-orchestrator-pull-ce7a58d1</text>
+  </g>
+
+  <rect x="1035" y="970" width="805" height="136" rx="14" fill="#f5f8fc" stroke="#d4dfec"/>
+  <text class="section" x="1055" y="992">OBSERVABILITY / RESOURCE + CONTAINER LOGS</text>
+  <g class="node" id="application-insights" transform="translate(1055 1008)">
+    <rect width="245" height="83" rx="10" fill="white" stroke="#d4dfec"/>
+    <text x="14" y="29" style="font-size:18px;font-weight:650">Application Insights</text>
+    <text class="name" x="14" y="53">appi-atlas-ce7a58d1</text>
+    <text class="small" x="14" y="74">Workspace-linked</text>
+  </g>
+  <g class="node" id="failure-alert" transform="translate(1315 1008)">
+    <rect width="245" height="83" rx="10" fill="white" stroke="#d4dfec"/>
+    <text x="14" y="29" style="font-size:18px;font-weight:650">Failure anomalies</text>
+    <text class="small" x="14" y="53">Smart detector alert rule</text>
+    <text class="small" x="14" y="74">Application Insights scope</text>
+  </g>
+  <g class="node" id="log-analytics" transform="translate(1575 1008)">
+    <rect width="245" height="83" rx="10" fill="white" stroke="#d4dfec"/>
+    <text x="14" y="29" style="font-size:18px;font-weight:650">Log Analytics</text>
+    <text class="name" x="14" y="53">law-atlas-ce7a58d1</text>
+    <text class="small" x="14" y="74">PerGB2018 / shared log sink</text>
+  </g>
+  <path class="association" d="M1300 1048H1315"/>
+  <path class="association" d="M1175 1091V1117H1697V1091"/>
+
+  <g class="node" id="email-status-note" transform="translate(40 1160)">
+    <rect width="1380" height="80" rx="14" fill="#fff7ef" stroke="#e5b585"/>
+    <text x="20" y="31" style="font-size:19px;font-weight:700;fill:#a64e0a">EMAIL CONNECTION IS NOT YET LIVE</text>
+    <text class="body" x="20" y="58">The live Logic App still targets a test webhook. The dashed route is the secure Atlas intake configured in Bicep, awaiting deployment.</text>
+  </g>
+  <g class="node" id="external-governance-workspace" transform="translate(1460 1160)">
+    <rect width="420" height="80" rx="14" fill="#edf1f7" stroke="#cbd5e1"/>
+    <text x="16" y="25" style="font-size:15px;font-weight:650">External policy diagnostic sink</text>
+    <text class="small" x="16" y="47">Service Bus logs / resource group: McapsGovernance</text>
+    <text x="16" y="67" style="font-size:12px;fill:#43566e">mcaps4caa9d50a91a2b6d9066-la</text>
+  </g>
+
+  <path class="flow" d="M42 1270H82"/>
+  <text class="small" x="94" y="1275">Commands, events or delivery</text>
+  <path class="private-flow" d="M340 1270H380"/>
+  <text class="small" x="392" y="1275">Private service routing (permissions vary by identity)</text>
+  <path class="planned" d="M758 1270H798"/>
+  <text class="small" x="810" y="1275">Pending Bicep change</text>
+  <path class="current-test" d="M1015 1270H1055"/>
+  <text class="small" x="1067" y="1275">Current test route</text>
+  <text class="small" x="1880" y="1275" text-anchor="end">Details + full resource inventory in the accompanying Markdown diagram.</text>
+</svg>

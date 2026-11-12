@@ -1,0 +1,136 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    },
+    "mailboxAddress": {
+      "type": "String"
+    },
+    "senderFilter": {
+      "type": "String"
+    },
+    "processedFolder": {
+      "type": "String"
+    },
+    "atlasIntakeUri": {
+      "type": "String"
+    },
+    "atlasIntakeKey": {
+      "type": "SecureString"
+    }
+  },
+  "triggers": {
+    "When_a_new_email_arrives_in_a_shared_mailbox_(V2)": {
+      "type": "ApiConnection",
+      "recurrence": {
+        "frequency": "Minute",
+        "interval": 1,
+        "timeZone": "Arab Standard Time"
+      },
+      "splitOn": "@triggerBody()?['value']",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['office365']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/v2/SharedMailbox/Mail/OnNewEmail",
+        "queries": {
+          "folderId": "Inbox",
+          "from": "@parameters('senderFilter')",
+          "hasAttachments": true,
+          "importance": "Any",
+          "includeAttachments": true,
+          "mailboxAddress": "@parameters('mailboxAddress')",
+          "subjectFilter": "UMR"
+        }
+      }
+    }
+  },
+  "actions": {
+    "UMR": {
+      "type": "Compose",
+      "inputs": "@trim(last(split(triggerBody()?['subject'], 'UMR ')))",
+      "runAfter": {}
+    },
+    "Files": {
+      "type": "Select",
+      "inputs": {
+        "from": "@triggerBody()?['attachments']",
+        "select": {
+          "contentBytes": "@{item()?['contentBytes']}",
+          "contentType": "@{item()?['contentType']}",
+          "name": "@{item()?['name']}",
+          "size": "@item()?['size']"
+        }
+      },
+      "runAfter": {
+        "UMR": [
+          "Succeeded"
+        ]
+      }
+    },
+    "Send_to_Atlas": {
+      "type": "Http",
+      "inputs": {
+        "method": "POST",
+        "uri": "@parameters('atlasIntakeUri')",
+        "headers": {
+          "Content-Type": "application/json",
+          "x-atlas-intake-key": "@parameters('atlasIntakeKey')"
+        },
+        "body": {
+          "source": "email",
+          "internetMessageId": "@{triggerBody()?['internetMessageId']}",
+          "from": "@{triggerBody()?['from']}",
+          "to": "@{triggerBody()?['toRecipients']}",
+          "cc": "@{triggerBody()?['ccRecipients']}",
+          "subject": "@{triggerBody()?['subject']}",
+          "receivedAt": "@{triggerBody()?['receivedDateTime']}",
+          "umr": "@{outputs('UMR')}",
+          "body": "@string(triggerBody()?['body'])",
+          "files": "@body('Files')"
+        }
+      },
+      "runAfter": {
+        "Files": [
+          "Succeeded"
+        ]
+      },
+      "runtimeConfiguration": {
+        "secureData": {
+          "properties": [
+            "inputs",
+            "outputs"
+          ]
+        }
+      }
+    },
+    "Move_email_(V2)": {
+      "type": "ApiConnection",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['office365-1']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/v2/Mail/Move/@{encodeURIComponent(triggerBody()?['id'])}",
+        "queries": {
+          "folderPath": "@parameters('processedFolder')",
+          "mailboxAddress": "@parameters('mailboxAddress')"
+        }
+      },
+      "runAfter": {
+        "Send_to_Atlas": [
+          "Succeeded"
+        ]
+      }
+    }
+  },
+  "outputs": {}
+}

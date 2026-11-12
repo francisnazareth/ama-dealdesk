@@ -1,11 +1,48 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
   "contentVersion": "1.0.0.0",
   "metadata": {
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "15369430189366077445"
+      "templateHash": "14651009815399452366"
+    }
+  },
+  "definitions": {
+    "EmailIntakeSettings": {
+      "type": "object",
+      "properties": {
+        "workflowName": {
+          "type": "string"
+        },
+        "mailboxAddress": {
+          "type": "string"
+        },
+        "senderFilter": {
+          "type": "string"
+        },
+        "processedFolder": {
+          "type": "string"
+        },
+        "office365ConnectionName": {
+          "type": "string"
+        },
+        "office365ConnectionDisplayName": {
+          "type": "string"
+        },
+        "createOffice365Connection": {
+          "type": "bool",
+          "metadata": {
+            "description": "Create an unauthorised connector for a fresh environment. Reuse an existing authorised connection otherwise."
+          }
+        }
+      },
+      "metadata": {
+        "__bicep_imported_from!": {
+          "sourceTemplate": "modules/broker-email-intake.bicep"
+        }
+      }
     }
   },
   "parameters": {
@@ -28,6 +65,28 @@
       "defaultValue": false,
       "metadata": {
         "description": "Initialize and verify immutable reference inputs before starting a fresh environment. The deployment package must include the importer and all scenario seed folders."
+      }
+    },
+    "emailIntake": {
+      "$ref": "#/definitions/EmailIntakeSettings",
+      "defaultValue": {
+        "workflowName": "",
+        "mailboxAddress": "",
+        "senderFilter": "",
+        "processedFolder": "",
+        "office365ConnectionName": "office365",
+        "office365ConnectionDisplayName": "Atlas broker mailbox",
+        "createOffice365Connection": false
+      },
+      "metadata": {
+        "description": "Broker mailbox workflow settings. An empty workflowName leaves email intake infrastructure disabled."
+      }
+    },
+    "atlasIntakeKey": {
+      "type": "securestring",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Shared server-only email intake key. Required when the email workflow is enabled; supply securely, never commit it."
       }
     },
     "tags": {
@@ -379,8 +438,8 @@
     "serviceBusDataSenderRoleDefinitionId": "69a216fc-b8fb-44d8-bc22-1f3c2cd27a39",
     "serviceBusDataReceiverRoleDefinitionId": "4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0"
   },
-  "resources": [
-    {
+  "resources": {
+    "privateEndpointNetworkSecurityGroup": {
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2024-05-01",
       "name": "[parameters('privateEndpointNetworkSecurityGroupName')]",
@@ -390,7 +449,7 @@
         "securityRules": []
       }
     },
-    {
+    "appServiceNetworkSecurityGroup": {
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2024-05-01",
       "name": "[parameters('appServiceNetworkSecurityGroupName')]",
@@ -400,7 +459,7 @@
         "securityRules": []
       }
     },
-    {
+    "containerAppsNetworkSecurityGroup": {
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2024-05-01",
       "name": "[parameters('containerAppsNetworkSecurityGroupName')]",
@@ -410,7 +469,7 @@
         "securityRules": []
       }
     },
-    {
+    "virtualNetwork": {
       "type": "Microsoft.Network/virtualNetworks",
       "apiVersion": "2024-05-01",
       "name": "[parameters('virtualNetworkName')]",
@@ -475,12 +534,39 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('appServiceNetworkSecurityGroupName'))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('containerAppsNetworkSecurityGroupName'))]",
-        "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('privateEndpointNetworkSecurityGroupName'))]"
+        "appServiceNetworkSecurityGroup",
+        "containerAppsNetworkSecurityGroup",
+        "privateEndpointNetworkSecurityGroup"
       ]
     },
-    {
+    "privateEndpointSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('privateEndpointSubnetName'))]",
+      "dependsOn": [
+        "virtualNetwork"
+      ]
+    },
+    "appServiceSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('appServiceSubnetName'))]",
+      "dependsOn": [
+        "virtualNetwork"
+      ]
+    },
+    "containerAppsSubnet": {
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('virtualNetworkName'), parameters('containerAppsSubnetName'))]",
+      "dependsOn": [
+        "virtualNetwork"
+      ]
+    },
+    "appServicePlan": {
       "type": "Microsoft.Web/serverfarms",
       "apiVersion": "2024-04-01",
       "name": "[parameters('appServicePlanName')]",
@@ -496,7 +582,7 @@
         "reserved": true
       }
     },
-    {
+    "webApp": {
       "type": "Microsoft.Web/sites",
       "apiVersion": "2024-04-01",
       "name": "[parameters('webAppName')]",
@@ -512,52 +598,7 @@
         "publicNetworkAccess": "Enabled",
         "virtualNetworkSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('appServiceSubnetName'))]",
         "siteConfig": {
-          "appSettings": [
-            {
-              "name": "DEMO_MODE",
-              "value": "[if(parameters('demoMode'), 'true', 'false')]"
-            },
-            {
-              "name": "STORAGE_BLOB_ENDPOINT",
-              "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-05-01').primaryEndpoints.blob]"
-            },
-            {
-              "name": "SUBMISSIONS_CONTAINER_NAME",
-              "value": "[parameters('submissionsContainerName')]"
-            },
-            {
-              "name": "INTAKE_RESULTS_CONTAINER_NAME",
-              "value": "[parameters('intakeResultsContainerName')]"
-            },
-            {
-              "name": "SERVICE_BUS_NAMESPACE_FQDN",
-              "value": "[format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))]"
-            },
-            {
-              "name": "SERVICE_BUS_INPUT_QUEUE_NAME",
-              "value": "[parameters('submissionIntakeQueueName')]"
-            },
-            {
-              "name": "SERVICE_BUS_ORCHESTRATION_QUEUE_NAME",
-              "value": "[parameters('agentResultsQueueName')]"
-            },
-            {
-              "name": "DATA_PROVIDER",
-              "value": "cosmos"
-            },
-            {
-              "name": "COSMOS_ENDPOINT",
-              "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), '2024-05-15').documentEndpoint]"
-            },
-            {
-              "name": "COSMOS_DATABASE_NAME",
-              "value": "[parameters('cosmosDatabaseName')]"
-            },
-            {
-              "name": "COSMOS_REFERENCE_CONTAINER_NAME",
-              "value": "[parameters('cosmosReferenceContainerName')]"
-            }
-          ],
+          "appSettings": "[concat(createArray(createObject('name', 'DEMO_MODE', 'value', if(parameters('demoMode'), 'true', 'false')), createObject('name', 'STORAGE_BLOB_ENDPOINT', 'value', reference('storageAccount').primaryEndpoints.blob), createObject('name', 'SUBMISSIONS_CONTAINER_NAME', 'value', parameters('submissionsContainerName')), createObject('name', 'INTAKE_RESULTS_CONTAINER_NAME', 'value', parameters('intakeResultsContainerName')), createObject('name', 'SERVICE_BUS_NAMESPACE_FQDN', 'value', format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))), createObject('name', 'SERVICE_BUS_INPUT_QUEUE_NAME', 'value', parameters('submissionIntakeQueueName')), createObject('name', 'SERVICE_BUS_ORCHESTRATION_QUEUE_NAME', 'value', parameters('agentResultsQueueName')), createObject('name', 'DATA_PROVIDER', 'value', 'cosmos'), createObject('name', 'COSMOS_ENDPOINT', 'value', reference('cosmosAccount').documentEndpoint), createObject('name', 'COSMOS_DATABASE_NAME', 'value', parameters('cosmosDatabaseName')), createObject('name', 'COSMOS_REFERENCE_CONTAINER_NAME', 'value', parameters('cosmosReferenceContainerName'))), if(not(empty(parameters('emailIntake').workflowName)), createArray(createObject('name', 'ATLAS_INTAKE_KEY', 'value', parameters('atlasIntakeKey'))), createArray()))]",
           "alwaysOn": true,
           "appCommandLine": "[if(parameters('initializeReferenceDataOnStartup'), 'node scripts/import-treaty-reference-data.mjs --verify && npm start', 'npm start')]",
           "ftpsState": "Disabled",
@@ -569,16 +610,16 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
-        "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]",
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "agentResultsQueue",
+        "appServicePlan",
+        "cosmosAccount",
+        "serviceBusNamespace",
+        "storageAccount",
+        "submissionIntakeQueue",
+        "virtualNetwork"
       ]
     },
-    {
+    "storageAccount": {
       "type": "Microsoft.Storage/storageAccounts",
       "apiVersion": "2023-05-01",
       "name": "[parameters('storageAccountName')]",
@@ -603,7 +644,7 @@
         }
       }
     },
-    {
+    "submissionsContainer": {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName'))]",
@@ -611,10 +652,10 @@
         "publicAccess": "None"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "storageAccount"
       ]
     },
-    {
+    "intakeResultsContainer": {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName'))]",
@@ -622,10 +663,10 @@
         "publicAccess": "None"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "storageAccount"
       ]
     },
-    {
+    "cosmosAccount": {
       "type": "Microsoft.DocumentDB/databaseAccounts",
       "apiVersion": "2024-05-15",
       "name": "[parameters('cosmosAccountName')]",
@@ -662,7 +703,7 @@
         "virtualNetworkRules": []
       }
     },
-    {
+    "documentIntelligence": {
       "type": "Microsoft.CognitiveServices/accounts",
       "apiVersion": "2024-10-01",
       "name": "[parameters('documentIntelligenceName')]",
@@ -683,7 +724,7 @@
         }
       }
     },
-    {
+    "foundryAccount": {
       "type": "Microsoft.CognitiveServices/accounts",
       "apiVersion": "2025-06-01",
       "name": "[parameters('foundryAccountName')]",
@@ -708,7 +749,7 @@
         }
       }
     },
-    {
+    "foundryProject": {
       "type": "Microsoft.CognitiveServices/accounts/projects",
       "apiVersion": "2025-06-01",
       "name": "[format('{0}/{1}', parameters('foundryAccountName'), parameters('foundryProjectName'))]",
@@ -719,10 +760,10 @@
       },
       "properties": {},
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]"
+        "foundryAccount"
       ]
     },
-    {
+    "foundryModelDeployment": {
       "type": "Microsoft.CognitiveServices/accounts/deployments",
       "apiVersion": "2024-10-01",
       "name": "[format('{0}/{1}', parameters('foundryAccountName'), parameters('foundryModelDeploymentName'))]",
@@ -740,11 +781,11 @@
         "versionUpgradeOption": "OnceNewDefaultVersionAvailable"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
-        "[resourceId('Microsoft.CognitiveServices/accounts/projects', parameters('foundryAccountName'), parameters('foundryProjectName'))]"
+        "foundryAccount",
+        "foundryProject"
       ]
     },
-    {
+    "logAnalyticsWorkspace": {
       "type": "Microsoft.OperationalInsights/workspaces",
       "apiVersion": "2023-09-01",
       "name": "[parameters('logAnalyticsWorkspaceName')]",
@@ -762,7 +803,7 @@
         }
       }
     },
-    {
+    "applicationInsights": {
       "type": "Microsoft.Insights/components",
       "apiVersion": "2020-02-02",
       "name": "[parameters('applicationInsightsName')]",
@@ -779,10 +820,10 @@
         "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]"
+        "logAnalyticsWorkspace"
       ]
     },
-    {
+    "containerRegistry": {
       "type": "Microsoft.ContainerRegistry/registries",
       "apiVersion": "2023-07-01",
       "name": "[parameters('containerRegistryName')]",
@@ -797,7 +838,7 @@
         "publicNetworkAccess": "Enabled"
       }
     },
-    {
+    "serviceBusNamespace": {
       "type": "Microsoft.ServiceBus/namespaces",
       "apiVersion": "2024-01-01",
       "name": "[parameters('serviceBusNamespaceName')]",
@@ -814,7 +855,7 @@
         "zoneRedundant": true
       }
     },
-    {
+    "submissionIntakeQueue": {
       "type": "Microsoft.ServiceBus/namespaces/queues",
       "apiVersion": "2024-01-01",
       "name": "[format('{0}/{1}', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
@@ -831,10 +872,10 @@
         "status": "Active"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]"
+        "serviceBusNamespace"
       ]
     },
-    {
+    "agentResultsQueue": {
       "type": "Microsoft.ServiceBus/namespaces/queues",
       "apiVersion": "2024-01-01",
       "name": "[format('{0}/{1}', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
@@ -851,10 +892,10 @@
         "status": "Active"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]"
+        "serviceBusNamespace"
       ]
     },
-    {
+    "humanReviewQueue": {
       "type": "Microsoft.ServiceBus/namespaces/queues",
       "apiVersion": "2024-01-01",
       "name": "[format('{0}/{1}', parameters('serviceBusNamespaceName'), parameters('humanReviewQueueName'))]",
@@ -871,68 +912,75 @@
         "status": "Active"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]"
+        "serviceBusNamespace"
       ]
     },
-    {
+    "orchestratorPullIdentity": {
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
       "apiVersion": "2024-11-30",
       "name": "[parameters('orchestratorPullIdentityName')]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]"
     },
-    {
+    "submissionIntakePullIdentity": {
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
       "apiVersion": "2024-11-30",
       "name": "[parameters('submissionIntakePullIdentityName')]",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]"
     },
-    {
+    "githubDeploymentIdentity": {
+      "existing": true,
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2024-11-30",
+      "name": "[parameters('githubDeploymentIdentityName')]"
+    },
+    "orchestratorAcrPullAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
       "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), variables('acrPullRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), '2024-11-30').principalId]",
+        "principalId": "[reference('orchestratorPullIdentity').principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('acrPullRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
-        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName'))]"
+        "containerRegistry",
+        "orchestratorPullIdentity"
       ]
     },
-    {
+    "submissionIntakeAcrPullAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
       "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('submissionIntakePullIdentityName')), variables('acrPullRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('submissionIntakePullIdentityName')), '2024-11-30').principalId]",
+        "principalId": "[reference('submissionIntakePullIdentity').principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('acrPullRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
-        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('submissionIntakePullIdentityName'))]"
+        "containerRegistry",
+        "submissionIntakePullIdentity"
       ]
     },
-    {
+    "githubDeploymentAcrPushAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
       "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), variables('acrPushRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), '2024-11-30').principalId]",
+        "principalId": "[reference('githubDeploymentIdentity').principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('acrPushRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]"
+        "containerRegistry",
+        "githubDeploymentIdentity"
       ]
     },
-    {
+    "containerAppsEnvironment": {
       "type": "Microsoft.App/managedEnvironments",
       "apiVersion": "2025-01-01",
       "name": "[parameters('containerAppsEnvironmentName')]",
@@ -942,8 +990,8 @@
         "appLogsConfiguration": {
           "destination": "log-analytics",
           "logAnalyticsConfiguration": {
-            "customerId": "[reference(resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName')), '2023-09-01').customerId]",
-            "sharedKey": "[listKeys(resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName')), '2023-09-01').primarySharedKey]"
+            "customerId": "[reference('logAnalyticsWorkspace').customerId]",
+            "sharedKey": "[listKeys('logAnalyticsWorkspace', '2023-09-01').primarySharedKey]"
           }
         },
         "vnetConfiguration": {
@@ -959,11 +1007,11 @@
         "zoneRedundant": false
       },
       "dependsOn": [
-        "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "logAnalyticsWorkspace",
+        "virtualNetwork"
       ]
     },
-    {
+    "orchestratorContainerApp": {
       "type": "Microsoft.App/containerApps",
       "apiVersion": "2025-01-01",
       "name": "[parameters('orchestratorContainerAppName')]",
@@ -988,13 +1036,13 @@
           "registries": [
             {
               "identity": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName'))]",
-              "server": "[reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer]"
+              "server": "[reference('containerRegistry').loginServer]"
             }
           ],
           "secrets": [
             {
               "name": "application-insights-connection-string",
-              "value": "[reference(resourceId('Microsoft.Insights/components', parameters('applicationInsightsName')), '2020-02-02').ConnectionString]"
+              "value": "[reference('applicationInsights').ConnectionString]"
             }
           ]
         },
@@ -1002,7 +1050,7 @@
           "containers": [
             {
               "name": "treaty-orchestrator",
-              "image": "[format('{0}/{1}:{2}', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer, parameters('orchestratorImageRepository'), parameters('orchestratorImageTag'))]",
+              "image": "[format('{0}/{1}:{2}', reference('containerRegistry').loginServer, parameters('orchestratorImageRepository'), parameters('orchestratorImageTag'))]",
               "env": [
                 {
                   "name": "FOUNDRY_PROJECT_ENDPOINT",
@@ -1026,7 +1074,7 @@
                 },
                 {
                   "name": "STORAGE_BLOB_ENDPOINT",
-                  "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-05-01').primaryEndpoints.blob]"
+                  "value": "[reference('storageAccount').primaryEndpoints.blob]"
                 },
                 {
                   "name": "INTAKE_RESULTS_CONTAINER_NAME",
@@ -1038,7 +1086,7 @@
                 },
                 {
                   "name": "COSMOS_ENDPOINT",
-                  "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), '2024-05-15').documentEndpoint]"
+                  "value": "[reference('cosmosAccount').documentEndpoint]"
                 },
                 {
                   "name": "COSMOS_DATABASE_NAME",
@@ -1106,19 +1154,19 @@
         "workloadProfileName": "Consumption"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
-        "[resourceId('Microsoft.Insights/components', parameters('applicationInsightsName'))]",
-        "[resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName'))]",
-        "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
-        "[resourceId('Microsoft.CognitiveServices/accounts/deployments', parameters('foundryAccountName'), parameters('foundryModelDeploymentName'))]",
-        "[extensionResourceId(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName')), variables('acrPullRoleDefinitionId')))]",
-        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('orchestratorPullIdentityName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "agentResultsQueue",
+        "applicationInsights",
+        "containerAppsEnvironment",
+        "containerRegistry",
+        "cosmosAccount",
+        "foundryModelDeployment",
+        "orchestratorAcrPullAssignment",
+        "orchestratorPullIdentity",
+        "serviceBusNamespace",
+        "storageAccount"
       ]
     },
-    {
+    "submissionIntakeContainerApp": {
       "type": "Microsoft.App/containerApps",
       "apiVersion": "2025-01-01",
       "name": "[parameters('submissionIntakeContainerAppName')]",
@@ -1137,13 +1185,13 @@
           "registries": [
             {
               "identity": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('submissionIntakePullIdentityName'))]",
-              "server": "[reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer]"
+              "server": "[reference('containerRegistry').loginServer]"
             }
           ],
           "secrets": [
             {
               "name": "application-insights-connection-string",
-              "value": "[reference(resourceId('Microsoft.Insights/components', parameters('applicationInsightsName')), '2020-02-02').ConnectionString]"
+              "value": "[reference('applicationInsights').ConnectionString]"
             }
           ]
         },
@@ -1151,7 +1199,7 @@
           "containers": [
             {
               "name": "submission-intake",
-              "image": "[format('{0}/{1}:{2}', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer, parameters('submissionIntakeImageRepository'), parameters('submissionIntakeImageTag'))]",
+              "image": "[format('{0}/{1}:{2}', reference('containerRegistry').loginServer, parameters('submissionIntakeImageRepository'), parameters('submissionIntakeImageTag'))]",
               "env": [
                 {
                   "name": "FOUNDRY_PROJECT_ENDPOINT",
@@ -1175,7 +1223,7 @@
                 },
                 {
                   "name": "STORAGE_BLOB_ENDPOINT",
-                  "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-05-01').primaryEndpoints.blob]"
+                  "value": "[reference('storageAccount').primaryEndpoints.blob]"
                 },
                 {
                   "name": "INTAKE_OUTPUT_CONTAINER_NAME",
@@ -1183,7 +1231,7 @@
                 },
                 {
                   "name": "DOCUMENT_INTELLIGENCE_ENDPOINT",
-                  "value": "[reference(resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName')), '2024-10-01').endpoint]"
+                  "value": "[reference('documentIntelligence').endpoint]"
                 },
                 {
                   "name": "INTAKE_MAX_COMPRESSED_MB",
@@ -1254,62 +1302,65 @@
         "workloadProfileName": "Consumption"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
-        "[resourceId('Microsoft.Insights/components', parameters('applicationInsightsName'))]",
-        "[resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName'))]",
-        "[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]",
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
-        "[resourceId('Microsoft.CognitiveServices/accounts/deployments', parameters('foundryAccountName'), parameters('foundryModelDeploymentName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-        "[extensionResourceId(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('submissionIntakePullIdentityName')), variables('acrPullRoleDefinitionId')))]",
-        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('submissionIntakePullIdentityName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]"
+        "agentResultsQueue",
+        "applicationInsights",
+        "containerAppsEnvironment",
+        "containerRegistry",
+        "documentIntelligence",
+        "foundryModelDeployment",
+        "serviceBusNamespace",
+        "storageAccount",
+        "submissionIntakeAcrPullAssignment",
+        "submissionIntakePullIdentity",
+        "submissionIntakeQueue"
       ]
     },
-    {
+    "githubDeploymentIntakeContributorAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]",
       "name": "[guid(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), variables('containerAppsContributorRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), '2024-11-30').principalId]",
+        "principalId": "[reference('githubDeploymentIdentity').principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('containerAppsContributorRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]"
+        "githubDeploymentIdentity",
+        "submissionIntakeContainerApp"
       ]
     },
-    {
+    "githubDeploymentWebContributorAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
       "name": "[guid(resourceId('Microsoft.Web/sites', parameters('webAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), variables('websiteContributorRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), '2024-11-30').principalId]",
+        "principalId": "[reference('githubDeploymentIdentity').principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('websiteContributorRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "githubDeploymentIdentity",
+        "webApp"
       ]
     },
-    {
+    "githubDeploymentOrchestratorContributorAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]",
       "name": "[guid(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), variables('containerAppsContributorRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('githubDeploymentIdentityName')), '2024-11-30').principalId]",
+        "principalId": "[reference('githubDeploymentIdentity').principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('containerAppsContributorRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+        "githubDeploymentIdentity",
+        "orchestratorContainerApp"
       ]
     },
-    {
+    "webAppDiagnosticSettings": {
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
       "scope": "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]",
@@ -1331,12 +1382,12 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "logAnalyticsWorkspace",
+        "storageAccount",
+        "webApp"
       ]
     },
-    {
+    "serviceBusDiagnosticSettings": {
       "type": "Microsoft.Insights/diagnosticSettings",
       "apiVersion": "2021-05-01-preview",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]",
@@ -1357,11 +1408,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName'))]"
+        "logAnalyticsWorkspace",
+        "serviceBusNamespace"
       ]
     },
-    {
+    "storageManagementPolicy": {
       "type": "Microsoft.Storage/storageAccounts/managementPolicies",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/{1}', parameters('storageAccountName'), 'default')]",
@@ -1395,45 +1446,45 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+        "storageAccount"
       ]
     },
-    {
+    "blobPrivateDnsZone": {
       "type": "Microsoft.Network/privateDnsZones",
       "apiVersion": "2020-06-01",
       "name": "[format('privatelink.blob.{0}', environment().suffixes.storage)]",
       "location": "global",
       "tags": "[parameters('tags')]"
     },
-    {
+    "cosmosPrivateDnsZone": {
       "type": "Microsoft.Network/privateDnsZones",
       "apiVersion": "2020-06-01",
       "name": "privatelink.documents.azure.com",
       "location": "global",
       "tags": "[parameters('tags')]"
     },
-    {
+    "cognitiveServicesPrivateDnsZone": {
       "type": "Microsoft.Network/privateDnsZones",
       "apiVersion": "2020-06-01",
       "name": "privatelink.cognitiveservices.azure.com",
       "location": "global",
       "tags": "[parameters('tags')]"
     },
-    {
+    "openAiPrivateDnsZone": {
       "type": "Microsoft.Network/privateDnsZones",
       "apiVersion": "2020-06-01",
       "name": "privatelink.openai.azure.com",
       "location": "global",
       "tags": "[parameters('tags')]"
     },
-    {
+    "foundryServicesPrivateDnsZone": {
       "type": "Microsoft.Network/privateDnsZones",
       "apiVersion": "2020-06-01",
       "name": "privatelink.services.ai.azure.com",
       "location": "global",
       "tags": "[parameters('tags')]"
     },
-    {
+    "blobPrivateDnsVnetLink": {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
       "name": "[format('{0}/{1}', format('privatelink.blob.{0}', environment().suffixes.storage), format('{0}-link', parameters('virtualNetworkName')))]",
@@ -1446,11 +1497,11 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "blobPrivateDnsZone",
+        "virtualNetwork"
       ]
     },
-    {
+    "cosmosPrivateDnsVnetLink": {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
       "name": "[format('{0}/{1}', 'privatelink.documents.azure.com', format('{0}-link', parameters('virtualNetworkName')))]",
@@ -1463,11 +1514,11 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.documents.azure.com')]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "cosmosPrivateDnsZone",
+        "virtualNetwork"
       ]
     },
-    {
+    "cognitiveServicesPrivateDnsVnetLink": {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
       "name": "[format('{0}/{1}', 'privatelink.cognitiveservices.azure.com', format('{0}-link', parameters('virtualNetworkName')))]",
@@ -1480,11 +1531,11 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.cognitiveservices.azure.com')]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "cognitiveServicesPrivateDnsZone",
+        "virtualNetwork"
       ]
     },
-    {
+    "openAiPrivateDnsVnetLink": {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
       "name": "[format('{0}/{1}', 'privatelink.openai.azure.com', format('{0}-link', parameters('virtualNetworkName')))]",
@@ -1497,11 +1548,11 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.openai.azure.com')]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "openAiPrivateDnsZone",
+        "virtualNetwork"
       ]
     },
-    {
+    "foundryServicesPrivateDnsVnetLink": {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
       "name": "[format('{0}/{1}', 'privatelink.services.ai.azure.com', format('{0}-link', parameters('virtualNetworkName')))]",
@@ -1514,11 +1565,11 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.services.ai.azure.com')]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "foundryServicesPrivateDnsZone",
+        "virtualNetwork"
       ]
     },
-    {
+    "storagePrivateEndpoint": {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-05-01",
       "name": "[format('pe-{0}-blob', parameters('storageAccountName'))]",
@@ -1541,11 +1592,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "storageAccount",
+        "virtualNetwork"
       ]
     },
-    {
+    "storagePrivateDnsZoneGroup": {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-05-01",
       "name": "[format('{0}/{1}', format('pe-{0}-blob', parameters('storageAccountName')), 'default')]",
@@ -1560,11 +1611,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]",
-        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-{0}-blob', parameters('storageAccountName')))]"
+        "blobPrivateDnsZone",
+        "storagePrivateEndpoint"
       ]
     },
-    {
+    "cosmosPrivateEndpoint": {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-05-01",
       "name": "[format('pe-{0}-sql', parameters('cosmosAccountName'))]",
@@ -1587,11 +1638,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "cosmosAccount",
+        "virtualNetwork"
       ]
     },
-    {
+    "cosmosPrivateDnsZoneGroup": {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-05-01",
       "name": "[format('{0}/{1}', format('pe-{0}-sql', parameters('cosmosAccountName')), 'default')]",
@@ -1606,11 +1657,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.documents.azure.com')]",
-        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-{0}-sql', parameters('cosmosAccountName')))]"
+        "cosmosPrivateDnsZone",
+        "cosmosPrivateEndpoint"
       ]
     },
-    {
+    "documentIntelligencePrivateEndpoint": {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-05-01",
       "name": "[format('pe-{0}', parameters('documentIntelligenceName'))]",
@@ -1633,11 +1684,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "documentIntelligence",
+        "virtualNetwork"
       ]
     },
-    {
+    "documentIntelligencePrivateDnsZoneGroup": {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-05-01",
       "name": "[format('{0}/{1}', format('pe-{0}', parameters('documentIntelligenceName')), 'default')]",
@@ -1652,11 +1703,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.cognitiveservices.azure.com')]",
-        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-{0}', parameters('documentIntelligenceName')))]"
+        "cognitiveServicesPrivateDnsZone",
+        "documentIntelligencePrivateEndpoint"
       ]
     },
-    {
+    "foundryPrivateEndpoint": {
       "type": "Microsoft.Network/privateEndpoints",
       "apiVersion": "2024-05-01",
       "name": "[format('pe-{0}', parameters('foundryAccountName'))]",
@@ -1679,11 +1730,11 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "foundryAccount",
+        "virtualNetwork"
       ]
     },
-    {
+    "foundryPrivateDnsZoneGroup": {
       "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
       "apiVersion": "2024-05-01",
       "name": "[format('{0}/{1}', format('pe-{0}', parameters('foundryAccountName')), 'default')]",
@@ -1710,282 +1761,596 @@
         ]
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.cognitiveservices.azure.com')]",
-        "[resourceId('Microsoft.Network/privateEndpoints', format('pe-{0}', parameters('foundryAccountName')))]",
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.services.ai.azure.com')]",
-        "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.openai.azure.com')]"
+        "cognitiveServicesPrivateDnsZone",
+        "foundryPrivateEndpoint",
+        "foundryServicesPrivateDnsZone",
+        "openAiPrivateDnsZone"
       ]
     },
-    {
+    "storageBlobDataContributorAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
       "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('storageBlobDataContributorRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataContributorRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "storageAccount",
+        "webApp"
       ]
     },
-    {
+    "webAppSubmissionIntakeSenderAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "submissionIntakeQueue",
+        "webApp"
       ]
     },
-    {
+    "webAppOrchestrationSenderAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "agentResultsQueue",
+        "webApp"
       ]
     },
-    {
+    "documentIntelligenceUserAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
       "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('cognitiveServicesUserRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('cognitiveServicesUserRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "documentIntelligence",
+        "webApp"
       ]
     },
-    {
+    "foundryUserAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
       "name": "[parameters('foundryRoleAssignmentName')]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('foundryUserRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "foundryAccount",
+        "webApp"
       ]
     },
-    {
+    "orchestratorFoundryUserAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
       "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName')), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), variables('foundryUserRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('foundryUserRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+        "foundryAccount",
+        "orchestratorContainerApp"
       ]
     },
-    {
+    "orchestratorSubmissionIntakeSenderAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName')), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]"
+        "orchestratorContainerApp",
+        "submissionIntakeQueue"
       ]
     },
-    {
+    "orchestratorAgentResultsReceiverAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName')), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), variables('serviceBusDataReceiverRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataReceiverRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+        "agentResultsQueue",
+        "orchestratorContainerApp"
       ]
     },
-    {
+    "orchestratorIntakeResultsContributorAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2])]",
       "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2]), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), variables('storageBlobDataContributorRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataContributorRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2])]",
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+        "intakeResultsContainer",
+        "orchestratorContainerApp"
       ]
     },
-    {
+    "orchestratorHumanReviewSenderAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('humanReviewQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('humanReviewQueueName')), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('humanReviewQueueName'))]",
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+        "humanReviewQueue",
+        "orchestratorContainerApp"
       ]
     },
-    {
+    "submissionIntakeQueueReceiverAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName')), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('serviceBusDataReceiverRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataReceiverRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]",
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('submissionIntakeQueueName'))]"
+        "submissionIntakeContainerApp",
+        "submissionIntakeQueue"
       ]
     },
-    {
+    "submissionIntakeResultsSenderAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
       "name": "[guid(resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName')), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('serviceBusDataSenderRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('serviceBusDataSenderRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.ServiceBus/namespaces/queues', parameters('serviceBusNamespaceName'), parameters('agentResultsQueueName'))]",
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]"
+        "agentResultsQueue",
+        "submissionIntakeContainerApp"
       ]
     },
-    {
+    "submissionIntakeSourceReaderAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[2])]",
       "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[2]), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('storageBlobDataReaderRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataReaderRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]",
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('submissionsContainerName')), '/')[2])]"
+        "submissionIntakeContainerApp",
+        "submissionsContainer"
       ]
     },
-    {
+    "submissionIntakeResultsContributorAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2])]",
       "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2]), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('storageBlobDataContributorRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataContributorRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[0], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[1], split(format('{0}/default/{1}', parameters('storageAccountName'), parameters('intakeResultsContainerName')), '/')[2])]",
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]"
+        "intakeResultsContainer",
+        "submissionIntakeContainerApp"
       ]
     },
-    {
+    "submissionIntakeDocumentIntelligenceUserAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
       "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName')), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('cognitiveServicesUserRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('cognitiveServicesUserRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName'))]",
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]"
+        "documentIntelligence",
+        "submissionIntakeContainerApp"
       ]
     },
-    {
+    "submissionIntakeFoundryUserAssignment": {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
       "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName')), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('foundryUserRoleDefinitionId'))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('foundryUserRoleDefinitionId'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.CognitiveServices/accounts', parameters('foundryAccountName'))]",
-        "[resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName'))]"
+        "foundryAccount",
+        "submissionIntakeContainerApp"
       ]
     },
-    {
+    "cosmosDataContributorAssignment": {
       "type": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments",
       "apiVersion": "2024-05-15",
       "name": "[format('{0}/{1}', parameters('cosmosAccountName'), guid(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('cosmosDataContributorRoleDefinitionId')))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
         "roleDefinitionId": "[format('{0}/sqlRoleDefinitions/{1}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), variables('cosmosDataContributorRoleDefinitionId'))]",
         "scope": "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
-        "[resourceId('Microsoft.Web/sites', parameters('webAppName'))]"
+        "cosmosAccount",
+        "webApp"
       ]
     },
-    {
+    "orchestratorCosmosDataContributorAssignment": {
       "type": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments",
       "apiVersion": "2024-05-15",
       "name": "[format('{0}/{1}', parameters('cosmosAccountName'), guid(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), parameters('cosmosReferenceContainerName'), variables('cosmosDataContributorRoleDefinitionId')))]",
       "properties": {
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]",
+        "principalId": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]",
         "roleDefinitionId": "[format('{0}/sqlRoleDefinitions/{1}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), variables('cosmosDataContributorRoleDefinitionId'))]",
         "scope": "[format('{0}/dbs/{1}/colls/{2}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), parameters('cosmosDatabaseName'), parameters('cosmosReferenceContainerName'))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]",
-        "[resourceId('Microsoft.Resources/deployments', 'treaty-reference-data')]",
-        "[resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName'))]"
+        "cosmosAccount",
+        "cosmosReferenceData",
+        "orchestratorContainerApp"
       ]
     },
-    {
+    "brokerEmailIntake": {
+      "condition": "[not(empty(parameters('emailIntake').workflowName))]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('brokerEmailIntake-{0}', uniqueString('brokerEmailIntake', deployment().name))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "tags": {
+            "value": "[parameters('tags')]"
+          },
+          "settings": {
+            "value": "[parameters('emailIntake')]"
+          },
+          "intakeUri": {
+            "value": "[format('https://{0}/api/intake/submissions', reference('webApp').defaultHostName)]"
+          },
+          "atlasIntakeKey": {
+            "value": "[parameters('atlasIntakeKey')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "languageVersion": "2.0",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.48.1.52935",
+              "templateHash": "8884662681018901779"
+            }
+          },
+          "definitions": {
+            "EmailIntakeSettings": {
+              "type": "object",
+              "properties": {
+                "workflowName": {
+                  "type": "string"
+                },
+                "mailboxAddress": {
+                  "type": "string"
+                },
+                "senderFilter": {
+                  "type": "string"
+                },
+                "processedFolder": {
+                  "type": "string"
+                },
+                "office365ConnectionName": {
+                  "type": "string"
+                },
+                "office365ConnectionDisplayName": {
+                  "type": "string"
+                },
+                "createOffice365Connection": {
+                  "type": "bool",
+                  "metadata": {
+                    "description": "Create an unauthorised connector for a fresh environment. Reuse an existing authorised connection otherwise."
+                  }
+                }
+              },
+              "metadata": {
+                "__bicep_export!": true
+              }
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "object"
+            },
+            "settings": {
+              "$ref": "#/definitions/EmailIntakeSettings"
+            },
+            "intakeUri": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "Atlas POST /api/intake/submissions endpoint."
+              }
+            },
+            "atlasIntakeKey": {
+              "type": "securestring",
+              "minLength": 1,
+              "metadata": {
+                "description": "The same server-only key configured on the Atlas web app."
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": {
+              "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+              "contentVersion": "1.0.0.0",
+              "parameters": {
+                "$connections": {
+                  "defaultValue": {},
+                  "type": "Object"
+                },
+                "mailboxAddress": {
+                  "type": "String"
+                },
+                "senderFilter": {
+                  "type": "String"
+                },
+                "processedFolder": {
+                  "type": "String"
+                },
+                "atlasIntakeUri": {
+                  "type": "String"
+                },
+                "atlasIntakeKey": {
+                  "type": "SecureString"
+                }
+              },
+              "triggers": {
+                "When_a_new_email_arrives_in_a_shared_mailbox_(V2)": {
+                  "type": "ApiConnection",
+                  "recurrence": {
+                    "frequency": "Minute",
+                    "interval": 1,
+                    "timeZone": "Arab Standard Time"
+                  },
+                  "splitOn": "@triggerBody()?['value']",
+                  "inputs": {
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['office365']['connectionId']"
+                      }
+                    },
+                    "method": "get",
+                    "path": "/v2/SharedMailbox/Mail/OnNewEmail",
+                    "queries": {
+                      "folderId": "Inbox",
+                      "from": "@parameters('senderFilter')",
+                      "hasAttachments": true,
+                      "importance": "Any",
+                      "includeAttachments": true,
+                      "mailboxAddress": "@parameters('mailboxAddress')",
+                      "subjectFilter": "UMR"
+                    }
+                  }
+                }
+              },
+              "actions": {
+                "UMR": {
+                  "type": "Compose",
+                  "inputs": "@trim(last(split(triggerBody()?['subject'], 'UMR ')))",
+                  "runAfter": {}
+                },
+                "Files": {
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@triggerBody()?['attachments']",
+                    "select": {
+                      "contentBytes": "@{item()?['contentBytes']}",
+                      "contentType": "@{item()?['contentType']}",
+                      "name": "@{item()?['name']}",
+                      "size": "@item()?['size']"
+                    }
+                  },
+                  "runAfter": {
+                    "UMR": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Send_to_Atlas": {
+                  "type": "Http",
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@parameters('atlasIntakeUri')",
+                    "headers": {
+                      "Content-Type": "application/json",
+                      "x-atlas-intake-key": "@parameters('atlasIntakeKey')"
+                    },
+                    "body": {
+                      "source": "email",
+                      "internetMessageId": "@{triggerBody()?['internetMessageId']}",
+                      "from": "@{triggerBody()?['from']}",
+                      "to": "@{triggerBody()?['toRecipients']}",
+                      "cc": "@{triggerBody()?['ccRecipients']}",
+                      "subject": "@{triggerBody()?['subject']}",
+                      "receivedAt": "@{triggerBody()?['receivedDateTime']}",
+                      "umr": "@{outputs('UMR')}",
+                      "body": "@string(triggerBody()?['body'])",
+                      "files": "@body('Files')"
+                    }
+                  },
+                  "runAfter": {
+                    "Files": [
+                      "Succeeded"
+                    ]
+                  },
+                  "runtimeConfiguration": {
+                    "secureData": {
+                      "properties": [
+                        "inputs",
+                        "outputs"
+                      ]
+                    }
+                  }
+                },
+                "Move_email_(V2)": {
+                  "type": "ApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['office365-1']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/v2/Mail/Move/@{encodeURIComponent(triggerBody()?['id'])}",
+                    "queries": {
+                      "folderPath": "@parameters('processedFolder')",
+                      "mailboxAddress": "@parameters('mailboxAddress')"
+                    }
+                  },
+                  "runAfter": {
+                    "Send_to_Atlas": [
+                      "Succeeded"
+                    ]
+                  }
+                }
+              },
+              "outputs": {}
+            },
+            "office365ApiId": "[subscriptionResourceId('Microsoft.Web/locations/managedApis', parameters('location'), 'office365')]",
+            "office365Binding": {
+              "id": "[variables('office365ApiId')]",
+              "connectionId": "[resourceId('Microsoft.Web/connections', parameters('settings').office365ConnectionName)]",
+              "connectionName": "[parameters('settings').office365ConnectionName]",
+              "connectionProperties": {}
+            }
+          },
+          "resources": {
+            "office365Connection": {
+              "condition": "[parameters('settings').createOffice365Connection]",
+              "type": "Microsoft.Web/connections",
+              "apiVersion": "2016-06-01",
+              "name": "[parameters('settings').office365ConnectionName]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "displayName": "[parameters('settings').office365ConnectionDisplayName]",
+                "api": {
+                  "id": "[variables('office365ApiId')]"
+                },
+                "parameterValueSet": {
+                  "name": "oauthDelegated",
+                  "values": {}
+                }
+              }
+            },
+            "workflow": {
+              "type": "Microsoft.Logic/workflows",
+              "apiVersion": "2019-05-01",
+              "name": "[parameters('settings').workflowName]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "properties": {
+                "state": "Enabled",
+                "definition": "[variables('$fxv#0')]",
+                "parameters": {
+                  "$connections": {
+                    "value": {
+                      "office365": "[variables('office365Binding')]",
+                      "office365-1": "[variables('office365Binding')]"
+                    }
+                  },
+                  "mailboxAddress": {
+                    "value": "[parameters('settings').mailboxAddress]"
+                  },
+                  "senderFilter": {
+                    "value": "[parameters('settings').senderFilter]"
+                  },
+                  "processedFolder": {
+                    "value": "[parameters('settings').processedFolder]"
+                  },
+                  "atlasIntakeUri": {
+                    "value": "[parameters('intakeUri')]"
+                  },
+                  "atlasIntakeKey": {
+                    "value": "[parameters('atlasIntakeKey')]"
+                  }
+                }
+              },
+              "dependsOn": [
+                "office365Connection"
+              ]
+            }
+          },
+          "outputs": {
+            "workflowId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Logic/workflows', parameters('settings').workflowName)]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "webApp"
+      ]
+    },
+    "cosmosReferenceData": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "treaty-reference-data",
@@ -2102,10 +2467,10 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName'))]"
+        "cosmosAccount"
       ]
     },
-    {
+    "containerAppsPrivateDns": {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "containerAppsPrivateDns",
@@ -2116,10 +2481,10 @@
         "mode": "Incremental",
         "parameters": {
           "environmentStaticIp": {
-            "value": "[reference(resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName')), '2025-01-01').staticIp]"
+            "value": "[reference('containerAppsEnvironment').staticIp]"
           },
           "privateDnsZoneName": {
-            "value": "[reference(resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName')), '2025-01-01').defaultDomain]"
+            "value": "[reference('containerAppsEnvironment').defaultDomain]"
           },
           "virtualNetworkId": {
             "value": "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
@@ -2203,39 +2568,43 @@
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName'))]",
-        "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        "containerAppsEnvironment",
+        "virtualNetwork"
       ]
     }
-  ],
+  },
   "outputs": {
     "webAppUrl": {
       "type": "string",
-      "value": "[format('https://{0}', reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01').defaultHostName)]"
+      "value": "[format('https://{0}', reference('webApp').defaultHostName)]"
+    },
+    "emailIntakeLogicAppId": {
+      "type": "string",
+      "value": "[if(not(empty(parameters('emailIntake').workflowName)), coalesce(tryGet(if(not(empty(parameters('emailIntake').workflowName)), reference('brokerEmailIntake'), null()), 'outputs', 'workflowId', 'value'), ''), '')]"
     },
     "webAppPrincipalId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Web/sites', parameters('webAppName')), '2024-04-01', 'full').identity.principalId]"
+      "value": "[reference('webApp', '2024-04-01', 'full').identity.principalId]"
     },
     "storageBlobEndpoint": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), '2023-05-01').primaryEndpoints.blob]"
+      "value": "[reference('storageAccount').primaryEndpoints.blob]"
     },
     "cosmosEndpoint": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), '2024-05-15').documentEndpoint]"
+      "value": "[reference('cosmosAccount').documentEndpoint]"
     },
     "cosmosDatabaseName": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'treaty-reference-data'), '2025-04-01').outputs.databaseName.value]"
+      "value": "[reference('cosmosReferenceData').outputs.databaseName.value]"
     },
     "cosmosReferenceContainerName": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'treaty-reference-data'), '2025-04-01').outputs.containerName.value]"
+      "value": "[reference('cosmosReferenceData').outputs.containerName.value]"
     },
     "documentIntelligenceEndpoint": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.CognitiveServices/accounts', parameters('documentIntelligenceName')), '2024-10-01').endpoint]"
+      "value": "[reference('documentIntelligence').endpoint]"
     },
     "foundryProjectEndpoint": {
       "type": "string",
@@ -2255,7 +2624,7 @@
     },
     "containerRegistryLoginServer": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer]"
+      "value": "[reference('containerRegistry').loginServer]"
     },
     "serviceBusNamespaceId": {
       "type": "string",
@@ -2263,7 +2632,7 @@
     },
     "serviceBusNamespaceEndpoint": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.ServiceBus/namespaces', parameters('serviceBusNamespaceName')), '2024-01-01').serviceBusEndpoint]"
+      "value": "[reference('serviceBusNamespace').serviceBusEndpoint]"
     },
     "serviceBusNamespaceFqdn": {
       "type": "string",
@@ -2295,7 +2664,7 @@
     },
     "containerAppsPrivateDnsZoneId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.Resources/deployments', 'containerAppsPrivateDns'), '2025-04-01').outputs.privateDnsZoneId.value]"
+      "value": "[reference('containerAppsPrivateDns').outputs.privateDnsZoneId.value]"
     },
     "orchestratorContainerAppId": {
       "type": "string",
@@ -2303,15 +2672,15 @@
     },
     "orchestratorContainerAppFqdn": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01').configuration.ingress.fqdn]"
+      "value": "[reference('orchestratorContainerApp').configuration.ingress.fqdn]"
     },
     "orchestratorContainerAppPrincipalId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.App/containerApps', parameters('orchestratorContainerAppName')), '2025-01-01', 'full').identity.principalId]"
+      "value": "[reference('orchestratorContainerApp', '2025-01-01', 'full').identity.principalId]"
     },
     "orchestratorImage": {
       "type": "string",
-      "value": "[format('{0}/{1}:{2}', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer, parameters('orchestratorImageRepository'), parameters('orchestratorImageTag'))]"
+      "value": "[format('{0}/{1}:{2}', reference('containerRegistry').loginServer, parameters('orchestratorImageRepository'), parameters('orchestratorImageTag'))]"
     },
     "submissionIntakeContainerAppId": {
       "type": "string",
@@ -2319,11 +2688,11 @@
     },
     "submissionIntakeContainerAppPrincipalId": {
       "type": "string",
-      "value": "[reference(resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), '2025-01-01', 'full').identity.principalId]"
+      "value": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]"
     },
     "submissionIntakeImage": {
       "type": "string",
-      "value": "[format('{0}/{1}:{2}', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName')), '2023-07-01').loginServer, parameters('submissionIntakeImageRepository'), parameters('submissionIntakeImageTag'))]"
+      "value": "[format('{0}/{1}:{2}', reference('containerRegistry').loginServer, parameters('submissionIntakeImageRepository'), parameters('submissionIntakeImageTag'))]"
     },
     "foundryModelDeploymentId": {
       "type": "string",

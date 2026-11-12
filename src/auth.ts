@@ -7,10 +7,10 @@ const COMPANY_EMAIL_PATTERN = /^[^\s@]+@alpenkreuz\.ch$/i;
 export const demoUsers: DemoUser[] = [
   {
     id: "usr-underwriter",
-    name: "Maya Chen",
-    email: "maya.chen@alpenkreuz.ch",
+    name: "Charlotte Waltson",
+    email: "charloette@alpenkreuz.ch",
     role: "Treaty Underwriter",
-    initials: "MC",
+    initials: "CW",
   },
   {
     id: "usr-manager",

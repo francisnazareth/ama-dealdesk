@@ -1365,7 +1365,7 @@ export default function App() {
             <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.initials}</span><ChevronDown /></button>
             {profileOpen && (
               <div className="profile-popover" role="menu">
-                <div><span>{currentUser.id === "usr-underwriter" ? <img src="/maya-chen.png" alt="Maya Chen" width={34} height={34} /> : currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
+                <div><span>{currentUser.id === "usr-underwriter" ? <img src="/maya-chen.png" alt={currentUser.name} width={34} height={34} /> : currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
                 <button role="menuitem" onClick={logout}><LogOut size={15} /> {t("Sign out")}</button>
               </div>
             )}
@@ -1400,7 +1400,7 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <button><HelpCircle /><span>{t("Help & documentation")}</span></button>
-          <div className="user-card"><span>{currentUser.id === "usr-underwriter" ? <img src="/maya-chen.png" alt="Maya Chen" width={29} height={29} /> : currentUser.initials}</span><div><strong>{currentUser.name}</strong><small>{t(currentUser.role)}</small></div><MoreHorizontal /></div>
+          <div className="user-card"><span>{currentUser.id === "usr-underwriter" ? <img src="/maya-chen.png" alt={currentUser.name} width={29} height={29} /> : currentUser.initials}</span><div><strong>{currentUser.name}</strong><small>{t(currentUser.role)}</small></div><MoreHorizontal /></div>
         </div>
       </aside>
       <main className={view === "queue" && !isSubmissionEditor ? "home-main" : undefined}>
