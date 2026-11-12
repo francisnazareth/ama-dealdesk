@@ -87,13 +87,21 @@ attachments. It extracts the UMR and attachments, posts the intake JSON, then
 moves the email to the configured `Atlas – Received` folder after HTTP success.
 Polling retains the deployed `Arab Standard Time` setting.
 
-The Bicep version deliberately replaces the discovered test-webhook destination
-with the deployed Atlas app's `/api/intake/submissions` endpoint, adds
-`x-atlas-intake-key`, and disables Logic Apps' chunked-transfer protocol because
+The portal workflow was refreshed on 12 November 2026. Its HTTP action now targets
+`https://atlas-workbench-ce7a58d1.azurewebsites.net/api/intake/submissions` and
+includes `x-atlas-intake-key`, verified to match the App Service setting without
+exporting its value. Chunked transfer is still enabled. No end-to-end email test
+was performed during this refresh.
+
+The Bicep version deliberately retains the deployed Atlas app's
+`/api/intake/submissions` endpoint, supplies `x-atlas-intake-key` through a secure
+parameter rather than copying the live key, and disables the chunked-transfer protocol because
 Atlas accepts a single JSON request. HTTP inputs/outputs are hidden in Logic App
 run history to protect the key and payload. The same secure `atlasIntakeKey`
 parameter configures the workflow and the App Service's `ATLAS_INTAKE_KEY`.
-No credentials, callback signatures, or OAuth tokens are exported.
+The mailbox filters, payload mappings and move-after-success sequence match the
+refreshed workflow. No credentials, callback signatures, or OAuth tokens are
+exported. Retrieval does not deploy these corrections to Azure.
 
 Before deploying the new-tenant parameters, supply the existing Atlas intake key
 through a secret environment variable (for example, masked PowerShell input):

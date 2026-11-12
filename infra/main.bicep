@@ -11,7 +11,7 @@ param demoMode bool = false
 @description('Initialize and verify immutable reference inputs before starting a fresh environment. The deployment package must include the importer and all scenario seed folders.')
 param initializeReferenceDataOnStartup bool = false
 
-@description('Broker mailbox workflow settings. An empty workflowName leaves email intake infrastructure disabled.')
+@description('Broker mailbox settings. HTTP delivery uses the Atlas intake API and secure shared key. An empty workflowName disables the module.')
 param emailIntake EmailIntakeSettings = {
   workflowName: ''
   mailboxAddress: ''

@@ -23,10 +23,14 @@ snapshot, not a claim that every route or telemetry stream has been exercised.
 The resource group's metadata location is **East US**; its regional workloads
 are in **Sweden Central**. DNS zones, DNS links and the alert are global resources.
 
-**Email wiring is pending deployment.** The enabled Logic App currently posts to
-`webhook.site`, without an Atlas intake-key header. The Bicep version instead
-targets Atlas using the secure `ATLAS_INTAKE_KEY` parameter. Dashed orange paths
-in the overview represent that undeployed change, not a working live connection.
+**The Logic App now targets the Atlas intake API with the matching intake key.**
+The enabled workflow posts to
+`https://atlas-workbench-ce7a58d1.azurewebsites.net/api/intake/submissions`.
+Its key was verified against the App Service setting without exporting the value.
+Chunked transfer is still enabled. The Bicep version retains this endpoint and
+uses a secure `ATLAS_INTAKE_KEY` parameter, a single JSON request and protected
+HTTP run history. Those configuration differences are documented below;
+no end-to-end email test was performed.
 
 ## Architecture overview
 
@@ -39,15 +43,23 @@ provide the detailed application, network and operations views.
 
 ### Application and data flow
 
+**Email path:** Email from broker -> Underwriter mailbox -> Azure Logic App ->
+Atlas intake API. The Office 365 trigger, submission preparation and HTTP POST
+are shown inside one Logic App workflow, not as separate intake applications.
+The trigger uses the separately provisioned `office365` API connection resource;
+grouping it with the workflow shows its logical use, not an ARM parent-child
+relationship.
+
 ```mermaid
 graph LR
   BROWSER["Underwriter / presenter<br/>Browser"]
-  MAILBOX["Exchange Online<br/>Broker shared mailbox"]
-  TESTHOOK["Current test destination<br/>webhook.site"]
+  BROKER["Email from broker<br/>Submission + attachments"]
+  MAILBOX["Underwriter mailbox<br/>Exchange Online / shared inbox"]
 
-  subgraph EMAIL["Broker email intake"]
-    O365["office365<br/>Delegated Outlook API connection"]
-    LOGIC["la-email-from-broker<br/>Consumption / poll every minute"]
+  subgraph LOGIC["Azure Logic App / la-email-from-broker / Consumption"]
+    O365["Office 365 email trigger<br/>office365 connection / delegated OAuth"]
+    PREPARE["Prepare submission<br/>Extract UMR + attachment files"]
+    HTTP["HTTP action<br/>POST /api/intake/submissions"]
   end
 
   subgraph WEB["Public web entry point"]
@@ -80,10 +92,11 @@ graph LR
 
   BROWSER ==>|"HTTPS: UI, ZIP upload, API"| APP
   APP -->|"Live updates: WebSocket / demo SSE"| BROWSER
-  MAILBOX -->|"Mail and attachments via connector"| O365
-  O365 -->|"Inbox / sender / UMR / attachment filters"| LOGIC
-  LOGIC -->|"LIVE configured HTTP target"| TESTHOOK
-  LOGIC -.->|"BICEP ONLY: POST /api/intake/submissions + intake key"| APP
+  BROKER -->|"Email delivery"| MAILBOX
+  MAILBOX -->|"Poll every minute; inbox / sender / UMR filters"| O365
+  O365 -->|"New email and attachments"| PREPARE
+  PREPARE -->|"Submission JSON"| HTTP
+  HTTP -->|"HTTPS POST /api/intake/submissions + matching intake key"| APP
   APP -->|"Source files, drafts, jobs and result reads"| BLOB
   APP ==>|"Intake commands"| Q_IN
   APP -->|"Workflow handoff events"| Q_RESULTS
@@ -105,17 +118,34 @@ graph LR
 
   classDef azure fill:#eef6ff,stroke:#0078d4,color:#1b2433;
   classDef private fill:#edf8f3,stroke:#13795b,color:#1b2433;
-  classDef attention fill:#fff7ef,stroke:#bd5b10,color:#1b2433;
-  class APP,PLAN,O365,LOGIC,INTAKE,ORCH,Q_IN,Q_RESULTS,Q_REVIEW azure;
+  class APP,PLAN,LOGIC,O365,PREPARE,HTTP,INTAKE,ORCH,Q_IN,Q_RESULTS,Q_REVIEW azure;
   class BLOB,COSMOS,DI,PROJECT,MODEL private;
-  class TESTHOOK attention;
 ```
 
-The email and ZIP paths share the server intake pipeline once the email route is
-wired to Atlas. The Logic App's processed-mail move follows successful HTTP
+Accepted email requests and ZIP uploads feed the same server intake pipeline.
+The processed-mail move follows successful HTTP
 acceptance, not completion of AI processing. The app persists asynchronous intake
 jobs and artifacts in Blob Storage; receipt and completion events refresh the UI.
 The `/drive` page receives mail notifications over the backend's demo SSE channel.
+
+#### Refreshed Logic App configuration
+
+| Setting | Verified live value |
+| --- | --- |
+| Workflow | `la-email-from-broker`, enabled; version `08584070901488134335`. |
+| Last changed | `2026-11-12T20:52:16.6793114Z`. |
+| Mail source | Shared mailbox `treaty-submissions@caldova27253403.onmicrosoft.com`; sender filter `AndreL@Caldova27253403.OnMicrosoft.com`; subject contains `UMR`; attachments required and included. |
+| Polling | Every minute; `Arab Standard Time`; split each received message into a workflow run. |
+| Connector | Existing `office365` connection, display name `new_conn_be791`; status `Connected`. |
+| Live HTTP | `POST https://atlas-workbench-ce7a58d1.azurewebsites.net/api/intake/submissions`; `Content-Type: application/json` and `x-atlas-intake-key`; key verified to match the App Service setting; chunked-transfer protocol enabled. |
+| Processing | Extract UMR, select attachment fields, send submission JSON, then move the message to `Atlas – Received` after HTTP success. |
+| Bicep normalisation | Keep the same intake endpoint, inject the key through a secure parameter, send one JSON request and hide HTTP inputs/outputs in run history. |
+
+The mailbox, sender, folder, connector and payload mappings already match the
+parameterised workflow definition. They remain unchanged in Bicep. The deliberate
+HTTP differences are secure key parameterisation, single JSON transfer and
+run-history protection. The live key is never copied into source. No email was
+sent, and no workflow run or deployment was triggered during this refresh.
 
 ### Network and private endpoints
 
@@ -249,7 +279,7 @@ graph LR
 The GitHub workflow deploys application code and both worker images; it does not
 automatically apply the new Logic App Bicep module. The Logic App has a
 system-assigned identity, but its Outlook connector uses delegated OAuth and its
-planned Atlas HTTP call uses the shared intake key, not managed-identity API
+Atlas HTTP call uses the shared intake key, not managed-identity API
 authentication. No frontend Entra SSO is implied by these Azure service identities.
 
 ## Resource inventory
@@ -274,8 +304,8 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | BLOB | `statlasce7a58d1` | Microsoft.Storage/storageAccounts | StorageV2 / Standard_LRS; public access and shared-key access disabled. |
 | COSMOS | `cosmos-atlas-ce7a58d1` | Microsoft.DocumentDB/databaseAccounts | NoSQL; Session consistency; public access and local authentication disabled. |
 | SB | `sb-atlas-ce7a58d1` | Microsoft.ServiceBus/namespaces | Standard; public endpoint; local authentication disabled. |
-| LOGIC | `la-email-from-broker` | Microsoft.Logic/workflows | Enabled Consumption workflow; one-minute mailbox polling; current HTTP destination is a test webhook. |
-| O365 | `office365` | Microsoft.Web/connections | V1 Office 365 connection; delegated OAuth; connected when imported. |
+| LOGIC | `la-email-from-broker` | Microsoft.Logic/workflows | Enabled Consumption workflow; one-minute mailbox polling; HTTP posts to the Atlas intake API with the matching intake key; chunked transfer remains enabled. |
+| O365 | `office365` | Microsoft.Web/connections | V1 Office 365 connection; delegated OAuth; refreshed status Connected. |
 
 ### Identity and monitoring: 6 resources
 
@@ -330,7 +360,7 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | App Service | `app-service-resource-logs` | Resource logs/metrics to Atlas Log Analytics and diagnostic Blob Storage. |
 | Service Bus | `service-bus-resource-logs` | Resource logs/metrics to Atlas Log Analytics. |
 | Service Bus | `setByPolicy-MCAPSGovernance` | Additional diagnostic export to `mcaps4caa9d50a91a2b6d9066-la`, in the external resource group `McapsGovernance`. |
-| Email | Exchange Online shared mailbox | Office 365 delegated connection; no mailbox contents or connector credentials were exported into this document. |
+| Email | Underwriter shared mailbox in Exchange Online | Receives the broker's email; the Logic App polls it using the Office 365 delegated connection. No mailbox contents or connector credentials were exported. |
 | Delivery | GitHub Actions / Microsoft Entra ID | Main-branch OIDC federation; deployment targets are the web app, registry and two workers. |
 
 ## Identity and access relationships
@@ -358,9 +388,10 @@ user-assigned ACR pull identities.
 - The diagram does not invent an API gateway, Key Vault, Redis, AKS or additional
   agent services. Business workflow modules are not separate Azure resources
   unless listed in the inventory.
-- The current test-webhook route is shown for accuracy, not as a recommended
-  destination for broker documents. No emails were sent and no Azure resources
-  were modified while producing this diagram.
+- The live HTTP route now reaches the Atlas intake API with the matching key.
+  Chunked transfer remains enabled; Bicep sends a single JSON request and protects
+  the key and HTTP history. Configured arrows do not imply end-to-end success.
+  No emails were sent and no Azure resources were modified during this refresh.
 - The external policy diagnostic sink is outside the 44-resource group inventory.
 - No shared-key values, tokens, connection strings or callback signatures are
   embedded. Only configuration names and non-secret resource metadata are shown.

@@ -16,7 +16,7 @@ param location string
 param tags object
 param settings EmailIntakeSettings
 
-@description('Atlas POST /api/intake/submissions endpoint.')
+@description('Atlas POST /api/intake/submissions endpoint. Do not pass the web-app root; it does not accept intake payloads.')
 @minLength(1)
 param intakeUri string
 

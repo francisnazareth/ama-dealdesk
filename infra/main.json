@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "14651009815399452366"
+      "templateHash": "10906407856533605030"
     }
   },
   "definitions": {
@@ -79,7 +79,7 @@
         "createOffice365Connection": false
       },
       "metadata": {
-        "description": "Broker mailbox workflow settings. An empty workflowName leaves email intake infrastructure disabled."
+        "description": "Broker mailbox settings. HTTP delivery uses the Atlas intake API and secure shared key. An empty workflowName disables the module."
       }
     },
     "atlasIntakeKey": {
@@ -2071,7 +2071,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.48.1.52935",
-              "templateHash": "8884662681018901779"
+              "templateHash": "13104746667430950848"
             }
           },
           "definitions": {
@@ -2122,7 +2122,7 @@
               "type": "string",
               "minLength": 1,
               "metadata": {
-                "description": "Atlas POST /api/intake/submissions endpoint."
+                "description": "Atlas POST /api/intake/submissions endpoint. Do not pass the web-app root; it does not accept intake payloads."
               }
             },
             "atlasIntakeKey": {
