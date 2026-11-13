@@ -1658,6 +1658,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
   for (const file of files) {
     assertFileAccess(file, actor);
     file.state = "processing";
+    delete file.error;
     file.analysisBatchId = archiveFileId;
     await saveFileMetadata(submissions, file);
     publishSubmissionEvent(submissionId, {

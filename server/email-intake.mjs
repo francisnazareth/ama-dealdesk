@@ -109,13 +109,13 @@ export function createEmailIntake(deps) {
     try { return await deps.downloadJson(container, name, options); }
     catch (error) { if (error.statusCode === 404) return null; throw error; }
   };
-  async function timeline(submissionId, message, evidenceRef) {
+  async function timeline(submissionId, message, evidenceRef, options) {
     const { submissions } = deps.getBackend();
-    const draft = await deps.downloadJson(submissions, `${submissionId}/draft.json`);
+    const draft = await deps.downloadJson(submissions, `${submissionId}/draft.json`, options);
     draft.intakeTimeline ??= [];
     draft.intakeTimeline.push({ id: randomUUID(), source: "email", evidenceRef, message, occurredAt: new Date().toISOString() });
     draft.updatedAt = new Date().toISOString();
-    await deps.uploadJson(submissions, `${submissionId}/draft.json`, draft);
+    await deps.uploadJson(submissions, `${submissionId}/draft.json`, draft, options);
     return draft.intakeTimeline.length;
   }
   async function runJob(name) {
@@ -280,13 +280,49 @@ export function createEmailIntake(deps) {
       if (error instanceof EmailIntakeError) throw error;
     }
   }
+  async function retry(submissionId, response) {
+    const { submissions } = deps.getBackend();
+    const name = `${pendingPrefix}${submissionId}.json`;
+    const options = { abortSignal: AbortSignal.timeout(4500) };
+    if (!await readOptional(submissions, name, options)) throw new EmailIntakeError(404, "Email submission was not found.");
+    const blob = submissions.getBlockBlobClient(name), lease = blob.getBlobLeaseClient();
+    try { await lease.acquireLease(60, options); }
+    catch (error) {
+      if ([409, 412].includes(error.statusCode)) throw new EmailIntakeError(409, "Email intake is already running. Check its status before retrying.");
+      throw error;
+    }
+    try {
+      const job = await deps.downloadJson(submissions, name, options);
+      if (job.status !== "failed") throw new EmailIntakeError(409, "Only failed email intake jobs can be retried.");
+      const archive = await deps.downloadJson(submissions, `${submissionId}/files/${job.batchId}.json`, options);
+      const batchId = randomUUID();
+      await deps.saveFileMetadata(submissions, {
+        ...archive, fileId: batchId, state: "expanded_archive", createdAt: new Date().toISOString(),
+      }, { ...options, conditions: { ifNoneMatch: "*" } });
+      job.timelineCount = await timeline(submissionId, `Email intake retry requested · batch ${batchId}`, job.internetMessageId, options);
+      job.batchId = batchId;
+      job.status = "accepted";
+      job.retryCount = (job.retryCount ?? 0) + 1;
+      delete job.error;
+      delete job.correlationId;
+      await blob.uploadData(Buffer.from(JSON.stringify(job)), {
+        ...options, conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" },
+      });
+      log("info", "Email intake retry accepted", { submissionId, batchId, retryCount: job.retryCount });
+      json(response, 202, { submissionId, status: job.status, files: job.files });
+      start();
+    } finally {
+      await lease.releaseLease().catch(error => log("error", "Email intake retry lease release failed", { job: name, code: error.code }));
+    }
+  }
   async function handle(request, response, pathname) {
-    const match = /^\/api\/intake\/submissions(?:\/([A-Za-z0-9._-]{1,128}))?$/.exec(pathname);
+    const match = /^\/api\/intake\/submissions(?:\/([A-Za-z0-9._-]{1,128})(\/retry)?)?$/.exec(pathname);
     if (!match) return false;
     try {
       authorizeIntake(request);
       if (request.method === "POST" && !match[1]) await accept(request, response);
-      else if (request.method === "GET" && match[1]) {
+      else if (request.method === "POST" && match[2]) await retry(match[1], response);
+      else if (request.method === "GET" && match[1] && !match[2]) {
         const job = await readOptional(deps.getBackend().submissions, `${pendingPrefix}${match[1]}.json`);
         if (!job) throw new EmailIntakeError(404, "Email submission was not found.");
         json(response, 200, { status: job.status, files: job.files, timelineCount: job.timelineCount, ...(job.error ? { error: job.error, correlationId: job.correlationId } : {}) });

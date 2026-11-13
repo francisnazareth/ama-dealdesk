@@ -65,7 +65,7 @@
           "contentBytes": "@{item()?['contentBytes']}",
           "contentType": "@{item()?['contentType']}",
           "name": "@{item()?['name']}",
-          "size": "@item()?['size']"
+          "size": "@sub(div(mul(length(item()?['contentBytes']), 3), 4), sub(length(item()?['contentBytes']), length(replace(item()?['contentBytes'], '=', ''))))"
         }
       },
       "runAfter": {

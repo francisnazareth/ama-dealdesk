@@ -2,6 +2,128 @@
 
 > **Status:** Validated
 
+## Downstream intake repair - 2026-11-13
+
+The user requested recovery of the saved email after its model-analysis JSON
+failed validation. Keep the existing tenant, subscription
+`ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, resource group `rg-ama-2027`,
+Sweden Central resources, managed identities and private networking.
+
+Recipe: AZCLI, code-only updates to existing resources. No provisioning,
+permission changes, new services, model changes, quotas or SKUs.
+
+- Require `IntakeAgentAnalysis` structured output through the installed
+  Agent Framework API and read its parsed final response. Preserve strict
+  validation; convert invalid model output to a sanitized processing error,
+  so Service Bus retries it rather than rejecting it as malformed input.
+- Build an immutable intake-worker image in the existing ACR from a scoped
+  source context. Update only the existing intake Container App image.
+- Deploy the two changed backend modules to the existing App Service using
+  its current deployment mode. Preserve all other application files/settings.
+- Recover only `SUB-20261113-1DD5B8A0` through the new intake-key-authenticated
+  retry endpoint. A Blob lease prevents concurrent recovery; a new batch ID
+  avoids Service Bus duplicate suppression and preserves previous artifacts.
+  Keep the original submission ID, message claim, document blobs and timeline.
+- Verify the completed durable job, all five analyzed files, published
+  normalized artifacts and legitimate human-review findings. Do not equate
+  HTTP acceptance or worker health with successful analysis.
+
+### Downstream validation proof
+
+- [x] All validation checks pass
+  - [x] Core validation: CLI/authentication, existing target configuration,
+    Python/backend tests and lint. ARM validation/what-if are not applicable:
+    this repair deploys no infrastructure template or resource configuration
+    changes beyond the intake image reference.
+  - [x] Docker build: scoped ACR remote build using the existing locked
+    dependencies and Dockerfile; no local environment or secret files.
+  - [x] Azure Policy validation: review current assignments; retain resource
+    types, locations, identities, network settings, tags and SKUs.
+  - [x] Role verification: retain existing data-plane assignments and
+    confirm the existing registry pull identity still has AcrPull.
+
+- Installed SDK signatures and response implementation checked locally.
+- Four focused regressions reproduced the previous response-handling failures.
+- Intake Python suite: 37 tests passed after the repair.
+- Email intake and submission API suites: 41 tests passed, including recovery,
+  unchanged originals, new batch identity, authentication and lease conflicts.
+- Changed-backend ESLint: passed.
+- Preflight at `2026-11-13T19:01:24Z`: confirmed the existing subscription/
+  tenant, healthy Single-revision intake app and registry, filesystem-based
+  App Service deployment, configured intake key (not exported), and AcrPull
+  on the existing image-pull identity.
+- Image tag: `submission-intake:repair-json-c599f0680342` in the existing ACR.
+- ACR run `dt3`: Succeeded; scoped 282 KiB upload, locked-dependency Docker
+  build and Python compilation passed. Image digest:
+  `sha256:b9f0815096bdf63a1a3fb0ef9587e6d0a470124dde90f4c3e930c32e763be438`.
+- Current policy assignments remain the three Defender-managed policies;
+  no location/resource/SKU/network policy conflicts for these code-only updates.
+- Static role verification: intake identity retains queue receiver/result
+  sender, source Blob reader, result Blob contributor, Document Intelligence
+  user and Foundry user. Web identity already has Blob contributor and intake
+  queue sender, sufficient for leased recovery. No roles are added or changed.
+- Live image, backend deployment and original-submission recovery: pending.
+
+## Email attachment size repair - 2026-11-13
+
+The user approved fixing the existing Logic App and Bicep after the fresh email
+run failed with HTTP 400. Office 365 attachment size metadata differed from the
+decoded content length; the original documents and base64 were intact.
+
+Scope: existing `la-email-from-broker` in `rg-ama-2027`, subscription
+`ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, Sweden Central. No new resources,
+permissions, quotas, SKUs, mailbox filters, keys or application deployments.
+The previously confirmed Azure context remains unchanged.
+
+Recipe: compile the existing Bicep template; validate the updated workflow;
+apply only `Files.inputs.select.size` to the live workflow using ARM.
+Calculate decoded byte length from base64 length minus padding, preserving
+strict backend validation. Retry the failed email after the change and
+correlate its receipt, five documents and normalized processing results.
+
+- [x] All validation checks pass
+  - [x] Core validation: authenticated Azure CLI, Bicep build and Azure workflow validation
+  - [x] Focused email intake tests, including all base64 padding lengths; changed-file lint
+  - [x] Azure workflow preflight accepted the existing resource's one-field definition change
+  - [x] Static verification that identity, permissions and other workflow settings are unchanged
+- [x] Live size mapping updated and verified
+- [x] Failed email retried; five stored files and correct roles verified
+- [x] Downstream processing result checked: separate agent failure identified
+
+### Repair validation proof
+
+The canonical workflow now derives byte length from base64 content and padding.
+A focused regression evaluates the actual workflow expression for all padding
+lengths and submits its mapped files to the existing intake HTTP handler.
+The existing invalid-size rejection tests remain unchanged. Live deployment
+will modify only the size expression and preserve all other workflow fields.
+The resource-specific workflow validation replaces a full-stack resource-group
+deployment/what-if: no unrelated infrastructure is being deployed.
+
+- `npm test -- server\email-intake.test.mjs`: 20 tests passed.
+- `npx eslint server\email-intake.test.mjs`: passed.
+- `az bicep build --file infra\main.bicep`: passed; generated ARM refreshed.
+- Azure `POST .../workflows/la-email-from-broker/validate`: HTTP 200.
+- Deep comparison of the proposed live definition confirmed that only
+  `Files.inputs.select.size` changes. Existing identity and permissions are
+  not part of the update.
+- Live workflow saved with the supported PUT API after the properties PATCH
+  was rejected without changes. Version `08584070228119385591`, provisioned
+  successfully at `2026-11-13T15:34:33.553172Z`. Deep comparisons verified that
+  definition, parameters, identity, tags and endpoint configuration are
+  unchanged apart from the size calculation.
+- Retried run `08584070227791235847400345922CU19` succeeded using the new
+  definition. Atlas accepted five documents in 264.67 ms and the move action
+  succeeded. Submission: `SUB-20261113-1DD5B8A0`; receipt Message-ID matched.
+- Downstream processing failed independently of the size repair. AppTraces
+  records `IntakeAgentAnalysis` JSON validation failure at
+  `2026-11-13T15:36:31Z`; the submission timed out at `15:38:09Z` with
+  correlation `b436eed4-a7b1-4ee8-b83c-1a0029fe3209`. The intake queue has one
+  dead-letter message. No completed analysis or normalized output references
+  were published; deterministic normalization precedes AI analysis. The Logic App
+  correction and successful storage receipt must not be reported as completed
+  agent processing; no unrelated agent implementation was changed.
+
 ## New-tenant deployment — 2026-11-12
 
 This deployment supersedes the historical target below. The user confirmed
@@ -199,6 +321,32 @@ The template declares the existing resources using their current names. Therefor
 ---
 
 ## 7. Validation Proof
+
+### Downstream intake repair (2026-11-13, UTC)
+
+Current code-only release; detailed scope and checks are recorded at the top
+of this plan. No infrastructure deployment/what-if is performed.
+
+| Command/check | Result |
+| --- | --- |
+| `uv run --no-sync pytest tests -q` from the intake root with `PYTHONPATH=.` | 37 passed; four new response regressions reproduced before the fix |
+| `npm test -- server\email-intake.test.mjs server\submission-api.test.ts` | 41 passed |
+| `npx eslint server\email-intake.mjs server\email-intake.test.mjs server\submission-api.mjs` | Passed |
+| `node --check` on both changed backend modules | Passed |
+| `az account show --subscription ce7a58d1-520e-4caa-9d50-a91a2b6d9066` | Correct subscription/tenant; preflight at 19:01:24 UTC |
+| `az containerapp show`, `az acr show`, safe app-setting checks | Existing healthy targets, Single revision mode, no package mount |
+| `az acr build --registry acratlasce7a58d1 --image submission-intake:repair-json-c599f0680342 ...` | Run `dt3` Succeeded; Python compilation passed |
+| `az policy assignment list` | Three existing Defender assignments; no conflicts |
+| Static role review and `az role assignment list` on registry pull identity | Existing source/read, result/write, queue, AI and AcrPull access sufficient; unchanged |
+
+### Email attachment size repair - 2026-11-13
+
+Twenty focused intake tests and changed-file ESLint passed. Bicep compilation
+passed; structural comparison against the committed ARM confirmed that only
+the embedded size expression and compiler hashes changed. Azure workflow
+validation returned HTTP 200; a deep comparison confirmed that the proposed
+live definition changes only the size expression. No identity, RBAC, network,
+mailbox filter or key changes are included.
 
 ### New tenant infrastructure preflight — 2026-11-12
 

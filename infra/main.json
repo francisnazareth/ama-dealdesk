@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "10906407856533605030"
+      "templateHash": "3082996376128647048"
     }
   },
   "definitions": {
@@ -2071,7 +2071,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.48.1.52935",
-              "templateHash": "13104746667430950848"
+              "templateHash": "2877492550534011141"
             }
           },
           "definitions": {
@@ -2201,7 +2201,7 @@
                       "contentBytes": "@{item()?['contentBytes']}",
                       "contentType": "@{item()?['contentType']}",
                       "name": "@{item()?['name']}",
-                      "size": "@item()?['size']"
+                      "size": "@sub(div(mul(length(item()?['contentBytes']), 3), 4), sub(length(item()?['contentBytes']), length(replace(item()?['contentBytes'], '=', ''))))"
                     }
                   },
                   "runAfter": {

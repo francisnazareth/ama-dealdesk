@@ -5,6 +5,7 @@
 **Tenant:** `33b4c8cd-cf87-4722-91c2-a7c23b67b41d`  
 **Workload region:** Sweden Central  
 **Verified:** 12 November 2026  
+**Email workflow verified:** 13 November 2026  
 **Inventory:** 44 Azure Resource Graph resources, plus the selected child resources listed below.
 
 ## Overview
@@ -30,7 +31,8 @@ Its key was verified against the App Service setting without exporting the value
 Chunked transfer is still enabled. The Bicep version retains this endpoint and
 uses a secure `ATLAS_INTAKE_KEY` parameter, a single JSON request and protected
 HTTP run history. Those configuration differences are documented below;
-no end-to-end email test was performed.
+the 13 November email retry verified HTTP acceptance, five persisted documents
+and the move-after-success action.
 
 ## Architecture overview
 
@@ -132,20 +134,47 @@ The `/drive` page receives mail notifications over the backend's demo SSE channe
 
 | Setting | Verified live value |
 | --- | --- |
-| Workflow | `la-email-from-broker`, enabled; version `08584070901488134335`. |
-| Last changed | `2026-11-12T20:52:16.6793114Z`. |
+| Workflow | `la-email-from-broker`, enabled; version `08584070228119385591`. |
+| Last changed | `2026-11-13T15:34:33.553172Z`. |
 | Mail source | Shared mailbox `treaty-submissions@caldova27253403.onmicrosoft.com`; sender filter `AndreL@Caldova27253403.OnMicrosoft.com`; subject contains `UMR`; attachments required and included. |
 | Polling | Every minute; `Arab Standard Time`; split each received message into a workflow run. |
 | Connector | Existing `office365` connection, display name `new_conn_be791`; status `Connected`. |
 | Live HTTP | `POST https://atlas-workbench-ce7a58d1.azurewebsites.net/api/intake/submissions`; `Content-Type: application/json` and `x-atlas-intake-key`; key verified to match the App Service setting; chunked-transfer protocol enabled. |
-| Processing | Extract UMR, select attachment fields, send submission JSON, then move the message to `Atlas – Received` after HTTP success. |
+| Processing | Extract UMR, select attachment fields with sizes calculated from decoded byte lengths, send submission JSON, then move the message to `Atlas – Received` after HTTP success. |
 | Bicep normalisation | Keep the same intake endpoint, inject the key through a secure parameter, send one JSON request and hide HTTP inputs/outputs in run history. |
 
 The mailbox, sender, folder, connector and payload mappings already match the
 parameterised workflow definition. They remain unchanged in Bicep. The deliberate
 HTTP differences are secure key parameterisation, single JSON transfer and
-run-history protection. The live key is never copied into source. No email was
-sent, and no workflow run or deployment was triggered during this refresh.
+run-history protection. The live key is never copied into source. The original
+12 November refresh was read-only; the 13 November size repair and email retry
+are recorded below.
+
+#### Attachment-size repair - 13 November 2026
+
+A fresh email triggered successfully, but the Atlas POST returned HTTP 400:
+Office 365's attachment size metadata differed from the decoded file lengths
+(the survey reported 34,159 bytes versus 33,693 actual bytes). All five document
+contents were intact; the sixth attachment was an inline signature image.
+
+The workflow calculates each document's decoded byte length as
+`base64 length * 3 / 4 - padding characters`, rather than copying the
+connector's `size`. The Bicep module embeds this same workflow definition.
+Atlas retains strict size/base64 validation and ignores inline images.
+Mailbox filters, authentication, connector bindings and the move-after-success
+sequence are unchanged.
+
+The live size-only update was verified against the Bicep source. Retrying the
+failed email produced a successful workflow run: Atlas returned HTTP 202 in
+265 ms, with submission `SUB-20261113-1DD5B8A0` and all five document roles.
+The inline signature image was ignored, and `Move_email_(V2)` succeeded.
+The receipt's Message-ID matches the newly sent email, not the older demo
+submission.
+
+Downstream normalization did not complete: the Intake agent rejected malformed
+`IntakeAgentAnalysis` JSON, the request was dead-lettered, and the submission
+recorded a processing failure. This is separate from the corrected Logic App
+mapping; workflow success and HTTP 202 confirm receipt, not normalized outputs.
 
 ### Network and private endpoints
 

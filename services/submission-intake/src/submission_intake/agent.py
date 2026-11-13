@@ -3,6 +3,7 @@ import json
 from agent_framework import Agent
 from agent_framework.foundry import FoundryChatClient
 from azure.identity import DefaultAzureCredential
+from pydantic import ValidationError
 
 from contracts import IntakeAgentAnalysis
 from settings import Settings
@@ -165,7 +166,16 @@ async def analyze_submission(
         },
         ensure_ascii=True,
     )
-    response = await agent.run(prompt)
-    if not response.text or not response.text.strip():
-        raise RuntimeError("Foundry returned an empty submission analysis.")
-    return IntakeAgentAnalysis.model_validate_json(response.text)
+    try:
+        response = await agent.run(
+            prompt,
+            options={"response_format": IntakeAgentAnalysis},
+        )
+        analysis = response.value
+    except ValidationError:
+        raise RuntimeError(
+            "Foundry returned invalid structured submission analysis."
+        ) from None
+    if not isinstance(analysis, IntakeAgentAnalysis):
+        raise RuntimeError("Foundry returned no structured submission analysis.") from None
+    return analysis

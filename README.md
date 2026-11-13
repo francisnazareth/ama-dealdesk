@@ -57,6 +57,19 @@ Email intake and ZIP upload use the same Service Bus intake pipeline, AI
 classification, document-gap checks and persisted results. ZIP upload endpoints
 and their limits are unchanged. No Outlook connection is needed to test HTTP intake.
 
+The Intake agent requests schema-constrained `IntakeAgentAnalysis` output and
+reads the SDK's parsed final assistant response. Invalid model output remains
+a processing failure eligible for Service Bus retry, not an invalid-input
+rejection. Errors do not log raw model/document content.
+
+After correcting a downstream failure, an operator can call
+`POST /api/intake/submissions/{submissionId}/retry` with the same server-only
+`x-atlas-intake-key`, then check `GET /api/intake/submissions/{submissionId}`.
+Only failed email jobs can be retried (otherwise HTTP 409). Recovery is leased,
+uses a fresh analysis batch and reuses the saved submission and original files;
+it preserves email deduplication and the existing audit timeline. Reposting the
+original email is not a processing retry.
+
 Configure these **server-only** App Service settings (or environment variables
 before `npm run dev`). Never put the key in frontend/Vite variables or source:
 
@@ -92,6 +105,19 @@ The portal workflow was refreshed on 12 November 2026. Its HTTP action now targe
 includes `x-atlas-intake-key`, verified to match the App Service setting without
 exporting its value. Chunked transfer is still enabled. No end-to-end email test
 was performed during this refresh.
+
+The 13 November email test exposed a size-mapping error: Office 365 reported
+34,159 bytes for a survey whose decoded attachment contained 33,693 bytes.
+The workflow now calculates `size` from the base64 content length minus its
+padding instead of copying connector metadata. This covers all base64 padding
+lengths and preserves Atlas's strict byte-count validation. Inline signature
+images are still ignored by the intake API.
+The live workflow received the same size-only correction. Retrying the failed
+email succeeded: Atlas returned HTTP 202 in 265 ms for five documents, and the
+Logic App moved the message to `Atlas – Received`.
+This verifies receipt, not completed document processing: the retry subsequently
+hit a separate Intake-agent failure caused by malformed model-analysis JSON,
+and its processing request was dead-lettered.
 
 The Bicep version deliberately retains the deployed Atlas app's
 `/api/intake/submissions` endpoint, supplies `x-atlas-intake-key` through a secure

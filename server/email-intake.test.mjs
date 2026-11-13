@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 import { zipSync, strToU8 } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmailIntake } from "./email-intake.mjs";
@@ -76,6 +77,9 @@ describe("Logic App email intake HTTP and durable work", () => {
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
   const status = id => fetch(`${baseURL}/api/intake/submissions/${id}`, { headers: { "x-atlas-intake-key": key } }).then(response => response.json());
+  const retry = (id, suppliedKey = key) => fetch(`${baseURL}/api/intake/submissions/${id}/retry`, {
+    method: "POST", headers: suppliedKey ? { "x-atlas-intake-key": suppliedKey } : {},
+  });
   beforeEach(async () => {
     vi.stubEnv("ATLAS_INTAKE_KEY", key);
     storage = backend();
@@ -128,6 +132,36 @@ describe("Logic App email intake HTTP and durable work", () => {
     expect((await post(fixture, supplied ?? "")).status).toBe(401);
     expect((await fetch(`${baseURL}/api/intake/submissions/SUB-missing`, { headers: supplied ? { "x-atlas-intake-key": supplied } : {} })).status).toBe(401);
     expect(storage.data.size).toBe(0);
+  });
+  it("accepts the Logic App mapping when connector sizes differ from the actual attachment bytes", async () => {
+    const workflow = JSON.parse(await readFile(new URL("../infra/modules/broker-email-intake.workflow.json", import.meta.url), "utf8"));
+    const expression = workflow.actions.Files.inputs.select.size.slice(1).replaceAll("?[", "?.[");
+    const originals = fixture.files.map((file, index) => {
+      const bytes = Buffer.alloc(33693 + index, index);
+      return { file, bytes, attachment: { ...file, size: bytes.length + 466, contentBytes: bytes.toString("base64") } };
+    });
+    const files = originals.map(({ attachment }) => ({
+      ...attachment,
+      size: runInNewContext(expression, {
+        item: () => attachment,
+        length: value => value.length,
+        mul: (a, b) => a * b,
+        div: (a, b) => Math.trunc(a / b),
+        sub: (a, b) => a - b,
+        replace: (value, search, replacement) => value.replaceAll(search, replacement),
+      }, { timeout: 100 }),
+    }));
+    const response = await post({ ...fixture, files });
+    expect(response.status).toBe(202);
+    const accepted = await response.json();
+    const savedFiles = await Promise.all([...storage.data.keys()]
+      .filter(name => name.startsWith(`${accepted.submissionId}/files/`))
+      .map(name => storage.read(name)));
+    for (const original of originals) {
+      const metadata = savedFiles.find(file => file.fileName === original.file.name);
+      expect(metadata.size).toBe(original.bytes.length);
+      expect(storage.data.get(metadata.blobName)).toEqual(original.bytes);
+    }
   });
   it.each([
     ["no files", { ...fixture, files: [] }],
@@ -229,5 +263,48 @@ describe("Logic App email intake HTTP and durable work", () => {
     expect(draft.intakeTimeline.at(-1).message).toContain("Email intake failed");
     const job = await storage.read(`.intake/jobs/${accepted.submissionId}.json`);
     expect((await storage.read(`${accepted.submissionId}/files/${job.bundle.files[0].fileId}.json`)).state).toBe("failed");
+  });
+  it("retries a failed intake with a fresh batch but the same submission, files, evidence and deduplication claim", async () => {
+    storage.deps.startIntake.mockRejectedValueOnce(new Error("invalid model JSON"));
+    const accepted = await (await post()).json(), name = `.intake/jobs/${accepted.submissionId}.json`;
+    intake.stop();
+    await intake.runJob(name);
+    const failed = await storage.read(name), originalDraft = await storage.read(`${accepted.submissionId}/draft.json`);
+    const originals = [...storage.data].filter(([path]) => path.startsWith(`submissions/${fixture.umr}/`));
+
+    const response = await retry(accepted.submissionId);
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({ submissionId: accepted.submissionId, status: "accepted", files: accepted.files });
+    const restarted = await storage.read(name);
+    expect(restarted.batchId).not.toBe(failed.batchId);
+    expect(restarted).toMatchObject({ bundle: failed.bundle, actor: failed.actor, messagePath: failed.messagePath, retryCount: 1 });
+    expect(restarted).not.toHaveProperty("error");
+    const archive = await storage.read(`${accepted.submissionId}/files/${restarted.batchId}.json`);
+    expect(archive.processingFiles.map(file => file.fileId)).toEqual(failed.bundle.files.map(file => file.fileId));
+    const draft = await storage.read(`${accepted.submissionId}/draft.json`);
+    expect(draft.intakeTimeline.slice(0, originalDraft.intakeTimeline.length)).toEqual(originalDraft.intakeTimeline);
+    expect(draft.intakeTimeline.at(-1)).toMatchObject({ source: "email", evidenceRef: fixture.internetMessageId });
+    expect((await post()).status).toBe(200);
+    for (const [path, content] of originals) expect(storage.data.get(path)).toEqual(content);
+    expect([...storage.data.keys()].filter(path => path.endsWith("/draft.json"))).toHaveLength(1);
+
+    await intake.runJob(name);
+    expect(storage.deps.startIntake).toHaveBeenLastCalledWith(failed.bundle, { actor: failed.actor, archiveFileId: restarted.batchId });
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "completed", timelineCount: 4 });
+    expect((await retry(accepted.submissionId)).status).toBe(409);
+  });
+  it("protects retry with intake authentication and rejects missing, active or leased jobs", async () => {
+    const accepted = await (await post()).json(), name = `.intake/jobs/${accepted.submissionId}.json`;
+    intake.stop();
+    const before = Buffer.from(storage.data.get(name));
+    expect((await retry(accepted.submissionId, "")).status).toBe(401);
+    expect((await retry("SUB-NOT-FOUND")).status).toBe(404);
+    expect((await retry(accepted.submissionId)).status).toBe(409);
+    const lease = storage.deps.getBackend().submissions.getBlockBlobClient(name).getBlobLeaseClient();
+    await lease.acquireLease(60);
+    expect((await retry(accepted.submissionId)).status).toBe(409);
+    expect(storage.data.get(name)).toEqual(before);
+    await lease.releaseLease();
+    expect(storage.deps.startIntake).not.toHaveBeenCalled();
   });
 });
