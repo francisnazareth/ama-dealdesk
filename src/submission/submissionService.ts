@@ -13,6 +13,16 @@ import type {
   TreatyFieldExtractions,
 } from "./types";
 
+export type BundleClassificationResponse = {
+  status: "processing";
+  fileIds: string[];
+} | {
+  status?: "completed";
+  files: Array<{ fileId: string; documentType: DocumentType; confidence: number }>;
+  missingDocuments: string[];
+  intakeResult?: IntakeResult;
+};
+
 export interface SubmissionService {
   connectInbox?(onChange: () => void): () => void;
   getInputVisualisationSource?(submissionId: string, fileId: string): Promise<VisualiserSource>;
@@ -37,15 +47,7 @@ export interface SubmissionService {
     submissionId: string,
     archiveFileId: string,
     fileIds: string[],
-  ): Promise<{
-    files: Array<{
-      fileId: string;
-      documentType: DocumentType;
-      confidence: number;
-    }>;
-    missingDocuments: string[];
-    intakeResult?: IntakeResult;
-  }>;
+  ): Promise<BundleClassificationResponse>;
   getFileStatus(submissionId: string, fileId: string): Promise<FileStatusResponse>;
   assignFileType(
     submissionId: string,
@@ -425,15 +427,7 @@ export function createRealSubmissionService(): SubmissionService {
           },
         ),
       );
-      return response.json() as Promise<{
-        files: Array<{
-          fileId: string;
-          documentType: DocumentType;
-          confidence: number;
-        }>;
-        missingDocuments: string[];
-        intakeResult?: IntakeResult;
-      }>;
+      return response.json() as Promise<BundleClassificationResponse>;
     },
     async getFileStatus(submissionId, fileId) {
       const response = await assertOk(

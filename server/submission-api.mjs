@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
-import { createEmailIntake, roleForFile } from "./email-intake.mjs";
+import { createEmailIntake, EmailIntakeError, roleForFile } from "./email-intake.mjs";
 import {
   mkdir,
   mkdtemp,
@@ -739,6 +739,35 @@ async function readAnalysis(submissionId, batchId) {
   return downloadJson(results, analysisBlobName(submissionId, batchId));
 }
 
+async function publishExtractionProgress(submissionId, batchId, files) {
+  const { results } = getBackend();
+  let extractionCount = 0;
+  for await (const _blob of results.listBlobsFlat({
+    prefix: `submission-intake/${submissionId}/${batchId}/extractions/`,
+  })) {
+    extractionCount += 1;
+  }
+  if (extractionCount < Math.max(files.length, 1)) return false;
+  for (const file of files) {
+    const spreadsheet = [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName));
+    const provenance = {
+      agentName: "Atlas Submission Intake Agent", agentVersion: "intake-2.0",
+      modelDeployment: process.env.FOUNDRY_MODEL_DEPLOYMENT_NAME, fileHash: file.sha256,
+      extractionMethod: spreadsheet ? "spreadsheet_cached_values" : "azure_document_intelligence",
+    };
+    publishSubmissionEvent(submissionId, {
+      stage: "contents_extracted", status: "complete", fileId: file.fileId, fileName: file.fileName,
+      message: spreadsheet ? "Reading spreadsheet values" : "Document Intelligence extraction complete",
+      ...provenance,
+    });
+    publishSubmissionEvent(submissionId, {
+      stage: "analysing", status: "active", fileId: file.fileId, fileName: file.fileName,
+      message: "Analysing extracted content with Azure OpenAI", ...provenance,
+    });
+  }
+  return true;
+}
+
 async function waitForAnalysis(
   submissionId,
   batchId,
@@ -751,48 +780,7 @@ async function waitForAnalysis(
     const analysis = await readAnalysis(submissionId, batchId);
     if (analysis) return analysis;
     if (!extractionObserved) {
-      const { results } = getBackend();
-      let extractionCount = 0;
-      for await (const _blob of results.listBlobsFlat({
-        prefix: `submission-intake/${submissionId}/${batchId}/extractions/`,
-      })) {
-        extractionCount += 1;
-      }
-      if (extractionCount >= Math.max(files.length, 1)) {
-        extractionObserved = true;
-        for (const file of files) {
-          const spreadsheet = [".csv", ".xls", ".xlsx"].includes(
-            extensionOf(file.fileName),
-          );
-          const provenance = {
-            agentName: "Atlas Submission Intake Agent",
-            agentVersion: "intake-2.0",
-            modelDeployment: process.env.FOUNDRY_MODEL_DEPLOYMENT_NAME,
-            fileHash: file.sha256,
-            extractionMethod: spreadsheet
-              ? "spreadsheet_cached_values"
-              : "azure_document_intelligence",
-          };
-          publishSubmissionEvent(submissionId, {
-            stage: "contents_extracted",
-            status: "complete",
-            fileId: file.fileId,
-            fileName: file.fileName,
-            message: spreadsheet
-              ? "Reading spreadsheet values"
-              : "Document Intelligence extraction complete",
-            ...provenance,
-          });
-          publishSubmissionEvent(submissionId, {
-            stage: "analysing",
-            status: "active",
-            fileId: file.fileId,
-            fileName: file.fileName,
-            message: "Analysing extracted content with Azure OpenAI",
-            ...provenance,
-          });
-        }
-      }
+      extractionObserved = await publishExtractionProgress(submissionId, batchId, files);
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
@@ -1317,6 +1305,7 @@ export async function deleteSubmissionArtifacts(
     resultPrefixes.map((prefix) => deleteBlobsByPrefix(results, prefix)),
   );
   await deleteBlobsByPrefix(submissions, `${submissionId}/`);
+  await deleteBlobsByPrefix(submissions, `.intake/jobs/${submissionId}/`);
 }
 
 async function handleDeleteDraft(request, response, submissionId) {
@@ -1630,12 +1619,27 @@ async function handleClassifyBundle(
     ),
   );
   for (const file of files) assertFileAccess(file, actor);
-  const result = await startIntake({
-    submissionId, source: "upload", receivedAt: archiveMetadata.createdAt,
+  const result = await emailIntake.queueBundle(uploadBundle(archiveMetadata, files), { actor, archiveFileId });
+  sendJson(response, 202, result);
+}
+
+function uploadBundle(archiveMetadata, files) {
+  return {
+    submissionId: archiveMetadata.submissionId, source: "upload", receivedAt: archiveMetadata.createdAt,
     files: files.map(file => ({ name: file.fileName, contentType: file.contentType, size: file.size,
       blobPath: file.blobName, role: file.documentType ?? roleForFile(file.fileName), fileId: file.fileId })),
-  }, { actor, archiveFileId });
-  sendJson(response, 200, result);
+  };
+}
+
+async function* pendingUploadBundles() {
+  const { submissions } = getBackend();
+  for await (const blob of submissions.listBlobsFlat({ prefix: "SUB-" })) {
+    if (!/^SUB-[^/]+\/files\/[^/]+\.json$/.test(blob.name)) continue;
+    const archive = await downloadJson(submissions, blob.name);
+    if (archive.state !== "processing" || extensionOf(archive.fileName) !== ".zip" || !archive.processingFiles?.length) continue;
+    const files = await Promise.all(archive.processingFiles.map(file => getFileMetadata(submissions, archive.submissionId, file.fileId)));
+    yield { bundle: uploadBundle(archive, files), options: { actor: archive.createdBy, archiveFileId: archive.fileId } };
+  }
 }
 
 export function mergeEmailExtraction(draft, files) {
@@ -1655,36 +1659,37 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
   const { submissions, results: resultArtifacts } = getBackend();
   const archiveMetadata = await getFileMetadata(submissions, submissionId, archiveFileId);
   const files = await Promise.all(bundle.files.map(file => getFileMetadata(submissions, submissionId, file.fileId)));
-  for (const file of files) {
-    assertFileAccess(file, actor);
-    file.state = "processing";
-    delete file.error;
-    file.analysisBatchId = archiveFileId;
-    await saveFileMetadata(submissions, file);
-    publishSubmissionEvent(submissionId, {
-      stage: "extracting_contents",
-      status: "active",
-      fileId: file.fileId,
-      fileName: file.fileName,
-      message: [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName))
-        ? `Reading spreadsheet values from ${file.fileName}`
-        : `Extracting contents from ${file.fileName} with Document Intelligence`,
-      fileHash: file.sha256,
-    });
+  for (const file of files) assertFileAccess(file, actor);
+  if (archiveMetadata.state === "bundle_classified" && archiveMetadata.intakeResultId) {
+    const intakeResult = await readLatestIntakeResult(resultArtifacts, submissionId);
+    if (!intakeResult) throw new ApiError(503, "The completed intake result is unavailable.");
+    return { files: files.map(file => ({ fileId: file.fileId, documentType: file.documentType, confidence: file.confidence })), intakeResult };
   }
-
-  let analysis = await readAnalysis(submissionId, archiveFileId);
+  const analysis = await readAnalysis(submissionId, archiveFileId);
   if (!analysis) {
-    if (archiveMetadata.state !== "processing" || bundle.source === "email") {
-      archiveMetadata.state = "processing";
-      await saveFileMetadata(submissions, archiveMetadata);
+    if (archiveMetadata.state !== "processing") {
+      for (const file of files) {
+        file.state = "processing";
+        delete file.error;
+        file.analysisBatchId = archiveFileId;
+        await saveFileMetadata(submissions, file);
+        publishSubmissionEvent(submissionId, {
+          stage: "extracting_contents", status: "active", fileId: file.fileId, fileName: file.fileName,
+          message: [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName))
+            ? `Reading spreadsheet values from ${file.fileName}`
+            : `Extracting contents from ${file.fileName} with Document Intelligence`,
+          fileHash: file.sha256,
+        });
+      }
       await sendIntakeRequest(archiveMetadata, archiveFileId);
+      archiveMetadata.state = "processing";
+      archiveMetadata.extractionObserved = false;
+      await saveFileMetadata(submissions, archiveMetadata);
+    } else if (!archiveMetadata.extractionObserved && await publishExtractionProgress(submissionId, archiveFileId, files)) {
+      archiveMetadata.extractionObserved = true;
+      await saveFileMetadata(submissions, archiveMetadata);
     }
-    analysis = await waitForAnalysis(
-      submissionId,
-      archiveFileId,
-      files,
-    );
+    return { status: "processing" };
   }
 
   const results = [];
@@ -1703,10 +1708,11 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
     if (bundle.source === "email" && file.documentType === "unassigned") file.documentType = roleForFile(file.fileName);
     file.confidence = Number(document.confidence ?? analysis.confidence ?? 0);
     file.state = status.state;
+    delete file.error;
     file.facts = status.facts;
     file.issues = status.issues;
     file.fieldExtractions = status.fieldExtractions;
-    if (bundle.source === "email") file.extracted = status.extracted;
+    file.extracted = status.extracted;
     file.provenance = {
       agentName: analysis.agent_name ?? "Atlas Submission Intake Agent",
       agentVersion: analysis.agent_version ?? "intake-2.0",
@@ -1752,12 +1758,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
   await assertGovernanceCanProceed(submissionId);
   draft.missingDocuments = analysis.missing_documents ?? [];
   draft.crossDocumentChecks = analysis.cross_document_checks ?? [];
-  if (bundle.source === "email") {
-    Object.assign(draft, mergeEmailExtraction(draft, files));
-  } else draft.fieldExtractions = files.reduce(
-    (values, file) => ({ ...values, ...file.fieldExtractions }),
-    draft.fieldExtractions ?? {},
-  );
+  Object.assign(draft, mergeEmailExtraction(draft, files));
   draft.normalizedArtifacts =
     analysis.normalized_artifacts ?? analysis.normalizedArtifacts ?? {};
   draft.normalizedArtifactSummaries =
@@ -1775,8 +1776,6 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
   };
   draft.exposureReconstructionRequest = null;
   draft.updatedAt = new Date().toISOString();
-  archiveMetadata.state = "bundle_classified";
-  await saveFileMetadata(submissions, archiveMetadata);
   const intakeResult = await persistNextIntakeResult({
     submissions,
     results: resultArtifacts,
@@ -1785,6 +1784,9 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
     actor,
     trigger: "bundle_analysis_completed",
   });
+  archiveMetadata.state = "bundle_classified";
+  archiveMetadata.intakeResultId = intakeResult.intakeResultId;
+  await saveFileMetadata(submissions, archiveMetadata);
   publishSubmissionEvent(submissionId, {
     stage: "reconciling_bundle",
     status: "complete",
@@ -1804,9 +1806,27 @@ async function handleStatus(request, response, submissionId, fileId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   validateId(fileId, "File ID");
-  const { submissions } = getBackend();
+  const { submissions, results } = getBackend();
   const metadata = await getFileMetadata(submissions, submissionId, fileId);
   assertFileAccess(metadata, actor);
+  if (metadata.analysisBatchId && metadata.analysisBatchId !== fileId) {
+    const archive = await getFileMetadata(submissions, submissionId, metadata.analysisBatchId);
+    if (metadata.state === "failed" || archive.state !== "bundle_classified") {
+      sendJson(response, 200, { state: metadata.state === "failed" ? "failed" : "processing",
+        facts: [], issues: [], error: metadata.error, provenance: metadata.provenance });
+      return;
+    }
+    const intakeResult = await readLatestIntakeResult(results, submissionId);
+    if (!intakeResult) throw new ApiError(503, "The completed intake result is unavailable.");
+    const draft = await downloadJson(submissions, draftBlobName(submissionId));
+    sendJson(response, 200, {
+      state: metadata.state, facts: metadata.facts ?? [], issues: metadata.issues ?? [],
+      extracted: metadata.extracted,
+      fieldExtractions: metadata.fieldExtractions, documentType: metadata.documentType, confidence: metadata.confidence,
+      provenance: metadata.provenance, intakeResult, missingDocuments: draft.missingDocuments ?? [],
+    });
+    return;
+  }
   const analysis = await readAnalysis(
     submissionId,
     metadata.analysisBatchId ?? fileId,
@@ -1823,12 +1843,17 @@ async function handleStatus(request, response, submissionId, fileId) {
   }
   const status = statusFromAnalysis(analysis, metadata.fileName);
   metadata.state = status.state;
+  const document = analysis.documents?.find(document => document.file_name === metadata.fileName);
+  metadata.documentType ||= normalizeDocumentType(document?.document_type);
+  metadata.confidence = Number(document?.confidence ?? analysis.confidence ?? 0);
   metadata.facts = status.facts;
   metadata.issues = status.issues;
   metadata.fieldExtractions = status.fieldExtractions;
   await saveFileMetadata(submissions, metadata);
   sendJson(response, 200, {
     ...status,
+    documentType: metadata.documentType,
+    confidence: metadata.confidence,
     provenance: metadata.provenance,
   });
 }
@@ -3717,6 +3742,10 @@ class IntakeConflict extends ApiError {
 }
 
 export function publishIntakeEvent(bundle, actor, type) {
+  if (bundle.source !== "email") {
+    publishSubmissionEvent(`inbox-${actor.userId}`, { type, submissionId: bundle.submissionId });
+    return;
+  }
   const event = { type, submissionId: bundle.submissionId, sender: bundle.sender.displayName,
     company: bundle.sender.company, subject: bundle.subject };
   publishSubmissionEvent(`inbox-${actor.userId}`, event);
@@ -3725,9 +3754,12 @@ export function publishIntakeEvent(bundle, actor, type) {
 }
 const emailIntake = createEmailIntake({
   getBackend, startIntake, extractZip: extractZipToTemp, safeFileName, createSubmissionId,
+  hasAnalysis: (submissionId, batchId) => getBackend().results.getBlobClient(analysisBlobName(submissionId, batchId)).exists(),
+  pendingUploads: pendingUploadBundles,
   uploadJson, downloadJson, saveFileMetadata, emit: publishIntakeEvent,
 });
 export function startEmailIntakeWorker() {
+  if (!process.env.STORAGE_BLOB_ENDPOINT || !process.env.SERVICE_BUS_NAMESPACE_FQDN) return () => {};
   emailIntake.start();
   return () => emailIntake.stop();
 }
@@ -3953,10 +3985,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     return false;
   } catch (error) {
-    const status = error instanceof ApiError ? error.status
+    const status = error instanceof ApiError || error instanceof EmailIntakeError ? error.status
       : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
+      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

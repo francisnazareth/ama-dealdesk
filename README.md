@@ -54,8 +54,21 @@ Existing old-tenant resources and secrets are not deleted or changed.
 ### Logic App email intake
 
 Email intake and ZIP upload use the same Service Bus intake pipeline, AI
-classification, document-gap checks and persisted results. ZIP upload endpoints
-and their limits are unchanged. No Outlook connection is needed to test HTTP intake.
+classification, document-gap checks and persisted results. Upload endpoints and
+their limits are unchanged. ZIP `classify-bundle` now returns HTTP **202**
+`{status:"processing",fileIds:[...]}` after durably queuing work. The browser
+polls file status until classification and the canonical intake result have both
+been persisted. No Outlook connection is needed to test HTTP intake.
+
+Email and ZIP bundles are reconciled by the same leased, blob-backed job scanner.
+Waiting for the worker is not a processing failure and is not limited to the
+former three-minute HTTP wait. The scanner checks the existing analysis batch
+without re-dispatching it, including after a restart or browser closure. Startup
+also recovers previously timed-out ZIP bundles and failed legacy email jobs whose
+original analysis has arrived. Valid results clear stale file errors and preserve
+the original documents, submission identity, message deduplication and audit history.
+Storage and reconciliation errors still produce explicit failed status and
+a correlation ID; they do not synthesize a successful intake result.
 
 The Intake agent requests schema-constrained `IntakeAgentAnalysis` output and
 reads the SDK's parsed final assistant response. Invalid model output remains

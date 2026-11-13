@@ -5,7 +5,7 @@ import { demoUsers } from "../auth";
 import { NewSubmissionPage } from "./NewSubmissionPage";
 import { createTestSubmissionService } from "./submissionService";
 import type { SubmissionService } from "./submissionService";
-import type { SubmissionIssueNotification } from "./types";
+import type { DocumentType, FileStatusResponse, SubmissionIssueNotification } from "./types";
 
 let id = 0;
 Object.defineProperty(globalThis, "crypto", {
@@ -646,6 +646,87 @@ describe("NewSubmissionPage", () => {
     await act(async () => { confirm!.click(); });
     await waitFor(() => { expect(confirmTreatyDetails).toHaveBeenCalledOnce(); });
     expect(patchSubmission).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+  });
+
+  it("keeps an accepted five-document ZIP pending until late canonical results arrive", async () => {
+    const roles: Record<string, DocumentType> = {
+      slip: "broker_slip", exposure: "exposure_schedule", loss: "loss_triangles",
+      model: "cat_model_outputs", survey: "supporting",
+    };
+    const pending = new Map<string, (value: FileStatusResponse) => void>();
+    const getFileStatus = vi.fn((_submissionId: string, fileId: string) =>
+      new Promise<FileStatusResponse>(resolve => pending.set(fileId, resolve)));
+    const service: SubmissionService = {
+      ...createTestSubmissionService(),
+      async uploadFile(_submissionId, _file, _type, onProgress) {
+        onProgress(100);
+        return { fileId: "archive", extractedFiles: Object.keys(roles).map(fileId => ({
+          fileId, fileName: `${fileId}.docx`, size: 1024, contentType: "application/docx", sha256: "a".repeat(64),
+        })) };
+      },
+      async classifyBundle(_submissionId, _archiveId, fileIds) { return { status: "processing", fileIds }; },
+      getFileStatus,
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(<NewSubmissionPage currentUser={demoUsers[0]} onCancel={vi.fn()}
+      onDirtyChange={vi.fn()} onSubmitted={vi.fn()} service={service} />));
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { files: [new File(["zip"], "five.zip", { type: "application/zip" })] } });
+    await act(async () => container.querySelector('[aria-label="Upload the whole broker bundle"]')!.dispatchEvent(event));
+    await waitFor(() => expect(pending.size).toBe(5));
+    expect(container.querySelector(".state-failed")).toBeNull();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 181_000);
+      await act(async () => {
+        for (const [fileId, resolve] of pending) resolve({
+          state: "needs_review", documentType: roles[fileId], confidence: 0.98, facts: ["Extracted"], issues: [],
+          intakeResult: {
+            schemaName: "intake-result", schemaVersion: "1.0.0", intakeResultId: "INTAKE-LATE-v1",
+            submissionId: "SUB-LATE", version: 1, status: "INTAKE_COMPLETE", statusReasons: [],
+            createdAt: new Date().toISOString(), treatyDetailsConfirmed: false, overallConfidence: 0.98, sha256: "a".repeat(64),
+          },
+          missingDocuments: [],
+        });
+      });
+      await waitFor(() => {
+        expect(container.textContent).toContain("4 of 4 documents ready");
+        expect(container.textContent).toContain("Intake complete");
+      });
+      expect(container.querySelector(".state-failed")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("resumes saved pending files by polling without classifying the batch again", async () => {
+    const classifyFile = vi.fn(async () => ({ documentType: "broker_slip" as const, confidence: 0.98 }));
+    const getFileStatus = vi.fn(async () => ({
+      state: "ready" as const, documentType: "broker_slip" as const, confidence: 0.98, facts: ["Extracted"], issues: [],
+    }));
+    const service: SubmissionService = {
+      ...createTestSubmissionService(), classifyFile, getFileStatus,
+      async getDraft(submissionId) {
+        return { submissionId, status: "draft", treatyDetails: {}, fileCount: 1,
+          createdAt: "2026-11-13T20:00:00Z", updatedAt: "2026-11-13T20:00:00Z",
+          files: [{ fileId: "pending", fileName: "Broker Slip.docx", size: 1024, contentType: "application/docx",
+            sha256: "a".repeat(64), documentType: "unassigned", state: "processing", facts: [], issues: [] }] };
+      },
+    };
+    const container = document.createElement("div");
+    containers.push(container);
+    document.body.append(container);
+    const root = createRoot(container);
+    await act(async () => root.render(<NewSubmissionPage currentUser={demoUsers[0]} submissionId="SUB-PENDING"
+      onCancel={vi.fn()} onDirtyChange={vi.fn()} onSubmitted={vi.fn()} service={service} />));
+    await waitFor(() => expect(container.querySelector(".state-ready")).not.toBeNull());
+    expect(getFileStatus).toHaveBeenCalledOnce();
+    expect(classifyFile).not.toHaveBeenCalled();
     await act(async () => root.unmount());
   });
 

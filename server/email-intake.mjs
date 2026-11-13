@@ -102,18 +102,19 @@ const pendingPrefix = ".intake/jobs/";
 const owner = () => ({ userId: process.env.ATLAS_INTAKE_OWNER_ID ?? "usr-underwriter", email: process.env.ATLAS_INTAKE_OWNER_EMAIL ?? "charloette@alpenkreuz.ch" });
 
 export function createEmailIntake(deps) {
-  let timer, scanning = false;
+  let timer, scanning = false, generation = 0;
   const active = new Set();
   const log = deps.log ?? ((level, message, fields) => console[level](message, fields));
   const readOptional = async (container, name, options) => {
     try { return await deps.downloadJson(container, name, options); }
     catch (error) { if (error.statusCode === 404) return null; throw error; }
   };
-  async function timeline(submissionId, message, evidenceRef, options) {
+  async function timeline(submissionId, message, evidenceRef, options, batchId) {
     const { submissions } = deps.getBackend();
     const draft = await deps.downloadJson(submissions, `${submissionId}/draft.json`, options);
     draft.intakeTimeline ??= [];
-    draft.intakeTimeline.push({ id: randomUUID(), source: "email", evidenceRef, message, occurredAt: new Date().toISOString() });
+    if (batchId && draft.intakeTimeline.some(event => event.intakeBatchId === batchId && event.message === message)) return draft.intakeTimeline.length;
+    draft.intakeTimeline.push({ id: randomUUID(), source: "email", evidenceRef, message, occurredAt: new Date().toISOString(), ...(batchId ? { intakeBatchId: batchId } : {}) });
     draft.updatedAt = new Date().toISOString();
     await deps.uploadJson(submissions, `${submissionId}/draft.json`, draft, options);
     return draft.intakeTimeline.length;
@@ -131,40 +132,53 @@ export function createEmailIntake(deps) {
       renewal = setInterval(() => { void lease.renewLease().catch(error => { lostLease = error; log("error", "Email intake lease renewal failed", { job: name, code: error.code }); }); }, 25_000);
       renewal.unref?.();
       const job = await deps.downloadJson(submissions, name);
-      if (!["accepted", "processing"].includes(job.status)) return;
-      const claim = await readOptional(submissions, job.messagePath);
-      if (claim?.status !== "accepted" || claim.submissionId !== job.bundle.submissionId) return;
+      if (job.status === "failed") {
+        if (job.reconciliationFailed || !await deps.hasAnalysis(job.bundle.submissionId, job.batchId)) return;
+      } else if (!["accepted", "processing"].includes(job.status)) return;
+      if (job.messagePath) {
+        const claim = await readOptional(submissions, job.messagePath);
+        if (claim?.status !== "accepted" || claim.submissionId !== job.bundle.submissionId) return;
+      }
       const save = () => {
         if (lostLease) throw lostLease;
         return blob.uploadData(Buffer.from(JSON.stringify(job)), { conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" } });
       };
       const started = Date.now();
+      const email = job.bundle.source === "email";
+      const label = email ? "Email intake" : "Bundle intake";
       try {
-        job.status = "processing";
-        await save();
+        if (job.status !== "processing") {
+          job.status = "processing";
+          await save();
+        }
         const result = await deps.startIntake(job.bundle, { actor: job.actor, archiveFileId: job.batchId });
+        if (result.status === "processing") return;
         job.status = "completed";
+        delete job.error;
+        delete job.correlationId;
+        delete job.reconciliationFailed;
         job.files = result.files.map(file => ({ name: job.bundle.files.find(item => item.fileId === file.fileId)?.name, role: file.documentType }));
-        job.timelineCount = await timeline(job.bundle.submissionId, "Email intake completed; document gaps and findings are available for review.", job.internetMessageId);
+        if (email) job.timelineCount = await timeline(job.bundle.submissionId, "Email intake completed; document gaps and findings are available for review.", job.internetMessageId, undefined, job.batchId);
       } catch (error) {
         if (lostLease) throw lostLease;
         job.status = "failed";
+        job.reconciliationFailed = true;
         job.error = "The intake pipeline failed. Review server logs with the correlation ID.";
         job.correlationId ??= randomUUID();
         for (const file of job.bundle.files) {
           const metadata = await deps.downloadJson(submissions, `${job.bundle.submissionId}/files/${file.fileId}.json`);
-          if (metadata.state === "processing" || metadata.state === "uploaded") {
+          if (metadata.state !== "failed") {
             metadata.state = "failed";
             metadata.error = `${job.error} Correlation: ${job.correlationId}`;
             await deps.saveFileMetadata(submissions, metadata);
           }
         }
-        job.timelineCount = await timeline(job.bundle.submissionId, `Email intake failed · correlation ${job.correlationId}`, job.internetMessageId);
-        log("error", "Email intake background failure", { submissionId: job.bundle.submissionId, umr: job.bundle.umr, correlationId: job.correlationId, code: error.code ?? error.status ?? error.name });
+        if (email) job.timelineCount = await timeline(job.bundle.submissionId, `Email intake failed · correlation ${job.correlationId}`, job.internetMessageId, undefined, job.batchId);
+        log("error", `${label} background failure`, { submissionId: job.bundle.submissionId, umr: job.bundle.umr, correlationId: job.correlationId, code: error.code ?? error.status ?? error.name });
       }
       await save();
       deps.emit(job.bundle, job.actor, "submission.updated");
-      log("info", "Email intake finished", { submissionId: job.bundle.submissionId, umr: job.bundle.umr, status: job.status, durationMs: Date.now() - started });
+      log("info", `${label} finished`, { submissionId: job.bundle.submissionId, umr: job.bundle.umr, status: job.status, durationMs: Date.now() - started });
     } finally {
       clearInterval(renewal);
       if (acquired) await lease.releaseLease().catch(error => log("error", "Email intake lease release failed", { job: name, code: error.code }));
@@ -178,18 +192,48 @@ export function createEmailIntake(deps) {
       const { submissions } = deps.getBackend();
       for await (const item of submissions.listBlobsFlat({ prefix: pendingPrefix })) {
         const job = await deps.downloadJson(submissions, item.name);
-        if (["accepted", "processing"].includes(job.status)) {
-          // One active bundle per instance; blob leases coordinate other instances.
-          if (active.size) break;
-          void runJob(item.name).catch(error => log("error", "Email intake job could not run", { job: item.name, code: error.code ?? error.name }));
+        if (["accepted", "processing"].includes(job.status) ||
+          (job.status === "failed" && !job.reconciliationFailed && await deps.hasAnalysis(job.bundle.submissionId, job.batchId))) {
+          await runJob(item.name).catch(error => log("error", "Intake job could not run", { job: item.name, code: error.code ?? error.name }));
         }
       }
     } finally { scanning = false; }
   }
+  async function saveBundleJob(bundle, { actor, archiveFileId }) {
+    const { submissions } = deps.getBackend();
+    const name = `${pendingPrefix}${bundle.submissionId}/${archiveFileId}.json`;
+    const job = { bundle, actor, batchId: archiveFileId, status: "accepted",
+      files: bundle.files.map(file => ({ name: file.name, role: file.role })) };
+    try {
+      await deps.uploadJson(submissions, name, job, { conditions: { ifNoneMatch: "*" } });
+    } catch (error) {
+      if (![409, 412].includes(error.statusCode)) throw error;
+      const existing = await deps.downloadJson(submissions, name);
+      if (existing.actor.userId !== actor.userId ||
+        existing.bundle.files.map(file => file.fileId).join() !== bundle.files.map(file => file.fileId).join()) {
+        throw new EmailIntakeError(409, "This bundle is already queued with a different selection of documents.");
+      }
+    }
+    return { status: "processing", fileIds: bundle.files.map(file => file.fileId) };
+  }
+  async function queueBundle(bundle, options) {
+    const result = await saveBundleJob(bundle, options);
+    start();
+    return result;
+  }
   function start() {
-    if (timer || !process.env.ATLAS_INTAKE_KEY) return;
-    timer = setInterval(() => { void runPending().catch(error => log("error", "Email intake recovery failed", { code: error.code ?? error.name })); }, 2000);
+    if (timer) return;
+    const currentGeneration = ++generation;
+    timer = setInterval(() => { void runPending().catch(error => log("error", "Intake recovery failed", { code: error.code ?? error.name })); }, 2000);
     timer.unref?.();
+    if (deps.pendingUploads) {
+      void (async () => {
+        for await (const pending of deps.pendingUploads()) {
+          if (currentGeneration !== generation) return;
+          await saveBundleJob(pending.bundle, pending.options);
+        }
+      })().catch(error => log("error", "Pending ZIP intake recovery failed", { code: error.code ?? error.name }));
+    }
   }
   async function accept(request, response) {
     const started = Date.now(), signal = AbortSignal.timeout(4500);
@@ -305,6 +349,7 @@ export function createEmailIntake(deps) {
       job.retryCount = (job.retryCount ?? 0) + 1;
       delete job.error;
       delete job.correlationId;
+      delete job.reconciliationFailed;
       await blob.uploadData(Buffer.from(JSON.stringify(job)), {
         ...options, conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" },
       });
@@ -336,5 +381,5 @@ export function createEmailIntake(deps) {
     }
     return true;
   }
-  return { handle, start, stop: () => { clearInterval(timer); timer = undefined; }, runPending, runJob };
+  return { handle, start, stop: () => { clearInterval(timer); timer = undefined; generation++; }, runPending, runJob, queueBundle };
 }

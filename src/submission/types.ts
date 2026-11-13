@@ -186,6 +186,10 @@ export interface FileStatusResponse {
   fieldExtractions?: TreatyFieldExtractions;
   error?: string;
   provenance?: ProcessingProvenance;
+  documentType?: DocumentType;
+  confidence?: number;
+  intakeResult?: IntakeResult;
+  missingDocuments?: string[];
 }
 
 export interface SubmissionAuditRecord {

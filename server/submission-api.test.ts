@@ -377,7 +377,7 @@ describe("submission API helpers", () => {
       "terms-drafting/SUB-20261108-TEST0001/",
       "terms/SUB-20261108-TEST0001/",
     ]);
-    expect(submissionPrefixes).toEqual(["SUB-20261108-TEST0001/"]);
+    expect(submissionPrefixes).toEqual(["SUB-20261108-TEST0001/", ".intake/jobs/SUB-20261108-TEST0001/"]);
   });
 
   it("backfills intake only for legacy drafts without a result", async () => {

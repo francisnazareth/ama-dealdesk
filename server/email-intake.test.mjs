@@ -64,7 +64,7 @@ function backend() {
   const deps = {
     getBackend: () => ({ submissions }), uploadJson, downloadJson, extractZip: extractZipToTemp, safeFileName, createSubmissionId,
     saveFileMetadata: (container, value, options) => uploadJson(container, `${value.submissionId}/files/${value.fileId}.json`, value, options),
-    emit: vi.fn(), log: vi.fn(),
+    emit: vi.fn(), log: vi.fn(), hasAnalysis: vi.fn(async () => false),
     startIntake: vi.fn(async bundle => ({ files: bundle.files.map(file => ({ fileId: file.fileId, documentType: file.role })) })),
   };
   return { deps, data, failAt: name => { failOn = name; }, read: name => downloadJson(submissions, name) };
@@ -263,6 +263,66 @@ describe("Logic App email intake HTTP and durable work", () => {
     expect(draft.intakeTimeline.at(-1).message).toContain("Email intake failed");
     const job = await storage.read(`.intake/jobs/${accepted.submissionId}.json`);
     expect((await storage.read(`${accepted.submissionId}/files/${job.bundle.files[0].fileId}.json`)).state).toBe("failed");
+  });
+  it("keeps slow work pending and reconciles the same batch after an instance restart", async () => {
+    const accepted = await (await post()).json(), name = `.intake/jobs/${accepted.submissionId}.json`;
+    intake.stop();
+    const original = await storage.read(name);
+    storage.deps.startIntake.mockResolvedValueOnce({ status: "processing" });
+    await intake.runJob(name);
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "processing", timelineCount: 1 });
+    expect(await status(accepted.submissionId)).not.toHaveProperty("error");
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 181_000);
+      const restarted = createEmailIntake(storage.deps);
+      await restarted.runPending();
+      expect(await status(accepted.submissionId)).toMatchObject({ status: "completed", timelineCount: 2 });
+      expect((await storage.read(name)).batchId).toBe(original.batchId);
+      expect(storage.deps.startIntake).toHaveBeenLastCalledWith(original.bundle, {
+        actor: original.actor, archiveFileId: original.batchId,
+      });
+      await restarted.runPending();
+      expect(storage.deps.startIntake).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("reconciles previously failed jobs only when their original analysis has arrived", async () => {
+    const accepted = await (await post()).json(), name = `.intake/jobs/${accepted.submissionId}.json`;
+    intake.stop();
+    const job = await storage.read(name);
+    storage.data.set(name, Buffer.from(JSON.stringify({ ...job, status: "failed", error: "Legacy timeout", correlationId: "original-correlation" })));
+    const restarted = createEmailIntake(storage.deps);
+    await restarted.runPending();
+    expect(storage.deps.startIntake).not.toHaveBeenCalled();
+    storage.deps.hasAnalysis.mockResolvedValue(true);
+    await restarted.runPending();
+    const completed = await storage.read(name);
+    expect(completed).toMatchObject({ status: "completed", batchId: job.batchId, bundle: job.bundle });
+    expect(completed).not.toHaveProperty("error");
+    expect(completed).not.toHaveProperty("correlationId");
+    expect((await post()).status).toBe(200);
+  });
+  it("durably queues browser bundles without an intake key and does not block other ready jobs", async () => {
+    vi.stubEnv("ATLAS_INTAKE_KEY", undefined);
+    const bundle = { submissionId: "SUB-browser", source: "upload", files: [{ fileId: "file", name: "Broker Slip.pdf", role: "broker_slip" }] };
+    const options = { actor: { userId: "underwriter" }, archiveFileId: "batch" };
+    await intake.queueBundle(bundle, options);
+    intake.stop();
+    await intake.queueBundle(bundle, options);
+    intake.stop();
+    const readyBundle = { ...bundle, submissionId: "SUB-ready" };
+    await intake.queueBundle(readyBundle, options);
+    intake.stop();
+    storage.deps.startIntake.mockImplementation(async value => value.submissionId === "SUB-browser"
+      ? { status: "processing" }
+      : { files: value.files.map(file => ({ fileId: file.fileId, documentType: file.role })) });
+    await createEmailIntake(storage.deps).runPending();
+    expect(await storage.read(".intake/jobs/SUB-browser/batch.json")).toMatchObject({ status: "processing" });
+    expect(await storage.read(".intake/jobs/SUB-ready/batch.json")).toMatchObject({ status: "completed" });
+    expect(storage.deps.startIntake).toHaveBeenCalledTimes(2);
   });
   it("retries a failed intake with a fresh batch but the same submission, files, evidence and deduplication claim", async () => {
     storage.deps.startIntake.mockRejectedValueOnce(new Error("invalid model JSON"));

@@ -319,7 +319,7 @@ export function useSubmissionUpload({
   );
 
   const pollStatus = useCallback(
-    async (localId: string, fileId: string, hash: string) => {
+    async (localId: string, fileId: string, hash: string, target?: DocumentType) => {
       const submissionId = await ensureSubmission();
       while (true) {
         const status = await service.getFileStatus(submissionId, fileId);
@@ -338,8 +338,14 @@ export function useSubmissionUpload({
             issues: status.issues,
             error: status.error,
             provenance: status.provenance,
+            ...(status.documentType ? {
+              documentType: target ?? ((status.confidence ?? 0) >= 0.7 ? status.documentType : "unassigned"),
+              confidence: status.confidence,
+            } : {}),
           },
         });
+        if (status.intakeResult) setIntakeResult(status.intakeResult);
+        if (status.missingDocuments) setMissingDocuments(status.missingDocuments);
         if (status.extracted) {
           const sourceFile =
             stateRef.current.files.find((file) => file.localId === localId)
@@ -476,25 +482,7 @@ export function useSubmissionUpload({
         continue;
       }
       resumedFileIdsRef.current.add(file.fileId);
-      void service
-        .classifyFile(existingSubmissionId, file.fileId)
-        .then(async (classification) => {
-          const documentType =
-            classification.confidence >= 0.7
-              ? classification.documentType
-              : "unassigned";
-          dispatch({
-            type: "update",
-            localId: file.localId,
-            changes: {
-              documentType,
-              confidence: classification.confidence,
-            },
-          });
-          if (documentType !== "unassigned") {
-            await pollStatus(file.localId, file.fileId!, file.hash ?? "");
-          }
-        })
+      void pollStatus(file.localId, file.fileId, file.hash ?? "")
         .catch((error: unknown) => {
           dispatch({
             type: "update",
@@ -619,6 +607,11 @@ export function useSubmissionUpload({
                 fileId,
                 extractedFiles.map((extractedFile) => extractedFile.fileId),
               );
+              if (bundle.status === "processing") {
+                await Promise.all(extractedUploads.map(({ extractedFile, localId: extractedLocalId }) =>
+                  pollStatus(extractedLocalId, extractedFile.fileId, extractedFile.sha256, target)));
+                return;
+              }
               setMissingDocuments(bundle.missingDocuments);
               if (bundle.intakeResult) {
                 setIntakeResult(bundle.intakeResult);

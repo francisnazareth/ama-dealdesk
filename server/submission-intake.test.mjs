@@ -1,0 +1,186 @@
+// @vitest-environment node
+import { Readable } from "node:stream";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEmailIntake } from "./email-intake.mjs";
+
+const storage = vi.hoisted(() => ({ submissions: new Map(), results: new Map(), send: vi.fn(), leases: new Map() }));
+function container(name, data) {
+  const url = `https://private.invalid/${name}`;
+  const missing = () => Object.assign(new Error("Blob missing"), { statusCode: 404 });
+  const client = path => ({
+    url: `${url}/${path}`,
+    async exists() { return data.has(path); },
+    async download() {
+      if (!data.has(path)) throw missing();
+      return { readableStreamBody: Readable.from([data.get(path)]) };
+    },
+    async upload(body, _length, options = {}) { return this.uploadData(body, options); },
+    async uploadData(body, options = {}) {
+      if (options.conditions?.ifNoneMatch === "*" && data.has(path)) throw Object.assign(new Error("Already exists"), { statusCode: 412 });
+      data.set(path, Buffer.from(body));
+    },
+    getBlobLeaseClient() {
+      const leaseId = `${path}-lease`;
+      return { leaseId,
+        async acquireLease() {
+          if (storage.leases.has(path)) throw Object.assign(new Error("Already leased"), { statusCode: 409 });
+          storage.leases.set(path, leaseId);
+        },
+        async renewLease() {},
+        async releaseLease() { storage.leases.delete(path); },
+      };
+    },
+  });
+  return { url, getBlobClient: client, getBlockBlobClient: client,
+    async *listBlobsFlat({ prefix }) { for (const name of data.keys()) if (name.startsWith(prefix)) yield { name }; } };
+}
+vi.mock("@azure/storage-blob", () => ({
+  BlobServiceClient: class {
+    getContainerClient(name) { return container(name, name === "submissions" ? storage.submissions : storage.results); }
+  },
+}));
+vi.mock("@azure/service-bus", () => ({
+  ServiceBusClient: class { createSender() { return { sendMessages: storage.send }; } },
+}));
+vi.mock("./governance-workflow.mjs", async importOriginal => ({
+  ...await importOriginal(),
+  loadGovernanceSeeds: async () => ({ register: [], policies: {}, config: {} }),
+  loadAuditEvents: async () => [],
+  scheduleDailyPortfolioMonitoring() {},
+  InProcessEventBus: class { sequences = new Map(); async publish() {} },
+  GovernanceWorker: class { engines = new Map(); async load() {} state() { return { status: "GREEN", openFindings: [] }; } },
+}));
+import { handleSubmissionApi, startIntake, startEmailIntakeWorker } from "./submission-api.mjs";
+
+const submissionId = "SUB-20261113-LATE0001", batchId = "batch-late";
+const actor = { userId: "usr-underwriter", email: "charloette@alpenkreuz.ch" };
+const definitions = [
+  ["Broker Slip.docx", "broker_slip", "treatyTerms", "treaty-terms"],
+  ["Exposure Schedule.xlsx", "exposure_schedule", "exposure", "canonical-exposure"],
+  ["Cat Loss Triangles.xlsx", "loss_triangles", "lossHistory", "loss-history"],
+  ["Cat Model Outputs.xlsx", "cat_model_outputs", "catModelResults", "cat-model-results"],
+  ["Risk Survey.docx", "supporting", "supportingEvidence", "supporting-evidence"],
+];
+const put = (data, name, value) => data.set(name, Buffer.from(JSON.stringify(value)));
+const read = (data, name) => JSON.parse(data.get(name).toString());
+const bundle = { submissionId, source: "upload", files: definitions.map(([name, role], index) => ({ fileId: `file-${index}`, name, role })) };
+const analysis = () => ({
+  agent_name: "Atlas", agent_version: "intake-2.0", model_deployment: "test-model", confidence: 0.98, missing_documents: [],
+  documents: definitions.map(([file_name, document_type]) => ({ file_name, document_type, confidence: 0.98, facts: ["Extracted"], issues: [] })),
+  normalized_artifacts: Object.fromEntries(definitions.map(([, , key, schemaName]) => [key, {
+    artifactId: `${key}-1`, schemaName, schemaVersion: "1.6.0",
+    uri: `https://private.invalid/intake-results/submission-intake/${submissionId}/${batchId}/${key}.json`, sha256: "a".repeat(64),
+  }])),
+});
+async function api(method, path, body) {
+  const request = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
+  request.method = method;
+  request.headers = { "x-atlas-demo-session": JSON.stringify(actor) };
+  const response = { status: 0, body: null, writeHead(status) { this.status = status; }, end(value) { this.body = JSON.parse(value); } };
+  await handleSubmissionApi(request, response, path);
+  return response;
+}
+function coordinator() {
+  const submissions = container("submissions", storage.submissions);
+  return createEmailIntake({
+    getBackend: () => ({ submissions }), startIntake, emit: vi.fn(), log: vi.fn(),
+    hasAnalysis: async () => storage.results.has(`submission-intake/${submissionId}/${batchId}/analysis.json`),
+    uploadJson: (container, path, value, options) => container.getBlockBlobClient(path).uploadData(JSON.stringify(value), options),
+    downloadJson: async (_container, path) => {
+      if (!storage.submissions.has(path)) throw Object.assign(new Error("Missing"), { statusCode: 404 });
+      return read(storage.submissions, path);
+    },
+    saveFileMetadata: (container, value) => container.getBlockBlobClient(`${value.submissionId}/files/${value.fileId}.json`).uploadData(JSON.stringify(value)),
+  });
+}
+
+describe("shared durable bundle completion", () => {
+  beforeEach(() => {
+    vi.stubEnv("STORAGE_BLOB_ENDPOINT", "https://private.invalid");
+    vi.stubEnv("SERVICE_BUS_NAMESPACE_FQDN", "private.invalid");
+    vi.stubEnv("DATA_PROVIDER", "json");
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    storage.submissions.clear(); storage.results.clear(); storage.leases.clear(); storage.send.mockClear();
+    put(storage.submissions, `${submissionId}/draft.json`, { submissionId, status: "draft", createdBy: actor, treatyDetails: {}, treatyDetailsConfirmed: false });
+    const files = definitions.map(([fileName], index) => ({
+      submissionId, fileId: `file-${index}`, fileName, blobUrl: `https://private.invalid/submissions/file-${index}`,
+      sha256: "a".repeat(64), contentType: "application/octet-stream", state: "uploaded", createdBy: actor,
+    }));
+    for (const file of files) put(storage.submissions, `${submissionId}/files/${file.fileId}.json`, file);
+    put(storage.submissions, `${submissionId}/files/${batchId}.json`, {
+      submissionId, fileId: batchId, fileName: "bundle.zip", includeInManifest: false,
+      state: "expanded_archive", createdBy: actor, processingFiles: files,
+    });
+  });
+  afterEach(() => {
+    startEmailIntakeWorker()();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+  it("returns pending without a timeout or re-dispatch, then persists all five canonical references", async () => {
+    await expect(startIntake(bundle, { actor, archiveFileId: batchId })).resolves.toEqual({ status: "processing" });
+    vi.setSystemTime(Date.now() + 181_000);
+    await expect(startIntake(bundle, { actor, archiveFileId: batchId })).resolves.toEqual({ status: "processing" });
+    expect(storage.send).toHaveBeenCalledOnce();
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, analysis());
+    const completed = await startIntake(bundle, { actor, archiveFileId: batchId });
+    expect(completed.intakeResult.status).toBe("INTAKE_COMPLETE");
+    expect(Object.keys(completed.intakeResult.normalizedArtifacts)).toHaveLength(5);
+    expect(completed.intakeResult.normalizedArtifacts.supportingEvidence.schemaVersion).toBe("1.6.0");
+    const again = await startIntake(bundle, { actor, archiveFileId: batchId });
+    expect(again.intakeResult.intakeResultId).toBe(completed.intakeResult.intakeResultId);
+    expect(storage.send).toHaveBeenCalledOnce();
+  });
+  it("acknowledges browser work with 202 and publishes late results after coordinator restart", async () => {
+    const response = await api("POST", `/api/submissions/${submissionId}/files/${batchId}/classify-bundle`, { fileIds: bundle.files.map(file => file.fileId) });
+    expect(response).toMatchObject({ status: 202, body: { status: "processing" } });
+    expect(response.body).toEqual({ status: "processing", fileIds: bundle.files.map(file => file.fileId) });
+    await coordinator().runPending();
+    vi.setSystemTime(Date.now() + 181_000);
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, analysis());
+    const pending = await api("GET", `/api/submissions/${submissionId}/files/file-0/status`);
+    expect(pending.body.state).toBe("processing");
+    await coordinator().runPending();
+    const ready = await api("GET", `/api/submissions/${submissionId}/files/file-0/status`);
+    expect(ready.body).toMatchObject({ state: "ready", documentType: "broker_slip", confidence: 0.98, intakeResult: { status: "INTAKE_COMPLETE" } });
+    expect(Object.keys(ready.body.intakeResult.normalizedArtifacts)).toHaveLength(5);
+    await coordinator().runPending();
+    expect(storage.send).toHaveBeenCalledOnce();
+    expect(read(storage.submissions, `${submissionId}/draft.json`).intakeResultVersion).toBe(1);
+  });
+  it("recovers a legacy timed-out ZIP at startup without another worker request", async () => {
+    await startIntake(bundle, { actor, archiveFileId: batchId });
+    const draft = read(storage.submissions, `${submissionId}/draft.json`);
+    draft.treatyDetails.cedent = "Manually supplied cedent";
+    draft.fieldExtractions = { cedent: { state: "edited" } };
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    const result = analysis();
+    result.documents[0].extracted = { cedent: "AI cedent", inceptionDate: "2027-01-01" };
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, result);
+    const stop = startEmailIntakeWorker();
+    try {
+      await vi.waitFor(() => expect(storage.submissions.has(`.intake/jobs/${submissionId}/${batchId}.json`)).toBe(true));
+      await vi.advanceTimersByTimeAsync(2000);
+      await vi.waitFor(() => expect(read(storage.submissions, `${submissionId}/draft.json`).intakeStatus).toBe("INTAKE_COMPLETE"));
+      const completed = read(storage.submissions, `${submissionId}/draft.json`);
+      expect(completed.treatyDetails).toMatchObject({ cedent: "Manually supplied cedent", inceptionDate: "2027-01-01" });
+      expect(completed.fieldExtractions.cedent.state).toBe("edited");
+      expect(storage.send).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+    }
+  });
+  it("reports a real analysis failure instead of completing a partial bundle", async () => {
+    await api("POST", `/api/submissions/${submissionId}/files/${batchId}/classify-bundle`, { fileIds: bundle.files.map(file => file.fileId) });
+    await coordinator().runPending();
+    const incomplete = analysis();
+    incomplete.documents.pop();
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, incomplete);
+    await coordinator().runPending();
+    const failed = await api("GET", `/api/submissions/${submissionId}/files/file-0/status`);
+    expect(failed.body.state).toBe("failed");
+    expect(failed.body.error).toContain("Correlation:");
+    expect(read(storage.submissions, `${submissionId}/draft.json`).intakeResultId).toBeUndefined();
+    expect(read(storage.submissions, `.intake/jobs/${submissionId}/${batchId}.json`)).toMatchObject({ status: "failed", reconciliationFailed: true });
+  });
+});
