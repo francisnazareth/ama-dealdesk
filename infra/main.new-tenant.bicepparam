@@ -43,7 +43,7 @@ param appServiceNetworkSecurityGroupName = 'nsg-atlas-web-ce7a58d1'
 param containerAppsNetworkSecurityGroupName = 'nsg-atlas-workers-ce7a58d1'
 param foundryRoleAssignmentName = '8d7130a0-1731-4a56-92b5-1e1dc6427b22'
 param demoMode = true
-param initializeReferenceDataOnStartup = true
+param initializeReferenceDataOnStartup = false
 
 param emailIntake = {
   workflowName: 'la-email-from-broker'

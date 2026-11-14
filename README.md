@@ -48,7 +48,14 @@ The web target is `atlas-workbench-ce7a58d1`, registry `acratlasce7a58d1`,
 and workers `aca-atlas-intake-ce7a58d1` and
 `aca-atlas-orchestrator-ce7a58d1`. The deployment package includes the
 create-only reference importer and all three scenario seeds because the
-new environment verifies them on startup using its managed identity.
+package validates them offline and retains the explicit maintenance command.
+Normal App Service startup is `npm start`; the workflow enforces it and the
+new-tenant parameters leave `initializeReferenceDataOnStartup=false`.
+Do not run the importer on every web restart: changed immutable source inputs
+correctly fail import, which would otherwise prevent the server from starting
+and leave the deployment smoke check returning HTTP 503. Initialize references
+explicitly for a fresh environment; refresh changed canonical references only
+through the reviewed maintenance procedure below, never as an automatic repair.
 Existing old-tenant resources and secrets are not deleted or changed.
 
 The workflow reads only the five non-secret Search/OpenAI settings from App

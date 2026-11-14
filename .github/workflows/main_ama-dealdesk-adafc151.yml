@@ -176,8 +176,13 @@ jobs:
           slot-name: Production
           package: deploy
 
-      - name: Configure Azure Web App data provider and demo mode
+      - name: Configure Azure Web App startup, data provider and demo mode
         run: |
+          az webapp config set \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${WEB_APP_NAME}" \
+            --startup-file "npm start" \
+            --output none
           az webapp config appsettings set \
             --resource-group "${RESOURCE_GROUP}" \
             --name "${WEB_APP_NAME}" \
