@@ -511,8 +511,70 @@ never imported into the live workflow.
 
 ```powershell
 npm run reference:import -- --scenario agri-nordmarsch --dry-run --verify
-node scripts\import-supporting-evidence.mjs --source sample-documents\nordmarsch-inputs --source sample-documents\nordmarsch-broker-follow-up --as-of-date 2026-11-10 --dry-run
+node scripts\import-supporting-evidence.mjs --source sample-documents\nordmarsch-inputs --source sample-documents\nordmarsch-broker-follow-up --as-of-date 2026-12-07 --dry-run
 ```
+
+#### December demo rebase and business clock
+
+The five broker attachments and all Weserstein agent inputs have one source:
+`sample-documents/nordmarsch-inputs`, with agent JSON in its
+`nordmarsch-seed-data` subdirectory. Do not copy them into
+`samples/email-submission` or keep another seed archive. The Key terms mockup
+lives only at `docs/mockups/slip-max-key-terms.png`.
+
+Set optional `ATLAS_DEMO_TODAY=2026-12-07` in local `.env` or App Service
+application settings for rehearsals. Bicep exposes `atlasDemoToday`, empty by
+default. The Node server injects this runtime date into HTML, so the browser and
+voice tools use the same business day without rebuilding the frontend.
+Vite supports the same setting. Omit it or use an empty value for real today;
+invalid dates fail startup. This affects Home, Key terms and voice deadline
+calculations, never receipt/audit timestamps, source documents, or model/survey
+valuation dates. Placement dates come from the current batch's SubmissionBrief;
+a confirmed quote deadline takes precedence in the UI.
+
+Deploy application code through GitHub Actions. Then, from an authenticated
+checkout (`az login`) with `COSMOS_ENDPOINT` and the existing Search/embedding
+environment configured, run:
+
+```powershell
+# Offline catalog validation; no Cosmos calls.
+npm run reference:import -- --scenario agri-nordmarsch --refresh --dry-run
+# Read Cosmos and print the proposed changes without writing.
+npm run reference:import -- --scenario agri-nordmarsch --refresh --plan --credential azure-cli
+# Explicitly refresh only this scenario, then verify every canonical envelope.
+npm run reference:import -- --scenario agri-nordmarsch --refresh --verify --credential azure-cli
+
+# Use the existing intake Python environment and managed-identity/CLI credentials.
+uv run --project services\submission-intake\src\submission_intake python scripts\index-reference-docs.py --dry-run --retire-old-demo
+uv run --project services\submission-intake\src\submission_intake python scripts\index-reference-docs.py --retire-old-demo
+```
+
+Ordinary imports remain create-only. Explicit demo refresh checks the complete
+canonical 21-input catalog before writing; changed records use ETags. It retires
+only the former demo submission ID, with scenario/source checks for reference
+envelopes and matching treaty/correlation for runtime records. It never scans
+or deletes arbitrary live-submission partitions or Blob intake data.
+
+The Search script defaults to three allowlisted JSON inputs: prior bound treaty
+terms, clause library and drafting rules (indexed as guidelines). Citations use
+JSON pointers. Expected/golden documents and current seeded financial outputs
+are not indexed as evidence. Reindexing replaces only these reference filenames,
+preserving other optional reference corpora. `--retire-old-demo` additionally
+removes the former seed's exact Search partition, including email, after checking
+its UMR. Both refresh operations are repeatable; live email IDs are unaffected.
+The obsolete ID remains only in the two explicit migration guards, not as demo
+data. `--directory` still supports a separate optional Office/PDF corpus.
+
+Run the supplied golden check without changing its expected files:
+
+```powershell
+Push-Location sample-documents\nordmarsch-inputs\nordmarsch-seed-data
+uv run --project ..\..\..\services\orchestrator\src\orchestrator python run_golden_checks.py
+Pop-Location
+```
+
+GitHub Actions runs the same check. Legacy dates in other scenarios and actual
+deployment/license/Office authoring history are intentionally preserved.
 
 Follow-up evidence is optional, immutable and pending review. Its NMA-001
 rooftop ZUERS 4 does not replace the submitted ZUERS 3; its confirmed Storm

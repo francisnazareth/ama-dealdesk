@@ -62,11 +62,11 @@ describe("slip derivations", () => {
     expect(reinstatementCount("Not reported")).toBeUndefined();
   });
   it("counts calendar days without time-of-day drift and reports overdue quotes", () => {
-    const today = new Date(2026, 10, 12, 23, 59);
-    expect(daysToQuote("2026-12-01", today)).toBe(19);
-    expect(quoteDueLabel("2026-12-01", today)).toBe("quote due in 19 days");
-    expect(quoteDueLabel("2026-11-11", today)).toBe("quote overdue by 1 day");
-    expect(quoteDueLabel("2026-11-12", today)).toBe("quote due today");
+    const today = new Date(2026, 11, 7, 23, 59);
+    expect(daysToQuote("2026-12-11", today)).toBe(4);
+    expect(quoteDueLabel("2026-12-11", today)).toBe("quote due in 4 days");
+    expect(quoteDueLabel("2026-12-11", new Date(2026, 11, 12))).toBe("quote overdue by 1 day");
+    expect(quoteDueLabel("2026-12-11", new Date(2026, 11, 11))).toBe("quote due today");
     expect(() => daysToQuote("2026-02-31", today)).toThrow("valid quote deadline");
   });
   it("does not invent missing prior terms, reinstatements, model values or payments", () => {
@@ -88,8 +88,8 @@ describe("slip derivations", () => {
   });
   it("derives supplemental terms without inventing fields absent from extraction", () => {
     const raw = read("21_current_2027_treaty_terms_from_slip.json");
-    const details = deriveSlipDetails({ ...raw, submissionDate: "2026-11-05", quoteDeadline: "2026-12-01",
-      firmOrderDate: "2026-12-15", paymentTerms: { instalments: 4, dates: ["2027-01-01"], days: 60 } });
+    const details = deriveSlipDetails({ ...raw, paymentTerms: { instalments: 4, dates: ["2027-01-01"], days: 60 } },
+      undefined, undefined, undefined, { dates: { submission: "2026-12-07", quoteDeadline: "2026-12-11", firmOrderDeadline: "2026-12-18" } });
     const values = premiumDetailValues(data, details);
     expect(details.maxHours).toBe(168);
     expect(details.hours.find(row => row.peril === "flood")?.hours).toBe(168);
@@ -99,11 +99,14 @@ describe("slip derivations", () => {
     expect(premium(values.instalmentAmount!)).toBe("EUR 3.63m");
     expect(change(values.gnpiChange!, 1)).toBe("+8.1%");
     expect(values.adjustmentRates[0].rate).toBeCloseTo(4.5 / 320);
-    const timeline = timelineGeometry(details, new Date(2026, 10, 12));
-    expect(timeline.due).toBe("quote due in 19 days");
-    expect(timeline.events.map(event => event.position).slice(-2)).toEqual([60, 95]);
-    expect(timeline.todayPosition).toBeGreaterThan(5);
-    expect(timelineGeometry(details, new Date(2027, 5, 1)).todayPosition).toBeGreaterThan(60);
+    const timeline = timelineGeometry(details, new Date(2026, 11, 7));
+    expect(timeline.due).toBe("quote due in 4 days");
+    const positions = timeline.events.map(event => event.position!);
+    expect(positions.every((value, index) => !index || value > positions[index - 1])).toBe(true);
+    expect((positions[3] - positions[0]) / (positions[4] - positions[0])).toBeCloseTo(.62);
+    expect(timeline.todayPosition).toBe(5);
+    expect(timelineGeometry(details, new Date(2027, 5, 1)).todayPosition).toBeGreaterThan(positions[3]);
+    expect(timelineGeometry(details, new Date(2026, 10, 14)).events).toEqual(timeline.events);
     expect(deriveSlipDetails(raw).instalments).toBeUndefined();
     expect(deriveSlipDetails(raw).clauses).toEqual([]);
     expect(comparisonGeometry(data).minimum).toBe(13);
@@ -123,5 +126,14 @@ describe("slip derivations", () => {
     expect(deriveSlipDetails({ clauses }).matchedCount).toBe(0);
     const modified = clauses.map((clause: { clauseId: string }) => ({ ...clause, text: "Changed wording" }));
     expect(deriveSlipDetails({ clauses: modified }, { clauses }, library).clauses.every(clause => !clause.matched && clause.changed)).toBe(true);
+  });
+  it("rejects impossible payment dates and leaves absent adjustment terms unreported", () => {
+    expect(() => deriveSlipDetails({}, undefined, undefined, undefined,
+      { terms: { payment: "In four equal instalments at 31 February 2027" } })).toThrow("Invalid payment date");
+    const details = deriveSlipDetails({}, undefined, undefined, undefined,
+      { terms: { payment: "In two equal instalments at 1 January and 1 April" } });
+    expect(details.instalments).toBe(2);
+    expect(details.paymentDates).toEqual([]);
+    expect(details.adjustmentDays).toBeUndefined();
   });
 });

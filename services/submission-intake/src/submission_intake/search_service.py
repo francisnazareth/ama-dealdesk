@@ -150,6 +150,28 @@ class SearchService:
             self._write(stale[offset:offset + 100], delete=True)
         return dict(Counter(chunk.doc_role for chunk in chunks))
 
+    def delete_submission(self, submission_id: str, *, umr: str) -> int:
+        if not submission_id.strip() or submission_id == "reference" or not umr.strip():
+            raise ValueError("Submission cleanup requires an exact non-reference submission ID and UMR.")
+        partition = f"submissionId eq '{submission_id.replace(chr(39), chr(39) * 2)}'"
+        documents = []
+        offset = 0
+        while True:
+            rows = retry(lambda: list(self.client.search(
+                search_text="*", filter=partition, select=["id", "submissionId", "umr", "isReference"],
+                top=1000, skip=offset,
+            )))
+            if any(row.get("submissionId") != submission_id or row.get("umr") != umr
+                   or row.get("isReference") is not False for row in rows):
+                raise ValueError("Refusing to delete Search records without matching submission and treaty ownership.")
+            documents.extend({"id": row["id"]} for row in rows)
+            if len(rows) < 1000:
+                break
+            offset += len(rows)
+        for offset in range(0, len(documents), 100):
+            self._write(documents[offset:offset + 100], delete=True)
+        return len(documents)
+
     def SearchSubmission(
         self, submission_id: str, query: str, top: int = 5,
         include_reference: bool = False, doc_roles: list[DocRole] | None = None,

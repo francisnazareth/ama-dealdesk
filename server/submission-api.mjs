@@ -1943,7 +1943,10 @@ async function handleInputVisualisationSource(request, response, submissionId, f
     const references = await loadInputVisualisationReferences({
       ...draft.treatyDetails, umr: currentTerms.umr ?? draft.treatyDetails?.umr,
     });
-    sendJson(response, 200, { currentTerms, priorTerms: references.priorTerms, clauseLibrary: references.clauseLibrary });
+    const brief = await loadSubmissionBrief(submissionId);
+    const submissionBrief = brief.status === "briefReady" && brief.batchId === (metadata.analysisBatchId ?? fileId)
+      ? { dates: brief.dates, parties: brief.parties, programme: brief.programme, terms: brief.terms, totals: brief.totals } : undefined;
+    sendJson(response, 200, { currentTerms, priorTerms: references.priorTerms, clauseLibrary: references.clauseLibrary, submissionBrief });
     return;
   }
   if (type === "loss_triangles") {

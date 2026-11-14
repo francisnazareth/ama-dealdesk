@@ -141,11 +141,13 @@ describe("InputCardVisualiser and triangle explorer", () => {
     const ids = ["CL-GEN-003", "CL-GEN-011", "CL-GEN-015", "CL-CAT-007", "CL-CLM-002",
       "CL-REG-001", "CL-REG-006", "CL-SEC-004", "CL-EXC-014", "CL-EXC-019", "CL-EXC-021", "CL-EXC-002"];
     const currentTerms = { ...read("21_current_2027_treaty_terms_from_slip.json"),
-      submissionDate: "2026-11-05", quoteDeadline: "2026-12-01", firmOrderDate: "2026-12-15",
       paymentTerms: { instalments: 4, dates: ["2027-01-01", "2027-04-01", "2027-07-01", "2027-10-01"], days: 60 },
       clauses: clauseLibrary.clauses.filter((clause: { clauseId: string }) => ids.includes(clause.clauseId)),
     };
-    vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms: read("10_prior_2026_bound_treaty_terms.json"), clauseLibrary });
+    const clock = document.createElement("meta");
+    clock.name = "atlas-demo-today"; clock.content = "2026-12-07"; document.head.append(clock);
+    vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms: read("10_prior_2026_bound_treaty_terms.json"), clauseLibrary,
+      submissionBrief: { dates: { submission: "2026-12-07", quoteDeadline: "2026-12-11", firmOrderDeadline: "2026-12-18" } } });
     const model = read("22_current_2027_cat_model_results_from_intake.json");
     const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "ready" as const };
     await act(async () => root.render(<SlipInputCard {...props} files={[file]} onRemove={vi.fn()} onData={vi.fn()}
@@ -166,6 +168,8 @@ describe("InputCardVisualiser and triangle explorer", () => {
     expect(dialog.textContent).toContain("Axis starts at 13");
     expect(dialog.querySelector("table")).toBeNull();
     await click(tab("Key terms", dialog));
+    expect(dialog.textContent).toContain("Today 7 Dec 2026 · quote due in 4 days");
+    expect(dialog.querySelector(".slip-timeline-dates")?.textContent).toContain("Firm order18 Dec 2026");
     expect(dialog.querySelectorAll(".slip-clause-row")).toHaveLength(12);
     expect(dialog.querySelectorAll(".slip-clause-groups > section")).toHaveLength(4);
     expect(dialog.querySelectorAll('[aria-label="Matched"]')).toHaveLength(11);
@@ -178,5 +182,6 @@ describe("InputCardVisualiser and triangle explorer", () => {
     await act(async () => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
     expect(document.querySelector("dialog")).toBeNull();
     expect(document.activeElement).toBe(maximise);
+    clock.remove();
   });
 });

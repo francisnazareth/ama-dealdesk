@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CosmosClient } from "@azure/cosmos";
@@ -11,6 +11,7 @@ import addFormats from "ajv-formats";
 export const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const MAX_ITEM_BYTES = 2 * 1024 * 1024 - 1024;
 export const MAX_VALIDATION_ERRORS = 50;
+export const RETIRED_WESERSTEIN_SEED = "SUB-20261110-7C3D90E2";
 export const SCENARIO_SOURCES = Object.freeze({
   "property-rmv": Object.freeze([
     "exposure-reconstruction-data-seed",
@@ -372,6 +373,75 @@ export class TreatyReferenceRepository {
       }
     }
     return { scenarios: counts, duplicates: batch.duplicates };
+  }
+
+  async refreshDemo(envelopes, { dryRun = false, verify = false } = {}) {
+    const scenarioId = "agri-nordmarsch";
+    const batch = preflightEnvelopes(envelopes);
+    const canonical = await collectReferenceData({ scenarios: [scenarioId] });
+    if (!isDeepStrictEqual(batch.envelopes, canonical.envelopes)) {
+      throw new Error("Demo refresh requires the complete, unchanged canonical Nordmarsch input catalog.");
+    }
+    const request = batch.envelopes.find(item => item.document.docType === "ExposureReconstructionRequest")?.document;
+    if (!request?.submissionId || request.submissionId === RETIRED_WESERSTEIN_SEED || !request.correlationId || !request.treatyId) {
+      throw new Error("The canonical demo request must identify the rebased submission, treaty and correlation.");
+    }
+    const byName = new Map(batch.envelopes.map(item => [basename(item.source.fileName), item]));
+    const pending = [], retired = [];
+    const counts = { created: 0, updated: 0, skipped: 0, deleted: 0, verified: 0 };
+    const ownedSource = item => item?.docType === "TreatyReferenceData" &&
+      item.partitionKey === scenarioId && item.schemaVersion === "1.0.0" &&
+      item.id === item.document?.id && byName.get(basename(item.source?.fileName ?? ""))?.document.docType === item.document.docType;
+    for (const envelope of batch.envelopes) {
+      const existing = await this.readById(scenarioId, envelope.id);
+      if (existing && (!ownedSource(existing) ||
+          basename(existing.source.fileName) !== basename(envelope.source.fileName))) {
+        throw new Error(`Refusing to overwrite a non-seed record: ${scenarioId}/${envelope.id}`);
+      }
+      if (existing && isDeepStrictEqual(withoutSystemFields(existing), envelope)) counts.skipped++;
+      else {
+        if (existing && !existing._etag) throw new Error(`Missing concurrency token for ${envelope.id}`);
+        pending.push({ envelope, existing });
+        counts[existing ? "updated" : "created"]++;
+      }
+    }
+    const partitions = [...new Set([scenarioId, request.partitionKey, request.treatyId])];
+    for (const partitionKey of partitions) {
+      const { resources } = await this.container.items.query({
+        query: "SELECT * FROM c WHERE c.partitionKey = @partition AND (c.submissionId = @retired OR c.document.submissionId = @retired)",
+        parameters: [{ name: "@partition", value: partitionKey }, { name: "@retired", value: RETIRED_WESERSTEIN_SEED }],
+      }, { partitionKey }).fetchAll();
+      for (const item of resources) {
+        if (partitionKey === scenarioId && batch.envelopes.some(current => current.id === item.id)) continue;
+        const seed = partitionKey === scenarioId && ownedSource(item) && item.document.submissionId === RETIRED_WESERSTEIN_SEED;
+        const runtime = partitionKey !== scenarioId && item.partitionKey === partitionKey &&
+          item.submissionId === RETIRED_WESERSTEIN_SEED && item.treatyId === request.treatyId && item.correlationId === request.correlationId;
+        if ((!seed && !runtime) || !item._etag) throw new Error(`Cannot prove retired demo ownership: ${partitionKey}/${item.id}`);
+        retired.push(item);
+      }
+    }
+    counts.deleted = retired.length;
+    if (!dryRun) {
+      // Check every source and retirement before any write. ETags reject concurrent changes.
+      for (const { envelope, existing } of pending) {
+        if (existing) await this.container.item(envelope.id, scenarioId).replace(envelope, {
+          accessCondition: { type: "IfMatch", condition: existing._etag },
+        });
+        else await this.import([envelope], { verify });
+      }
+      for (const item of retired) {
+        await this.container.item(item.id, item.partitionKey).delete({
+          accessCondition: { type: "IfMatch", condition: item._etag },
+        });
+      }
+      if (verify) {
+        for (const envelope of batch.envelopes) {
+          assertExact(await this.readById(scenarioId, envelope.id), envelope);
+          counts.verified++;
+        }
+      }
+    }
+    return { mode: dryRun ? "read-only refresh plan" : "canonical demo refresh", scenarioId, counts, duplicates: batch.duplicates };
   }
 
   async revalidate(envelopes, { verify = false } = {}) {

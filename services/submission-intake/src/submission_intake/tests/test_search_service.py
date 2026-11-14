@@ -122,3 +122,21 @@ def test_cleanup_enumerates_more_than_one_search_page_before_deleting():
     deleted = [row["id"] for call in subject.client.delete_documents.call_args_list for row in call.args[0]]
     assert len(deleted) == 1049 and "1049" in deleted and "0" not in deleted
     assert all(len(call.args[0]) <= 100 for call in subject.client.delete_documents.call_args_list)
+
+
+def test_seed_cleanup_checks_all_ownership_before_deleting_and_includes_email():
+    subject = service()
+    subject.client.search.return_value = [
+        {"id": "mail", "submissionId": "SUB-OLD-SEED", "umr": "UMR-ONE", "isReference": False},
+        {"id": "slip", "submissionId": "SUB-OLD-SEED", "umr": "UMR-ONE", "isReference": False},
+    ]
+    assert subject.delete_submission("SUB-OLD-SEED", umr="UMR-ONE") == 2
+    assert subject.client.search.call_args.kwargs["filter"] == "submissionId eq 'SUB-OLD-SEED'"
+    assert subject.client.delete_documents.call_args.args[0] == [{"id": "mail"}, {"id": "slip"}]
+    subject.client.delete_documents.reset_mock()
+    subject.client.search.return_value[1]["submissionId"] = "SUB-LIVE"
+    with pytest.raises(ValueError, match="ownership"):
+        subject.delete_submission("SUB-OLD-SEED", umr="UMR-ONE")
+    subject.client.delete_documents.assert_not_called()
+    with pytest.raises(ValueError, match="non-reference"):
+        subject.delete_submission("reference", umr="UMR-ONE")

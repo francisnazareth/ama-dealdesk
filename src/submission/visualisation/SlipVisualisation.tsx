@@ -23,7 +23,7 @@ export function SlipInputCard({ modelEp, modelAal, modelLosses, exposure, quoteD
     setSource(value);
     return data;
   }, []);
-  const details = deriveSlipDetails(source?.currentTerms, source?.priorTerms, source?.clauseLibrary, quoteDeadline);
+  const details = deriveSlipDetails(source?.currentTerms, source?.priorTerms, source?.clauseLibrary, quoteDeadline, source?.submissionBrief);
   return <InputCardVisualiser {...props} documentType="broker_slip" waitForExtraction parse={parse}
     views={views} findings={slipFindings} onData={onData}
     provenance={() => <span className="slip-dialog-subtitle">{details.cedent ?? "Cedent not reported"} · Property Cat XoL {displayDate(details.inception)} · UMR {details.umr ?? props.umr}</span>}

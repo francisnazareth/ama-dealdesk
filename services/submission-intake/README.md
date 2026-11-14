@@ -193,8 +193,16 @@ No voice or realtime functionality is included in this change.
 Optional reference ingestion uses the same Python chunker and ingestion service:
 
 ```powershell
+uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\index-reference-docs.py --dry-run
+# An alternative, explicitly supplied Office/PDF corpus:
 uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\index-reference-docs.py --directory .\samples\reference
 ```
+
+The default corpus allowlists canonical Nordmarsch prior bound terms, clause
+library and drafting rules JSON, never expected/golden output files. It replaces
+only those reference filenames, preserving other reference corpora.
+See the root README's December demo rebase section for guarded Cosmos refresh,
+old seed cleanup and the shared `ATLAS_DEMO_TODAY` business clock.
 
 Use filenames/subdirectories containing `clause` or `guideline` to select those
 roles; other reference files use `prior_treaty`. PDFs need Document Intelligence.

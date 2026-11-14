@@ -738,7 +738,7 @@ describe("NewSubmissionPage", () => {
       async getDraft(submissionId) {
         return {
           submissionId, status: "draft", source: "email", treatyDetails: { umr: "B9999MRB2701401" },
-          fileCount: 1, createdAt: "2026-11-12T17:50:00Z", updatedAt: "2026-11-12T17:50:00Z",
+          fileCount: 1, createdAt: "2026-12-07T13:05:00Z", updatedAt: "2026-12-07T13:05:00Z",
           files: [{ fileId: "survey", fileName: "NMA-007 Risk Survey Report - Feed Mill Emmerich.docx",
             size: 1024, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             sha256: "a".repeat(64), documentType: "supporting", state: "ready", facts: ["Supporting evidence"], issues: [] }],

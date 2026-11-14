@@ -12,6 +12,7 @@ import {
   MAX_VALIDATION_ERRORS,
   preflightEnvelopes,
   REPOSITORY_ROOT,
+  RETIRED_WESERSTEIN_SEED,
   summarizeReferenceData,
   TreatyReferenceRepository,
 } from "./treaty-reference-data.mjs";
@@ -51,17 +52,69 @@ function fakeContainer(initial: Envelope[] = []) {
     stored.set(key, structuredClone(item));
     return { resource: item };
   });
-  const query = vi.fn(() => ({ fetchAll: async () => ({ resources: [] }) }));
+  const replace = vi.fn(async (item: Envelope) => {
+    stored.set(JSON.stringify([item.partitionKey, item.id]), structuredClone(item));
+  });
+  const remove = vi.fn(async (id: string, partitionKey: string) => {
+    stored.delete(JSON.stringify([partitionKey, id]));
+  });
+  const query = vi.fn((query: unknown, options: { partitionKey: string }) => {
+    expect(query).toBeDefined(); expect(options.partitionKey).toBeTruthy();
+    return { fetchAll: async () => ({ resources: [] as Record<string, unknown>[] }) };
+  });
   const container = {
     item: (id: string, partitionKey: string) => ({
       read: () => read(id, partitionKey),
+      replace,
+      delete: () => remove(id, partitionKey),
     }),
     items: { create, query },
   };
-  return { container, stored, read, create, query };
+  return { container, stored, read, create, query, replace, remove };
 }
 
 describe("source-preserving reference catalog", () => {
+  it("plans and refreshes only the complete canonical demo, idempotently and with ETags", async () => {
+    const current = (await collectReferenceData({ scenarios: ["agri-nordmarsch"] })).envelopes;
+    const prior = structuredClone(current);
+    prior[0].source.sha256 = "f".repeat(64);
+    const other = await envelope();
+    const fake = fakeContainer([...prior, other]);
+    const repository = new TreatyReferenceRepository(fake.container);
+    expect((await repository.refreshDemo(current, { dryRun: true })).counts).toMatchObject({ updated: 1, skipped: 20 });
+    expect(fake.replace).not.toHaveBeenCalled();
+    expect((await repository.refreshDemo(current, { verify: true })).counts).toMatchObject({ updated: 1, skipped: 20, verified: 21 });
+    expect(fake.replace).toHaveBeenCalledWith(current[0], { accessCondition: { type: "IfMatch", condition: "test" } });
+    expect((await repository.refreshDemo(current)).counts).toMatchObject({ updated: 0, skipped: 21 });
+    expect(await repository.readById("property-rmv", other.id)).toMatchObject(other);
+    await expect(repository.refreshDemo(current.slice(1))).rejects.toThrow("complete, unchanged canonical");
+  });
+
+  it("refuses foreign records before writes and retires only exact, proven demo records", async () => {
+    const current = (await collectReferenceData({ scenarios: ["agri-nordmarsch"] })).envelopes;
+    const request = current.find(item => item.document.docType === "ExposureReconstructionRequest")!.document;
+    const retired = { id: "retired-request", partitionKey: request.partitionKey, docType: "ExposureReconstructionRequest",
+      submissionId: RETIRED_WESERSTEIN_SEED, treatyId: request.treatyId, correlationId: request.correlationId, _etag: "retired-etag" };
+    const fake = fakeContainer(current);
+    fake.query.mockImplementation((_query, options) => ({
+      fetchAll: async () => ({ resources: options.partitionKey === retired.partitionKey ? [retired] : [] }),
+    }));
+    await new TreatyReferenceRepository(fake.container).refreshDemo(current);
+    expect(fake.remove).toHaveBeenCalledExactlyOnceWith(retired.id, retired.partitionKey);
+    const unsafe = fakeContainer(current);
+    unsafe.query.mockImplementation((_query, options) => ({
+      fetchAll: async () => ({ resources: options.partitionKey === retired.partitionKey ? [{ ...retired, submissionId: "SUB-LIVE" }] : [] }),
+    }));
+    await expect(new TreatyReferenceRepository(unsafe.container).refreshDemo(current)).rejects.toThrow("Cannot prove");
+    expect(unsafe.remove).not.toHaveBeenCalled();
+    expect(unsafe.create).not.toHaveBeenCalled();
+    const foreign = fakeContainer([{ ...current[0], docType: "LiveSubmission" }, ...current.slice(1)]);
+    await expect(new TreatyReferenceRepository(foreign.container).refreshDemo(current)).rejects.toThrow("non-seed");
+    expect(foreign.replace).not.toHaveBeenCalled();
+    fake.replace.mockRejectedValueOnce(Object.assign(new Error("concurrent update"), { code: 412 }));
+    fake.stored.set(JSON.stringify([current[0].partitionKey, current[0].id]), { ...current[0], source: { ...current[0].source, sha256: "f".repeat(64) } });
+    await expect(new TreatyReferenceRepository(fake.container).refreshDemo(current)).rejects.toThrow("concurrent update");
+  });
   it("collects only seed inputs, reports lineage and compatibility without changing sources", async () => {
     const collection = await collectReferenceData();
     expect(collection.envelopes).toHaveLength(63);

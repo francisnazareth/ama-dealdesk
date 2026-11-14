@@ -6,9 +6,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getEncoding } from "js-tiktoken";
 import { buildVoiceInstructions, createVoiceTools } from "./voice-tools.mjs";
 import { deriveSlip } from "./slip-calculations.mjs";
+import { deriveSlipDetails } from "../src/features/slip/slipDerived";
 
 const unavailable = "I don't have that yet. I'll flag it for your desk review.";
-let brief;
+let brief, nativeTerms;
 // Generate the fixture from the actual five native Office documents every run.
 // No seed JSON, network client, clock or mocked underwriting facts is involved.
 beforeAll(() => {
@@ -31,13 +32,15 @@ extractor = DocumentExtractor(None, None)
 assert extractor._client is None
 extractions = [extractor.extract(document) for document in documents]
 normalized = normalize_documents(documents, submission_id="VOICE-REAL")
-print(json.dumps(build_submission_brief(normalized, extractions, submission_id="VOICE-REAL")))
+print(json.dumps({"brief": build_submission_brief(normalized, extractions, submission_id="VOICE-REAL"), "terms": normalized["treatyTerms"]}))
 `;
   const execution = spawnSync(existsSync(interpreter) ? resolve(interpreter) : "python", ["-c", script], {
     encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30_000,
   });
   if (execution.error || execution.status !== 0) throw new Error(`Offline native fixture generation failed: ${execution.error ?? execution.stderr}`);
-  brief = { ...JSON.parse(execution.stdout), status: "briefReady" };
+  const generated = JSON.parse(execution.stdout);
+  brief = { ...generated.brief, status: "briefReady" };
+  nativeTerms = generated.terms;
 }, 35_000);
 const context = () => ({ submissionId: "VOICE-REAL", brief: structuredClone(brief), searchStatus: "ready",
   metadata: { subject: "Weserstein renewal", broker: "Wharfside Re Brokers Ltd", sender: "broker@example.test",
@@ -50,6 +53,38 @@ function tools(current = context()) {
 }
 
 describe("source-grounded voice instructions", () => {
+  it("hydrates Key terms from actual Office terms and brief rather than seeded UI overrides", () => {
+    const details = deriveSlipDetails(nativeTerms, undefined, undefined, undefined, brief);
+    expect(details).toMatchObject({ submission: "2026-12-07", quote: "2026-12-11", firmOrder: "2026-12-18",
+      inception: "2027-01-01", expiry: "2027-12-31", coverMonths: 12, basis: "losses occurring during",
+      gnpi: 320, priorGnpi: 296, minimumPct: .9, instalments: 4, paymentDays: 60, adjustmentDays: 90, brokerage: .1 });
+    expect(details.cedent).toContain("Weserstein Versicherung AG");
+    expect(details.paymentDates).toEqual(["2027-01-01", "2027-04-01", "2027-07-01", "2027-10-01"]);
+    expect(details.clauses.some(clause => clause.id === "CL-REG-001")).toBe(true);
+    expect(details.perils).toContain("river and flash flood");
+    expect(details.perils).toContain("heavy rain");
+    expect(details.perils).not.toContain("river");
+    expect(details.perils).not.toContain("as original");
+    expect(deriveSlipDetails(nativeTerms).instalments).toBeUndefined();
+  });
+  it("gives voice the same demo today, weekday deadlines and relative days as Key terms", async () => {
+    vi.stubEnv("ATLAS_DEMO_TODAY", "2026-12-07");
+    try {
+      const instructions = buildVoiceInstructions(context());
+      for (const fact of ['"today":"2026-12-07"', "Friday 11 December 2026", "Friday 18 December 2026", '"quoteDaysUntil":4']) {
+        expect(instructions).toContain(fact);
+      }
+      const { execute } = tools();
+      const result = await execute("get_terms", { topic: "deadlines" });
+      expect(result.data).toMatchObject({ today: "2026-12-07", quoteDaysUntil: 4, firmOrderDaysUntil: 11 });
+      expect(result.spoken).toContain("Friday 11 December 2026, in 4 days");
+      expect(result.spoken).toContain("Friday 18 December 2026, in 11 days");
+      vi.stubEnv("ATLAS_DEMO_TODAY", "2026-12-11");
+      expect((await execute("get_terms", { topic: "deadlines" })).spoken).toContain("due today");
+      vi.stubEnv("ATLAS_DEMO_TODAY", "2026-12-12");
+      expect((await execute("get_terms", { topic: "deadlines" })).spoken).toContain("overdue by 1 day");
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("includes the real programme facts and all essential categories below 1500 total tokens", () => {
     const current = context(), before = structuredClone(current), instructions = buildVoiceInstructions(current);
     expect(instructions).toBe(buildVoiceInstructions(current));

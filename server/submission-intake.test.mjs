@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { Readable } from "node:stream";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmailIntake } from "./email-intake.mjs";
 
@@ -11,6 +12,10 @@ function container(name, data) {
   const client = path => ({
     url: `${url}/${path}`,
     async exists() { return data.has(path); },
+    async downloadToBuffer() {
+      if (!data.has(path)) throw missing();
+      return data.get(path);
+    },
     async download() {
       if (!data.has(path)) throw missing();
       return { readableStreamBody: Readable.from([data.get(path)]), etag: data.get(path).toString("base64") };
@@ -130,6 +135,32 @@ describe("shared durable bundle completion", () => {
     startEmailIntakeWorker()();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+  it("hydrates Key terms dates only from the active batch's brief without mutating canonical terms", async () => {
+    const metadata = read(storage.submissions, `${submissionId}/files/file-0.json`);
+    Object.assign(metadata, { documentType: "broker_slip", analysisBatchId: batchId });
+    put(storage.submissions, `${submissionId}/files/file-0.json`, metadata);
+    const currentTerms = { umr: "B9999MRB2701401", sourceRefs: [{ fileName: metadata.fileName, sha256: metadata.sha256 }] };
+    const bytes = Buffer.from(JSON.stringify(currentTerms));
+    const value = analysis();
+    value.normalized_artifacts.treatyTerms.sha256 = createHash("sha256").update(bytes).digest("hex");
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, value);
+    storage.results.set(`submission-intake/${submissionId}/${batchId}/treatyTerms.json`, bytes);
+    const draft = read(storage.submissions, `${submissionId}/draft.json`);
+    Object.assign(draft, { briefStatus: "briefReady", activeIntakeBatchId: batchId, briefBatchId: batchId });
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    const dates = { submission: "2026-12-07", quoteDeadline: "2026-12-11", firmOrderDeadline: "2026-12-18",
+      inception: "2027-01-01", expiry: "2027-12-31" };
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/brief.json`, { status: "briefReady", dates });
+    const path = `/api/submissions/${submissionId}/files/file-0/visualisation-source`;
+    expect(await api("GET", path)).toMatchObject({ status: 200, body: { currentTerms, submissionBrief: { dates } } });
+    expect(JSON.parse(bytes)).not.toHaveProperty("submissionDate");
+    draft.briefStatus = "processing";
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    expect((await api("GET", path)).body).not.toHaveProperty("submissionBrief");
+    Object.assign(draft, { briefStatus: "briefReady", briefBatchId: "older-batch" });
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    expect((await api("GET", path)).status).toBe(502);
   });
   it("selects the latest accessible voice submission and exposes only intake metadata while processing", async () => {
     const draft = read(storage.submissions, `${submissionId}/draft.json`);

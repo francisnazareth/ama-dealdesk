@@ -1,10 +1,12 @@
 // Runs against Vite with a Playwright Page; the fixture route exists only in this browser.
-export async function smokeSlipCompact(page, { baseURL = "http://127.0.0.1:5178", screenshot } = {}) {
+export async function smokeSlipCompact(page, { baseURL = "http://127.0.0.1:5178", screenshot, keyTermsScreenshot, source } = {}) {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
+  await page.goto(baseURL);
+  const clockMeta = await page.locator('meta[name="atlas-demo-today"]').evaluate(node => node.outerHTML);
   await page.setViewportSize({ width: 1280, height: 1100 });
   await page.route("**/__slip-compact-smoke", route => route.fulfill({
     contentType: "text/html",
-    body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Broker slip compact preview</title></head>
+    body: `<!doctype html><html lang="en"><head><meta charset="utf-8">${clockMeta}<title>Broker slip compact preview</title></head>
       <body><main id="root" style="width:420px;margin:20px auto"></main><script type="module" src="/@vite/client"></script><script type="module">
       import RefreshRuntime from "/@react-refresh";
       RefreshRuntime.injectIntoGlobalHook(window);
@@ -24,7 +26,8 @@ export async function smokeSlipCompact(page, { baseURL = "http://127.0.0.1:5178"
         read("21_current_2027_treaty_terms_from_slip.json"), read("10_prior_2026_bound_treaty_terms.json"),
         read("22_current_2027_cat_model_results_from_intake.json")
       ]);
-      const service = { getInputVisualisationSource: async () => ({currentTerms, priorTerms}) };
+      const source = ${JSON.stringify(source ?? null).replaceAll("<", "\\u003c")};
+      const service = { getInputVisualisationSource: async () => source ?? ({currentTerms, priorTerms}) };
       ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(SlipInputCard, {
         submissionId:"smoke", umr:currentTerms.umr, service, helperText:"Layers, limits, rates, clauses",
         files:[{localId:"slip",fileId:"slip",file:new File([],"Broker Slip.docx"),displaySize:2048,
@@ -100,7 +103,19 @@ export async function smokeSlipCompact(page, { baseURL = "http://127.0.0.1:5178"
     }
   }
   check((await dialog.innerText()).includes("Max aggregate across programme: EUR 390m"), "Reinstatement total missing");
-  check((await dialog.innerText()).includes("Schedule not reported"), "Missing payment schedule was fabricated");
+  if (!source) check((await dialog.innerText()).includes("Schedule not reported"), "Missing payment schedule was fabricated");
+  else {
+    check((await dialog.innerText()).includes("4 × EUR 3.63m"), "Source payment schedule missing");
+    const dates = source.submissionBrief?.dates;
+    for (const date of [dates?.submission, dates?.quoteDeadline, dates?.firmOrderDeadline].filter(Boolean)) {
+      const label = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+      check((await dialog.locator(".slip-timeline-dates").innerText()).includes(label), `Source placement date missing: ${label}`);
+    }
+  }
+  if (keyTermsScreenshot) {
+    await page.setViewportSize({ width: 1500, height: 1200 });
+    await dialog.screenshot({ path: keyTermsScreenshot });
+  }
   await dialog.getByRole("tab", { name: "Expiring vs proposed", exact: true }).click();
   check((await dialog.innerText()).includes("Lower rates save 0.97m; the extra 20m on L4 adds 0.56m."), "Bridge takeaway is incorrect");
   await page.keyboard.press("Escape");

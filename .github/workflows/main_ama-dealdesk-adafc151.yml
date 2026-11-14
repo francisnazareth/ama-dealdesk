@@ -100,6 +100,10 @@ jobs:
             --out "${RUNNER_TEMP}/model-governance-runs" > /dev/null
           test -f "${RUNNER_TEMP}/model-governance-runs/governance_result.json"
 
+      - name: Validate Weserstein golden references
+        working-directory: sample-documents/nordmarsch-inputs/nordmarsch-seed-data
+        run: uv run --project ../../../services/orchestrator/src/orchestrator python run_golden_checks.py
+
       - name: Create deployment package
         run: |
           mkdir deploy

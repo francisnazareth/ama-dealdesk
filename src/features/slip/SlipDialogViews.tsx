@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { demoToday } from "../../demoClock";
+import { calendarDate } from "../../../server/demo-clock.mjs";
 import type { SlipData } from "../../submission/visualisation/parseSlip";
 import { LayerTower } from "./LayerTower";
 import { slipTheme as theme, slipThemeStyle } from "./slipTheme";
@@ -111,31 +113,37 @@ export function SlipComparison({ data }: { data: SlipData }) {
   </div>;
 }
 
-export function SlipKeyTerms({ data, details, sites = [], today = new Date() }: {
+export function SlipKeyTerms({ data, details, sites = [], today = demoToday() }: {
   data: SlipData; details: SlipDetails; sites?: { id: string; floodZone: number | null; total: number }[]; today?: Date;
 }) {
   const derived = deriveSlip(data), values = premiumDetailValues(data, details), timeline = timelineGeometry(details, today);
   const floodSite = largestFloodSite(sites), hatch = useId().replace(/:/g, "");
   const maxAggregate = Math.max(...derived.layers.map(layer => layer.maxAggregate ?? layer.limit), 1);
-  const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const todayDate = calendarDate(today);
   const coverRows = [["Type", details.programme], ["Reinsured", [details.cedent, details.city, details.division].filter(Boolean).join(" · ")],
     ["Basis", details.basis], ["Territory", details.territory], ["Currency", details.currency]];
   return <div className="slip-dialog-view slip-key-terms" style={slipThemeStyle}>
-    <section className="slip-term-card slip-timeline"><h3>Placement timeline <span className={timeline.days !== undefined && timeline.days <= 7 ? "slip-increase" : ""}>Today {displayDate(todayDate)} · {timeline.due}</span></h3>
-      <div className="slip-timeline-dates">{timeline.events.map(event => <div key={event.label}><small>{event.label}</small><strong>{displayDate(event.date)}</strong></div>)}</div>
-      <svg viewBox="0 0 1200 100" role="img" aria-label={`Separate placement and cover scales. ${timeline.events.map(event => `${event.label}: ${displayDate(event.date)}`).join("; ")}. Today ${displayDate(todayDate)}.`}>
-        <line x1="60" x2="720" y1="30" y2="30" stroke={theme.line} strokeWidth="3" />
-        {details.inception && details.expiry && <line x1="720" x2="1140" y1="30" y2="30" stroke={theme.blue} strokeWidth="7" />}
+    <section className="slip-term-card slip-timeline"><h3>Placement timeline <span className={timeline.days !== undefined && timeline.days <= 7 ? "slip-deadline-attention" : ""}>Today {displayDate(todayDate)} · {timeline.due}</span></h3>
+      <div className="slip-timeline-scroll"><div className="slip-timeline-track">
+      <div className="slip-timeline-dates">{timeline.events.filter(event => event.position !== undefined).map(event => <div key={event.label}
+        className={event.label === "Quote deadline" ? "slip-quote-date" : undefined} style={{ left: `${event.position}%` }}>
+        <small>{event.label}</small><strong>{displayDate(event.date)}</strong></div>)}</div>
+      <svg viewBox="0 0 1200 30" role="img" aria-label={`Separate placement and cover scales. ${timeline.events.map(event => `${event.label}: ${displayDate(event.date)}`).join("; ")}. Today ${displayDate(todayDate)}.`}>
+        <line x1="60" x2={timeline.coverStart * 12} y1="14" y2="14" stroke={theme.line} strokeWidth="3" />
+        {details.inception && details.expiry && <line x1={timeline.coverStart * 12} x2={timeline.coverEnd * 12} y1="14" y2="14" stroke={theme.blue} strokeWidth="7" />}
         {timeline.events.filter(event => event.position !== undefined).map(event => <g key={event.label}>
-          <circle cx={event.position! * 12} cy="30" r="7" fill={event.label === "Quote deadline" ? theme.accent : event.label === "Expiry" || event.label === "Inception" ? theme.blue : theme.ink} />
-          <text x={event.position! * 12} y="65" textAnchor="middle" fontSize="12">{event.label}</text>
+          <circle cx={event.position! * 12} cy="14" r="7" fill={event.label === "Quote deadline" ? theme.accent : event.label === "Expiry" || event.label === "Inception" ? theme.blue : theme.ink} />
         </g>)}
         {timeline.todayPosition !== undefined && timeline.todayPosition >= 0 && timeline.todayPosition <= 100 && <g>
-          <line x1={timeline.todayPosition * 12} x2={timeline.todayPosition * 12} y1="10" y2="44" stroke={theme.loss} strokeWidth="2" />
-          <text x={timeline.todayPosition * 12} y="88" textAnchor="middle" fill={theme.loss} fontSize="12">Today</text>
+          <line x1={timeline.todayPosition * 12} x2={timeline.todayPosition * 12} y1="3" y2="27" stroke={theme.loss} strokeWidth="2" />
         </g>}
-      </svg>
-      <p className="slip-cover-label">Cover period · {details.coverMonths === undefined ? "duration not reported" : `${details.coverMonths} months`}{details.basis ? `, ${details.basis}` : ""}. Placement and cover use separate scales.</p>
+      </svg><div className="slip-timeline-notes">
+        {details.inception && details.expiry && <span className="slip-timeline-cover" style={{ left: `${(timeline.coverStart + timeline.coverEnd) / 2}%` }}>
+          Cover period · {details.coverMonths === undefined ? "duration not reported" : `${details.coverMonths} months`}{details.basis ? `, ${details.basis}` : ""}
+        </span>}
+        {timeline.todayPosition !== undefined && <span className="slip-timeline-today" style={{ left: `${timeline.todayPosition}%` }}>Today</span>}
+      </div></div></div>
+      {timeline.events.filter(event => !event.date).map(event => <p key={event.label}>{event.label}: Not reported</p>)}
     </section>
     <div className="slip-terms-top">
       <section className="slip-term-card"><h3>Cover</h3><dl>{coverRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not reported"}</dd></div>)}</dl>

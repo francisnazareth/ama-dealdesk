@@ -26,9 +26,9 @@ describe("persisted Home summary", () => {
       .toMatchObject({ ownerId: "usr-colin", ownerName: "Colin Ballinger" });
   });
   it("preserves email origin and receipt evidence while defaulting older drafts to Upload", () => {
-    const origin = { source: "email", receivedAt: "2026-11-12T17:50:00Z",
+    const origin = { source: "email", receivedAt: "2026-12-07T13:05:00Z",
       sender: { address: "andre@example.invalid", displayName: "Andre Lawson", company: "Wharfside Re Brokers" },
-      intakeTimeline: [{ id: "receipt", source: "email", message: "Submission received", evidenceRef: "<email-1>", occurredAt: "2026-11-12T17:50:00Z" }] };
+      intakeTimeline: [{ id: "receipt", source: "email", message: "Submission received", evidenceRef: "<email-1>", occurredAt: "2026-12-07T13:05:00Z" }] };
     expect(homeSubmission({ ...input, draft: { ...draft, ...origin } })).toMatchObject(origin);
     expect(homeSubmission(input)).toMatchObject({ source: "upload", receivedAt: draft.createdAt, intakeTimeline: [] });
   });

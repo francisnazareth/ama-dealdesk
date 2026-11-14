@@ -26,7 +26,7 @@ def sources():
 
 
 def test_real_primaries_and_followups_are_valid_and_keep_original_facts():
-    normalized = normalize_documents(sources(), submission_id="LIVE-NMA", as_of_date="2026-11-10")
+    normalized = normalize_documents(sources(), submission_id="LIVE-NMA", as_of_date="2026-12-07")
     assert validate_normalized_artifacts(normalized) == []
     assert normalized["treatyTerms"]["umr"] == "B9999MRB2701401"
     assert normalized["treatyTerms"]["broker"] == {
@@ -71,7 +71,7 @@ def test_broker_bundle_from_current_primaries_matches_seed_identity():
         normalized = normalize_documents(
             [validate_document(name, bundle.read(name)) for name in bundle.namelist()],
             submission_id="LIVE-NMA-BROKER",
-            as_of_date="2026-11-10",
+            as_of_date="2026-12-07",
         )
     assert validate_normalized_artifacts(normalized) == []
     for filename in (
@@ -88,7 +88,7 @@ def test_broker_bundle_from_current_primaries_matches_seed_identity():
 def test_generated_evidence_model_accepts_both_versions_and_rejects_mixed_account_columns(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "contracts" / "generated"))
     model = importlib.import_module("python.v1_8_0.supporting_evidence_intake").NormalizedSupportingEvidence
-    evidence = normalize_supporting_evidence(sources(), submission_id="LIVE-NMA", as_of_date="2026-11-10")
+    evidence = normalize_supporting_evidence(sources(), submission_id="LIVE-NMA", as_of_date="2026-12-07")
     model.model_validate_json(json.dumps(evidence))
     event = evidence["lossConfirmation"]["events"][0]
     event["of_which_agravis_indexed_eur_m"] = 1.9

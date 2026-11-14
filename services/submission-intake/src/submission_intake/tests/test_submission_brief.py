@@ -27,7 +27,7 @@ def real_submission():
     extractions = [extractor.extract(document) for document in documents]
     extractor._client.assert_not_called()
     assert not extractor._client.mock_calls
-    normalized = normalize_documents(documents, submission_id="REAL-NMA", as_of_date="2026-11-10")
+    normalized = normalize_documents(documents, submission_id="REAL-NMA", as_of_date="2026-12-07")
     return normalized, extractions
 
 

@@ -32,9 +32,10 @@ if __import__('sys').argv[2] == 'nordmarsch':
     documents += [validate_document(path.name, path.read_bytes())
                   for path in (source.parent / 'nordmarsch-broker-follow-up').glob('*.csv')]
 primary = [row for row in documents if row.file_name.endswith('.xlsx') or 'Broker' in row.file_name]
+as_of = '2026-12-07' if __import__('sys').argv[2] == 'nordmarsch' else '2026-11-09'
 print(json.dumps({
-    'artifacts': normalize_documents(primary, submission_id='LIVE-AGR', as_of_date='2026-11-09'),
-    'evidence': normalize_supporting_evidence(documents, submission_id='agravis-evidence-import', as_of_date='2026-11-09'),
+    'artifacts': normalize_documents(primary, submission_id='LIVE-AGR', as_of_date=as_of),
+    'evidence': normalize_supporting_evidence(documents, submission_id='agravis-evidence-import', as_of_date=as_of),
 }))
 """
     generated = json.loads(subprocess.check_output(
@@ -72,7 +73,8 @@ print(json.dumps({
     handoff = {
         "requestId": "READABLE-AGR-REQUEST", "submissionId": "LIVE-AGR",
         "treatyId": treaty_id, "intakeResultId": "INTAKE-AGR", "intakeResultVersion": 1,
-        "correlationId": "READABLE-AGR-CORRELATION", "requestedAt": "2026-11-09T12:00:00Z",
+        "correlationId": "READABLE-AGR-CORRELATION",
+        "requestedAt": "2026-12-07T12:00:00Z" if scenario == "nordmarsch" else "2026-11-09T12:00:00Z",
         "inputs": {
             name: {"sha256": hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()}
             for name, value in artifacts.items()

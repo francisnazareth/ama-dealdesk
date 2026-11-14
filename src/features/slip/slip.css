@@ -76,12 +76,20 @@
 .slip-waterfall text { font-size: 19px; }
 .slip-takeaway { margin-top: 18px; padding: 16px; background: var(--slip-card); border-radius: 10px; font-size: 14px; font-weight: 600; }
 .slip-key-terms { display: grid; gap: 18px; }
-.slip-timeline h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; }
+.slip-timeline h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; line-height: 1.4; }
 .slip-timeline h3 span { font-size: 14px; color: var(--slip-ink); }
-.slip-timeline-dates { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; margin-top: 20px; }
+.slip-timeline-scroll { overflow-x: auto; }
+.slip-timeline-track { min-width: 900px; }
+.slip-timeline-dates { position: relative; height: 36px; margin-top: 12px; }
+.slip-timeline-dates > div { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 .slip-timeline-dates small, .slip-timeline-dates strong { display: block; }
-.slip-timeline-dates small { color: var(--slip-muted); }
-.slip-timeline .slip-cover-label { text-align: right; color: var(--slip-blue); margin-bottom: 0; }
+.slip-timeline-dates small { color: var(--slip-muted); text-transform: uppercase; font-size: 11px; }
+.slip-timeline-dates strong { font-size: 13px; }
+.slip-timeline .slip-deadline-attention, .slip-timeline .slip-quote-date small { color: var(--slip-accent); }
+.slip-timeline-notes { position: relative; height: 20px; margin-top: 4px; }
+.slip-timeline-notes span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 600; }
+.slip-timeline-cover { color: var(--slip-blue); }
+.slip-timeline-today { color: var(--slip-loss); }
 .slip-terms-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .slip-terms-bottom { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 16px; }
 .slip-term-card dl { margin: 16px 0; }

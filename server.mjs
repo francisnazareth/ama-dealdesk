@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,9 +7,12 @@ import { attachSubmissionWebSocketServer } from "./server/submission-websocket.m
 import { getSearchService } from "./server/search-service.mjs";
 import { attachAtlasVoiceWebSocketServer } from "./server/voice-websocket.mjs";
 import { voiceSettings } from "./server/voice-live.mjs";
+import { applyDemoToday, validateDemoToday } from "./server/demo-clock.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
+const demoDate = validateDemoToday(process.env.ATLAS_DEMO_TODAY);
+const indexHtml = applyDemoToday(readFileSync(join(root, "index.html"), "utf8"), demoDate);
 getSearchService();
 if (process.env.VOICELIVE_ENDPOINT || process.env.VOICELIVE_API_VERSION) {
   const voice = voiceSettings();
@@ -51,7 +54,8 @@ const server = createServer(async (request, response) => {
     "Content-Type": contentTypes[extname(assetPath)] ?? "application/octet-stream",
     "X-Content-Type-Options": "nosniff",
   });
-  createReadStream(assetPath).pipe(response);
+  if (assetPath.endsWith("index.html")) response.end(indexHtml);
+  else createReadStream(assetPath).pipe(response);
 });
 
 attachSubmissionWebSocketServer(server);
