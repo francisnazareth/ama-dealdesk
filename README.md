@@ -371,6 +371,8 @@ contains dummy bytes and tests the transport, not document extraction.
   concurrent workers. **GET `/api/intake/submissions/{submissionId}`**, with the
   same key, returns `status`, `files`, `timelineCount` and `error`/`correlationId`
   on failure. Statuses: `accepted`, `processing`, `completed`, `failed`.
+- Email Search indexing runs independently of document intake. Indexing errors
+  are logged without blocking document dispatch or email receipt notifications.
 - Storage failures return 500 with a correlation ID. Background failures persist
   failed status, file errors and a decision-timeline entry. Logs contain IDs,
   file names/sizes and duration, never attachment bytes or the intake key.

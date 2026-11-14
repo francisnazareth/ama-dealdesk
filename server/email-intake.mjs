@@ -214,46 +214,46 @@ export function createEmailIntake(deps) {
           (job.status === "failed" && !job.reconciliationFailed && await deps.hasAnalysis(job.bundle.submissionId, job.batchId))) {
           await runJob(item.name).catch(error => log("error", "Intake job could not run", { job: item.name, code: error.code ?? error.name }));
         }
-        async function runEmailSearch(name) {
-          if (activeEmailSearch.has(name)) return;
-          activeEmailSearch.add(name);
-          let lease, renewal, acquired = false, lostLease;
-          try {
-            const { submissions } = deps.getBackend(), blob = submissions.getBlockBlobClient(name);
-            lease = blob.getBlobLeaseClient();
-            try { await lease.acquireLease(60); acquired = true; }
-            catch (error) { if ([409, 412].includes(error.statusCode)) return; throw error; }
-            renewal = setInterval(() => {
-              void lease.renewLease().catch(error => { lostLease = error; log("error", "Email Search lease renewal failed", { job: name, code: error.code }); });
-            }, 25_000);
-            renewal.unref?.();
-            const job = await deps.downloadJson(submissions, name);
-            if (!["pending", "processing"].includes(job.status)) return;
-            const save = () => {
-              if (lostLease) throw lostLease;
-              return blob.uploadData(Buffer.from(JSON.stringify(job)), { conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" } });
-            };
-            job.status = "processing";
-            await save();
-            const started = Date.now();
-            try {
-              job.chunkCounts = await deps.indexEmail(job.bundle);
-              job.status = "ready";
-            } catch (error) {
-              job.status = "failed";
-              log("error", "Email Search indexing failed", { submissionId: job.bundle.submissionId, code: error.status ?? error.name });
-            }
-            job.durationSeconds = (Date.now() - started) / 1000;
-            await save();
-            log("info", "Email Search indexing finished", { submissionId: job.bundle.submissionId, status: job.status, chunkCounts: job.chunkCounts, durationSeconds: job.durationSeconds });
-          } finally {
-            clearInterval(renewal);
-            if (acquired) await lease.releaseLease().catch(error => log("error", "Email Search lease release failed", { job: name, code: error.code }));
-            activeEmailSearch.delete(name);
-          }
-        }
       }
     } finally { scanning = false; }
+  }
+  async function runEmailSearch(name) {
+    if (activeEmailSearch.has(name)) return;
+    activeEmailSearch.add(name);
+    let lease, renewal, acquired = false, lostLease;
+    try {
+      const { submissions } = deps.getBackend(), blob = submissions.getBlockBlobClient(name);
+      lease = blob.getBlobLeaseClient();
+      try { await lease.acquireLease(60); acquired = true; }
+      catch (error) { if ([409, 412].includes(error.statusCode)) return; throw error; }
+      renewal = setInterval(() => {
+        void lease.renewLease().catch(error => { lostLease = error; log("error", "Email Search lease renewal failed", { job: name, code: error.code }); });
+      }, 25_000);
+      renewal.unref?.();
+      const job = await deps.downloadJson(submissions, name);
+      if (!["pending", "processing"].includes(job.status)) return;
+      const save = () => {
+        if (lostLease) throw lostLease;
+        return blob.uploadData(Buffer.from(JSON.stringify(job)), { conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" } });
+      };
+      job.status = "processing";
+      await save();
+      const started = Date.now();
+      try {
+        job.chunkCounts = await deps.indexEmail(job.bundle);
+        job.status = "ready";
+      } catch (error) {
+        job.status = "failed";
+        log("error", "Email Search indexing failed", { submissionId: job.bundle.submissionId, code: error.status ?? error.name });
+      }
+      job.durationSeconds = (Date.now() - started) / 1000;
+      await save();
+      log("info", "Email Search indexing finished", { submissionId: job.bundle.submissionId, status: job.status, chunkCounts: job.chunkCounts, durationSeconds: job.durationSeconds });
+    } finally {
+      clearInterval(renewal);
+      if (acquired) await lease.releaseLease().catch(error => log("error", "Email Search lease release failed", { job: name, code: error.code }));
+      activeEmailSearch.delete(name);
+    }
   }
   async function saveBundleJob(bundle, { actor, archiveFileId }) {
     const { submissions } = deps.getBackend();

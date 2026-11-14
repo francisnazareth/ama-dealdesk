@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
+import { Readable } from "node:stream";
 import { zipSync, strToU8 } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmailIntake } from "./email-intake.mjs";
@@ -127,6 +128,50 @@ describe("Logic App email intake HTTP and durable work", () => {
     expect(storage.deps.emit.mock.calls[0][0]).toMatchObject({ submissionId: accepted.submissionId, source: "email", sender: { displayName: "Andre Lawson", company: "Wharfside Re Brokers" } });
     expect(JSON.stringify(storage.deps.log.mock.calls)).not.toContain(key);
     expect(JSON.stringify(storage.deps.log.mock.calls)).not.toContain("c2xpcA==");
+  });
+  it("accepts email with Search enabled, preserves its saved job and emits its receipt exactly once", async () => {
+    storage.deps.indexEmail = vi.fn(async () => ({ email: 1 }));
+    const request = Object.assign(Readable.from([Buffer.from(JSON.stringify(fixture))]), {
+      method: "POST", headers: { "content-type": "application/json", "x-atlas-intake-key": key },
+    });
+    const response = { writeHead: vi.fn(), end: vi.fn() };
+    await intake.handle(request, response, "/api/intake/submissions");
+    expect(response.writeHead.mock.calls.map(([code]) => code)).toEqual([202]);
+    const accepted = JSON.parse(response.end.mock.calls[0][0]);
+    expect(await storage.read(`.intake/jobs/${accepted.submissionId}.json`)).toMatchObject({ status: "accepted" });
+    expect(storage.deps.emit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ submissionId: accepted.submissionId, source: "email" }),
+      expect.any(Object), "submission.received",
+    );
+    await vi.waitFor(async () => {
+      expect(await storage.read(`.intake/search-email/${accepted.submissionId}.json`)).toMatchObject({ status: "ready" });
+    });
+    expect(storage.deps.indexEmail).toHaveBeenCalledOnce();
+    expect(storage.deps.log.mock.calls.filter(([level]) => level === "error")).toEqual([]);
+  });
+  it.each(["ready", "failed"])("recovers pending email Search jobs without blocking document intake when Search becomes %s", async outcome => {
+    const accepted = await (await post()).json();
+    intake.stop();
+    const job = await storage.read(`.intake/jobs/${accepted.submissionId}.json`);
+    const path = `.intake/search-email/${accepted.submissionId}.json`;
+    storage.data.set(path, Buffer.from(JSON.stringify({ bundle: job.bundle, status: "pending" })));
+    storage.deps.indexEmail = outcome === "ready"
+      ? vi.fn(async () => ({ email: 1 }))
+      : vi.fn(async () => { throw new Error("Search is temporarily unavailable"); });
+    await createEmailIntake(storage.deps).runPending();
+    expect(storage.deps.startIntake).toHaveBeenCalledExactlyOnceWith(job.bundle, {
+      actor: job.actor, archiveFileId: job.batchId,
+    });
+    expect(await status(accepted.submissionId)).toMatchObject({ status: "completed" });
+    await vi.waitFor(async () => {
+      expect(await storage.read(path)).toMatchObject({ status: outcome });
+    });
+    expect(storage.deps.indexEmail).toHaveBeenCalledOnce();
+    if (outcome === "failed") {
+      expect(storage.deps.log).toHaveBeenCalledWith(
+        "error", "Email Search indexing failed", expect.objectContaining({ submissionId: accepted.submissionId }),
+      );
+    }
   });
   it.each([undefined, "wrong-key"])("rejects missing/wrong keys on both endpoints", async supplied => {
     expect((await post(fixture, supplied ?? "")).status).toBe(401);
