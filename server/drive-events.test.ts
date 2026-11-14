@@ -45,6 +45,46 @@ describe("demo mailbox feed", () => {
     expect((await post({ ...payload, attachmentCount: -1 })).status).toBe(400);
   });
 
+  it("replays the first accepted email when the stream disconnects before receiving any mail", async () => {
+    const response = await fetch(`${origin}/api/demo/drive-events`, {
+      headers: { "x-atlas-demo-session": "valid-session" },
+    });
+    const reader = response.body!.getReader();
+    const greeting = new TextDecoder().decode((await reader.read()).value);
+    const cursor = /^id: (.+)$/m.exec(greeting)?.[1];
+    expect(cursor).toBeTruthy();
+    await reader.cancel();
+    publishDriveMail({ submissionId: "SUB-RECONNECT", sender: { displayName: "A broker", company: "New broker" },
+      subject: "Arrived while disconnected", attachmentCount: 5 });
+    const replay = await fetch(`${origin}/api/demo/drive-events`, {
+      headers: { "x-atlas-demo-session": "valid-session", "Last-Event-ID": cursor! },
+      signal: AbortSignal.timeout(2000),
+    });
+    const replayReader = replay.body!.getReader();
+    let text = "";
+    while (!text.includes('"submissionId":"SUB-RECONNECT"')) {
+      const chunk = await replayReader.read();
+      if (chunk.done) throw new Error("The stream ended before replaying the accepted email.");
+      text += new TextDecoder().decode(chunk.value);
+    }
+    expect(text).toContain('"subject":"Arrived while disconnected"');
+    expect(text.match(/event: mail/g)).toHaveLength(1);
+    await replayReader.cancel();
+  });
+
+  it("establishes a cursor without replaying old mail to a newly opened drive page", async () => {
+    const id = publishDriveMail({ submissionId: "SUB-OLD", sender: { displayName: "A broker", company: "Old broker" },
+      subject: "Received before opening the drive", attachmentCount: 2 });
+    const response = await fetch(`${origin}/api/demo/drive-events`, {
+      headers: { "x-atlas-demo-session": "valid-session" },
+    });
+    const reader = response.body!.getReader();
+    const text = new TextDecoder().decode((await reader.read()).value);
+    expect(text).toContain(`id: ${id}\n`);
+    expect(text).not.toContain("event: mail");
+    await reader.cancel();
+  });
+
   it("streams real sender/subject, suppresses duplicates, and replays missed events", async () => {
     const controller = new AbortController();
     const response = await fetch(`${origin}/api/demo/drive-events`, {

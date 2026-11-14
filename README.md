@@ -449,6 +449,12 @@ demo environment. It is not a durable mailbox integration.
 For live delivery, sign in to Atlas in the same browser origin first. The page
 subscribes to `/api/demo/drive-events` using the existing demo-session header,
 reconnects after interruptions, and never sends the mailbox token to the browser.
+The stream establishes a replay cursor as soon as it connects, before the first
+email. A reconnect replays retained emails received during the interruption,
+including the first email; an unknown resume cursor replays the retained window.
+Opening a fresh drive page establishes the current position without replaying
+earlier mail. The client remembers cursor-only frames and suppresses duplicate
+mail events.
 Both endpoints return 404 outside demo mode. Feed problems are logged and shown
 when hints are enabled; the independent **M** trigger remains available.
 

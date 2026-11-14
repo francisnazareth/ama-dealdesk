@@ -50,10 +50,14 @@ export async function handleDriveApi(request, response, pathname, validateSessio
       "X-Accel-Buffering": "no",
       Connection: "keep-alive",
     });
-    response.write(": drive mail connected\n\n");
     const lastId = request.headers["last-event-id"];
-    const index = recent.findIndex((event) => event.id === lastId);
-    if (index !== -1) recent.slice(index + 1).forEach((event) => response.write(eventText(event)));
+    const resuming = typeof lastId === "string" && lastId.length > 0;
+    const cursor = resuming ? lastId : recent.at(-1)?.id ?? "0";
+    response.write(`id: ${cursor}\n: drive mail connected\n\n`);
+    if (resuming) {
+      const index = recent.findIndex((event) => event.id === lastId);
+      recent.slice(index + 1).forEach((event) => response.write(eventText(event)));
+    }
     subscribers.add(response);
     const heartbeat = setInterval(() => {
       if (!response.write(": heartbeat\n\n")) response.end();

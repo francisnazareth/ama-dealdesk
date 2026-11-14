@@ -43,10 +43,13 @@ export function connectDriveEvents(onMail: (mail: DriveMail) => void, onStatus: 
           buffer = buffer.slice(boundary + 2);
           const lines = block.split("\n");
           const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
-          if (!data) continue;
+          const id = lines.find((line) => line.startsWith("id:"))?.slice(3).trim();
+          if (!data) {
+            if (id !== undefined) lastId = id;
+            continue;
+          }
           const mail: unknown = JSON.parse(data);
           if (!isDriveMail(mail)) throw new Error("Invalid drive mail event.");
-          const id = lines.find((line) => line.startsWith("id:"))?.slice(3).trim();
           if (id && id === lastId) continue;
           if (id) lastId = id;
           onMail(mail);
