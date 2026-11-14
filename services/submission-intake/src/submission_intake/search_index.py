@@ -36,6 +36,7 @@ def create_embedding_client(
             credential, "https://cognitiveservices.azure.com/.default",
         ),
         max_retries=0,
+        timeout=30,
     )
 
 

@@ -1,0 +1,58 @@
+import { pathToFileURL } from "node:url";
+
+const transient = new Set([408, 429, 502, 503, 504]);
+const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+export async function smokeDeployment(baseUrl, registryVersion, {
+  timeoutMs = 300_000, intervalMs = 5000, fetcher = fetch,
+  wait = sleep, now = Date.now, log = console.log,
+} = {}) {
+  const root = new URL(baseUrl);
+  if (!["http:", "https:"].includes(root.protocol) || root.username || root.password || !registryVersion) {
+    throw new Error("A valid deployment base URL and expected registry version are required.");
+  }
+  const deadline = now() + timeoutMs;
+  async function check(path, matches) {
+    let lastFailure = "not attempted";
+    while (now() < deadline) {
+      let response;
+      try {
+        response = await fetcher(new URL(path, root), {
+          signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, deadline - now()))),
+          headers: { "Cache-Control": "no-cache" },
+        });
+      } catch (error) {
+        if (!(error instanceof TypeError) && !["AbortError", "TimeoutError"].includes(error.name)) throw error;
+        lastFailure = error.message;
+      }
+      if (response) {
+        if (!response.ok) await response.body?.cancel();
+        if (!response.ok && !transient.has(response.status)) {
+          throw new Error(`Deployment check ${path} failed with HTTP ${response.status}.`);
+        }
+        if (response.ok) {
+          const value = matches ? await response.json() : null;
+          if (matches && !matches(value)) throw new Error(`Deployment check ${path} returned an unexpected response.`);
+          if (!matches) await response.body?.cancel();
+          log(`Deployment check passed: ${path}`);
+          return;
+        }
+        lastFailure = `HTTP ${response.status}`;
+      }
+      log(`Waiting for deployment readiness: ${path} (${lastFailure})`);
+      await wait(Math.max(0, Math.min(intervalMs, deadline - now())));
+    }
+    throw new Error(`Deployment readiness timed out after ${timeoutMs / 1000}s: ${path} (${lastFailure}).`);
+  }
+  await check("/api/health", value => value?.status === "healthy");
+  await check("/api/contracts/versions", value => value?.registryVersion === registryVersion);
+  await check("/api/health/data", value => value?.status === "ready");
+  await check("/drive");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  smokeDeployment(process.argv[2], process.argv[3]).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

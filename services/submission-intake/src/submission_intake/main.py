@@ -10,6 +10,7 @@ from document_intelligence import DocumentExtractor
 from health import create_health_app
 from processor import SubmissionProcessor
 from search_index import ensure_at_startup
+from search_service import SearchService
 from settings import SearchSettings, Settings
 from storage import BlobArtifactStore
 from telemetry import configure_telemetry
@@ -32,6 +33,7 @@ def main() -> None:
         output_container_name=settings.output_container_name,
         credential=credential,
     )
+    search_service = SearchService(search_settings, credential)
     processor = SubmissionProcessor(
         settings=settings,
         store=store,
@@ -40,6 +42,7 @@ def main() -> None:
             credential,
         ),
         agent=create_intake_agent(settings, credential),
+        search=search_service,
     )
     stop_event = threading.Event()
     worker = SubmissionIntakeWorker(
@@ -67,6 +70,7 @@ def main() -> None:
         stop_event.set()
         worker_thread.join(timeout=10)
         service_bus_client.close()
+        search_service.close()
         credential.close()
 
 

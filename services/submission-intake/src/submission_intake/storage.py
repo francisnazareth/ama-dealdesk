@@ -3,6 +3,7 @@ import json
 from urllib.parse import urlparse
 
 from azure.identity import DefaultAzureCredential
+from azure.core.exceptions import ResourceNotFoundError
 from azure.storage.blob import BlobClient, BlobServiceClient, ContentSettings
 
 from archive import RejectedSubmissionError
@@ -24,6 +25,10 @@ class BlobArtifactStore:
             account_url=self._storage_blob_endpoint,
             credential=credential,
         ).get_container_client(output_container_name)
+
+    @property
+    def output_url(self) -> str:
+        return self._output_container.url
 
     def download(self, reference: BlobReference, max_bytes: int) -> bytes:
         blob_url = str(reference.blob_url)
@@ -54,6 +59,23 @@ class BlobArtifactStore:
     def upload_json(self, blob_name: str, value: object) -> str:
         blob_url, _ = self.upload_json_artifact(blob_name, value)
         return blob_url
+
+    def read_json(self, blob_name: str, *, optional: bool = False) -> object:
+        try:
+            content = self._output_container.get_blob_client(blob_name).download_blob().readall()
+        except ResourceNotFoundError:
+            if optional:
+                return None
+            raise
+        return json.loads(content)
+
+    def upload_text(self, blob_name: str, text: str) -> str:
+        blob = self._output_container.get_blob_client(blob_name)
+        blob.upload_blob(
+            text.encode("utf-8"), overwrite=True,
+            content_settings=ContentSettings(content_type="text/plain; charset=utf-8"),
+        )
+        return blob.url
 
     def upload_json_artifact(
         self,

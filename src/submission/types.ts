@@ -153,7 +153,7 @@ export interface SubmissionOrigin {
   source?: "upload" | "email";
   sender?: { address: string; displayName: string; company: string };
   receivedAt?: string;
-  intakeTimeline?: { id: string; source: "email"; evidenceRef: string; message: string; occurredAt: string }[];
+  intakeTimeline?: { id: string; source: "email" | "system"; evidenceRef?: string; message: string; occurredAt: string; durationSeconds?: number }[];
 }
 export interface SubmissionDraftSummary extends SubmissionOrigin {
   submissionId: string;

@@ -4,9 +4,11 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleSubmissionApi, startEmailIntakeWorker } from "./server/submission-api.mjs";
 import { attachSubmissionWebSocketServer } from "./server/submission-websocket.mjs";
+import { getSearchService } from "./server/search-service.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
+getSearchService();
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",

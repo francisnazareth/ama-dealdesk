@@ -85,6 +85,26 @@ index idempotently; the standalone CLI is documented in the
 
 ### Logic App email intake
 
+The Search pipeline implementation reads documents concurrently, builds a deterministic
+SubmissionBrief alongside embedding/indexing, and continues the existing agent
+pipeline without waiting for Search. Readiness events are ordered
+`submission.ready` then `submission.searchReady`; Search failures add a timeline
+entry but do not fail intake. Email text is indexed immediately through a separate
+durable job. See the [pipeline configuration, permissions and APIs](services/submission-intake/README.md#azure-ai-search-pipeline).
+Both App Service and the intake worker require the five Search/OpenAI settings
+shown in `.env.example`, Search Index Data Contributor, and embedding access.
+The worker additionally needs Search Service Contributor for index bootstrap.
+Application deployment remains through GitHub Actions; the workflow does not
+apply Bicep or change live role assignments.
+Deploy the updated application before expecting the new endpoints and events;
+creating the index alone does not index submissions.
+
+Deployment packaging validates actual backend imports, not just syntax, so
+missing runtime JSON/assets fail before release. The post-deployment smoke check
+allows up to five minutes for App Service cold-start recovery (HTTP 503), while
+still requiring healthy API/data responses, the expected contract registry and
+the demo route. Permanent HTTP errors and unexpected payloads fail explicitly.
+
 Email intake and ZIP upload use the same Service Bus intake pipeline, AI
 classification, document-gap checks and persisted results. Upload endpoints and
 their limits are unchanged. ZIP `classify-bundle` now returns HTTP **202**

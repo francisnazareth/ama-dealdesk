@@ -93,12 +93,21 @@ Extraction artifacts retain the actual method, original file hash and private
 evidence reference. Classification and semantic review still use Foundry, so
 removing Office service calls does not eliminate model-processing time.
 
-## Azure AI Search foundation (checkpoint)
+## Azure AI Search pipeline
 
-This checkpoint provides configuration, idempotent index bootstrap, and an offline
-section-aware chunker. Embedding/push, parallel brief/index jobs, readiness events,
-API endpoints and reference ingestion are **not integrated yet**. ZIP/email input
-contracts and the existing agent pipeline are unchanged.
+After concurrent document reading (up to four readers), two tasks run in parallel:
+deterministic normalization and SubmissionBrief generation, and section-aware
+chunking, embedding and Search ingestion. The worker writes the brief before
+calling the existing Intake agent; the agent and downstream pipeline do not wait
+for Search. The existing durable backend job scanner publishes `submission.ready`
+before `submission.searchReady`, even when both results arrive between scans.
+Search errors are logged and recorded as `searchStatus: failed` and a timeline
+entry without failing intake. ZIP/email input contracts remain unchanged.
+
+Email text is indexed immediately by a separately leased, durable backend job,
+without waiting for document reading. It is preserved when attachment chunks are
+reprocessed. Native Office extraction and numeric normalized artifacts remain
+authoritative; search text is not used to compute financial answers.
 
 The worker validates these settings before opening any Azure connections:
 
@@ -111,7 +120,7 @@ The worker validates these settings before opening any Azure connections:
 | `EMBEDDING_DIMENSIONS` | Positive integer, default `1536`; must match the embedding deployment |
 
 These settings must be supplied to the intake Container App as well as to the
-App Service when the later search API is integrated. The main GitHub Actions
+App Service. The main GitHub Actions
 workflow now reads only these settings from App Service, validates them with
 the shared configuration parser, and explicitly passes them during the worker
 image update. Missing required settings fail CI before deployment. Valid OpenAI
@@ -121,7 +130,7 @@ Search/embedding factories. Both use the existing `DefaultAzureCredential`
 principal (managed identity in Azure, Azure CLI credentials via `az login`
 locally). The embedding client uses the Cognitive Services Entra token scope.
 The worker identity needs **Search Service Contributor** for bootstrap and
-**Search Index Data Contributor** for later document ingestion. The later API
+**Search Index Data Contributor** for document ingestion. The API
 identity uses **Search Index Data Contributor** (query plus immediate email indexing), and identities calling embeddings
 need **Cognitive Services OpenAI User** on the OpenAI resource. Semantic ranking
 must be available/enabled on the provisioned Search service.
@@ -137,8 +146,8 @@ On 14 November 2026, the live `atlas-submissions` index on
 `ai-search-ama-vectordb` was initialized using Entra credentials. A second
 initializer run returned `unchanged`; a read-back verified all 12 fields,
 1536 dimensions, semantic configuration `default`, HNSW cosine, and no
-vectorizers. This proves index bootstrap, not document ingestion/search
-relevance: the embedding/push pipeline remains the next checkpoint.
+vectorizers. This historical check proves index bootstrap only; document
+ingestion and relevance must be checked separately after application deployment.
 
 `SearchIndexService.EnsureIndex()` creates the requested fields, semantic
 configuration `default`, and HNSW cosine vector profile `hnsw-cosine`, using the
@@ -155,6 +164,58 @@ environment and supplying settings via its `.env` or environment):
 ```powershell
 uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\ensure-search-index.py
 ```
+
+`SearchService.index_submission` embeds batches of 32 inputs and uses
+`mergeOrUpload` batches of at most 100. HTTP/document 429 and 503 failures retry
+at most five times with exponential backoff, jitter and `Retry-After`. Stable
+SHA-1 IDs replace existing chunks; only obsolete IDs in the same submission
+partition are deleted after successful uploads. Partial single-file processing
+does not delete other files, and attachment cleanup never deletes mail.
+
+The deterministic brief is stored as JSON and plain text beside the worker
+artifacts; the draft holds its active batch pointer for retrieval. Superseded
+batches cannot replace current readiness. Unknown facts
+remain explicit gaps. JSON amounts use currency base units, not display millions.
+Duration/count timeline entries cover document reading, brief readiness and
+index readiness. No document content or vectors are logged.
+
+Backend endpoints require the existing server-only `x-atlas-intake-key`:
+
+- `GET /api/submissions/{id}/brief`: JSON brief, or HTTP 202 while processing.
+- `POST /api/search`: `{submissionId, query, top:5, includeReference:false, docRoles?}`;
+  returns `[{content,fileName,section,locator,docRole,score,rerankerScore}]`.
+  Keyword, locally computed query vector, pre-filtered partition and semantic
+  `default` ranking are combined. References are included only on explicit request.
+
+The Node `SearchService.SearchSubmission` is reusable by a later voice tool.
+No voice or realtime functionality is included in this change.
+
+Optional reference ingestion uses the same Python chunker and ingestion service:
+
+```powershell
+uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\index-reference-docs.py --directory .\samples\reference
+```
+
+Use filenames/subdirectories containing `clause` or `guideline` to select those
+roles; other reference files use `prior_treaty`. PDFs need Document Intelligence.
+`--dry-run` reads documents and prints role counts without embedding or uploading.
+
+Verification (from the repository root):
+
+```powershell
+uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\search-smoke.py
+uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\search-smoke.py --live
+npx vitest run server\search-service.test.mjs server\search-workflow.test.mjs server\submission-intake.test.mjs
+```
+
+Offline smoke verifies the real five-file brief and role counts. Live smoke uses
+only `SUB-SEARCH-*` fixture IDs, then checks actual semantic top results, partition
+isolation and unchanged reprocess counts. The local Azure CLI identity needs
+Search Index Data Contributor and embedding access; worker identity assignments
+do not grant permissions to that local caller. No application is deployed by
+these commands. After GitHub Actions deployment, post the five documents with
+`scripts/send-test-submission.ps1` and verify the brief/search endpoints and
+readiness events for that returned submission ID.
 
 The CLI returns `created`, `updated` or `unchanged` and exits unsuccessfully on
 any failure; it requires no Blob/Service Bus/Foundry settings.

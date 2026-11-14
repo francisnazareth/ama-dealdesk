@@ -21,6 +21,7 @@ ARCHIVE = (
 
 
 class FakeStore:
+    output_url = "https://storage.example/results"
     def __init__(self, content_by_name: dict[str, bytes]) -> None:
         self.content_by_name = content_by_name
         self.uploads: dict[str, object] = {}
@@ -31,6 +32,14 @@ class FakeStore:
     def upload_json(self, blob_name: str, value: object) -> str:
         self.uploads[blob_name] = value
         return f"https://storage.example/results/{blob_name}"
+
+    def read_json(self, blob_name: str, *, optional: bool = False) -> object:
+        if optional:
+            return self.uploads.get(blob_name)
+        return self.uploads[blob_name]
+
+    def upload_text(self, blob_name: str, text: str) -> str:
+        return self.upload_json(blob_name, text)
 
     def upload_json_artifact(
         self,
@@ -56,6 +65,10 @@ class FakeExtractor:
             "file_name": document.file_name,
             "content_type": document.content_type,
             "content": "synthetic extraction",
+            "blocks": ([{"kind": "sheet", "text": "Summary", "locator": "sheet Summary",
+                        "rows": [["Name", "Value"], ["Synthetic", "1"]], "row_indices": [1, 2]}]
+                       if str(document.file_name).endswith(".xlsx") else
+                       [{"kind": "paragraph", "text": "synthetic extraction", "locator": "paragraph 1"}]),
             "page_count": 1,
             "extraction_method": (
                 "spreadsheet_cached_values"
@@ -170,7 +183,7 @@ def test_processor_persists_validated_normalized_artifacts(
     ] == 434_000_000_000
 
 
-def test_schema_failure_stops_before_extraction_and_model(
+def test_schema_failure_stops_model_after_documents_are_read(
     monkeypatch: object,
 ) -> None:
     request, content_by_name = demo_request()
@@ -187,14 +200,10 @@ def test_schema_failure_stops_before_extraction_and_model(
         ],
     )
 
-    class FailingExtractor:
-        def extract(self, _document: object) -> dict[str, object]:
-            raise AssertionError("extraction must not continue")
-
     processor = SubmissionProcessor(
         settings=settings(),
         store=store,
-        extractor=FailingExtractor(),
+        extractor=FakeExtractor(),
         agent=object(),
     )
 
@@ -204,3 +213,53 @@ def test_schema_failure_stops_before_extraction_and_model(
     assert result.needs_human_review
     assert result.schema_validation_errors[0]["artifact"] == "exposure"
     assert result.documents == []
+    assert store.uploads["submission-intake/SUB-RHEINLAND/BATCH-1/documents-read.json"]["fileCount"] == len(content_by_name)
+
+
+def test_documents_are_read_concurrently_and_analysis_does_not_wait_for_search(monkeypatch) -> None:
+    import threading
+
+    request, contents = demo_request()
+    store = FakeStore(contents)
+    barrier = threading.Barrier(len(contents))
+    indexing = threading.Event()
+    release = threading.Event()
+
+    class Extractor(FakeExtractor):
+        def extract(self, document):
+            barrier.wait(timeout=10)
+            return super().extract(document)
+
+    class Search:
+        def index_submission(self, _submission_id, _chunks, **_kwargs):
+            indexing.set()
+            assert release.wait(timeout=10)
+            return {"slip": 1}
+
+    async def analyse(*args, **kwargs):
+        assert indexing.wait(timeout=10)
+        assert store.uploads["submission-intake/SUB-RHEINLAND/BATCH-1/brief.json"]["status"] == "briefReady"
+        assert not release.is_set()
+        release.set()
+        return await fake_analysis(*args, **kwargs)
+
+    monkeypatch.setattr(processor_module, "analyze_submission", analyse)
+    result = SubmissionProcessor(settings(), store, Extractor(), object(), Search()).process(request)
+    assert result.status == "completed"
+    assert store.uploads["submission-intake/SUB-RHEINLAND/BATCH-1/search.json"]["searchStatus"] == "ready"
+
+
+def test_search_failure_does_not_fail_intake(monkeypatch, caplog) -> None:
+    request, contents = demo_request()
+    store = FakeStore(contents)
+
+    class Search:
+        def index_submission(self, _submission_id, _chunks, **_kwargs):
+            raise RuntimeError("Unavailable")
+
+    monkeypatch.setattr(processor_module, "analyze_submission", fake_analysis)
+    result = SubmissionProcessor(settings(), store, FakeExtractor(), object(), Search()).process(request)
+    assert result.status == "completed"
+    assert store.uploads["submission-intake/SUB-RHEINLAND/BATCH-1/brief.json"]["status"] == "briefReady"
+    assert store.uploads["submission-intake/SUB-RHEINLAND/BATCH-1/search.json"]["searchStatus"] == "failed"
+    assert "Search indexing failed" in caplog.text

@@ -662,9 +662,9 @@ function AuditView({ treaty, events, intakeTimeline = [] }: {
   }, [treaty.id]);
   const timelineEvents = [
     ...intakeTimeline.map((event): AuditEvent => ({
-      id: event.id, treatyId: treaty.id, actor: "Atlas email intake", actorType: "System",
-      action: event.message, detail: `Source: email · Evidence: ${event.evidenceRef}`,
-      timestamp: new Date(event.occurredAt).toLocaleString("en-GB"), source: "email", evidenceRef: event.evidenceRef,
+      id: event.id, treatyId: treaty.id, actor: event.source === "email" ? "Atlas email intake" : "Atlas intake pipeline", actorType: "System",
+      action: event.message, detail: `Source: ${event.source}${event.evidenceRef ? ` · Evidence: ${event.evidenceRef}` : ""}${event.durationSeconds !== undefined ? ` · ${event.durationSeconds.toFixed(1)} s` : ""}`,
+      timestamp: new Date(event.occurredAt).toLocaleString("en-GB"), source: event.source, evidenceRef: event.evidenceRef,
     })),
     ...reconstructionEvents,
     ...events.filter((event) => event.treatyId === treaty.id),

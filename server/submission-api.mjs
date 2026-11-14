@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
-import { createEmailIntake, EmailIntakeError, roleForFile } from "./email-intake.mjs";
+import { createEmailIntake, EmailIntakeError, roleForFile, authorizeIntake } from "./email-intake.mjs";
+import { getSearchService, validateSearchInput, SearchError } from "./search-service.mjs";
+import { createSearchWorkflow } from "./search-workflow.mjs";
 import {
   mkdir,
   mkdtemp,
@@ -616,6 +618,22 @@ async function downloadJson(container, name, options = {}) {
   return JSON.parse(await streamToText(download.readableStreamBody));
 }
 
+async function updatePipelineDraft(submissionId, update) {
+  const { submissions } = getBackend();
+  const name = draftBlobName(submissionId);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const download = await submissions.getBlobClient(name).download();
+    if (!download.etag) throw new ApiError(502, "Draft storage did not provide a concurrency token.");
+    const draft = update(JSON.parse(await streamToText(download.readableStreamBody)));
+    try {
+      await uploadJson(submissions, name, draft, { conditions: { ifMatch: download.etag } });
+      return;
+    } catch (error) {
+      if (error.statusCode !== 412 || attempt === 4) throw error;
+    }
+  }
+}
+
 async function readJsonBody(request) {
   const chunks = [];
   let bytes = 0;
@@ -707,7 +725,19 @@ async function saveFileMetadata(submissions, metadata, options = {}) {
 }
 
 async function sendIntakeRequest(metadata, batchId) {
-  const { sender } = getBackend();
+  const { sender, submissions, results } = getBackend();
+  const draft = await downloadJson(submissions, draftBlobName(metadata.submissionId));
+  await uploadJson(results, `submission-intake/${metadata.submissionId}/${batchId}/context.json`, {
+    ...draft.treatyDetails, sender: draft.sender, source: draft.source,
+    replaceAll: Boolean(metadata.processingFiles),
+    normalizedArtifacts: draft.normalizedArtifacts,
+  });
+  await updatePipelineDraft(metadata.submissionId, current => {
+    current.briefStatus = "processing";
+    current.searchStatus = "indexing";
+    current.activeIntakeBatchId = batchId;
+    return current;
+  });
   const body = {
     message_type: "submission.intake.request",
     contract_version: "1.0",
@@ -3801,12 +3831,15 @@ class IntakeConflict extends ApiError {
   }
 }
 
-export function publishIntakeEvent(bundle, actor, type) {
+export function publishIntakeEvent(bundle, actor, type, fields = {}) {
+  if (["submission.ready", "submission.searchReady", "submission.searchFailed"].includes(type)) {
+    publishSubmissionEvent(bundle.submissionId, { ...fields, type });
+  }
   if (bundle.source !== "email") {
-    publishInboxUpdate(actor, { type, submissionId: bundle.submissionId });
+    publishInboxUpdate(actor, { ...fields, type, submissionId: bundle.submissionId });
     return;
   }
-  const event = { type, submissionId: bundle.submissionId, sender: bundle.sender.displayName,
+  const event = { ...fields, type, submissionId: bundle.submissionId, sender: bundle.sender.displayName,
     company: bundle.sender.company, subject: bundle.subject };
   publishInboxUpdate(actor, event);
   if (type === "submission.received") publishDriveMail({ submissionId: bundle.submissionId, sender: bundle.sender,
@@ -3821,16 +3854,35 @@ function publishInboxUpdate(actor, event) {
   }
   for (const userId of recipients) publishSubmissionEvent(`inbox-${userId}`, event);
 }
+const refreshSearchReadiness = createSearchWorkflow({
+  getBackend, downloadJson, uploadJson, updateDraft: updatePipelineDraft, emit: publishIntakeEvent,
+});
 const emailIntake = createEmailIntake({
   getBackend, startIntake, extractZip: extractZipToTemp, safeFileName, createSubmissionId,
   hasAnalysis: (submissionId, batchId) => getBackend().results.getBlobClient(analysisBlobName(submissionId, batchId)).exists(),
   pendingUploads: pendingUploadBundles,
   uploadJson, downloadJson, saveFileMetadata, emit: publishIntakeEvent,
+  refreshReadiness: refreshSearchReadiness,
+  indexEmail: bundle => getSearchService().indexEmail(bundle),
 });
 export function startEmailIntakeWorker() {
   if (!process.env.STORAGE_BLOB_ENDPOINT || !process.env.SERVICE_BUS_NAMESPACE_FQDN) return () => {};
   emailIntake.start();
   return () => emailIntake.stop();
+}
+
+export async function loadSubmissionBrief(submissionId) {
+  validateId(submissionId, "Submission ID");
+  const { submissions, results } = getBackend();
+  let draft;
+  try { draft = await downloadJson(submissions, draftBlobName(submissionId)); }
+  catch (error) { if (error.statusCode === 404) throw new ApiError(404, "Submission was not found."); throw error; }
+  if (draft.briefStatus !== "briefReady") return { status: "processing" };
+  if (!draft.briefBatchId || draft.briefBatchId !== draft.activeIntakeBatchId) {
+    throw new ApiError(502, "The submission brief has an inconsistent batch reference.");
+  }
+  const brief = await downloadJson(results, `submission-intake/${submissionId}/${draft.briefBatchId}/brief.json`);
+  return { ...brief, batchId: draft.briefBatchId };
 }
 
 export async function handleSubmissionApi(request, response, pathname) {
@@ -3852,6 +3904,22 @@ export async function handleSubmissionApi(request, response, pathname) {
   }
   try {
     if (await emailIntake.handle(request, response, pathname)) return true;
+    const briefMatch = /^\/api\/submissions\/([^/]+)\/brief$/.exec(pathname);
+    if (request.method === "GET" && briefMatch) {
+      authorizeIntake(request);
+      const brief = await loadSubmissionBrief(briefMatch[1]);
+      sendJson(response, brief.status === "processing" ? 202 : 200, brief);
+      return true;
+    }
+    if (request.method === "POST" && pathname === "/api/search") {
+      authorizeIntake(request);
+      const input = await readJsonBody(request);
+      validateSearchInput(input);
+      sendJson(response, 200, await getSearchService().SearchSubmission(
+        input.submissionId, input.query, input.top, input.includeReference, input.docRoles,
+      ));
+      return true;
+    }
     if (await handleDriveApi(request, response, pathname, validateSerializedSession)) return true;
     if (request.method === "GET" && pathname === "/api/health") {
       sendJson(response, 200, {
@@ -4059,13 +4127,14 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     return false;
   } catch (error) {
-    const status = error instanceof ApiError || error instanceof EmailIntakeError ? error.status
+    const status = error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError ? error.status
       : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
+      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);
+    if (error instanceof SearchError && status >= 500) console.error("Search API failure", { status });
     sendJson(response, status, {
       error: message,
       ...(error instanceof IntakeConflict

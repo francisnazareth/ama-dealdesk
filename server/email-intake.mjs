@@ -104,6 +104,7 @@ const owner = () => ({ userId: process.env.ATLAS_INTAKE_OWNER_ID ?? "usr-underwr
 export function createEmailIntake(deps) {
   let timer, scanning = false, generation = 0;
   const active = new Set();
+  const activeEmailSearch = new Set();
   const log = deps.log ?? ((level, message, fields) => console[level](message, fields));
   const readOptional = async (container, name, options) => {
     try { return await deps.downloadJson(container, name, options); }
@@ -134,7 +135,7 @@ export function createEmailIntake(deps) {
       const job = await deps.downloadJson(submissions, name);
       if (job.status === "failed") {
         if (job.reconciliationFailed || !await deps.hasAnalysis(job.bundle.submissionId, job.batchId)) return;
-      } else if (!["accepted", "processing"].includes(job.status)) return;
+      } else if (!["accepted", "processing", "completed"].includes(job.status)) return;
       if (job.messagePath) {
         const claim = await readOptional(submissions, job.messagePath);
         if (claim?.status !== "accepted" || claim.submissionId !== job.bundle.submissionId) return;
@@ -143,6 +144,11 @@ export function createEmailIntake(deps) {
         if (lostLease) throw lostLease;
         return blob.uploadData(Buffer.from(JSON.stringify(job)), { conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" } });
       };
+      if (deps.refreshReadiness) {
+        const readiness = await deps.refreshReadiness(job.bundle, job.actor, job.batchId);
+        if (readiness) job.searchStatus = readiness.searchStatus;
+      }
+      if (job.status === "completed") { await save(); return; }
       const started = Date.now();
       const email = job.bundle.source === "email";
       const label = email ? "Email intake" : "Bundle intake";
@@ -190,11 +196,57 @@ export function createEmailIntake(deps) {
     scanning = true;
     try {
       const { submissions } = deps.getBackend();
+      if (deps.indexEmail) for await (const item of submissions.listBlobsFlat({ prefix: ".intake/search-email/" })) {
+        if (activeEmailSearch.size >= 2) break;
+        const job = await deps.downloadJson(submissions, item.name);
+        if (["pending", "processing"].includes(job.status)) {
+          void runEmailSearch(item.name).catch(error => log("error", "Email Search job failed", { job: item.name, code: error.code ?? error.name }));
+        }
+      }
       for await (const item of submissions.listBlobsFlat({ prefix: pendingPrefix })) {
         const job = await deps.downloadJson(submissions, item.name);
         if (["accepted", "processing"].includes(job.status) ||
+          (job.status === "completed" && job.searchStatus === "indexing") ||
           (job.status === "failed" && !job.reconciliationFailed && await deps.hasAnalysis(job.bundle.submissionId, job.batchId))) {
           await runJob(item.name).catch(error => log("error", "Intake job could not run", { job: item.name, code: error.code ?? error.name }));
+        }
+        async function runEmailSearch(name) {
+          if (activeEmailSearch.has(name)) return;
+          activeEmailSearch.add(name);
+          let lease, renewal, acquired = false, lostLease;
+          try {
+            const { submissions } = deps.getBackend(), blob = submissions.getBlockBlobClient(name);
+            lease = blob.getBlobLeaseClient();
+            try { await lease.acquireLease(60); acquired = true; }
+            catch (error) { if ([409, 412].includes(error.statusCode)) return; throw error; }
+            renewal = setInterval(() => {
+              void lease.renewLease().catch(error => { lostLease = error; log("error", "Email Search lease renewal failed", { job: name, code: error.code }); });
+            }, 25_000);
+            renewal.unref?.();
+            const job = await deps.downloadJson(submissions, name);
+            if (!["pending", "processing"].includes(job.status)) return;
+            const save = () => {
+              if (lostLease) throw lostLease;
+              return blob.uploadData(Buffer.from(JSON.stringify(job)), { conditions: { leaseId: lease.leaseId }, blobHTTPHeaders: { blobContentType: "application/json" } });
+            };
+            job.status = "processing";
+            await save();
+            const started = Date.now();
+            try {
+              job.chunkCounts = await deps.indexEmail(job.bundle);
+              job.status = "ready";
+            } catch (error) {
+              job.status = "failed";
+              log("error", "Email Search indexing failed", { submissionId: job.bundle.submissionId, code: error.status ?? error.name });
+            }
+            job.durationSeconds = (Date.now() - started) / 1000;
+            await save();
+            log("info", "Email Search indexing finished", { submissionId: job.bundle.submissionId, status: job.status, chunkCounts: job.chunkCounts, durationSeconds: job.durationSeconds });
+          } finally {
+            clearInterval(renewal);
+            if (acquired) await lease.releaseLease().catch(error => log("error", "Email Search lease release failed", { job: name, code: error.code }));
+            activeEmailSearch.delete(name);
+          }
         }
       }
     } finally { scanning = false; }
@@ -301,10 +353,18 @@ export function createEmailIntake(deps) {
         await deps.uploadJson(submissions, path, value, { conditions: { ifNoneMatch: "*" }, abortSignal: signal });
         paths.push(path);
       }
+      const emailSearchPath = `.intake/search-email/${submissionId}.json`;
+      if (deps.indexEmail) {
+        await deps.uploadJson(submissions, emailSearchPath, { bundle, status: "pending" },
+          { conditions: { ifNoneMatch: "*" }, abortSignal: signal });
+        paths.push(emailSearchPath);
+      }
       await deps.uploadJson(submissions, messagePath, { submissionId, status: "accepted" }, { abortSignal: signal });
       log("info", "Email submission accepted", { submissionId, umr: input.umr, files: files.map(file => ({ name: file.name, size: file.size })), durationMs: Date.now() - started });
       json(response, 202, { submissionId, status: "accepted", files: job.files });
       start();
+      if (deps.indexEmail) void runEmailSearch(emailSearchPath).catch(error =>
+        log("error", "Email Search could not start", { submissionId, code: error.code ?? error.name }));
       try { deps.emit(bundle, actor, "submission.received"); }
       catch (error) { log("error", "Email receipt event delivery failed", { submissionId, code: error.code ?? error.name }); }
     } catch (error) {

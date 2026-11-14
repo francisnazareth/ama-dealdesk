@@ -93,7 +93,7 @@ export interface AuditEvent {
   fileHash?: string;
   agentName?: string;
   agentVersion?: string;
-  source?: "email";
+  source?: "email" | "system";
   evidenceRef?: string;
 }
 

@@ -3,7 +3,8 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmailIntake } from "./email-intake.mjs";
 
-const storage = vi.hoisted(() => ({ submissions: new Map(), results: new Map(), send: vi.fn(), leases: new Map() }));
+const storage = vi.hoisted(() => ({ submissions: new Map(), results: new Map(), send: vi.fn(), leases: new Map(),
+  search: vi.fn(async () => []), indexEmail: vi.fn(async () => ({ email: 1 })), conflict: null }));
 function container(name, data) {
   const url = `https://private.invalid/${name}`;
   const missing = () => Object.assign(new Error("Blob missing"), { statusCode: 404 });
@@ -12,11 +13,17 @@ function container(name, data) {
     async exists() { return data.has(path); },
     async download() {
       if (!data.has(path)) throw missing();
-      return { readableStreamBody: Readable.from([data.get(path)]) };
+      return { readableStreamBody: Readable.from([data.get(path)]), etag: data.get(path).toString("base64") };
     },
     async upload(body, _length, options = {}) { return this.uploadData(body, options); },
     async uploadData(body, options = {}) {
+      if (options.conditions?.ifMatch && storage.conflict) {
+        const conflict = storage.conflict;
+        storage.conflict = null;
+        conflict();
+      }
       if (options.conditions?.ifNoneMatch === "*" && data.has(path)) throw Object.assign(new Error("Already exists"), { statusCode: 412 });
+      if (options.conditions?.ifMatch && options.conditions.ifMatch !== data.get(path)?.toString("base64")) throw Object.assign(new Error("Draft changed"), { statusCode: 412 });
       data.set(path, Buffer.from(body));
     },
     getBlobLeaseClient() {
@@ -41,6 +48,10 @@ vi.mock("@azure/storage-blob", () => ({
 }));
 vi.mock("@azure/service-bus", () => ({
   ServiceBusClient: class { createSender() { return { sendMessages: storage.send }; } },
+}));
+vi.mock("./search-service.mjs", async importOriginal => ({
+  ...await importOriginal(),
+  getSearchService: () => ({ SearchSubmission: storage.search, indexEmail: storage.indexEmail }),
 }));
 vi.mock("./governance-workflow.mjs", async importOriginal => ({
   ...await importOriginal(),
@@ -72,10 +83,10 @@ const analysis = () => ({
     uri: `https://private.invalid/intake-results/submission-intake/${submissionId}/${batchId}/${key}.json`, sha256: "a".repeat(64),
   }])),
 });
-async function api(method, path, body) {
+async function api(method, path, body, headers = {}) {
   const request = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   request.method = method;
-  request.headers = { "x-atlas-demo-session": JSON.stringify(actor) };
+  request.headers = { "x-atlas-demo-session": JSON.stringify(actor), ...headers };
   const response = { status: 0, body: null, writeHead(status) { this.status = status; }, end(value) { this.body = JSON.parse(value); } };
   await handleSubmissionApi(request, response, path);
   return response;
@@ -101,6 +112,8 @@ describe("shared durable bundle completion", () => {
     vi.stubEnv("DATA_PROVIDER", "json");
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     storage.submissions.clear(); storage.results.clear(); storage.leases.clear(); storage.send.mockClear();
+    storage.search.mockClear();
+    storage.conflict = null;
     put(storage.submissions, `${submissionId}/draft.json`, { submissionId, status: "draft", createdBy: actor, treatyDetails: {}, treatyDetailsConfirmed: false });
     const files = definitions.map(([fileName], index) => ({
       submissionId, fileId: `file-${index}`, fileName, blobUrl: `https://private.invalid/submissions/file-${index}`,
@@ -116,6 +129,38 @@ describe("shared durable bundle completion", () => {
     startEmailIntakeWorker()();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+  it("protects brief and Search endpoints with the intake key and reports processing explicitly", async () => {
+    vi.stubEnv("ATLAS_INTAKE_KEY", "test-intake-key");
+    const path = `/api/submissions/${submissionId}/brief`;
+    expect((await api("GET", path)).status).toBe(401);
+    expect((await api("POST", "/api/search", { submissionId, query: "hours" })).status).toBe(401);
+    const headers = { "x-atlas-intake-key": "test-intake-key" };
+    expect(await api("GET", path, null, headers)).toMatchObject({ status: 202, body: { status: "processing" } });
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/brief.json`, { status: "briefReady", text: "195 million", totals: { limit: 195_000_000 } });
+    const draft = read(storage.submissions, `${submissionId}/draft.json`);
+    draft.briefStatus = "briefReady";
+    draft.briefBatchId = batchId;
+    draft.activeIntakeBatchId = batchId;
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    expect(await api("GET", path, null, headers)).toMatchObject({ status: 200, body: { totals: { limit: 195_000_000 } } });
+    expect((await api("POST", "/api/search", { submissionId, query: "hours", top: 3, docRoles: ["slip"] }, headers)).status).toBe(200);
+    expect(storage.search).toHaveBeenCalledWith(submissionId, "hours", 3, undefined, ["slip"]);
+    expect((await api("POST", "/api/search", { submissionId, query: "hours", docRoles: ["invalid"] }, headers)).status).toBe(400);
+    expect(storage.search).toHaveBeenCalledOnce();
+  });
+  it("preserves a concurrent manual edit while resetting processing status", async () => {
+    storage.conflict = () => {
+      const draft = read(storage.submissions, `${submissionId}/draft.json`);
+      draft.treatyDetails.cedent = "Manual cedent";
+      draft.treatyDetailsConfirmed = true;
+      put(storage.submissions, `${submissionId}/draft.json`, draft);
+    };
+    await startIntake(bundle, { actor, archiveFileId: batchId });
+    expect(read(storage.submissions, `${submissionId}/draft.json`)).toMatchObject({
+      treatyDetails: { cedent: "Manual cedent" }, treatyDetailsConfirmed: true,
+      briefStatus: "processing", searchStatus: "indexing",
+    });
   });
   it("returns pending without a timeout or re-dispatch, then persists all five canonical references", async () => {
     await expect(startIntake(bundle, { actor, archiveFileId: batchId })).resolves.toEqual({ status: "processing" });

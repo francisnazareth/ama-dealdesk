@@ -33,6 +33,7 @@
     "busboy": "^1.6.0",
     "docx": "^9.15.1",
     "fflate": "^0.8.2",
+    "js-tiktoken": "^1.0.21",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

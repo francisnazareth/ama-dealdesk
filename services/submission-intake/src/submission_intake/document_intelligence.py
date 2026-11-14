@@ -29,13 +29,13 @@ class ExtractedBlock(TypedDict, total=False):
 class DocumentExtractor:
     def __init__(
         self,
-        endpoint: str,
+        endpoint: str | None,
         credential: DefaultAzureCredential,
     ) -> None:
         self._client = DocumentIntelligenceClient(
             endpoint=endpoint,
             credential=credential,
-        )
+        ) if endpoint else None
 
     def extract(self, document: InMemoryDocument) -> dict[str, object]:
         extension = PurePosixPath(document.file_name).suffix.lower()
@@ -48,6 +48,8 @@ class DocumentExtractor:
         if extension == ".docx":
             return self._extract_docx(document)
 
+        if self._client is None:
+            raise RuntimeError("DOCUMENT_INTELLIGENCE_ENDPOINT is required to read PDFs or scanned images.")
         poller = self._client.begin_analyze_document(
             "prebuilt-layout",
             body=io.BytesIO(document.content),
