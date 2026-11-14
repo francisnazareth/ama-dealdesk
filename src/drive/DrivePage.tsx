@@ -4,6 +4,9 @@ import { DriveGlyph, type DriveGlyphName } from "./DriveGlyph";
 import { driveConfig, localTime, mailCaption, readDriveOptions, type DriveMail } from "./driveConfig";
 import { connectDriveEvents } from "./driveEvents";
 import { BrowserVoiceOutput, DriveChime } from "./voiceOutput";
+import { DriveVoiceAudio } from "./voiceAudio";
+import { DriveVoiceOverlay } from "./DriveVoiceOverlay";
+import { startWakeListener } from "./wakeListener";
 import "./drive.css";
 
 type DriveState = "idle" | "mailIncoming" | "mailReading" | "mailDone" | "atlas";
@@ -33,6 +36,13 @@ export default function DrivePage() {
   const [boundary, setBoundary] = useState<{ index: number; length: number }>();
   const [voice] = useState(() => new BrowserVoiceOutput());
   const [chime] = useState(() => new DriveChime());
+  const [atlasAudio] = useState(() => new DriveVoiceAudio());
+  const [hasMail, setHasMail] = useState(false);
+  const [wakeArmed, setWakeArmed] = useState(false);
+  const [wakeAvailable, setWakeAvailable] = useState(true);
+  const [toast, setToast] = useState(false);
+  const stopWake = useRef<() => void>();
+  const autoWakePending = useRef(false);
 
   const transition = useCallback((next: DriveState) => {
     stateRef.current = next;
@@ -42,6 +52,8 @@ export default function DrivePage() {
   const notify = useCallback((incoming: DriveMail = driveConfig.mail) => {
     if (stateRef.current !== "idle") return;
     if (!startedRef.current) { pendingMail.current = incoming; return; }
+    stopWake.current?.();
+    setHasMail(true);
     setMail(incoming);
     setBannerVisible(true);
     setAudioError(false);
@@ -50,7 +62,28 @@ export default function DrivePage() {
     catch (error) { console.error("Drive chime failed", error); setAudioError(true); }
   }, [chime, transition]);
 
+  const openAtlas = useCallback(() => {
+    if (!startedRef.current || !["idle", "mailDone"].includes(stateRef.current)) return;
+    stopWake.current?.();
+    autoWakePending.current = false;
+    setWakeArmed(true);
+    setToast(false);
+    setBannerVisible(false);
+    void atlasAudio.unlock().catch(error => console.warn("Atlas audio activation failed", error));
+    transition("atlas");
+  }, [atlasAudio, transition]);
+
+  const closeAtlas = useCallback((farewell: boolean) => {
+    transition(hasMail ? "mailDone" : "idle");
+    setToast(farewell);
+  }, [hasMail, transition]);
+
   const reset = useCallback(() => {
+    stopWake.current?.();
+    autoWakePending.current = false;
+    setWakeArmed(false);
+    setHasMail(false);
+    setToast(false);
     transition("idle");
     pendingMail.current = undefined;
     voice.cancel();
@@ -97,7 +130,12 @@ export default function DrivePage() {
         if (active && stateRef.current === "mailReading") { console.error("Drive voice failed", error); setAudioError(true); }
       })
       .finally(() => {
-        if (active && stateRef.current === "mailReading") { setBoundary(undefined); transition("mailDone"); }
+        if (active && stateRef.current === "mailReading") {
+          autoWakePending.current = true;
+          setBoundary(undefined);
+          setWakeArmed(true);
+          transition("mailDone");
+        }
       });
     return () => { active = false; voice.onBoundary = undefined; voice.cancel(); };
   }, [mail, state, transition, voice]);
@@ -109,6 +147,25 @@ export default function DrivePage() {
   }, [state]);
 
   useEffect(() => {
+    if (!started || !wakeArmed || state === "atlas" || state === "mailReading" || state === "mailIncoming") return;
+    const stop = startWakeListener(openAtlas, setWakeAvailable);
+    stopWake.current = stop;
+    return () => { stop(); stopWake.current = undefined; };
+  }, [openAtlas, started, state, wakeArmed]);
+
+  useEffect(() => {
+    if (!options.wakeAuto || !autoWakePending.current || state !== "mailDone") return;
+    const timer = window.setTimeout(openAtlas, 1500);
+    return () => clearTimeout(timer);
+  }, [openAtlas, options.wakeAuto, state]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(false), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName))) return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
@@ -116,10 +173,11 @@ export default function DrivePage() {
         event.preventDefault();
         if (!startedRef.current) return;
         setHeld(true);
-        if (stateRef.current === "mailDone") { setBannerVisible(false); transition("atlas"); }
+        if (stateRef.current === "mailDone") openAtlas();
       } else {
         switch (event.key.toLowerCase()) {
           case "m": notify(); break;
+          case "a": openAtlas(); break;
           case "r": reset(); break;
           case "p": setPaused((value) => !value); break;
           case "h": setHints((value) => !value); break;
@@ -136,11 +194,12 @@ export default function DrivePage() {
       window.removeEventListener("keyup", keyup);
       window.removeEventListener("blur", blur);
     };
-  }, [notify, reset, transition]);
+  }, [notify, openAtlas, reset]);
 
-  useEffect(() => () => { voice.cancel(); chime.dispose(); }, [chime, voice]);
+  useEffect(() => () => { voice.cancel(); chime.dispose(); atlasAudio.dispose(); }, [atlasAudio, chime, voice]);
 
   const start = () => {
+    void atlasAudio.unlock().catch(error => console.warn("Atlas audio activation failed", error));
     // Resume in the click handler itself, before any asynchronous state updates.
     void chime.unlock().catch((error: unknown) => {
       console.error("Drive audio activation failed", error);
@@ -177,16 +236,12 @@ export default function DrivePage() {
             {DOCK.map((icon) => (
               <div key={icon.name} role="img" aria-label={icon.label} className={`drive-app drive-app-${icon.name}${icon.name === "atlas" && held ? " drive-listening" : ""}`}>
                 {icon.name === "atlas" ? <span>A</span> : <DriveGlyph name={icon.name} />}
-                {icon.name === "mail" && state !== "idle" && <em aria-label="1 unread email">1</em>}
+                {icon.name === "mail" && hasMail && <em aria-label="1 unread email">1</em>}
               </div>
             ))}
           </aside>
           <DriveMap duration={options.duration} paused={paused} resetKey={resetKey} progress={progress} now={now} onProgress={setProgress} />
-          <section className="drive-right" aria-label={state === "atlas" ? driveConfig.atlas : driveConfig.nowPlaying}>
-            {state === "atlas" ? (
-              <div className="drive-atlas-placeholder"><div className="drive-atlas-logo" aria-hidden="true">A</div><h1>{driveConfig.atlas}</h1><p>{driveConfig.placeholder}</p></div>
-            ) : (
-              <>
+          <section className="drive-right" aria-label={driveConfig.nowPlaying}>
                 <div className="drive-playing">
                   <h2>{driveConfig.nowPlaying}</h2>
                   <div className="drive-album"><DriveGlyph name="music" /></div>
@@ -201,9 +256,11 @@ export default function DrivePage() {
                     {state === "mailDone" && hints && <span className="drive-hint">{driveConfig.hint}</span>}
                   </div>
                 )}
-              </>
-            )}
+            {started && <button className="drive-voice-button" type="button" aria-label="Open Atlas voice assistant" onClick={openAtlas} disabled={state === "mailReading" || state === "mailIncoming" || state === "atlas"}><DriveGlyph name="microphone" /></button>}
+            {wakeArmed && !wakeAvailable && state !== "atlas" && <span className="drive-wake-hint" role="status">{driveConfig.wakeUnavailable}</span>}
           </section>
+          {state === "atlas" && <DriveVoiceOverlay audio={atlasAudio} submissionId={mail.submissionId ?? options.submissionId} onClose={closeAtlas} />}
+          {toast && <div className="drive-voice-toast" role="status">{driveConfig.voiceToast}</div>}
           <section className={`drive-banner${bannerVisible ? " drive-banner-visible" : ""}`} aria-label="Incoming email" aria-hidden={!bannerVisible}>
             <div className="drive-mail-tile"><DriveGlyph name="mail" /></div>
             <div className="drive-mail-copy"><span className="drive-eyebrow">{driveConfig.mailLabel}</span><strong>{mail.sender}</strong><p>{mail.subject} · {mail.attachmentCount} {driveConfig.attachments}</p></div>

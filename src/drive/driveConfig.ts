@@ -1,6 +1,7 @@
 export const DRIVE_DURATION_SEC = 300;
 
 export interface DriveMail {
+  submissionId?: string;
   sender: string;
   subject: string;
   attachmentCount: number;
@@ -23,8 +24,9 @@ export const driveConfig = {
   attachments: "attachments",
   hint: "Press the voice button and say 'Open Atlas'",
   atlas: "Atlas",
-  placeholder: "Voice session placeholder",
-  start: "Click to start",
+  start: "Start drive",
+  wakeUnavailable: "Say 'Open Atlas' unavailable. Press A",
+  voiceToast: "Atlas will have Weserstein ready at your desk",
   audioError: "Audio unavailable. The email is shown below.",
   feedError: "Live mail unavailable. Presenter controls remain ready.",
   sessionHint: "Sign in to Atlas first to receive live mail.",
@@ -51,6 +53,8 @@ export function readDriveOptions(search: string) {
     duration: seconds("duration", DRIVE_DURATION_SEC, 1),
     hints: params.get("hints") === "1",
     autostartMailAfter: seconds("autostartMailAfter", 0, 0),
+    wakeAuto: params.get("wake") === "auto",
+    submissionId: params.get("submissionId") || undefined,
   };
 }
 

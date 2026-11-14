@@ -65,13 +65,51 @@ body { margin: 0; }
 .drive-controls { position: absolute; top: 950px; left: 560px; right: 560px; display: flex; align-items: center; justify-content: space-between; gap: 30px; }
 .drive-controls i { width: 90px; height: 42px; border-radius: 12px; background: #232931; }
 .drive-controls b { width: 120px; height: 120px; margin: 0 100px; flex-shrink: 0; border: 3px solid #3a424e; border-radius: 50%; background: #262c35; box-shadow: 0 5px 15px #0002; }
-.drive-atlas-placeholder { height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; }
-.drive-atlas-logo { width: 110px; height: 110px; display: grid; place-items: center; border-radius: 26px; font-size: 55px; }
-.drive-atlas-placeholder h1 { font-size: 36px; margin: 22px 0 10px; }
-.drive-atlas-placeholder p { margin: 0; color: #aeb6c4; font-size: 24px; }
+.drive-voice-button { position: absolute; right: 24px; top: 22px; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #3c526e; border-radius: 50%; color: #b9dcff; background: #182b44; }
+.drive-voice-button svg { width: 24px; height: 24px; }
+.drive-voice-button:disabled { opacity: .35; cursor: default; }
+.drive-wake-hint { position: absolute; top: 350px; left: 30px; right: 24px; font-size: 14px; color: #aeb6c4; }
+.drive-voice-scrim { position: absolute; z-index: 4; inset: 0 0 0 120px; display: grid; place-items: center; background: #05070aa6; backdrop-filter: blur(2px); animation: drive-voice-enter 250ms ease-out both; }
+.drive-voice-card { width: 1060px; min-height: 580px; padding: 28px 36px 22px; border: 1px solid #34465d; border-radius: 30px; text-align: center; background: radial-gradient(ellipse at 50% 30%, #192e48, #101722 65%); box-shadow: 0 24px 80px #0009; }
+.drive-voice-header, .drive-voice-brand { display: flex; align-items: center; }
+.drive-voice-header { justify-content: space-between; }
+.drive-voice-brand { gap: 14px; }
+.drive-voice-logo { display: grid; place-items: center; width: 42px; height: 42px; background: #0f2a5c; border-radius: 12px; font-size: 26px; font-weight: 700; }
+.drive-voice-brand h1 { margin: 0; font-size: 28px; }
+.drive-ai-badge { margin-left: 4px; padding: 5px 10px; border: 1px solid #3b4e65; border-radius: 7px; color: #b3c4d9; font-size: 12px; letter-spacing: .04em; }
+.drive-voice-close { width: 44px; height: 44px; border: 1px solid #3b4e65; border-radius: 50%; background: #192331; color: #d3deec; font-size: 30px !important; line-height: 1; }
+.drive-files-chip { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 12px; border: 1px solid #34465d; border-radius: 20px; color: #aebed3; font-size: 14px; }
+.drive-files-chip i { width: 6px; height: 6px; border-radius: 50%; background: #e6b96c; }
+.drive-files-ready i { background: #74d6ba; }
+.drive-voice-orb { --voice-energy: 0; position: relative; display: grid; place-items: center; width: 174px; height: 174px; margin: 30px auto 18px; }
+.drive-voice-orb > i { position: absolute; inset: 0; border: 1px solid #6ab8ee66; border-radius: 50%; transform: scale(calc(1 + var(--voice-energy) * .35)); transition: transform 70ms linear; }
+.drive-voice-orb > i:nth-child(2) { inset: 12px; border-color: #80e5d955; transform: scale(calc(1 + var(--voice-energy) * .2)); }
+.drive-voice-orb > i:nth-child(3) { inset: -14px; border-color: #8d9ef52b; transform: scale(calc(1 + var(--voice-energy) * .42)); }
+.drive-voice-orb > div { display: grid; place-items: center; width: 126px; height: 126px; border-radius: 50%; color: #eef9ff; background: radial-gradient(circle at 30% 25%, #b4f1ed, #509bd4 35%, #3454a0 68%, #213461); box-shadow: inset 0 0 22px #ffffff42, 0 0 60px #63b7f149; }
+.drive-voice-orb svg { width: 40px; height: 40px; opacity: .9; }
+.drive-orb-connecting > div, .drive-orb-greeting > div { animation: drive-orb-breathe 3s ease-in-out infinite; }
+.drive-orb-listening, .drive-orb-user_speaking { --voice-energy: var(--voice-input, 0); }
+.drive-orb-listening > div { animation: drive-orb-breathe 4s ease-in-out infinite; }
+.drive-orb-speaking, .drive-orb-closing { --voice-energy: var(--voice-output, 0); }
+.drive-orb-thinking > i:first-child { border: 2px solid #74bfff22; border-top-color: #91dbfa; animation: drive-orb-spin 1.8s linear infinite; }
+.drive-orb-error { opacity: .4; }
+.drive-voice-status { min-height: 30px; margin: 0 0 18px; color: #b9d5f2; font-size: 20px; }
+.drive-voice-error { margin: -8px 0 10px; color: #e6bf8c; font-size: 15px; }
+.drive-voice-captions { min-height: 112px; max-width: 930px; margin: 0 auto; }
+.drive-voice-captions p { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.drive-voice-user { -webkit-line-clamp: 1; margin: 0 0 12px; font-size: 22px; color: #97a7bb; line-height: 1.4; }
+.drive-voice-assistant { -webkit-line-clamp: 2; margin: 0; font-size: 30px; line-height: 1.45; color: #f3f8ff; }
+.drive-voice-footer { margin: 20px 0 0; color: #7e93ad; font-size: 14px; }
+.drive-voice-exiting { animation: drive-voice-exit 250ms ease-in both; pointer-events: none; }
+.drive-voice-toast { position: absolute; z-index: 4; bottom: 24px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 17px 26px; border: 1px solid #344e64; border-radius: 16px; background: #122335; color: #d9eaff; box-shadow: 0 8px 30px #0007; font-size: 20px; }
+@keyframes drive-orb-breathe { 50% { transform: scale(1.05); opacity: .8; } }
+@keyframes drive-orb-spin { to { transform: rotate(360deg); } }
+@keyframes drive-voice-enter { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
+@keyframes drive-voice-exit { to { opacity: 0; transform: scale(.97); } }
 .drive-feed-status { position: absolute; bottom: 15px; width: 100%; text-align: center; color: #aeb6c4; font-size: 14px; }
 .drive-start { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: #05070a44; }
 .drive-start button { border: 1px solid #54637a; padding: 16px 26px; border-radius: 28px; color: #fff; background: #151922; font-size: 18px; box-shadow: 0 5px 24px #0006; }
 @media (prefers-reduced-motion: reduce) {
-  .drive-banner, .drive-music-progress span { transition: none; }
+  .drive-banner, .drive-music-progress span, .drive-voice-orb > i { transition: none; }
+  .drive-voice-scrim, .drive-voice-orb > div, .drive-voice-orb > i, .drive-voice-orb.drive-orb-thinking > i:first-child { animation: none; }
 }

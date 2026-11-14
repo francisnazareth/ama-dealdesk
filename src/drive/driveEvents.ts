@@ -7,7 +7,8 @@ export function isDriveMail(value: unknown): value is DriveMail {
   return typeof mail.sender === "string" && mail.sender.trim().length > 0 && mail.sender.length <= 200
     && typeof mail.subject === "string" && mail.subject.trim().length > 0 && mail.subject.length <= 500
     && typeof mail.attachmentCount === "number" && Number.isInteger(mail.attachmentCount)
-    && mail.attachmentCount >= 0 && mail.attachmentCount <= 100;
+    && mail.attachmentCount >= 0 && mail.attachmentCount <= 100
+    && (mail.submissionId === undefined || (typeof mail.submissionId === "string" && /^[A-Za-z0-9._-]+$/.test(mail.submissionId)));
 }
 
 export function connectDriveEvents(onMail: (mail: DriveMail) => void, onStatus: (status: "ready" | "unavailable" | "signed-out") => void) {

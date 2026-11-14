@@ -3,7 +3,28 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DrivePage from "./DrivePage";
 import { driveConfig, mailCaption, readDriveOptions, tripAt } from "./driveConfig";
-import { isDriveMail } from "./driveEvents";
+import { connectDriveEvents, isDriveMail } from "./driveEvents";
+
+type VoiceCallbacks = ConstructorParameters<typeof import("./voiceClient").DriveVoiceClient>[1];
+const atlas = vi.hoisted(() => ({
+  start: vi.fn(), requestEnd: vi.fn(), close: vi.fn(), unlock: vi.fn(async () => {}), dispose: vi.fn(),
+  stopWake: vi.fn(), wake: undefined as (() => void) | undefined,
+  callbacks: undefined as VoiceCallbacks | undefined,
+}));
+vi.mock("./voiceAudio", () => ({
+  DriveVoiceAudio: class { unlock = atlas.unlock; dispose = atlas.dispose; },
+}));
+vi.mock("./voiceClient", () => ({
+  DriveVoiceClient: class {
+    constructor(_audio: unknown, callbacks: VoiceCallbacks) { atlas.callbacks = callbacks; }
+    start = atlas.start; requestEnd = atlas.requestEnd; close = atlas.close;
+  },
+}));
+vi.mock("./wakeListener", () => ({
+  startWakeListener: (wake: () => void, available: (value: boolean) => void) => {
+    atlas.wake = wake; available(false); return atlas.stopWake;
+  },
+}));
 
 const audio = vi.hoisted(() => ({
   speak: vi.fn(),
@@ -64,7 +85,7 @@ describe("driving display", () => {
   };
   const state = () => container.querySelector(".drive-stage")?.getAttribute("data-state");
 
-  it("reads only once, dismisses after speech, opens the placeholder and fully resets", async () => {
+  it("reads only once, arms wake only after speech, opens Atlas and fully resets", async () => {
     await render();
     await start();
     await key("m");
@@ -73,11 +94,14 @@ describe("driving display", () => {
     expect(state()).toBe("mailIncoming");
     await advance(1200);
     expect(state()).toBe("mailReading");
+    expect(atlas.wake).toBeUndefined();
     expect(audio.speak).toHaveBeenCalledWith(mailCaption(driveConfig.mail), "car-assistant");
     await key("m");
     expect(audio.speak).toHaveBeenCalledOnce();
     await act(async () => finishSpeech());
     expect(state()).toBe("mailDone");
+    expect(atlas.wake).toBeTypeOf("function");
+    expect(container.textContent).toContain(driveConfig.wakeUnavailable);
     expect(container.textContent).toContain(driveConfig.hint);
     await advance(3999);
     expect(container.querySelector(".drive-banner-visible")).not.toBeNull();
@@ -86,7 +110,9 @@ describe("driving display", () => {
     expect(container.querySelector(".drive-app-mail em")).not.toBeNull();
     await key(" ", "Space");
     expect(state()).toBe("atlas");
-    expect(container.textContent).toContain(driveConfig.placeholder);
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(container.textContent).toContain("AI assistant");
+    expect(atlas.start).toHaveBeenCalledOnce();
     expect(container.querySelector(".drive-listening")).not.toBeNull();
     await act(async () => window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space" })));
     expect(container.querySelector(".drive-listening")).toBeNull();
@@ -95,6 +121,55 @@ describe("driving display", () => {
     expect(container.querySelector(".drive-caption")).toBeNull();
     expect(container.querySelector(".drive-app-mail em")).toBeNull();
     expect(container.textContent).toContain("18 min · 11.0 km");
+    expect(atlas.close).toHaveBeenCalled();
+  });
+
+  it("opens automatically once after read-out, shows readiness/captions and returns after farewell", async () => {
+    window.history.replaceState({}, "", "/drive?wake=auto&submissionId=SUB-QUERY");
+    await render();
+    await start();
+    const onMail = vi.mocked(connectDriveEvents).mock.calls[0][0];
+    await act(async () => onMail({ ...driveConfig.mail, submissionId: "SUB-MAIL" }));
+    await advance(1200);
+    await key("a");
+    expect(atlas.start).not.toHaveBeenCalled();
+    await act(async () => finishSpeech());
+    await advance(1499);
+    expect(state()).toBe("mailDone");
+    await advance(1);
+    expect(atlas.start).toHaveBeenCalledWith("SUB-MAIL");
+    expect(atlas.stopWake).toHaveBeenCalled();
+    await act(async () => atlas.callbacks!.change({ state: "speaking", ready: true, user: "What is the total limit?", assistant: "195 million euros." }));
+    expect(container.textContent).toContain("Files ready");
+    expect(container.textContent).toContain("195 million euros.");
+    await key("Escape");
+    expect(atlas.requestEnd).toHaveBeenCalledOnce();
+    await act(async () => atlas.callbacks!.closed(true));
+    await advance(250);
+    expect(state()).toBe("mailDone");
+    expect(container.querySelector(".drive-voice-toast")?.textContent).toBe(driveConfig.voiceToast);
+    await advance(4000);
+    expect(state()).toBe("mailDone");
+    expect(atlas.start).toHaveBeenCalledOnce();
+    expect(container.querySelector(".drive-voice-toast")).toBeNull();
+  });
+
+  it("supports wake/A/mic fallbacks and recovers from an unavailable session", async () => {
+    await render();
+    await start();
+    await act(async () => container.querySelector<HTMLButtonElement>(".drive-voice-button")!.click());
+    expect(state()).toBe("atlas");
+    await act(async () => atlas.callbacks!.error("Microphone permission denied."));
+    expect(container.textContent).toContain("Atlas is unavailable right now");
+    await advance(3000);
+    await advance(250);
+    expect(state()).toBe("idle");
+    await act(async () => atlas.wake!());
+    expect(state()).toBe("atlas");
+    await key("r");
+    await key("a");
+    expect(state()).toBe("atlas");
+    expect(container.querySelector(".drive-app-mail em")).toBeNull();
   });
 
   it("allows immediate Read aloud and ignores a canceled speech completion after reset", async () => {
@@ -167,6 +242,7 @@ describe("drive inputs", () => {
     expect(isDriveMail(driveConfig.mail)).toBe(true);
     expect(isDriveMail({ ...driveConfig.mail, attachmentCount: -1 })).toBe(false);
     expect(isDriveMail({ ...driveConfig.mail, subject: "" })).toBe(false);
+    expect(isDriveMail({ ...driveConfig.mail, submissionId: "../other" })).toBe(false);
     expect(tripAt(1, 0)).toEqual({ minutes: 0, km: "0", arrival: new Date(0) });
     expect(tripAt(0.99999, 0)).toMatchObject({ minutes: 1, km: "0.1" });
   });

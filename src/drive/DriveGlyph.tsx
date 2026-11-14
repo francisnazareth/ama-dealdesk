@@ -1,4 +1,4 @@
-export type DriveGlyphName = "navigation" | "phone" | "music" | "mail" | "turn";
+export type DriveGlyphName = "navigation" | "phone" | "music" | "mail" | "turn" | "microphone";
 
 export function DriveGlyph({ name }: { name: DriveGlyphName }) {
   return (
@@ -8,6 +8,7 @@ export function DriveGlyph({ name }: { name: DriveGlyphName }) {
       {name === "music" && <><path d="M12 24V7l14-3v17M12 11l14-3" /><ellipse cx="8" cy="25" rx="4" ry="3" /><ellipse cx="22" cy="22" rx="4" ry="3" /></>}
       {name === "mail" && <><rect x="3" y="6" width="26" height="20" rx="3" /><path d="m4 8 12 10L28 8M4 24l8-8m16 8-8-8" /></>}
       {name === "turn" && <path d="M9 29V11h16m-7-7 7 7-7 7" strokeWidth="3" />}
+      {name === "microphone" && <><rect x="11" y="3" width="10" height="17" rx="5" /><path d="M6 14v2a10 10 0 0 0 20 0v-2M16 26v4m-5 0h10" /></>}
     </svg>
   );
 }

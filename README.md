@@ -105,12 +105,35 @@ allows up to five minutes for App Service cold-start recovery (HTTP 503), while
 still requiring healthy API/data responses, the expected contract registry and
 the demo route. Permanent HTTP errors and unexpected payloads fail explicitly.
 
-### In-car Atlas voice: Phase 1 backend
+### In-car Atlas voice: Voice Live relay and drive experience
 
-The existing email read-out and drive UI are unchanged. Phase 1 adds the
-server-only `@azure/ai-voicelive` SDK relay at
-`/api/voice/ws?submissionId=SUB-...`; Phase 2 wake recognition, overlay and browser
-audio are intentionally not built yet. No Foundry hosted-agent endpoint is used.
+The existing map and email read-out are preserved. The drive voice overlay uses
+the server-only `@azure/ai-voicelive` SDK relay at
+`/api/voice/ws?submissionId=SUB-...`. No Foundry hosted-agent endpoint is used,
+and the browser never connects directly to Azure.
+
+Open `/drive`, sign in to Atlas first, and tap **Start drive** once to enable
+browser audio. When the car finishes reading the email, say **Open Atlas**
+(also accepts **Hey Car Play, open Atlas** and **open at last**). Wake listening
+pauses during the mail read-out and the Atlas session. Browser speech recognition
+may require its own online service and microphone permission; if unavailable,
+use **A** or the small microphone button. **Space** after the mail read-out
+also opens Atlas. `?wake=auto` opens it once, 1.5 seconds after each read-out.
+`?submissionId=SUB-...` pins presenter-triggered sessions; a real email's
+submission ID takes precedence. Without either, the relay selects the latest
+accessible submission.
+
+The overlay shows live captions, file readiness and an audio-reactive orb.
+Microphone capture uses an AudioWorklet to resample to 24 kHz mono PCM16 in
+40 ms frames. Playback buffers are scheduled back-to-back and cleared on
+barge-in. Say **that's all** for the exact farewell; **Escape** or **X** requests
+a polite ending, and a second press closes immediately. The overlay waits for
+farewell playback, returns to the map and shows a four-second desk-ready toast.
+Connection/microphone failures release the microphone, display an unavailable
+message for three seconds, then restore wake listening. Reset (**R**) or leaving
+the page stops capture/playback and closes the socket. The map and mail reader
+still work without Voice Live. Use HTTPS (or localhost) for browser microphone
+and AudioWorklet support. The same relay is wired into `npm run dev`.
 
 Configure App Service settings before enabling the relay:
 
@@ -166,6 +189,7 @@ Run the focused tests:
 
 ```powershell
 npx vitest run server\voice-live.test.mjs server\voice-relay.test.mjs server\voice-tools.test.mjs server\submission-intake.test.mjs scripts\voice-smoke.test.mjs src\features\slip\slipDerived.test.ts
+npx vitest run src\drive
 ```
 
 After GitHub Actions deployment and submitting the sample with a ready brief:
@@ -179,6 +203,10 @@ The smoke script uses the existing Charlotte demo directory entry (or
 limit and exact farewell/closing sequence. It accepts both digits and their spoken-word equivalent. In development,
 startup prints the exact BYOM URL without credentials. Deploy application code
 through the existing GitHub Actions workflow, not a direct CLI deployment.
+After deployment, verify real microphone speech, interruption, farewell playback,
+permission denial and wake recognition in the presentation browser. Deadline
+answers follow the uploaded slip (the current Nordmarsch sources say 11 December
+for quote and 18 December 2026 for firm order), not the older demo-script dates.
 
 Email intake and ZIP upload use the same Service Bus intake pipeline, AI
 classification, document-gap checks and persisted results. Upload endpoints and
