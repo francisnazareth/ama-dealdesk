@@ -10,13 +10,14 @@ export type TriangleData = {
   incurred: TriangleRow[];
   paid: TriangleRow[];
   missingYears: number[];
+  valuationDate?: string;
   events: {
     accidentYear: number;
     event: string;
     dateOfLoss: string;
     peril: string;
     grossIndexed: number;
-    nordmarschIndexed?: number;
+    accountShares?: Record<string, number>;
   }[];
   units: "EUR m";
 };
@@ -42,7 +43,7 @@ function yearNumber(value: unknown): number {
 }
 function normalise(
   ages: number[], incurred: TriangleRow[], paid: TriangleRow[],
-  missing: number[], events: TriangleData["events"],
+  missing: number[], events: TriangleData["events"], valuationDate?: string,
 ): TriangleData {
   if (!ages.length || ages.some((age, i) => age <= 0 || !Number.isInteger(age) || (i > 0 && age <= ages[i - 1]))) {
     throw new Error("Development ages must be increasing positive months.");
@@ -68,11 +69,11 @@ function normalise(
     ages,
     incurred: alignedIncurred,
     paid: alignedPaid,
-    missingYears: missingYears.sort((a, b) => a - b), events, units: "EUR m",
+    missingYears: missingYears.sort((a, b) => a - b), events, valuationDate, units: "EUR m",
   };
 }
 
-function fromSeed(source: unknown): TriangleData {
+function fromLossHistory(source: unknown): TriangleData {
   const seed = record(source);
   if (String(seed.docType).toLowerCase().replace(/[\s_-]/g, "") !== "losshistory") throw new Error("Expected a LossHistory document.");
   if (seed.currency !== undefined && seed.currency !== "EUR") throw new Error("Only EUR loss histories can be visualised.");
@@ -102,9 +103,10 @@ function fromSeed(source: unknown): TriangleData {
         accidentYear: yearNumber(event.accidentYear), event: String(event.event ?? ""),
         dateOfLoss: String(event.dateOfLoss ?? ""), peril: String(event.peril ?? ""),
         grossIndexed: numeric(event.grossIncurredIndexed, "Gross indexed loss") / 1e6,
-        ...(shares?.["KA-NORDMARSCH"] !== undefined ? { nordmarschIndexed: numeric(shares["KA-NORDMARSCH"], "Nordmarsch share") / 1e6 } : {}),
+        ...(shares ? { accountShares: Object.fromEntries(Object.entries(shares).map(([account, amount]) =>
+          [account, numeric(amount, `${account} share`) / 1e6])) } : {}),
       };
-    }),
+    }), typeof seed.valuationDate === "string" ? seed.valuationDate : undefined,
   );
 }
 
@@ -132,21 +134,28 @@ function fromWorkbook(bytes: ArrayBuffer): TriangleData {
   const eventsSheet = sheets.get("Event Listing");
   if (!eventsSheet) throw new Error("Missing sheet: Event Listing.");
   const header = (eventsSheet[2] ?? []).map(label => label.toLowerCase().trim());
-  const column = (label: string) => {
-    const index = header.indexOf(label);
+  const column = (label: string | RegExp) => {
+    const index = header.findIndex(cell => typeof label === "string" ? cell === label : label.test(cell));
     if (index < 0) throw new Error(`Event Listing: missing ${label} column.`);
     return index;
   };
   const year = column("year"), event = column("event"), date = column("date of loss"), peril = column("peril");
-  const gross = column("gross incurred (2027 indexed)"), share = column("of which nordmarsch (indexed)");
+  const gross = column(/^gross incurred \(\d{4} indexed\)$/);
+  const shares = (eventsSheet[2] ?? []).flatMap((label, column) => {
+    const match = /^of which (.+?) \(indexed\)$/i.exec(label.trim());
+    return match ? [{ account: match[1], column }] : [];
+  });
   const missing = [...incurred.missing, ...paid.missing];
   const events = sheetDataRows(eventsSheet).filter(row => !(missing.includes(Number(row[year])) &&
     (!row[gross]?.trim() || !Number.isFinite(Number(row[gross]))))).map(row => ({
     accidentYear: yearNumber(row[year]), event: row[event] ?? "", dateOfLoss: dateText(row[date] ?? ""),
     peril: row[peril] ?? "", grossIndexed: numeric(row[gross], "Gross indexed loss"),
-    ...(row[share]?.trim() ? { nordmarschIndexed: numeric(row[share], "Nordmarsch share") } : {}),
+    accountShares: Object.fromEntries(shares.filter(share => row[share.column]?.trim()).map(share =>
+      [share.account, numeric(row[share.column], `${share.account} share`)])),
   }));
-  return normalise(incurred.ages, incurred.rows, paid.rows, [...incurred.missing, ...paid.missing], events);
+  const valuationDate = sheets.get("Incurred Triangle")?.[1]?.join(" ")
+    .match(/\bValuation\s+(\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]+\s+\d{4})/i)?.[1];
+  return normalise(incurred.ages, incurred.rows, paid.rows, [...incurred.missing, ...paid.missing], events, valuationDate);
 }
 
 function dateText(value: string) {
@@ -155,7 +164,7 @@ function dateText(value: string) {
 }
 
 export async function parseLossTriangles(file?: Blob, lossHistory?: unknown): Promise<TriangleData> {
-  if (lossHistory !== undefined) return fromSeed(lossHistory);
+  if (lossHistory !== undefined) return fromLossHistory(lossHistory);
   if (!file?.size) throw new Error("The loss-triangle workbook is not available for preview.");
   const bytes = await file.arrayBuffer();
   if (new Uint8Array(bytes)[0] !== 0x50 || new Uint8Array(bytes)[1] !== 0x4b) {

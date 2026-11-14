@@ -6,19 +6,23 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getEncoding } from "js-tiktoken";
 import { buildVoiceInstructions, createVoiceTools } from "./voice-tools.mjs";
 import { deriveSlip } from "./slip-calculations.mjs";
-import { deriveSlipDetails } from "../src/features/slip/slipDerived";
+import { deriveSlipDetails, timelineGeometry } from "../src/features/slip/slipDerived";
+import { parseSlip } from "../src/submission/visualisation/parseSlip";
 
 const unavailable = "I don't have that yet. I'll flag it for your desk review.";
-let brief, nativeTerms;
+let brief, nativeTerms, otherBrief, otherTerms;
 // Generate the fixture from the actual five native Office documents every run.
-// No seed JSON, network client, clock or mocked underwriting facts is involved.
+// No seed JSON, network client or global clock override is involved.
 beforeAll(() => {
   const worker = join("services", "submission-intake", "src", "submission_intake");
   const interpreter = join(worker, ".venv", process.platform === "win32" ? "Scripts" : "bin",
     process.platform === "win32" ? "python.exe" : "python");
   const script = `
 import json, sys
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
+from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path("services") / "submission-intake" / "src" / "submission_intake"))
 from archive import validate_document
 from document_intelligence import DocumentExtractor
@@ -32,7 +36,31 @@ extractor = DocumentExtractor(None, None)
 assert extractor._client is None
 extractions = [extractor.extract(document) for document in documents]
 normalized = normalize_documents(documents, submission_id="VOICE-REAL")
-print(json.dumps({"brief": build_submission_brief(normalized, extractions, submission_id="VOICE-REAL"), "terms": normalized["treatyTerms"]}))
+alternate = []
+for p in sorted(folder.iterdir()):
+    if p.suffix not in (".docx", ".xlsx"):
+        continue
+    content = p.read_bytes()
+    if p.suffix in (".docx", ".xlsx"):
+        output = BytesIO()
+        with ZipFile(BytesIO(content)) as original, ZipFile(output, "w") as modified:
+            for name in original.namelist():
+                part = original.read(name)
+                if name.endswith(".xml"):
+                    root = ET.fromstring(part)
+                    for node in root.iter():
+                        if node.tag.endswith("}t") and node.text:
+                            node.text = node.text.replace("Weserstein", "Harbour").replace("2026", "2032").replace("2027", "2033")
+                            node.text = node.text.replace("7 December", "2 November").replace("11 December", "9 November").replace("18 December", "16 November")
+                            node.text = node.text.replace("B9999MRB2701401", "B4444ALT3300001")
+                    part = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+                modified.writestr(name, part)
+        content = output.getvalue()
+    alternate.append(validate_document(p.name.replace("Weserstein", "Harbour"), content))
+alternate_normalized = normalize_documents(alternate, submission_id="OTHER-TREATY")
+print(json.dumps({"brief": build_submission_brief(normalized, extractions, submission_id="VOICE-REAL"), "terms": normalized["treatyTerms"],
+    "otherBrief": build_submission_brief(alternate_normalized, [extractor.extract(doc) for doc in alternate], submission_id="OTHER-TREATY"),
+    "otherTerms": alternate_normalized["treatyTerms"]}))
 `;
   const execution = spawnSync(existsSync(interpreter) ? resolve(interpreter) : "python", ["-c", script], {
     encoding: "utf8", maxBuffer: 2 * 1024 * 1024, timeout: 30_000,
@@ -41,6 +69,8 @@ print(json.dumps({"brief": build_submission_brief(normalized, extractions, submi
   const generated = JSON.parse(execution.stdout);
   brief = { ...generated.brief, status: "briefReady" };
   nativeTerms = generated.terms;
+  otherBrief = { ...generated.otherBrief, status: "briefReady" };
+  otherTerms = generated.otherTerms;
 }, 35_000);
 const context = () => ({ submissionId: "VOICE-REAL", brief: structuredClone(brief), searchStatus: "ready",
   metadata: { subject: "Weserstein renewal", broker: "Wharfside Re Brokers Ltd", sender: "broker@example.test",
@@ -67,29 +97,75 @@ describe("source-grounded voice instructions", () => {
     expect(details.perils).not.toContain("as original");
     expect(deriveSlipDetails(nativeTerms).instalments).toBeUndefined();
   });
-  it("gives voice the same demo today, weekday deadlines and relative days as Key terms", async () => {
-    vi.stubEnv("ATLAS_DEMO_TODAY", "2026-12-07");
-    try {
-      const instructions = buildVoiceInstructions(context());
+  it("gives voice the same injected clock, weekday deadlines and relative days as Key terms", async () => {
+      let now = new Date("2026-12-07T12:00:00Z");
+      const current = context();
+      const instructions = buildVoiceInstructions(current, now);
       for (const fact of ['"today":"2026-12-07"', "Friday 11 December 2026", "Friday 18 December 2026", '"quoteDaysUntil":4']) {
         expect(instructions).toContain(fact);
       }
-      const { execute } = tools();
+      const { execute } = createVoiceTools(() => current, vi.fn(), { getNow: () => now });
       const result = await execute("get_terms", { topic: "deadlines" });
       expect(result.data).toMatchObject({ today: "2026-12-07", quoteDaysUntil: 4, firmOrderDaysUntil: 11 });
       expect(result.spoken).toContain("Friday 11 December 2026, in 4 days");
       expect(result.spoken).toContain("Friday 18 December 2026, in 11 days");
-      vi.stubEnv("ATLAS_DEMO_TODAY", "2026-12-11");
+      now = new Date("2026-12-11T12:00:00Z");
       expect((await execute("get_terms", { topic: "deadlines" })).spoken).toContain("due today");
-      vi.stubEnv("ATLAS_DEMO_TODAY", "2026-12-12");
+      now = new Date("2026-12-12T12:00:00Z");
       expect((await execute("get_terms", { topic: "deadlines" })).spoken).toContain("overdue by 1 day");
-    } finally { vi.unstubAllEnvs(); }
+  });
+  it("parses a different native slip into a brief, timeline and voice deadlines without demo facts", async () => {
+    const parsed = await parseSlip({ currentTerms: otherTerms });
+    expect(otherTerms.umr).toBe("B4444ALT3300001");
+    expect(otherBrief.umr).toBe("B4444ALT3300001");
+    expect(parsed.terms.find(term => term.label === "Period")?.value).toBe("2033-01-01 \u2013 2033-12-31");
+    expect(otherBrief.dates).toMatchObject({ submission: "2032-11-02", quoteDeadline: "2032-11-09",
+      firmOrderDeadline: "2032-11-16", inception: "2033-01-01", expiry: "2033-12-31" });
+    const now = new Date(2032, 10, 5, 12);
+    const details = deriveSlipDetails(otherTerms, undefined, undefined, undefined, otherBrief);
+    const timeline = timelineGeometry(details, now);
+    expect(timeline.due).toBe("quote due in 4 days");
+    const positions = timeline.events.map(event => event.position);
+    expect(positions.every((value, i) => !i || value > positions[i - 1])).toBe(true);
+    const current = { ...context(), brief: otherBrief, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    const instructions = buildVoiceInstructions(current, now);
+    expect(instructions).toContain("B4444ALT3300001");
+    expect(instructions).not.toContain("B9999MRB2701401");
+    expect(instructions).not.toContain("Weserstein");
+    const { execute } = createVoiceTools(() => current, vi.fn(), { getNow: () => now });
+    expect((await execute("get_terms", { topic: "deadlines" })).data.quoteDaysUntil).toBe(4);
+  });
+  it("omits unavailable deadline points and still speaks the available deadline", async () => {
+    const current = context();
+    delete current.brief.dates.quoteDeadline;
+    delete current.brief.dates.firmOrderDeadline;
+    const details = deriveSlipDetails({ ...nativeTerms, quoteDeadline: undefined, firmOrderDate: undefined },
+      undefined, undefined, undefined, current.brief);
+    const timeline = timelineGeometry(details, new Date("2026-12-07T12:00:00Z"));
+    expect(timeline.due).toBe("Quote deadline not reported");
+    expect(timeline.events.filter(event => event.position !== undefined).map(event => event.label))
+      .toEqual(["Submission", "Inception", "Expiry"]);
+    current.brief.dates.firmOrderDeadline = "2026-12-18";
+    const { execute } = createVoiceTools(() => current, vi.fn(), { getNow: () => new Date("2026-12-07T12:00:00Z") });
+    const output = await execute("get_terms", { topic: "deadlines" });
+    expect(output.spoken).toContain("Friday 18 December 2026, in 11 days");
+    expect(output.spoken).not.toContain("11 December");
+  });
+  it("supports the supplied layer count and non-demo catastrophe return periods", async () => {
+    const current = context();
+    current.brief.layers.push({ ...current.brief.layers[3], name: "Layer 5" });
+    current.brief.catModel.oep.push({ returnPeriod: 300, blended: 140e6 });
+    const { execute } = tools(current);
+    expect((await execute("get_layer", { layer: 5 })).data.name).toBe("Layer 5");
+    expect((await execute("get_cat_model", { metric: "OEP", return_period: 300 })).data.curves.OEP)
+      .toEqual([{ returnPeriod: 300, blended: 140e6, modelA: null, modelB: null }]);
   });
   it("includes the real programme facts and all essential categories below 1500 total tokens", () => {
     const current = context(), before = structuredClone(current), instructions = buildVoiceInstructions(current);
     expect(instructions).toBe(buildVoiceInstructions(current));
     expect(current).toEqual(before);
-    for (const fact of ["Charlotte Waltson", "Alpenkreuz Re", "AI assistant", "two short sentences", unavailable,
+    expect(instructions).not.toContain("Charlotte Waltson");
+    for (const fact of ["Alpenkreuz Re", "AI assistant", "two short sentences", unavailable,
       "search_submission", "end_conversation", "no preceding goodbye", "B9999MRB2701401",
       "195000000", "175000000", "14520000", "14930000", "-2.7", "86500000", "119500000",
       "2026-12-11", "2026-12-18", "320000000", "168", "72", "100%", "0.1",
@@ -279,8 +355,8 @@ describe("pure voice tool execution", () => {
   it("validates every tool strictly and prevents argument-based submission override", async () => {
     const instance = tools();
     const invalid = [["get_programme_overview", { submissionId: "OTHER" }], ["get_layer", { layer: "1" }],
-      ["get_layer", { layer: 0 }], ["get_layer", { layer: 5 }], ["get_layer", { layer: 1.5 }],
-      ["get_layer", {}], ["compare_to_expiring", { layer: null }], ["get_cat_model", { return_period: 2 }],
+      ["get_layer", { layer: 0 }], ["get_layer", { layer: 1.5 }],
+      ["get_layer", {}], ["compare_to_expiring", { layer: null }], ["get_cat_model", { return_period: 0 }],
       ["get_cat_model", { metric: "oep" }], ["get_loss_history", { years: 0 }], ["get_loss_history", { years: 1.5 }],
       ["get_terms", { topic: "sanctions" }], ["search_submission", { query: " " }],
       ["search_submission", { query: "x".repeat(1001) }], ["search_submission", { query: "wording", includeReference: true }],
@@ -301,9 +377,9 @@ describe("pure voice tool execution", () => {
     expect(current).toEqual(before);
     output.data.sourceRefs[0].fileName = "mutated";
     expect(current).toEqual(before);
-    instance.schemas.find(schema => schema.name === "get_layer").parameters.properties.layer.maximum = 99;
-    await expect(instance.execute("get_layer", { layer: 99 })).rejects.toThrow("Invalid arguments");
-    expect(tools().schemas.find(schema => schema.name === "get_layer").parameters.properties.layer.maximum).toBe(4);
+    instance.schemas.find(schema => schema.name === "get_layer").parameters.properties.layer.minimum = 0;
+    await expect(instance.execute("get_layer", { layer: 0 })).rejects.toThrow("Invalid arguments");
+    expect(tools().schemas.find(schema => schema.name === "get_layer").parameters.properties.layer.minimum).toBe(1);
   });
   it("checks abort before/after search without misusing the native docRoles position", async () => {
     const instance = tools(), controller = new AbortController();

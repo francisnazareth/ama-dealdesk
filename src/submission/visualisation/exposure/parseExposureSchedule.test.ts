@@ -22,9 +22,9 @@ describe("exposure schedule actual XLSX", () => {
     const data = await parseExposureSchedule(fixtureFile());
     expect(data.states).toHaveLength(7);
     expect(data.linesOfBusiness).toHaveLength(28);
-    expect(data.nordmarschStates).toHaveLength(7);
-    expect(data.total2026).toBe(61500);
-    expect(data.total2027).toBe(65200);
+    expect(data.accountStates).toHaveLength(7);
+    expect(data.priorTotal).toBe(61500);
+    expect(data.currentTotal).toBe(65200);
     expect(data.change).toBeCloseTo(0.0601626);
     expect(data.warnings).toEqual([]);
     expect(data.states.map(row => row.state)).not.toContain("Total");
@@ -33,10 +33,10 @@ describe("exposure schedule actual XLSX", () => {
   it("computes NRW +8.9% and Nordmarsch NRW +48.8% from TIV rather than cached change", async () => {
     const data = await parseExposureSchedule(changedWorkbook("xl/worksheets/sheet2.xml", xml =>
       xml.replace(/(<c r="E5"[^>]*>)[\s\S]*?<\/c>/, '$1<v>0</v></c>')));
-    expect(data.states.find(row => row.state === "North Rhine-Westphalia")).toMatchObject({ tiv2026: 12400, tiv2027: 13500 });
+    expect(data.states.find(row => row.state === "North Rhine-Westphalia")).toMatchObject({ priorTiv: 12400, currentTiv: 13500 });
     expect(data.states.find(row => row.state === "North Rhine-Westphalia")!.change * 100).toBeCloseTo(8.8709677);
-    expect(data.nordmarschStates.find(row => row.state === "North Rhine-Westphalia")).toMatchObject({ tiv2026: 1620, tiv2027: 2410 });
-    expect(data.nordmarschStates.find(row => row.state === "North Rhine-Westphalia")!.change * 100).toBeCloseTo(48.765432);
+    expect(data.accountStates.find(row => row.state === "North Rhine-Westphalia")).toMatchObject({ priorTiv: 1620, currentTiv: 2410 });
+    expect(data.accountStates.find(row => row.state === "North Rhine-Westphalia")!.change * 100).toBeCloseTo(48.765432);
   });
 
   it("reads twelve descending PD+BI sites, preserves warnings and counts 38 missing geocodes", async () => {
@@ -50,7 +50,7 @@ describe("exposure schedule actual XLSX", () => {
     expect(data.sites.some(row => ["Other", "BI"].includes(row.id))).toBe(false);
     expect(data.missingGeocodes).toBe(38);
     expect(data.linesOfBusiness.find(row => row.state === "Lower Saxony" && row.lob.startsWith("Greenhouses"))).toMatchObject({
-      tiv2026: 1848, tiv2027: 2534,
+      priorTiv: 1848, currentTiv: 2534,
       status: "Greenhouse TIV +37%: new glasshouse capacity; hail resistance class not provided",
     });
   });
@@ -78,6 +78,20 @@ describe("exposure schedule actual XLSX", () => {
     data.missingGeocodes = 2;
     expect(exposureFindings(data)[0]).toContain("Lower Saxony +90.0%");
     expect(exposureFindings(data)[2]).toContain("2 Nordmarsch");
+  });
+
+  it("derives account, years and site identifiers from a different workbook", async () => {
+    const files = unzipSync(workbook);
+    for (const name of Object.keys(files).filter(name => name.endsWith(".xml"))) {
+      files[name] = strToU8(strFromU8(files[name]).replace(/Nordmarsch/g, "Harbour")
+        .replace(/NMA-/g, "HBR-").replace(/\b2026\b/g, "2032").replace(/\b2027\b/g, "2033"));
+    }
+    const data = await parseExposureSchedule(fixtureFile(zipSync(files)));
+    expect(data).toMatchObject({ accountName: "Harbour", priorYear: 2032, currentYear: 2033,
+      priorTotal: 61500, currentTotal: 65200 });
+    expect(data.sites).toHaveLength(12);
+    expect(data.sites[0].id).toBe("HBR-001");
+    expect(exposureFindings(data)[2]).toBe("38 Harbour locations not geocoded.");
   });
 
   it("uses optional CSV coordinates without upgrading postcode precision", async () => {
@@ -135,9 +149,9 @@ describe("offline geometry and treemap", () => {
   it("maps combined states to one value without inventing state allocations", async () => {
     const data = await parseExposureSchedule(fixtureFile());
     expect(exposureGroup("Brandenburg", data.states)).toBe(exposureGroup("Saxony-Anhalt", data.states));
-    expect(exposureGroup("Brandenburg", data.states)?.tiv2027).toBe(5500);
+    expect(exposureGroup("Brandenburg", data.states)?.currentTiv).toBe(5500);
     expect(exposureGroup("Hamburg", data.states)?.state).toBe("Other states");
-    expect(exposureGroup("Bavaria", data.states)?.tiv2027).toBe(9000);
+    expect(exposureGroup("Bavaria", data.states)?.currentTiv).toBe(9000);
     expect(exposureColour(0.089, 13500, 18100, "change")).toBe("#a65518");
   });
 
@@ -148,7 +162,7 @@ describe("offline geometry and treemap", () => {
     const tiles = groups.flatMap(group => group.tiles);
     expect(tiles).toHaveLength(28);
     for (const tile of tiles) {
-      expect(tile.width * tile.height / (1000 * 640)).toBeCloseTo(tile.row.tiv2027 / data.total2027, 8);
+      expect(tile.width * tile.height / (1000 * 640)).toBeCloseTo(tile.row.currentTiv / data.currentTotal, 8);
       expect(tile.width).toBeGreaterThan(0);
       expect(tile.height).toBeGreaterThan(0);
       expect(tile.x + tile.width).toBeLessThanOrEqual(1000.00001);

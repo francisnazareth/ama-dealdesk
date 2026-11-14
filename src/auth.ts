@@ -1,53 +1,20 @@
 import type { DemoUser } from "./domain";
 import underwriters from "./underwriters.json";
+import organization from "../appsettings/organization.json";
 
 export const DEMO_PASSWORD = "atlas-demo";
 export const SESSION_STORAGE_KEY = "atlas.demo.session";
-const COMPANY_EMAIL_PATTERN = /^[^\s@]+@alpenkreuz\.ch$/i;
+const isCompanyEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test(email) &&
+  email.toLowerCase().endsWith(`@${organization.emailDomain.toLowerCase()}`);
+const roles: DemoUser["role"][] = ["Treaty Underwriter", "Underwriting Manager", "Pricing Actuary",
+  "Model Risk Reviewer", "Compliance Reviewer", "Platform Administrator"];
 
 export const demoUsers: DemoUser[] = [
-  {
-    id: "usr-underwriter",
-    name: "Charlotte Waltson",
-    email: "charloette@alpenkreuz.ch",
-    role: "Treaty Underwriter",
-    initials: "CW",
-  },
-  {
-    id: "usr-manager",
-    name: "Elena Rossi",
-    email: "elena.rossi@alpenkreuz.ch",
-    role: "Underwriting Manager",
-    initials: "ER",
-  },
-  {
-    id: "usr-pricing",
-    name: "Noah Williams",
-    email: "noah.williams@alpenkreuz.ch",
-    role: "Pricing Actuary",
-    initials: "NW",
-  },
-  {
-    id: "usr-model-risk",
-    name: "Aisha Rahman",
-    email: "aisha.rahman@alpenkreuz.ch",
-    role: "Model Risk Reviewer",
-    initials: "AR",
-  },
-  {
-    id: "usr-compliance",
-    name: "Lucas Meyer",
-    email: "lucas.meyer@alpenkreuz.ch",
-    role: "Compliance Reviewer",
-    initials: "LM",
-  },
-  {
-    id: "usr-admin",
-    name: "Sofia Andersson",
-    email: "sofia.andersson@alpenkreuz.ch",
-    role: "Platform Administrator",
-    initials: "SA",
-  },
+  ...organization.users.map(user => {
+    const role = roles.find(role => role === user.role);
+    if (!role) throw new Error(`Unknown configured role for ${user.id}.`);
+    return { id: user.id, name: user.name, email: `${user.localPart}@${organization.emailDomain}`, role, initials: user.initials };
+  }),
   ...underwriters.filter(user => user.id !== "usr-underwriter").map(user => ({
     ...user, role: "Treaty Underwriter" as const,
   })),
@@ -60,8 +27,8 @@ export function authenticateDemoUser(email: string, password: string): DemoUser 
   ) ?? demoUsers.find(candidate => candidate.id === underwriters.find(
     person => person.email.toLowerCase() === normalizedEmail,
   )?.id);
-  if ((!user && !COMPANY_EMAIL_PATTERN.test(normalizedEmail)) || !password) {
-    throw new Error("Enter an @alpenkreuz.ch email address or a listed underwriter's work email, and any password.");
+  if ((!user && !isCompanyEmail(normalizedEmail)) || !password) {
+    throw new Error(`Enter an @${organization.emailDomain} email address or a listed underwriter's work email, and any password.`);
   }
   if (user) return user;
 
@@ -95,8 +62,8 @@ export function restoreDemoSession(serialized: string | null): DemoUser | null {
     const configuredUser = demoUsers.find((user) => user.id === stored.userId);
     if (configuredUser) return configuredUser;
     if (typeof stored.email !== "string") return null;
-    const email = stored.email.replace(/@atlas\.ch$/i, "@alpenkreuz.ch");
-    if (!COMPANY_EMAIL_PATTERN.test(email)) return null;
+    const email = stored.email.replace(/@atlas\.ch$/i, `@${organization.emailDomain}`);
+    if (!isCompanyEmail(email)) return null;
     return authenticateDemoUser(email, DEMO_PASSWORD);
   } catch {
     return null;

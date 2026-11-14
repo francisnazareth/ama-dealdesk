@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowRight, Boxes, FileCheck2, FileText, ShieldCheck, Upload, UserCheck } from "lucide-react";
 import type { DemoUser } from "../domain";
 import { OwnerPicker } from "./OwnerPicker";
-import { demoToday } from "../demoClock";
+import { useNow } from "../useNow";
+import type { Clock } from "../../server/clock.mjs";
 import "./home.css";
 import {
   actionPath, dashboardStats, filterDashboard, localDate, nextAction, sortDashboard, statusLabels,
@@ -28,7 +29,7 @@ function updatedLabel(value: string) {
 }
 
 export function HomeDashboard({
-  user, submissions, query, loading, error, onRetry, onOpen, onNewSubmission, renderActions, onAssign,
+  user, submissions, query, loading, error, onRetry, onOpen, onNewSubmission, renderActions, onAssign, getNow,
 }: {
   user: DemoUser;
   submissions: DashboardSubmission[];
@@ -40,16 +41,13 @@ export function HomeDashboard({
   onNewSubmission: () => void;
   renderActions: (row: DashboardSubmission) => ReactNode;
   onAssign: (row: DashboardSubmission, userId: string | null) => Promise<void>;
+  getNow?: Clock;
 }) {
-  const [now, setNow] = useState(demoToday);
+  const now = useNow(getNow);
   const [filter, setFilter] = useState<DashboardFilter>("all");
   const [status, setStatus] = useState<DashboardStatus | "all">("all");
   const [viewAll, setViewAll] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(demoToday()), 60000);
-    return () => window.clearInterval(timer);
-  }, []);
   const stats = dashboardStats(submissions, user, now);
   const rows = sortDashboard(filterDashboard(submissions, filter, user, now).filter(row =>
     (status === "all" || row.status === status) &&

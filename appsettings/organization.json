@@ -1,0 +1,13 @@
+{
+  "name": "Alpenkreuz Re",
+  "emailDomain": "alpenkreuz.ch",
+  "defaultIntakeOwnerId": "usr-underwriter",
+  "users": [
+    { "id": "usr-underwriter", "name": "Charlotte Waltson", "localPart": "charloette", "role": "Treaty Underwriter", "initials": "CW" },
+    { "id": "usr-manager", "name": "Elena Rossi", "localPart": "elena.rossi", "role": "Underwriting Manager", "initials": "ER" },
+    { "id": "usr-pricing", "name": "Noah Williams", "localPart": "noah.williams", "role": "Pricing Actuary", "initials": "NW" },
+    { "id": "usr-model-risk", "name": "Aisha Rahman", "localPart": "aisha.rahman", "role": "Model Risk Reviewer", "initials": "AR" },
+    { "id": "usr-compliance", "name": "Lucas Meyer", "localPart": "lucas.meyer", "role": "Compliance Reviewer", "initials": "LM" },
+    { "id": "usr-admin", "name": "Sofia Andersson", "localPart": "sofia.andersson", "role": "Platform Administrator", "initials": "SA" }
+  ]
+}

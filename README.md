@@ -505,16 +505,17 @@ Agrar eG is the insured account, Weserstein Versicherung AG the cedent, and
 Alpenkreuz Re AG the reinsurer. Atlas Workbench remains the product name.
 Upload the four primary Office documents from `sample-documents/nordmarsch-inputs`
 in a ZIP (leave the NMA-007 survey out of the primary bundle).
-Reference import includes only the 21 numbered input JSON files from
-`sample-documents/nordmarsch-inputs/nordmarsch-seed-data`; expected outputs and the event replay are
-never imported into the live workflow.
+Reference import includes the 21 numbered input JSON files from
+`sample-documents/nordmarsch-inputs/nordmarsch-seed-data`. Cosmos import excludes
+expected outputs and the event replay, but this is not complete fixture isolation:
+see the existing loader limitations below.
 
 ```powershell
 npm run reference:import -- --scenario agri-nordmarsch --dry-run --verify
 node scripts\import-supporting-evidence.mjs --source sample-documents\nordmarsch-inputs --source sample-documents\nordmarsch-broker-follow-up --as-of-date 2026-12-07 --dry-run
 ```
 
-#### December demo rebase and business clock
+#### Canonical reference data and submission dates
 
 The five broker attachments and all Weserstein agent inputs have one source:
 `sample-documents/nordmarsch-inputs`, with agent JSON in its
@@ -522,19 +523,75 @@ The five broker attachments and all Weserstein agent inputs have one source:
 `samples/email-submission` or keep another seed archive. The Key terms mockup
 lives only at `docs/mockups/slip-max-key-terms.png`.
 
-Set optional `ATLAS_DEMO_TODAY=2026-12-07` in local `.env` or App Service
-application settings for rehearsals. Bicep exposes `atlasDemoToday`, empty by
-default. The Node server injects this runtime date into HTML, so the browser and
-voice tools use the same business day without rebuilding the frontend.
-Vite supports the same setting. Omit it or use an empty value for real today;
-invalid dates fail startup. This affects Home, Key terms and voice deadline
-calculations, never receipt/audit timestamps, source documents, or model/survey
-valuation dates. Placement dates come from the current batch's SubmissionBrief;
-a confirmed quote deadline takes precedence in the UI.
+Application code uses the real current instant through `server/clock.mjs`.
+Home and Key terms display the user's local calendar date; the voice client sends
+the user's IANA time zone so the same helper computes its deadline counts.
+Tests inject a clock or instant, never a global/environment date override.
+Submission dates come from the current batch's SubmissionBrief and parsed slip;
+a confirmed quote deadline takes precedence in the UI. Missing quote/firm-order
+dates do not create timeline points. Receipt/audit timestamps remain real.
 
-Deploy application code through GitHub Actions. Then, from an authenticated
-checkout (`az login`) with `COSMOS_ENDPOINT` and the existing Search/embedding
-environment configured, run:
+The reinsurer's identity, email domain and demo roster are configuration in
+`appsettings/organization.json`, not submission facts or voice-prompt literals.
+Presenter mail hotkeys show an explicitly generic demo notification; actual email
+events retain their received sender, subject and attachment count.
+
+Exposure chart years and account labels come from workbook headers, with no
+account-specific site-ID prefix. Triangle valuation and account-loss shares come
+from their supplied workbook or structured loss history. The existing EUR-only
+visualisation and German exposure-map format constraints are unchanged.
+
+#### Reference inputs versus fixtures: existing loader limitations
+
+These roles describe the intended data boundary; loaders are unchanged by the
+real-clock update:
+
+| Canonical files | Intended role |
+| --- | --- |
+| `00`, `10`–`13` | Treaty lineage and prior-bound terms, exposure, models and loss history: reference data. |
+| `40`, `51`, `60`, `71`, `72`, `80`, `85`, `86`, `88` | Agent configuration, pricing assumptions, clauses, drafting rules, governance policies and approved register: reference/configuration data. |
+| `20`–`23`, `30`, `50`, `70` | Sample current-submission documents and requests: fixtures, not live submission evidence. |
+| `87`, `90`, `95`, `97`, `99`, expected wording, reference Python runners and golden checks | Replay, test oracles and verification fixtures. |
+
+It is **not** currently correct to say all fixtures are test-only or every
+reference loads once through an upsert:
+
+- [The reference importer](server/treaty-reference-data.mjs) imports all 21 inputs,
+  including the seven current-submission/request fixtures. Ordinary imports are
+  idempotent **create-only** and reject changed existing values. Only explicit
+  guarded `--refresh` replaces changed canonical inputs.
+- [Cosmos workflow](server/cosmos-workflow.mjs) uses request fixtures `50` and `70`
+  to select approved pricing/clause/rule references. Financial/current input
+  documents must still be live runtime records; they do not fall back to seeds.
+- [Input visualisation reference selection](server/input-visualisation-source.mjs)
+  can return current sample loss history `23` for a matching UMR, and
+  [the API](server/submission-api.mjs) can show that history instead of the uploaded
+  loss workbook, including with the Cosmos provider.
+- The non-Cosmos governance runtime replays `87` at initialization. The JSON
+  provider materializes pricing and terms from expected outputs `95` and `97`.
+  Cosmos does not use these expected-output materializers.
+- Governance initialization and clients/schema definitions are cached. Programme
+  and visualisation lookups still query reference documents; the JSON
+  visualisation path rereads the source catalog. This is not a universal
+  load-once reference cache.
+- [Search references](services/submission-intake/src/submission_intake/reference_corpus.py)
+  allowlist only `10`, `71` and `72`; request/replay/expected fixtures are excluded.
+  The embedded Rheinland mock in
+  [the submission service](src/submission/submissionService.ts) belongs only to
+  `createTestSubmissionService`; the exported application service is the real API.
+
+Proposed follow-up, **not implemented here**: import only reference/configuration
+inputs; replace request templates with dedicated approved reference-version
+configuration; read loss history from the current uploaded batch with provenance
+checks; and isolate replay/oracles in explicit test/demo adapters. Decide reference
+refresh/cache semantics separately rather than silently changing immutable data.
+Seed-source scenario names and exact retired-ID migration guards intentionally
+remain in maintenance code; removing those guards would weaken live-data safety.
+
+Deploy application code through GitHub Actions. The real-clock update needs no
+re-seed. If separately refreshing canonical reference sources, review the
+read-only plan before writing. From an authenticated checkout (`az login`) with
+`COSMOS_ENDPOINT` and the existing Search/embedding environment configured, run:
 
 ```powershell
 # Offline catalog validation; no Cosmos calls.

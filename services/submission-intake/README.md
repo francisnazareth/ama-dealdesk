@@ -202,7 +202,7 @@ The default corpus allowlists canonical Nordmarsch prior bound terms, clause
 library and drafting rules JSON, never expected/golden output files. It replaces
 only those reference filenames, preserving other reference corpora.
 See the root README's December demo rebase section for guarded Cosmos refresh,
-old seed cleanup and the shared `ATLAS_DEMO_TODAY` business clock.
+old seed cleanup and the shared real-clock/date helpers.
 
 Use filenames/subdirectories containing `clause` or `guideline` to select those
 roles; other reference files use `prior_treaty`. PDFs need Document Intelligence.

@@ -1,12 +1,12 @@
 import { useId, useState } from "react";
-import { demoToday } from "../../demoClock";
-import { calendarDate } from "../../../server/demo-clock.mjs";
+import { calendarDate, getNow } from "../../../server/clock.mjs";
 import type { SlipData } from "../../submission/visualisation/parseSlip";
 import { LayerTower } from "./LayerTower";
 import { slipTheme as theme, slipThemeStyle } from "./slipTheme";
 import { amount, change, comparisonGeometry, deriveSlip, displayDate, largestFloodSite, layerName, locateLoss,
   points, premium, premiumDetailValues, rate, timelineGeometry, CLAUSE_GROUPS, type LayerLoss, type OepPoint, type SlipDetails } from "./slipDerived";
 import "./slip.css";
+import organization from "../../../appsettings/organization.json";
 
 type Props = { data: SlipData; ep?: OepPoint[]; aal?: number; losses?: LayerLoss[] };
 function Kpi({ value, label, colour }: { value: string; label: string; colour?: string }) {
@@ -113,7 +113,7 @@ export function SlipComparison({ data }: { data: SlipData }) {
   </div>;
 }
 
-export function SlipKeyTerms({ data, details, sites = [], today = demoToday() }: {
+export function SlipKeyTerms({ data, details, sites = [], today = getNow() }: {
   data: SlipData; details: SlipDetails; sites?: { id: string; floodZone: number | null; total: number }[]; today?: Date;
 }) {
   const derived = deriveSlip(data), values = premiumDetailValues(data, details), timeline = timelineGeometry(details, today);
@@ -143,7 +143,7 @@ export function SlipKeyTerms({ data, details, sites = [], today = demoToday() }:
         </span>}
         {timeline.todayPosition !== undefined && <span className="slip-timeline-today" style={{ left: `${timeline.todayPosition}%` }}>Today</span>}
       </div></div></div>
-      {timeline.events.filter(event => !event.date).map(event => <p key={event.label}>{event.label}: Not reported</p>)}
+      {timeline.events.filter(event => !event.date && !["Quote deadline", "Firm order"].includes(event.label)).map(event => <p key={event.label}>{event.label}: Not reported</p>)}
     </section>
     <div className="slip-terms-top">
       <section className="slip-term-card"><h3>Cover</h3><dl>{coverRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not reported"}</dd></div>)}</dl>
@@ -181,7 +181,7 @@ export function SlipKeyTerms({ data, details, sites = [], today = demoToday() }:
           {details.paymentDays === undefined ? "" : ` · ${details.paymentDays} days`}</p>
         <p>Brokerage {details.brokerage === undefined ? "not reported" : rate(details.brokerage)} · Adjustment {details.adjustmentDays === undefined ? "timing not reported" : `within ${details.adjustmentDays} days of expiry`}</p>
       </section>
-      <section className="slip-term-card"><h3>Clauses</h3><p>{details.clauses.length} clauses · {details.matchedCount} matched to the Alpenkreuz clause library</p>
+      <section className="slip-term-card"><h3>Clauses</h3><p>{details.clauses.length} clauses · {details.matchedCount} matched to the {organization.name} clause library</p>
         {!details.clauses.length && <p className="slip-empty">Clauses are not present in the extracted slip. Library matches cannot be assessed.</p>}
         <div className="slip-clause-groups">{CLAUSE_GROUPS.map(group => <section key={group}><h4>{group}</h4>
           {details.clauses.filter(clause => clause.group === group).map(clause => <div className="slip-clause-row" key={clause.id}>

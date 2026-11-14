@@ -7,12 +7,10 @@ import { attachSubmissionWebSocketServer } from "./server/submission-websocket.m
 import { getSearchService } from "./server/search-service.mjs";
 import { attachAtlasVoiceWebSocketServer } from "./server/voice-websocket.mjs";
 import { voiceSettings } from "./server/voice-live.mjs";
-import { applyDemoToday, validateDemoToday } from "./server/demo-clock.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
-const demoDate = validateDemoToday(process.env.ATLAS_DEMO_TODAY);
-const indexHtml = applyDemoToday(readFileSync(join(root, "index.html"), "utf8"), demoDate);
+const indexHtml = readFileSync(join(root, "index.html"), "utf8");
 getSearchService();
 if (process.env.VOICELIVE_ENDPOINT || process.env.VOICELIVE_API_VERSION) {
   const voice = voiceSettings();

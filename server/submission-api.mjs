@@ -74,6 +74,7 @@ import {
 } from "./intake-provenance.mjs";
 import { homeSubmission } from "./home-dashboard.mjs";
 import underwriters from "../src/underwriters.json" with { type: "json" };
+import organization from "../appsettings/organization.json" with { type: "json" };
 import { loadTriangleLossHistory, loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -246,7 +247,7 @@ export function validateSerializedSession(serialized) {
     if (
       typeof session.userId !== "string" ||
       typeof session.email !== "string" ||
-      (!session.email.toLowerCase().endsWith("@alpenkreuz.ch") &&
+      (!session.email.toLowerCase().endsWith(`@${organization.emailDomain.toLowerCase()}`) &&
         !underwriters.some(user => user.id === session.userId &&
           user.email.toLowerCase() === session.email.toLowerCase()))
     ) {

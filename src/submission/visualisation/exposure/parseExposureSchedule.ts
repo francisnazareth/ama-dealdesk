@@ -2,8 +2,8 @@ import { readWorkbook, sheetDataRows } from "../readWorkbook";
 
 export interface ExposureState {
   state: string;
-  tiv2026: number;
-  tiv2027: number;
+  priorTiv: number;
+  currentTiv: number;
   change: number;
 }
 
@@ -33,10 +33,13 @@ export interface ExposureSite {
 export interface ExposureData {
   states: ExposureState[];
   linesOfBusiness: ExposureLoB[];
-  nordmarschStates: ExposureState[];
+  accountName: string;
+  priorYear: number;
+  currentYear: number;
+  accountStates: ExposureState[];
   sites: ExposureSite[];
-  total2026: number;
-  total2027: number;
+  priorTotal: number;
+  currentTotal: number;
   change: number;
   missingGeocodes: number;
   warnings: string[];
@@ -75,16 +78,16 @@ function column(header: string[], pattern: RegExp, label: string) {
   return index;
 }
 
-function stateRows(sheet: string[][]): ExposureState[] {
+function stateRows(sheet: string[][], priorYear: number, currentYear: number): ExposureState[] {
   const header = sheet[2] ?? [];
-  const before = column(header, /^TIV 2026\b/i, "TIV 2026");
-  const after = column(header, /^TIV 2027\b/i, "TIV 2027");
+  const before = column(header, new RegExp(`^TIV ${priorYear}\\b`, "i"), `TIV ${priorYear}`);
+  const after = column(header, new RegExp(`^TIV ${currentYear}\\b`, "i"), `TIV ${currentYear}`);
   const rows = sheetDataRows(sheet).filter(row => !/^(?:note|source|footer)\b/i.test(row[0]));
   if (!rows.length) throw new Error("Exposure schedule: no state exposures found.");
   return rows.map(row => {
-    const tiv2026 = numberCell(row[before], `${row[0]} TIV 2026`);
-    const tiv2027 = numberCell(row[after], `${row[0]} TIV 2027`);
-    return { state: row[0].trim(), tiv2026, tiv2027, change: percentageChange(tiv2026, tiv2027) };
+    const priorTiv = numberCell(row[before], `${row[0]} TIV ${priorYear}`);
+    const currentTiv = numberCell(row[after], `${row[0]} TIV ${currentYear}`);
+    return { state: row[0].trim(), priorTiv, currentTiv, change: percentageChange(priorTiv, currentTiv) };
   });
 }
 
@@ -140,24 +143,35 @@ export async function parseExposureSchedule(file: Blob, geocodesCsv?: string): P
   const name = "name" in file ? String(file.name) : "";
   if (name && !/\.xlsx$/i.test(name)) throw new Error("Exposure preview requires an XLSX workbook.");
   const sheets = await readWorkbook(file);
-  const states = stateRows(requiredSheet(sheets, "TIV by State"));
+  const stateSheet = requiredSheet(sheets, "TIV by State");
+  const years = [...new Set((stateSheet[2] ?? []).flatMap(cell => {
+    const match = /^TIV (\d{4})\b/i.exec(cell.trim());
+    return match ? [Number(match[1])] : [];
+  }))].sort((a, b) => a - b);
+  if (years.length !== 2) throw new Error("Exposure schedule: expected two distinct TIV comparison years.");
+  const [priorYear, currentYear] = years;
+  const states = stateRows(stateSheet, priorYear, currentYear);
   const lobSheet = requiredSheet(sheets, "TIV by State and LoB");
   const header = lobSheet[2] ?? [];
-  const before = column(header, /^TIV 2026\b/i, "TIV 2026");
-  const after = column(header, /^TIV 2027\b/i, "TIV 2027");
+  const before = column(header, new RegExp(`^TIV ${priorYear}\\b`, "i"), `TIV ${priorYear}`);
+  const after = column(header, new RegExp(`^TIV ${currentYear}\\b`, "i"), `TIV ${currentYear}`);
   const lob = column(header, /^Line of business$/i, "Line of business");
   const status = column(header, /^Data status$/i, "Data status");
   const linesOfBusiness = sheetDataRows(lobSheet).filter(row => states.some(state => state.state === row[0])).map(row => {
-    const tiv2026 = numberCell(row[before], `${row[0]} ${row[lob]} TIV 2026`);
-    const tiv2027 = numberCell(row[after], `${row[0]} ${row[lob]} TIV 2027`);
+    const priorTiv = numberCell(row[before], `${row[0]} ${row[lob]} TIV ${priorYear}`);
+    const currentTiv = numberCell(row[after], `${row[0]} ${row[lob]} TIV ${currentYear}`);
     return { state: row[0].trim(), lob: row[lob], status: row[status] || "Not provided",
-      tiv2026, tiv2027, change: percentageChange(tiv2026, tiv2027) };
+      priorTiv, currentTiv, change: percentageChange(priorTiv, currentTiv) };
   });
   if (!linesOfBusiness.length) throw new Error("Exposure schedule: no state / line of business detail found.");
-  const accountSheet = requiredSheet(sheets, "Key Account - Nordmarsch");
-  const nordmarschStates = stateRows(accountSheet);
-  const titleRow = accountSheet.findIndex(row => row?.some(cell => /^Top sites by TIV 2027\b/i.test(cell?.trim() ?? "")));
-  if (titleRow < 0) throw new Error('Exposure schedule: "Top sites by TIV 2027" block is missing.');
+  const accounts = [...sheets].filter(([name]) => /^Key Account\s*-\s*\S/i.test(name.trim()));
+  if (accounts.length !== 1) throw new Error("Exposure schedule: expected exactly one Key Account worksheet.");
+  const [accountSheetName, accountSheet] = accounts[0];
+  const accountName = accountSheetName.replace(/^Key Account\s*-\s*/i, "").trim();
+  const accountStates = stateRows(accountSheet, priorYear, currentYear);
+  const title = new RegExp(`^Top sites by TIV ${currentYear}\\b`, "i");
+  const titleRow = accountSheet.findIndex(row => row?.some(cell => title.test(cell?.trim() ?? "")));
+  if (titleRow < 0) throw new Error(`Exposure schedule: "Top sites by TIV ${currentYear}" block is missing.`);
   const siteHeaderRow = accountSheet.findIndex((row, i) => i > titleRow && /^Site ID$/i.test(row?.[0]?.trim() ?? ""));
   if (siteHeaderRow < 0) throw new Error("Exposure schedule: top-site headers are missing.");
   const siteHeader = accountSheet[siteHeaderRow];
@@ -174,7 +188,7 @@ export async function parseExposureSchedule(file: Blob, geocodesCsv?: string): P
   const coordinates = geocodes(geocodesCsv, warnings);
   const block = sheetDataRows(accountSheet, siteHeaderRow + 1);
   const missingGeocodes = block.reduce((sum, row) => sum + Number(row[siteColumns.geocoding]?.match(/(\d+)\s+locations?\s+not\s+geocoded/i)?.[1] ?? 0), 0);
-  const sites = block.filter(row => /^NMA-\d+$/i.test(row[0]?.trim())).map(row => {
+  const sites = block.filter(row => row[0]?.trim() && !/^(?:other|bi)$|^(?:note|source|footer)\b/i.test(row[0].trim())).map(row => {
     const id = row[0].trim();
     const location = row[siteColumns.location] ?? "";
     const state = Object.keys(STATE_CENTROIDS).find(key => key !== "Other states" && location.includes(key)) ?? "Other states";
@@ -190,16 +204,16 @@ export async function parseExposureSchedule(file: Blob, geocodesCsv?: string): P
       coordinateSource: coordinate ? "csv" as const : "state-centroid" as const,
       approximate: !coordinate || postcodeCentroid, postcodeCentroid };
   }).sort((a, b) => b.total - a.total);
-  if (!sites.length) throw new Error("Exposure schedule: no Nordmarsch top sites found.");
-  const total2026 = states.reduce((sum, row) => sum + row.tiv2026, 0);
-  const total2027 = states.reduce((sum, row) => sum + row.tiv2027, 0);
-  if (!total2027) throw new Error("Exposure schedule: no positive 2027 exposure found.");
+  if (!sites.length) throw new Error(`Exposure schedule: no ${accountName} top sites found.`);
+  const priorTotal = states.reduce((sum, row) => sum + row.priorTiv, 0);
+  const currentTotal = states.reduce((sum, row) => sum + row.currentTiv, 0);
+  if (!currentTotal) throw new Error(`Exposure schedule: no positive ${currentYear} exposure found.`);
   for (const state of states) {
-    const detail = linesOfBusiness.filter(row => row.state === state.state).reduce((sum, row) => sum + row.tiv2027, 0);
-    if (Math.abs(detail - state.tiv2027) > 0.01) warnings.push(`${state.state}: state and LoB totals do not reconcile.`);
+    const detail = linesOfBusiness.filter(row => row.state === state.state).reduce((sum, row) => sum + row.currentTiv, 0);
+    if (Math.abs(detail - state.currentTiv) > 0.01) warnings.push(`${state.state}: state and LoB totals do not reconcile.`);
   }
-  return { states, linesOfBusiness, nordmarschStates, sites, total2026, total2027,
-    change: percentageChange(total2026, total2027), missingGeocodes, warnings };
+  return { states, linesOfBusiness, accountName, priorYear, currentYear, accountStates, sites, priorTotal, currentTotal,
+    change: percentageChange(priorTotal, currentTotal), missingGeocodes, warnings };
 }
 
 export function exposureFindings(data: ExposureData): string[] {
@@ -208,6 +222,6 @@ export function exposureFindings(data: ExposureData): string[] {
   return [
     ...(state ? [`Largest state change: ${state.state} +${(state.change * 100).toFixed(1)}%.`] : []),
     ...(lob ? [`Largest LoB change: ${lob.lob}, ${lob.state} +${(lob.change * 100).toFixed(0)}%.`] : []),
-    `${data.missingGeocodes} Nordmarsch locations not geocoded.`,
+    `${data.missingGeocodes} ${data.accountName} locations not geocoded.`,
   ];
 }

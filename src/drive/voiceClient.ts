@@ -36,6 +36,7 @@ export class DriveVoiceClient {
       if (!restoreDemoSession(session)) throw new Error("Sign in to Atlas before opening the voice assistant.");
       const url = new URL("/api/voice/ws", window.location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      url.searchParams.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
       if (submissionId) url.searchParams.set("submissionId", submissionId);
       const socket = new WebSocket(url);
       this.socket = socket;

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { formatDate, isCalendarDate } from "../../../server/clock.mjs";
 import { X } from "lucide-react";
 import { DevelopmentCurves } from "./DevelopmentCurves";
 import { PaidVsIncurred } from "./PaidVsIncurred";
@@ -22,7 +23,8 @@ export function TriangleExplorer({ data, view, initialEventYear }: {
         {(["incurred", "paid"] as const).map(value => <button type="button" key={value} aria-pressed={basis === value}
           disabled={view === "comparison"} onClick={() => setBasis(value)}>{value === "incurred" ? "Incurred" : "Paid"}</button>)}
       </div>
-      <span className="input-provenance">Valuation 31 Dec 2025</span>
+      <span className="input-provenance">Valuation {isCalendarDate(data.valuationDate)
+        ? formatDate(data.valuationDate) : data.valuationDate || "not reported"}</span>
     </div>
     <div className="triangle-dialog-body">
       <div className="triangle-full-chart">
@@ -41,7 +43,10 @@ export function TriangleExplorer({ data, view, initialEventYear }: {
           <h4>{event.event}</h4>
           <dl><dt>Date of loss</dt><dd>{event.dateOfLoss}</dd><dt>Peril</dt><dd>{event.peril}</dd>
             <dt>Gross indexed</dt><dd>EUR {event.grossIndexed.toFixed(1)}m</dd>
-            <dt>Nordmarsch share</dt><dd>{event.nordmarschIndexed === undefined ? "Not reported" : `EUR ${event.nordmarschIndexed.toFixed(1)}m`}</dd></dl>
+            {Object.entries(event.accountShares ?? {}).map(([account, amount]) => <Fragment key={account}>
+              <dt>{account} share</dt><dd>EUR {amount.toFixed(1)}m</dd>
+            </Fragment>)}
+            {!Object.keys(event.accountShares ?? {}).length && <><dt>Key account shares</dt><dd>Not reported</dd></>}</dl>
         </article>)}
       </aside>}
     </div>

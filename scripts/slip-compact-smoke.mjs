@@ -2,11 +2,10 @@
 export async function smokeSlipCompact(page, { baseURL = "http://127.0.0.1:5178", screenshot, keyTermsScreenshot, source } = {}) {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   await page.goto(baseURL);
-  const clockMeta = await page.locator('meta[name="atlas-demo-today"]').evaluate(node => node.outerHTML);
   await page.setViewportSize({ width: 1280, height: 1100 });
   await page.route("**/__slip-compact-smoke", route => route.fulfill({
     contentType: "text/html",
-    body: `<!doctype html><html lang="en"><head><meta charset="utf-8">${clockMeta}<title>Broker slip compact preview</title></head>
+    body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Broker slip compact preview</title></head>
       <body><main id="root" style="width:420px;margin:20px auto"></main><script type="module" src="/@vite/client"></script><script type="module">
       import RefreshRuntime from "/@react-refresh";
       RefreshRuntime.injectIntoGlobalHook(window);

@@ -1,7 +1,7 @@
 import type { SlipData, SlipLayer } from "../../submission/visualisation/parseSlip";
 import { deriveSlip, layerTop } from "../../../server/slip-calculations.mjs";
 import type { OepPoint } from "../../../server/slip-calculations.mjs";
-import { calendarDate, daysUntil } from "../../../server/demo-clock.mjs";
+import { calendarDate, daysUntil, formatDate, relativeDays } from "../../../server/clock.mjs";
 export { deriveSlip, layerTop, addedLayerLimit, locateLoss, layerModel, reinstatementCount, SHOWN_RETURN_PERIODS } from "../../../server/slip-calculations.mjs";
 export type { OepPoint, LayerLoss, LayerStatus } from "../../../server/slip-calculations.mjs";
 
@@ -31,7 +31,7 @@ export function daysToQuote(deadline: string, today: Date) {
 
 export function quoteDueLabel(deadline: string, today: Date) {
   const days = daysToQuote(deadline, today);
-  return days < 0 ? `quote overdue by ${Math.abs(days)} ${days === -1 ? "day" : "days"}` : days === 0 ? "quote due today" : `quote due in ${days} ${days === 1 ? "day" : "days"}`;
+  return `quote${days > 0 ? " due" : ""} ${relativeDays(days)}`;
 }
 
 export function bandLabelY(midpoint: number, lower: number, upper: number, lines: number[]) {
@@ -46,7 +46,7 @@ const text = (value: unknown) => typeof value === "string" && value.trim() ? val
 const numeric = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 const list = (value: unknown) => Array.isArray(value) ? value : [];
 export const CLAUSE_GROUPS = ["General", "Cat & claims", "Regulatory & security", "Exclusions"] as const;
-export const displayDate = (date: string | undefined) => date ? new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "Not reported";
+export const displayDate = (date: string | undefined) => date ? formatDate(date) : "Not reported";
 function dateValue(value: unknown) {
   const date = text(value);
   if (!date) return undefined;

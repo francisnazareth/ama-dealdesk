@@ -1,3 +1,5 @@
+import organization from "../../appsettings/organization.json";
+
 export const DRIVE_DURATION_SEC = 300;
 
 export interface DriveMail {
@@ -9,12 +11,12 @@ export interface DriveMail {
 
 export const driveConfig = {
   mail: {
-    sender: "Wharfside Re Brokers",
-    subject: "Weserstein Agri 2027: renewal submission",
-    attachmentCount: 5,
+    sender: "Demo broker",
+    subject: "Demo submission notification",
+    attachmentCount: 0,
   } satisfies DriveMail,
   streets: ["Mythenquai", "General-Guisan-Quai", "Stockerstrasse", "Bleicherweg", "Talstrasse"],
-  destination: "Alpenkreuz Re office",
+  destination: `${organization.name} office`,
   track: "Morning Focus",
   station: "Radio Swiss Classic",
   nowPlaying: "Now playing",
@@ -26,7 +28,7 @@ export const driveConfig = {
   atlas: "Atlas",
   start: "Start drive",
   wakeUnavailable: "Say 'Open Atlas' unavailable. Press A",
-  voiceToast: "Atlas will have Weserstein ready at your desk",
+  voiceToast: "Atlas will have this submission ready at your desk",
   audioError: "Audio unavailable. The email is shown below.",
   feedError: "Live mail unavailable. Presenter controls remain ready.",
   sessionHint: "Sign in to Atlas first to receive live mail.",

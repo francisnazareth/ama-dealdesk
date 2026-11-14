@@ -87,7 +87,7 @@ export function DriveMap({ duration, paused, resetKey, progress, now, onProgress
   const distance = progress === 1 ? 0 : Math.max(1, Math.ceil((1 - (progress * driveConfig.streets.length - waypoint)) * 800));
 
   return (
-    <section className="drive-map" aria-label="Simulated route to Alpenkreuz Re office">
+    <section className="drive-map" aria-label={`Simulated route to ${driveConfig.destination}`}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Moving stylised city map">
         <defs>
           <filter id="drive-car-shadow" x="-100%" y="-100%" width="300%" height="300%">

@@ -25,7 +25,7 @@ describe("parseLossTriangles", () => {
     expect(data.incurred[8].cumulative?.slice(0, 2)).toEqual([53.6,63]);
     expect(data.incurred[9].cumulative).toEqual([26,null,null,null,null,null,null,null,null,null]);
     expect(data.events.find(event => event.accidentYear === 2021)).toMatchObject({
-      event: "Flood Bernd", dateOfLoss: "2021-07-14", grossIndexed: 96, nordmarschIndexed: 14.5,
+      event: "Flood Bernd", dateOfLoss: "2021-07-14", grossIndexed: 96, accountShares: { Nordmarsch: 14.5 },
     });
     expect(largestYear(data)).toBe(2021);
     expect(triangleFindings(data)).toEqual(["AY 2020 missing", "2021 Flood Bernd +43% 12\u219260m", "2024 +17.5% 12\u219224m"]);
@@ -35,9 +35,26 @@ describe("parseLossTriangles", () => {
     const uploaded = await parseLossTriangles(file());
     expect(data.incurred).toEqual(uploaded.incurred);
     expect(data.paid).toEqual(uploaded.paid);
-    expect(data.events.map(({ accidentYear, grossIndexed, nordmarschIndexed }) => ({ accidentYear, grossIndexed, nordmarschIndexed })))
-      .toEqual(uploaded.events.map(({ accidentYear, grossIndexed, nordmarschIndexed }) => ({ accidentYear, grossIndexed, nordmarschIndexed })));
+    const amounts = (events: typeof data.events) => events.map(({ accidentYear, grossIndexed, accountShares }) =>
+      ({ accidentYear, grossIndexed, shares: Object.values(accountShares ?? {}) }));
+    expect(amounts(data.events)).toEqual(amounts(uploaded.events));
     expect(data.units).toBe("EUR m");
+  });
+  it("preserves other key-account shares and reads valuation and indexing years from source", async () => {
+    const source = structuredClone(seed);
+    source.valuationDate = "2031-06-30";
+    source.events[0].keyAccountShareIndexed = { "KA-HARBOUR": 4e6, "KA-COAST": 2e6 };
+    const structured = await parseLossTriangles(undefined, source);
+    expect(structured.valuationDate).toBe("2031-06-30");
+    expect(structured.events[0].accountShares).toEqual({ "KA-HARBOUR": 4, "KA-COAST": 2 });
+    const files = unzipSync(workbook);
+    for (const name of Object.keys(files).filter(name => name.endsWith(".xml"))) {
+      files[name] = strToU8(strFromU8(files[name]).replace(/Nordmarsch/g, "Harbour")
+        .replace(/2027/g, "2033").replace(/31 Dec 2025/g, "30 Jun 2031"));
+    }
+    const uploaded = await parseLossTriangles(file(zipSync(files)));
+    expect(uploaded.valuationDate).toBe("30 Jun 2031");
+    expect(uploaded.events.find(event => event.accidentYear === 2021)?.accountShares).toEqual({ Harbour: 14.5 });
   });
   it("inserts a noted missing year even when its empty row has been removed", async () => {
     const files = unzipSync(workbook);

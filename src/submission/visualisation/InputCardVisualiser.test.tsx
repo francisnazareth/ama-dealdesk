@@ -144,13 +144,11 @@ describe("InputCardVisualiser and triangle explorer", () => {
       paymentTerms: { instalments: 4, dates: ["2027-01-01", "2027-04-01", "2027-07-01", "2027-10-01"], days: 60 },
       clauses: clauseLibrary.clauses.filter((clause: { clauseId: string }) => ids.includes(clause.clauseId)),
     };
-    const clock = document.createElement("meta");
-    clock.name = "atlas-demo-today"; clock.content = "2026-12-07"; document.head.append(clock);
     vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms: read("10_prior_2026_bound_treaty_terms.json"), clauseLibrary,
       submissionBrief: { dates: { submission: "2026-12-07", quoteDeadline: "2026-12-11", firmOrderDeadline: "2026-12-18" } } });
     const model = read("22_current_2027_cat_model_results_from_intake.json");
     const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "ready" as const };
-    await act(async () => root.render(<SlipInputCard {...props} files={[file]} onRemove={vi.fn()} onData={vi.fn()}
+    await act(async () => root.render(<SlipInputCard {...props} files={[file]} onRemove={vi.fn()} onData={vi.fn()} getNow={() => new Date(2026, 11, 7, 12)}
       modelAal={model.aalTotal.blended / 1e6} modelEp={model.oep.map((point: { returnPeriod: number; blended: number }) => ({ returnPeriod: point.returnPeriod, oepBlended: point.blended / 1e6 }))} />));
     await click(tab("Visualise", container));
     const maximise = container.querySelector<HTMLButtonElement>('[aria-label="Maximise broker slip view"]')!;
@@ -182,6 +180,5 @@ describe("InputCardVisualiser and triangle explorer", () => {
     await act(async () => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
     expect(document.querySelector("dialog")).toBeNull();
     expect(document.activeElement).toBe(maximise);
-    clock.remove();
   });
 });

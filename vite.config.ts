@@ -5,11 +5,9 @@ import { loadEnv } from "vite";
 import { handleSubmissionApi, startEmailIntakeWorker } from "./server/submission-api.mjs";
 import { attachSubmissionWebSocketServer } from "./server/submission-websocket.mjs";
 import { attachAtlasVoiceWebSocketServer } from "./server/voice-websocket.mjs";
-import { applyDemoToday, validateDemoToday } from "./server/demo-clock.mjs";
 
 export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, process.cwd(), ""));
-  const demoDate = validateDemoToday(process.env.ATLAS_DEMO_TODAY);
   return {
     define: {
       "import.meta.env.DEMO_MODE": JSON.stringify(process.env.DEMO_MODE ?? "false"),
@@ -18,7 +16,6 @@ export default defineConfig(({ mode }) => {
       react(),
       {
         name: "atlas-submission-api",
-        transformIndexHtml: html => applyDemoToday(html, demoDate),
         configureServer(server) {
           if (server.httpServer) attachSubmissionWebSocketServer(server.httpServer);
           if (server.httpServer) {

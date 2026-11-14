@@ -40,16 +40,16 @@ export function exposureColour(change: number, value: number, maximum: number, m
 
 export interface Rectangle { x: number; y: number; width: number; height: number }
 export interface Tile extends Rectangle { row: ExposureLoB }
-interface Weighted { tiv2027: number }
+interface Weighted { currentTiv: number }
 
 /** Binary weighted partition; every leaf retains its exact share of the parent area. */
 export function partition<T extends Weighted>(items: T[], box: Rectangle): (Rectangle & { item: T })[] {
   if (!items.length) return [];
   if (items.length === 1) return [{ ...box, item: items[0] }];
-  const total = items.reduce((sum, item) => sum + item.tiv2027, 0);
+  const total = items.reduce((sum, item) => sum + item.currentTiv, 0);
   if (total <= 0) return [];
-  let split = 1, left = items[0].tiv2027;
-  while (split < items.length - 1 && left < total / 2) left += items[split++].tiv2027;
+  let split = 1, left = items[0].currentTiv;
+  while (split < items.length - 1 && left < total / 2) left += items[split++].currentTiv;
   const fraction = left / total;
   const vertical = box.width >= box.height;
   const first = { ...box, width: vertical ? box.width * fraction : box.width, height: vertical ? box.height : box.height * fraction };
@@ -60,11 +60,11 @@ export function partition<T extends Weighted>(items: T[], box: Rectangle): (Rect
 
 export function treemapGroups(rows: ExposureLoB[]) {
   const grouped = [...new Set(rows.map(row => row.state))].map(state => ({
-    state, tiv2027: rows.filter(row => row.state === state).reduce((sum, row) => sum + row.tiv2027, 0),
-  })).filter(group => group.tiv2027 > 0).sort((a, b) => b.tiv2027 - a.tiv2027);
+    state, currentTiv: rows.filter(row => row.state === state).reduce((sum, row) => sum + row.currentTiv, 0),
+  })).filter(group => group.currentTiv > 0).sort((a, b) => b.currentTiv - a.currentTiv);
   return partition(grouped, { x: 0, y: 0, width: 1000, height: 640 }).map(({ item, ...box }) => ({
     ...box, state: item.state,
-    tiles: partition(rows.filter(row => row.state === item.state && row.tiv2027 > 0).sort((a, b) => b.tiv2027 - a.tiv2027), box)
+    tiles: partition(rows.filter(row => row.state === item.state && row.currentTiv > 0).sort((a, b) => b.currentTiv - a.currentTiv), box)
       .map(({ item: row, ...rectangle }) => ({ ...rectangle, row })),
   }));
 }

@@ -11,7 +11,7 @@ afterEach(async () => {
   vi.useRealTimers();
   for (const stop of cleanup.splice(0).reverse()) await stop();
 });
-async function harness(overrides = {}, authenticate = true) {
+async function harness(overrides = {}, authenticate = true, timeZone) {
   const server = createServer((_request, response) => response.end());
   let handlers, listener;
   const events = [], audio = [], context = { submissionId: "SUB-VOICE-TEST", searchStatus: "ready",
@@ -29,7 +29,7 @@ async function harness(overrides = {}, authenticate = true) {
   const stop = attachVoiceWebSocketServer(server, deps);
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   cleanup.push(async () => { await stop(); await new Promise(resolve => server.close(resolve)); });
-  const url = `ws://127.0.0.1:${server.address().port}/api/voice/ws?submissionId=SUB-VOICE-TEST`;
+  const url = `ws://127.0.0.1:${server.address().port}/api/voice/ws?submissionId=SUB-VOICE-TEST${timeZone ? `&timeZone=${encodeURIComponent(timeZone)}` : ""}`;
   const client = new WebSocket(url, { origin: "http://localhost:5173" });
   client.on("error", () => {});
   client.on("message", (value, binary) => binary ? audio.push(Buffer.from(value)) : events.push(JSON.parse(value.toString())));
@@ -103,6 +103,24 @@ it("rejects foreign origins before upgrading or loading submission data", async 
   denied.on("error", () => {});
   const [, response] = await once(denied, "unexpected-response");
   expect(response.statusCode).toBe(403);
+  response.resume(); denied.terminate();
+  expect(h.deps.loadContext).not.toHaveBeenCalled();
+});
+it("uses the browser time zone with an injected real-clock abstraction", async () => {
+  const h = await harness({ getNow: () => new Date("2032-04-06T01:00:00Z") }, false, "America/New_York");
+  h.context.brief.dates.quoteDeadline = "2032-04-06";
+  h.client.send(JSON.stringify({ type: "authenticate", session: "{}" }));
+  await vi.waitFor(() => expect(h.upstream.updateSession).toHaveBeenCalled());
+  const { instructions } = h.upstream.updateSession.mock.calls[0][0];
+  expect(instructions).toContain('"today":"2032-04-05"');
+  expect(instructions).toContain('"quoteDaysUntil":1');
+});
+it("rejects invalid time zones before loading submission data", async () => {
+  const h = await harness({}, false);
+  const denied = new WebSocket(`${h.url}&timeZone=not-a-time-zone`, { origin: "http://localhost:5173" });
+  denied.on("error", () => {});
+  const [, response] = await once(denied, "unexpected-response");
+  expect(response.statusCode).toBe(400);
   response.resume(); denied.terminate();
   expect(h.deps.loadContext).not.toHaveBeenCalled();
 });

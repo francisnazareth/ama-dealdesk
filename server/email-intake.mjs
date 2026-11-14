@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import organization from "../appsettings/organization.json" with { type: "json" };
 
 export const MAX_EMAIL_BYTES = 30 * 1024 * 1024;
 const allowed = new Set([".docx", ".xlsx", ".pdf", ".zip"]);
@@ -99,7 +100,10 @@ function json(response, status, value) {
   response.end(JSON.stringify(value));
 }
 const pendingPrefix = ".intake/jobs/";
-const owner = () => ({ userId: process.env.ATLAS_INTAKE_OWNER_ID ?? "usr-underwriter", email: process.env.ATLAS_INTAKE_OWNER_EMAIL ?? "charloette@alpenkreuz.ch" });
+const defaultOwner = organization.users.find(user => user.id === organization.defaultIntakeOwnerId);
+if (!defaultOwner) throw new Error("The configured intake owner is missing from organization users.");
+const owner = () => ({ userId: process.env.ATLAS_INTAKE_OWNER_ID ?? defaultOwner.id,
+  email: process.env.ATLAS_INTAKE_OWNER_EMAIL ?? `${defaultOwner.localPart}@${organization.emailDomain}` });
 
 export function createEmailIntake(deps) {
   let timer, scanning = false, generation = 0;

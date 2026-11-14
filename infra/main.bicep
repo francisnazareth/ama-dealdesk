@@ -8,9 +8,6 @@ param location string = resourceGroup().location
 @description('Enable the standalone driving demo; the frontend must also be built with DEMO_MODE=true.')
 param demoMode bool = false
 
-@description('Optional ISO business date for UI and voice rehearsals, for example 2026-12-07. Empty uses real today; never changes audit/receipt timestamps.')
-param atlasDemoToday string = ''
-
 @description('Initialize and verify immutable reference inputs before starting a fresh environment. The deployment package must include the importer and all scenario seed folders.')
 param initializeReferenceDataOnStartup bool = false
 
@@ -397,10 +394,6 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'DEMO_MODE'
           value: demoMode ? 'true' : 'false'
-        }
-        {
-          name: 'ATLAS_DEMO_TODAY'
-          value: atlasDemoToday
         }
         {
           name: 'STORAGE_BLOB_ENDPOINT'

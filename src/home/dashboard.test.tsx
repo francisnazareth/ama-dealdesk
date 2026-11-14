@@ -102,14 +102,15 @@ describe("Agravis work-first Home", () => {
     row({ id: "agravis", status: "Exceptions", pricingEscalations: 1 }),
     row({ id: "ready", status: "Ready", termsDrafted: true, termsReleased: true, confidence: 0.92 }),
   ];
+  let currentTime = now;
   const render = async (rows = scenario, changes: { loading?: boolean; error?: string } = {}) => {
     await act(async () => root.render(<HomeDashboard user={user} submissions={rows} query=""
       loading={changes.loading ?? false} error={changes.error} onRetry={retry} onOpen={open}
-      onNewSubmission={newSubmission} onAssign={assign} renderActions={() => <button>Actions</button>} />));
+      onNewSubmission={newSubmission} onAssign={assign} getNow={() => currentTime} renderActions={() => <button>Actions</button>} />));
   };
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(now);
+    currentTime = now;
     vi.clearAllMocks();
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -145,7 +146,7 @@ describe("Agravis work-first Home", () => {
     expect(container.querySelector(".workflow-assurances")).toBeNull();
   });
   it.each([12, 18])("keeps the Welcome Charlotte greeting at %i:00", async (hour) => {
-    vi.setSystemTime(new Date(2026, 10, 10, hour));
+    currentTime = new Date(2026, 10, 10, hour);
     await render();
     expect(container.querySelector("h1")?.textContent).toBe("Welcome Charlotte");
   });

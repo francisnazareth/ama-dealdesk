@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { allowedVoiceOrigin, connectVoiceLive, voiceSettings } from "./voice-live.mjs";
 import { buildVoiceInstructions, createVoiceTools } from "./voice-tools.mjs";
+import { getNow } from "./clock.mjs";
 
-export const VOICE_GREETING = "Hey Charlotte, this is Atlas, how can I help you?";
-export const VOICE_FAREWELL = "Thank you, Charlotte. I'll have the mail attachments pre-processed and ready in Atlas Workbench.";
+export const VOICE_GREETING = "Hello, I'm Atlas, your AI assistant. How can I help you?";
+export const VOICE_FAREWELL = "Thank you. I'll have the submission ready in Atlas Workbench.";
 
-export function voiceSessionConfiguration(settings, context, tools) {
+export function voiceSessionConfiguration(settings, context, tools, now = getNow()) {
   return {
     modalities: ["text", "audio"], inputAudioFormat: "pcm16", inputAudioSamplingRate: 24000,
     outputAudioFormat: "pcm16", voice: { name: settings.voice, type: "azure-standard" },
@@ -15,7 +16,7 @@ export function voiceSessionConfiguration(settings, context, tools) {
     inputAudioNoiseReduction: { type: "azure_deep_noise_suppression" },
     inputAudioEchoCancellation: { type: "server_echo_cancellation" },
     inputAudioTranscription: { model: "azure-speech", language: "en-GB" },
-    instructions: buildVoiceInstructions(context), tools, toolChoice: "auto", maxResponseOutputTokens: 200,
+    instructions: buildVoiceInstructions(context, now), tools, toolChoice: "auto", maxResponseOutputTokens: 200,
   };
 }
 
@@ -25,6 +26,7 @@ export function attachVoiceWebSocketServer(server, deps) {
   const log = deps.log ?? ((message, fields) => console.error(message, fields));
   const settings = deps.settings ?? (() => voiceSettings());
   const connect = deps.connect ?? connectVoiceLive;
+  const clock = deps.getNow ?? getNow;
   const reject = (socket, status, message) => {
     socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   };
@@ -38,6 +40,9 @@ export function attachVoiceWebSocketServer(server, deps) {
     catch (error) { log("Voice configuration unavailable", { code: error.name }); return reject(socket, 503, "Service Unavailable"); }
     if (!allowedVoiceOrigin(request.headers.origin, config)) return reject(socket, 403, "Forbidden");
     const submissionId = url.searchParams.get("submissionId") ?? undefined;
+    const timeZone = url.searchParams.get("timeZone") ?? "UTC";
+    try { new Intl.DateTimeFormat("en-GB", { timeZone }).format(clock()); }
+    catch { return reject(socket, 400, "Bad Request"); }
     if (submissionId && !/^[a-zA-Z0-9._-]+$/.test(submissionId)) return reject(socket, 400, "Bad Request");
     if (sessions.size >= 8) return reject(socket, 503, "Service Unavailable");
     webSockets.handleUpgrade(request, socket, head, client => {
@@ -104,7 +109,7 @@ export function attachVoiceWebSocketServer(server, deps) {
       client.on("close", () => safe(() => finish(ending ? endedReason : "client_closed")));
       client.on("error", error => safe(() => fail(error)));
 
-      const tools = createVoiceTools(() => context, deps.searchSubmission);
+      const tools = createVoiceTools(() => context, deps.searchSubmission, { getNow: clock });
       const response = async (instructions, kind = "answer") => {
         if (closed) return;
         if (activeResponse || sendingResponse || pendingTools) {
@@ -120,11 +125,11 @@ export function attachVoiceWebSocketServer(server, deps) {
       };
       const refreshNow = async () => {
         const previous = context;
-        context = await deps.loadContext(context.submissionId, actor);
+        context = { ...await deps.loadContext(context.submissionId, actor), timeZone };
         if (closed || !upstream) return;
         const changed = previous.brief?.status !== context.brief?.status || previous.brief?.batchId !== context.brief?.batchId;
         if (changed) {
-          await upstream.updateSession({ instructions: buildVoiceInstructions(context) });
+          await upstream.updateSession({ instructions: buildVoiceInstructions(context, clock()) });
           if (context.brief.status === "briefReady") await upstream.addConversationItem({
             type: "message", role: "system", content: [{ type: "input_text",
               text: "The submission files are now processed; full figures are available." }],
@@ -268,7 +273,7 @@ export function attachVoiceWebSocketServer(server, deps) {
           if (!actor) return finish("invalid_authentication", 4401);
           clearTimeout(authTimer);
           state("connecting");
-          context = await deps.loadContext(submissionId, actor);
+          context = { ...await deps.loadContext(submissionId, actor), timeZone };
           if (closed) return;
           unsubscribe = deps.subscribe(context.submissionId, event => {
             if (!["submission.ready", "submission.searchReady", "submission.searchFailed"].includes(event.type)) return;
@@ -284,7 +289,7 @@ export function attachVoiceWebSocketServer(server, deps) {
             onEvent: event => safe(() => handleEvent(event)), onError: fail, onClose: () => { void finish("upstream_closed"); } });
           if (closed) { await connected.dispose(); return; }
           upstream = connected;
-          await upstream.updateSession(voiceSessionConfiguration(config, context, tools.schemas));
+          await upstream.updateSession(voiceSessionConfiguration(config, context, tools.schemas, clock()));
           send({ type: "readiness", briefStatus: context.brief.status, searchStatus: context.searchStatus });
           return;
         }

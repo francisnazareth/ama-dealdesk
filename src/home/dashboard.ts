@@ -1,5 +1,6 @@
 import type { DemoUser } from "../domain";
 import type { SubmissionOrigin } from "../submission/types";
+import { calendarDate, daysUntil } from "../../server/clock.mjs";
 
 export type DashboardStatus = "Draft" | "InReview" | "Exceptions" | "Ready" | "Bound";
 export type DashboardFilter = "all" | "review" | "exceptions" | "renewals" | "governance";
@@ -95,7 +96,7 @@ export function dashboardStats(rows: DashboardSubmission[], user: DemoUser, now:
   const terms = assigned.reduce((sum, row) => sum + row.termsEscalations, 0);
   const inception = new Date(now.getFullYear() + 1, 0, 1);
   const seasonStart = new Date(now.getFullYear(), 9, 1);
-  const utcDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const seasonDays = daysUntil(calendarDate(inception), seasonStart);
   return {
     review: review.length,
     dueThisWeek: review.filter(row => {
@@ -104,9 +105,9 @@ export function dashboardStats(rows: DashboardSubmission[], user: DemoUser, now:
     }).length,
     exposure, pricing, terms, exceptions: exposure + pricing + terms,
     renewals: new Set(renewalRows(rows, now).map(row => row.treatyKey)).size,
-    daysToInception: Math.round((utcDay(inception) - utcDay(now)) / 86400000),
+    daysToInception: daysUntil(calendarDate(inception), now),
     seasonProgress: Math.max(0, Math.min(1,
-      (utcDay(now) - utcDay(seasonStart)) / (utcDay(inception) - utcDay(seasonStart)),
+      -daysUntil(calendarDate(seasonStart), now) / seasonDays,
     )),
     inSeason: now.getMonth() >= 9,
     governanceStatus: rows.some(row => row.governanceStatus === "RED") ? "RED" as const
