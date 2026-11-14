@@ -111,16 +111,34 @@ The worker validates these settings before opening any Azure connections:
 | `EMBEDDING_DIMENSIONS` | Positive integer, default `1536`; must match the embedding deployment |
 
 These settings must be supplied to the intake Container App as well as to the
-App Service when the later search API is integrated; App Service settings do
-not automatically propagate to the worker. No API keys are accepted by the
+App Service when the later search API is integrated. The main GitHub Actions
+workflow now reads only these settings from App Service, validates them with
+the shared configuration parser, and explicitly passes them during the worker
+image update. Missing required settings fail CI before deployment. Valid OpenAI
+resource-root, `/openai` or `/openai/v1` URLs normalize to the resource root so
+the Azure SDK does not append a duplicate API path. No API keys are accepted by the
 Search/embedding factories. Both use the existing `DefaultAzureCredential`
 principal (managed identity in Azure, Azure CLI credentials via `az login`
 locally). The embedding client uses the Cognitive Services Entra token scope.
 The worker identity needs **Search Service Contributor** for bootstrap and
 **Search Index Data Contributor** for later document ingestion. The later API
-identity needs **Search Index Data Reader**, and identities calling embeddings
+identity uses **Search Index Data Contributor** (query plus immediate email indexing), and identities calling embeddings
 need **Cognitive Services OpenAI User** on the OpenAI resource. Semantic ranking
 must be available/enabled on the provisioned Search service.
+
+`infra/main.bicep` and `searchIntegration` in the new-tenant parameter file
+reproduce these resource-scoped grants and the five settings on both runtime
+identities in a fresh environment. The existing public Search service and
+embedding account are referenced, not redeployed: networking, SKU, capacity
+and authentication remain unchanged. The application GitHub workflow does not
+deploy Bicep or alter RBAC. Existing manually assigned roles are not overwritten.
+
+On 14 November 2026, the live `atlas-submissions` index on
+`ai-search-ama-vectordb` was initialized using Entra credentials. A second
+initializer run returned `unchanged`; a read-back verified all 12 fields,
+1536 dimensions, semantic configuration `default`, HNSW cosine, and no
+vectorizers. This proves index bootstrap, not document ingestion/search
+relevance: the embedding/push pipeline remains the next checkpoint.
 
 `SearchIndexService.EnsureIndex()` creates the requested fields, semantic
 configuration `default`, and HNSW cosine vector profile `hnsw-cosine`, using the

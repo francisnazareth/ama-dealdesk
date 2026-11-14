@@ -60,6 +60,24 @@ param foundryAccountName string
 @description('Existing Microsoft Foundry project name.')
 param foundryProjectName string
 
+type SearchIntegrationSettings = {
+  serviceName: string
+  indexName: string
+  embeddingAccountName: string
+  embeddingDeploymentName: string
+  @minValue(1)
+  embeddingDimensions: int
+}
+
+@description('Existing Search/OpenAI resources and index settings. Empty serviceName leaves legacy environments unchanged. Search networking, SKU and authentication are not modified.')
+param searchIntegration SearchIntegrationSettings = {
+  serviceName: ''
+  indexName: 'atlas-submissions'
+  embeddingAccountName: foundryAccountName
+  embeddingDeploymentName: 'text-embedding-3-small'
+  embeddingDimensions: 1536
+}
+
 @description('Existing Log Analytics workspace name.')
 param logAnalyticsWorkspaceName string
 
@@ -202,6 +220,40 @@ var containerAppsContributorRoleDefinitionId = '358470bc-b998-42bd-ab17-a7e34c19
 var websiteContributorRoleDefinitionId = 'de139f84-1756-47ae-9be6-808fbbe84772'
 var serviceBusDataSenderRoleDefinitionId = '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'
 var serviceBusDataReceiverRoleDefinitionId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
+var searchServiceContributorRoleDefinitionId = '7ca78c08-252a-4471-8644-bb5ff32d4ba0'
+var searchIndexDataContributorRoleDefinitionId = '8ebe5a00-799e-43f5-93ac-243d3dce84a7'
+var cognitiveServicesOpenAIUserRoleDefinitionId = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
+var searchEnabled = !empty(searchIntegration.serviceName)
+var searchEnvironment = searchEnabled ? [
+  {
+    name: 'AZURE_SEARCH_ENDPOINT'
+    value: 'https://${searchIntegration.serviceName}.search.windows.net'
+  }
+  {
+    name: 'AZURE_SEARCH_INDEX'
+    value: searchIntegration.indexName
+  }
+  {
+    name: 'AZURE_OPENAI_ENDPOINT'
+    value: 'https://${searchIntegration.embeddingAccountName}.openai.azure.com'
+  }
+  {
+    name: 'AZURE_OPENAI_EMBEDDING_DEPLOYMENT'
+    value: searchIntegration.embeddingDeploymentName
+  }
+  {
+    name: 'EMBEDDING_DIMENSIONS'
+    value: string(searchIntegration.embeddingDimensions)
+  }
+] : []
+
+resource searchService 'Microsoft.Search/searchServices@2023-11-01' existing = if (searchEnabled) {
+  name: searchIntegration.serviceName
+}
+
+resource embeddingAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' existing = if (searchEnabled) {
+  name: searchIntegration.embeddingAccountName
+}
 
 resource privateEndpointNetworkSecurityGroup 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   name: privateEndpointNetworkSecurityGroupName
@@ -383,7 +435,7 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'COSMOS_REFERENCE_CONTAINER_NAME'
           value: cosmosReferenceContainerName
         }
-      ], !empty(emailIntake.workflowName) ? [
+      ], searchEnvironment, !empty(emailIntake.workflowName) ? [
         {
           name: 'ATLAS_INTAKE_KEY'
           value: atlasIntakeKey
@@ -945,7 +997,7 @@ resource submissionIntakeContainerApp 'Microsoft.App/containerApps@2025-01-01' =
         {
           name: 'submission-intake'
           image: '${containerRegistry.properties.loginServer}/${submissionIntakeImageRepository}:${submissionIntakeImageTag}'
-          env: [
+          env: concat([
             {
               name: 'FOUNDRY_PROJECT_ENDPOINT'
               value: 'https://${foundryAccountName}.services.ai.azure.com/api/projects/${foundryProjectName}'
@@ -1002,7 +1054,7 @@ resource submissionIntakeContainerApp 'Microsoft.App/containerApps@2025-01-01' =
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
               secretRef: 'application-insights-connection-string'
             }
-          ]
+          ], searchEnvironment)
           resources: {
             cpu: json('1.0')
             memory: '2Gi'
@@ -1624,6 +1676,57 @@ resource submissionIntakeFoundryUserAssignment 'Microsoft.Authorization/roleAssi
   }
 }
 
+resource intakeSearchServiceContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (searchEnabled) {
+  name: guid(searchService.id, submissionIntakeContainerApp.id, searchServiceContributorRoleDefinitionId)
+  scope: searchService
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchServiceContributorRoleDefinitionId)
+  }
+}
+
+resource intakeSearchIndexDataContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (searchEnabled) {
+  name: guid(searchService.id, submissionIntakeContainerApp.id, searchIndexDataContributorRoleDefinitionId)
+  scope: searchService
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchIndexDataContributorRoleDefinitionId)
+  }
+}
+
+// The web app also needs writes for the later immediate email-text indexing path.
+resource webAppSearchIndexDataContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (searchEnabled) {
+  name: guid(searchService.id, webApp.id, searchIndexDataContributorRoleDefinitionId)
+  scope: searchService
+  properties: {
+    principalId: webApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchIndexDataContributorRoleDefinitionId)
+  }
+}
+
+resource intakeEmbeddingUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (searchEnabled) {
+  name: guid(embeddingAccount.id, submissionIntakeContainerApp.id, cognitiveServicesOpenAIUserRoleDefinitionId)
+  scope: embeddingAccount
+  properties: {
+    principalId: submissionIntakeContainerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', cognitiveServicesOpenAIUserRoleDefinitionId)
+  }
+}
+
+resource webAppEmbeddingUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (searchEnabled) {
+  name: guid(embeddingAccount.id, webApp.id, cognitiveServicesOpenAIUserRoleDefinitionId)
+  scope: embeddingAccount
+  properties: {
+    principalId: webApp.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', cognitiveServicesOpenAIUserRoleDefinitionId)
+  }
+}
+
 resource cosmosDataContributorAssignment 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
   parent: cosmosAccount
   name: guid(cosmosAccount.id, webApp.id, cosmosDataContributorRoleDefinitionId)
@@ -1657,6 +1760,9 @@ output cosmosDatabaseName string = cosmosReferenceData.outputs.databaseName
 output cosmosReferenceContainerName string = cosmosReferenceData.outputs.containerName
 output documentIntelligenceEndpoint string = documentIntelligence.properties.endpoint
 output foundryProjectEndpoint string = 'https://${foundryAccountName}.services.ai.azure.com/api/projects/${foundryProjectName}'
+output azureSearchEndpoint string = searchEnabled ? 'https://${searchIntegration.serviceName}.search.windows.net' : ''
+output azureSearchIndex string = searchEnabled ? searchIntegration.indexName : ''
+output azureOpenAIEndpoint string = searchEnabled ? 'https://${searchIntegration.embeddingAccountName}.openai.azure.com' : ''
 output logAnalyticsWorkspaceId string = logAnalyticsWorkspace.id
 output applicationInsightsId string = applicationInsights.id
 output containerRegistryId string = containerRegistry.id

@@ -1,5 +1,6 @@
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -13,20 +14,27 @@ class SearchSettings:
     embedding_dimensions: int
 
     @classmethod
-    def from_environment(cls) -> "SearchSettings":
-        endpoint = _required("AZURE_SEARCH_ENDPOINT").rstrip("/")
-        openai_endpoint = _required("AZURE_OPENAI_ENDPOINT").rstrip("/")
+    def from_environment(cls, environment: Mapping[str, str] | None = None) -> "SearchSettings":
+        source = os.environ if environment is None else environment
+        endpoint = _required("AZURE_SEARCH_ENDPOINT", source).rstrip("/")
+        openai_endpoint = _required("AZURE_OPENAI_ENDPOINT", source).rstrip("/")
         _validate_https_url("AZURE_SEARCH_ENDPOINT", endpoint)
         _validate_https_url("AZURE_OPENAI_ENDPOINT", openai_endpoint)
-        index_name = os.getenv("AZURE_SEARCH_INDEX", "atlas-submissions").strip()
+        parsed_openai = urlparse(openai_endpoint)
+        if parsed_openai.path not in {"", "/openai", "/openai/v1"} or parsed_openai.query or parsed_openai.fragment:
+            raise RuntimeError(
+                "AZURE_OPENAI_ENDPOINT must be the resource root or its /openai/v1 endpoint, without a query or fragment."
+            )
+        openai_endpoint = parsed_openai._replace(path="").geturl()
+        index_name = source.get("AZURE_SEARCH_INDEX", "atlas-submissions").strip()
         if "--" in index_name or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,126}[a-z0-9]|[a-z0-9]", index_name):
             raise RuntimeError("AZURE_SEARCH_INDEX must be a valid lowercase Search index name.")
         return cls(
             endpoint=endpoint,
             index_name=index_name,
             openai_endpoint=openai_endpoint,
-            embedding_deployment=_required("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"),
-            embedding_dimensions=_positive_int("EMBEDDING_DIMENSIONS", 1536),
+            embedding_deployment=_required("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", source),
+            embedding_dimensions=_positive_int("EMBEDDING_DIMENSIONS", 1536, source),
         )
 
 
@@ -97,15 +105,17 @@ class Settings:
         )
 
 
-def _required(name: str) -> str:
-    value = os.getenv(name, "").strip()
+def _required(name: str, environment: Mapping[str, str] | None = None) -> str:
+    source = os.environ if environment is None else environment
+    value = source.get(name, "").strip()
     if not value:
         raise RuntimeError(f"{name} must be set to a non-empty value.")
     return value
 
 
-def _positive_int(name: str, default: int) -> int:
-    raw_value = os.getenv(name, str(default)).strip()
+def _positive_int(name: str, default: int, environment: Mapping[str, str] | None = None) -> int:
+    source = os.environ if environment is None else environment
+    raw_value = source.get(name, str(default)).strip()
     try:
         value = int(raw_value)
     except ValueError as error:

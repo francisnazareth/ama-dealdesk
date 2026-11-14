@@ -14,6 +14,13 @@ param cosmosAccountName = 'cosmos-atlas-ce7a58d1'
 param documentIntelligenceName = 'di-atlas-ce7a58d1'
 param foundryAccountName = 'foundry-atlas-ce7a58d1'
 param foundryProjectName = 'atlas'
+param searchIntegration = {
+  serviceName: 'ai-search-ama-vectordb'
+  indexName: 'atlas-submissions'
+  embeddingAccountName: 'foundry-atlas-ce7a58d1'
+  embeddingDeploymentName: 'text-embedding-3-small'
+  embeddingDimensions: 1536
+}
 param logAnalyticsWorkspaceName = 'law-atlas-ce7a58d1'
 param applicationInsightsName = 'appi-atlas-ce7a58d1'
 param containerRegistryName = 'acratlasce7a58d1'

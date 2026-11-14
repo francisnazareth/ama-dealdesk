@@ -81,10 +81,20 @@ class SearchSettingsTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, name):
                         SearchSettings.from_environment()
 
+    def test_normalizes_the_configured_openai_v1_endpoint_for_the_azure_sdk(self) -> None:
+        for suffix in ["", "/", "/openai", "/openai/v1/"]:
+            settings = SearchSettings.from_environment({
+                **self.environment,
+                "AZURE_OPENAI_ENDPOINT": "https://atlas.openai.azure.com" + suffix,
+            })
+            self.assertEqual(settings.openai_endpoint, "https://atlas.openai.azure.com")
+
     def test_invalid_endpoints_index_and_dimensions(self) -> None:
         for name, value in [
             ("AZURE_SEARCH_ENDPOINT", "http://atlas.search.windows.net"),
             ("AZURE_OPENAI_ENDPOINT", "not-a-url"),
+            ("AZURE_OPENAI_ENDPOINT", "https://atlas.openai.azure.com/openai/v1/embeddings"),
+            ("AZURE_OPENAI_ENDPOINT", "https://atlas.openai.azure.com/?api-version=bad"),
             ("AZURE_SEARCH_INDEX", ""),
             ("AZURE_SEARCH_INDEX", "Invalid Index"),
             ("AZURE_SEARCH_INDEX", "double--dash"),

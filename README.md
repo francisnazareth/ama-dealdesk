@@ -51,6 +51,38 @@ create-only reference importer and all three scenario seeds because the
 new environment verifies them on startup using its managed identity.
 Existing old-tenant resources and secrets are not deleted or changed.
 
+The workflow reads only the five non-secret Search/OpenAI settings from App
+Service, validates them through the worker's `SearchSettings`, and supplies them
+with the intake image update. A valid OpenAI `/openai/v1` URL is normalized to
+the resource root for the Azure SDK. Missing required settings stop the workflow
+before application deployment; optional index/dimension settings default to
+`atlas-submissions` and `1536`. The shared underwriter directory is included in
+the deployment package because the backend imports it at runtime.
+
+For a new environment, set `searchIntegration` in the Bicep parameters to the
+existing Search service, embedding account/deployment, index and dimensions.
+[`infra/main.new-tenant.bicepparam`](infra/main.new-tenant.bicepparam) contains
+the current target values. [`infra/main.bicep`](infra/main.bicep) automatically
+sets the five settings on **both App Service and the intake worker** and creates:
+
+- Worker: **Search Service Contributor**, **Search Index Data Contributor**,
+  and **Cognitive Services OpenAI User**.
+- App Service: **Search Index Data Contributor** (read/search plus the later
+  immediate email-indexing path) and **Cognitive Services OpenAI User**.
+
+All grants are scoped to the respective Search or embedding resource; there are
+no subscription-wide roles or API keys. Existing Search networking, authentication,
+SKU and capacity are not modified. Provision/select the Search and embedding
+resources before applying this existing-resource integration. Empty
+`searchIntegration.serviceName` leaves the legacy template unchanged.
+
+Bicep provisioning and code deployment remain separate: this GitHub workflow
+does **not** apply Bicep or overwrite live role assignments. The roles above are
+created when Bicep is deployed to a new environment by an appropriately authorized
+infrastructure identity. On worker startup, `EnsureIndex()` creates/updates the
+index idempotently; the standalone CLI is documented in the
+[`submission-intake README`](services/submission-intake/README.md).
+
 ### Logic App email intake
 
 Email intake and ZIP upload use the same Service Bus intake pipeline, AI

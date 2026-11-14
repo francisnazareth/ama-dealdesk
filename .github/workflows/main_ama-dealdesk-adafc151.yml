@@ -105,12 +105,15 @@ jobs:
           cp -r appsettings contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
           cp -r exposure-reconstruction-data-seed deploy/
           mkdir -p deploy/scripts deploy/sample-documents/agravis
+          mkdir -p deploy/src
+          cp src/underwriters.json deploy/src/
           cp scripts/import-treaty-reference-data.mjs deploy/scripts/
           cp -r sample-documents/agravis/agravis-seed-data deploy/sample-documents/agravis/
           cp -r sample-documents/nordmarsch-seed deploy/sample-documents/
           npm ci --omit=dev --prefix deploy
           node deploy/scripts/import-treaty-reference-data.mjs --dry-run
           test -f deploy/server/submission-api.mjs
+          test -f deploy/src/underwriters.json
           test -f deploy/server/submission-websocket.mjs
           test -f deploy/contracts/versions.json
           test -f "deploy/technical-pricing-seed/95_expected_pricing_result.json"
@@ -133,6 +136,16 @@ jobs:
           test "${AZURE_SUBSCRIPTION_ID}" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
           test "$(az account show --query tenantId --output tsv)" = "${AZURE_TENANT_ID}"
           test "$(az account show --query id --output tsv)" = "${AZURE_SUBSCRIPTION_ID}"
+
+      - name: Validate Search settings for the intake worker
+        run: |
+          az webapp config appsettings list \
+            --resource-group "${RESOURCE_GROUP}" \
+            --name "${WEB_APP_NAME}" \
+            --query "[?name=='AZURE_SEARCH_ENDPOINT' || name=='AZURE_SEARCH_INDEX' || name=='AZURE_OPENAI_ENDPOINT' || name=='AZURE_OPENAI_EMBEDDING_DEPLOYMENT' || name=='EMBEDDING_DIMENSIONS'].{name:name,value:value}" \
+            --output json |
+            uv run --project services/submission-intake/src/submission_intake --no-sync \
+              python scripts/export-search-settings.py
 
       - name: Build immutable agent images
         run: |
@@ -174,6 +187,12 @@ jobs:
             --resource-group "${RESOURCE_GROUP}" \
             --name "${INTAKE_APP_NAME}" \
             --image "${INTAKE_IMAGE}" \
+            --set-env-vars \
+              AZURE_SEARCH_ENDPOINT="${AZURE_SEARCH_ENDPOINT}" \
+              AZURE_SEARCH_INDEX="${AZURE_SEARCH_INDEX}" \
+              AZURE_OPENAI_ENDPOINT="${AZURE_OPENAI_ENDPOINT}" \
+              AZURE_OPENAI_EMBEDDING_DEPLOYMENT="${AZURE_OPENAI_EMBEDDING_DEPLOYMENT}" \
+              EMBEDDING_DIMENSIONS="${EMBEDDING_DIMENSIONS}" \
             --output none
 
       - name: Deploy treaty orchestrator

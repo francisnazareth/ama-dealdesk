@@ -1,6 +1,78 @@
 # Azure Deployment Plan
 
-> **Status:** Validated
+> **Status:** Ready for Validation
+
+## Search bootstrap and reproducible deployment wiring - 2026-11-14
+
+Scope: existing `ai-search-ama-vectordb` Search service and
+`foundry-atlas-ce7a58d1` embedding account in `rg-ama-2027`, subscription
+`ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, tenant
+`33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, Sweden Central. The user deploys
+application code through GitHub Actions and manages the current live roles.
+Do not deploy application code, apply Bicep, change live RBAC or change Search
+networking. This preparation updates the existing Bicep/Actions recipe;
+only the explicitly requested data-plane index initializer runs against Azure.
+
+- Live Search retains public networking, Standard SKU, one replica/partition,
+  Entra-or-key service authentication, and free semantic ranking.
+- The existing `text-embedding-3-small` deployment is provisioned successfully.
+  App Service has all five requested settings. Normalize its OpenAI `/openai/v1`
+  URL to the resource root for the Azure SDK and CI worker settings.
+- Bicep `searchIntegration` references the existing Search/embedding resources,
+  supplies the five settings to web and worker, and creates five deterministic,
+  resource-scoped grants for new environments. No keys, network changes,
+  new compute, quotas or SKUs.
+- Worker grants: Search Service Contributor, Search Index Data Contributor,
+  Cognitive Services OpenAI User. Web grants: Search Index Data Contributor
+  and Cognitive Services OpenAI User. Leave manually assigned current roles
+  untouched; the Actions workflow does not deploy RBAC.
+- Actions validates only the whitelisted non-secret settings before application
+  deployment and supplies them with the worker image update. Include the shared
+  underwriter JSON in the backend deployment package.
+- Preserve the existing ZIP/email contracts and current agent pipeline. Do not
+  implement embeddings/push, briefs, readiness events, search endpoints or voice
+  in this infrastructure/bootstrap step.
+
+### Validation evidence
+
+- Live Entra-authenticated bootstrap returned `created`, then `unchanged`.
+- Live index read-back matches all 12 fields, 1536 vector dimensions, HNSW
+  cosine, semantic `default`, and zero index vectorizers.
+- Bicep main and both parameter files compile successfully. New-tenant
+  parameter compilation uses only a dummy intake key.
+- Focused configuration/index/CI-export tests: 19 passed, 12 subtests passed.
+- Read-only live RBAC check currently sees Search Service Contributor on
+  App Service but no Search grants on the intake worker. Report this runtime
+  prerequisite without modifying roles or declaring deployment readiness.
+- Exact compiled role/env wiring verified: five scoped grants, both sets of
+  environment variables, and an `existing:true` Search resource with no
+  writable properties. Search networking cannot be modified by this change.
+- Workflow YAML, shell syntax for every run step, safe settings propagation,
+  and shared-directory packaging verified.
+- Final focused suite: 46 tests and 19 subtests passed. Python compilation,
+  dependency lock consistency and whitespace checks passed.
+- Application and infrastructure deployment: not executed.
+
+### All validation checks pass
+
+- [ ] Core Validation (CLI, auth, build, validate, what-if)
+  - [x] CLI/auth, live data-plane index bootstrap/read-back, Bicep compilation
+    and parameter compilation verified.
+  - [ ] ARM validation/what-if against a selected future environment. No new
+    environment has been selected; do not run a full-template preview against
+    the current app with stale bootstrap images or dummy intake settings.
+- [x] Optional linting/syntax: Bicep compiler, Python compilation, workflow
+  YAML/Bash syntax, and source whitespace checks passed.
+- [ ] Azure Policy Validation against the future deployment target.
+
+### Role assignment verification
+
+Static verification: **Verified**. The Bicep grants exactly the service/index
+and embedding operations needed by web/worker at resource scope, with
+deterministic names and ServicePrincipal principals. Current manually assigned
+roles are a separate runtime preflight; they are not modified by this task.
+Preparation is locally verified, not marked fully `Validated` for deployment
+to an unspecified new Azure environment.
 
 ## Downstream intake repair - 2026-11-13
 
