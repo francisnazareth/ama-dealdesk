@@ -7,6 +7,12 @@ export const REQUIRED_DOCUMENT_TYPES = Object.freeze([
   "loss_triangles",
   "cat_model_outputs",
 ]);
+export const REQUIRED_NORMALIZED_ARTIFACTS = Object.freeze([
+  "treatyTerms",
+  "exposure",
+  "lossHistory",
+  "catModelResults",
+]);
 
 export function intakeStateFromSubmission({ draft, files }) {
   const issues = files.flatMap((file) =>
@@ -114,13 +120,7 @@ export function buildExposureReconstructionRequest({
   requestId = `EXPOSURE-REQUEST-${randomUUID()}`,
 }) {
   const artifacts = intakeResult.normalizedArtifacts ?? {};
-  const requiredArtifacts = [
-    "treatyTerms",
-    "exposure",
-    "lossHistory",
-    "catModelResults",
-  ];
-  const missing = requiredArtifacts.filter((name) => !artifacts[name]);
+  const missing = REQUIRED_NORMALIZED_ARTIFACTS.filter((name) => !artifacts[name]);
   if (missing.length > 0) {
     throw new Error(
       `Cannot build exposure reconstruction handoff; normalized artifacts missing: ${missing.join(", ")}`,

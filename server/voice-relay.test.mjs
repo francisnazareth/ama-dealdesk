@@ -72,6 +72,32 @@ it("greets once, translates PCM and stops stale playback on barge-in without for
   expect(JSON.stringify(h.events)).not.toContain("must-not-forward");
   expect(h.events.at(-1).state).toBe("user_speaking");
 });
+it("keeps the introduction out of follow-up turns and refreshed session instructions", async () => {
+  const h = await harness();
+  await greet(h);
+  await h.emit({ type: "response.done", response: { id: "greeting", status: "completed" } });
+  for (const [index, question] of ["What is the total limit?", "And the currency?"].entries()) {
+    h.client.send(JSON.stringify({ type: "conversation.item.create",
+      item: { type: "message", role: "user", content: [{ type: "input_text", text: question }] } }));
+    h.client.send(JSON.stringify({ type: "response.create" }));
+    await vi.waitFor(() => expect(h.upstream.sendEvent).toHaveBeenCalledTimes(index + 2));
+    const id = `answer-${index}`;
+    await h.emit({ type: "response.created", response: { id } });
+    await h.emit({ type: "response.done", response: { id, status: "completed" } });
+    h.context.brief.batchId = `batch-${index}`;
+    await h.readiness({ type: "submission.ready" });
+    await vi.waitFor(() => expect(h.upstream.updateSession).toHaveBeenCalledTimes(index + 2));
+    await h.emit({ type: "session.updated" });
+  }
+  const responses = h.upstream.sendEvent.mock.calls.map(([event]) => event);
+  expect(responses).toHaveLength(3);
+  expect(responses.filter(event => event.response.instructions?.includes(VOICE_GREETING))).toHaveLength(1);
+  for (const [{ instructions }] of h.upstream.updateSession.mock.calls) {
+    expect(instructions).toContain("Do not greet or reintroduce yourself on subsequent turns");
+    expect(instructions).not.toContain("Disclose that you are AI at the start");
+  }
+  expect(h.upstream.addConversationItem.mock.calls.filter(([item]) => item.role === "user")).toHaveLength(2);
+});
 it("refreshes processing instructions on readiness without interrupting and closes only after the farewell response", async () => {
   const h = await harness();
   await greet(h);

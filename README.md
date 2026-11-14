@@ -173,6 +173,10 @@ For testing, send a user-only `conversation.item.create` with one `input_text`
 part, followed by `{"type":"response.create"}`. Client instructions, tool
 outputs and arbitrary upstream protocol events are rejected.
 
+Atlas introduces itself once when a call connects. Follow-up answers and
+submission-readiness updates do not repeat the introduction. A new call gets
+a fresh introduction.
+
 The relay returns binary PCM16 and small `state`, `readiness`, `user_transcript`,
 `assistant_transcript`, `tool_called`, `stop_playback`, `closing` and `error`
 JSON events. Barge-in cancels the active response and suppresses stale audio.
@@ -373,6 +377,10 @@ contains dummy bytes and tests the transport, not document extraction.
   on failure. Statuses: `accepted`, `processing`, `completed`, `failed`.
 - Email Search indexing runs independently of document intake. Indexing errors
   are logged without blocking document dispatch or email receipt notifications.
+- Reopening a completed intake with missing normalized artifact references
+  restores them from its active processed batch and records a new intake version.
+  Uploads and treaty confirmation are preserved; incomplete or superseded
+  batches are not substituted.
 - Storage failures return 500 with a correlation ID. Background failures persist
   failed status, file errors and a decision-timeline entry. Logs contain IDs,
   file names/sizes and duration, never attachment bytes or the intake key.

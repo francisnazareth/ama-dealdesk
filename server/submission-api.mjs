@@ -26,6 +26,7 @@ import {
   orchestrationStartedEvent,
   assertCanStartUnderwriting,
   StartUnderwritingConflict,
+  REQUIRED_NORMALIZED_ARTIFACTS,
 } from "./intake-workflow.mjs";
 import { createIntakeResult } from "./intake-status.mjs";
 import {
@@ -773,6 +774,29 @@ async function readAnalysis(submissionId, batchId) {
   return downloadJson(results, analysisBlobName(submissionId, batchId));
 }
 
+function applyNormalizedAnalysis(draft, analysis) {
+  draft.normalizedArtifacts = analysis.normalized_artifacts ?? analysis.normalizedArtifacts ?? {};
+  draft.normalizedArtifactSummaries = analysis.normalized_artifact_summaries ?? analysis.normalizedArtifactSummaries ?? {};
+  draft.schemaValidationErrors = analysis.schema_validation_errors ?? analysis.schemaValidationErrors ?? [];
+  draft.intakeProvenance = {
+    agentName: analysis.agent_name,
+    agentVersion: analysis.agent_version,
+    modelDeployment: analysis.model_deployment,
+  };
+}
+
+const hasNormalizedArtifacts = artifacts => REQUIRED_NORMALIZED_ARTIFACTS.every(name => artifacts?.[name]);
+
+async function restoreNormalizedArtifacts(draft, files) {
+  const batchId = draft.activeIntakeBatchId;
+  if (!batchId || !files.length || files.some(file =>
+    file.analysisBatchId !== batchId || !["ready", "needs_review"].includes(file.state))) return false;
+  const analysis = await readAnalysis(draft.submissionId, batchId);
+  if (!analysis || !hasNormalizedArtifacts(analysis.normalized_artifacts ?? analysis.normalizedArtifacts)) return false;
+  applyNormalizedAnalysis(draft, analysis);
+  return true;
+}
+
 async function readDocumentExtractions(submissionId, batchId) {
   const { results } = getBackend();
   const extractions = new Map();
@@ -1065,6 +1089,10 @@ async function persistNextIntakeResult({
     results,
     draft.submissionId,
   );
+  if (!hasNormalizedArtifacts(draft.normalizedArtifacts)
+    && ["draft_reopened", "treaty_details_edited", "treaty_details_confirmed"].includes(trigger)) {
+    await restoreNormalizedArtifacts(draft, files);
+  }
   const version = (previous?.version ?? 0) + 1;
   const intakeResult = createIntakeResult({
     submissionId: draft.submissionId,
@@ -1307,8 +1335,12 @@ async function handleGetDraft(request, response, submissionId) {
   }
   assertDraftAccess(draft, actor);
   const files = await listSubmissionFiles(submissions, submissionId);
+  const latest = await readLatestIntakeResult(results, submissionId);
+  const restored = latest?.status === "INTAKE_COMPLETE"
+    && !hasNormalizedArtifacts(latest.normalizedArtifacts)
+    && await restoreNormalizedArtifacts(draft, files);
   const intakeResult = await ensureDraftIntakeResult(
-    await readLatestIntakeResult(results, submissionId),
+    restored ? null : latest,
     () => persistNextIntakeResult({
       submissions,
       results,
@@ -1830,21 +1862,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
   draft.missingDocuments = analysis.missing_documents ?? [];
   draft.crossDocumentChecks = analysis.cross_document_checks ?? [];
   Object.assign(draft, mergeEmailExtraction(draft, files));
-  draft.normalizedArtifacts =
-    analysis.normalized_artifacts ?? analysis.normalizedArtifacts ?? {};
-  draft.normalizedArtifactSummaries =
-    analysis.normalized_artifact_summaries ??
-    analysis.normalizedArtifactSummaries ??
-    {};
-  draft.schemaValidationErrors =
-    analysis.schema_validation_errors ??
-    analysis.schemaValidationErrors ??
-    [];
-  draft.intakeProvenance = {
-    agentName: analysis.agent_name,
-    agentVersion: analysis.agent_version,
-    modelDeployment: analysis.model_deployment,
-  };
+  applyNormalizedAnalysis(draft, analysis);
   draft.exposureReconstructionRequest = null;
   draft.updatedAt = new Date().toISOString();
   const intakeResult = await persistNextIntakeResult({
@@ -2316,6 +2334,12 @@ async function handleStartUnderwriting(request, response, submissionId) {
       throw error;
     }
 
+    if (!hasNormalizedArtifacts(latest.normalizedArtifacts)) {
+      throw new IntakeConflict(
+        "Processed document references are unavailable. Refresh or reprocess the submission before starting underwriting.",
+        latest,
+      );
+    }
     createdAt = new Date().toISOString();
     const programme = process.env.DATA_PROVIDER === "cosmos"
       ? await (await getCosmosWorkflow()).programme(draft.treatyDetails ?? {})

@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmailIntake } from "./email-intake.mjs";
+import { hashCanonicalJson } from "./intake-status.mjs";
 
 const storage = vi.hoisted(() => ({ submissions: new Map(), results: new Map(), send: vi.fn(), leases: new Map(),
   search: vi.fn(async () => []), indexEmail: vi.fn(async () => ({ email: 1 })), conflict: null }));
@@ -113,6 +114,25 @@ function coordinator() {
     },
     saveFileMetadata: (container, value) => container.getBlockBlobClient(`${value.submissionId}/files/${value.fileId}.json`).uploadData(JSON.stringify(value)),
   });
+}
+async function legacyIntakeWithoutReferences() {
+  await startIntake(bundle, { actor, archiveFileId: batchId });
+  put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, analysis());
+  const completed = await startIntake(bundle, { actor, archiveFileId: batchId });
+  const draft = read(storage.submissions, `${submissionId}/draft.json`);
+  Object.assign(draft, {
+    treatyDetails: { cedent: "Current cedent", broker: "Current broker", umr: "B1234CURRENT",
+      lineOfBusiness: "Property", inceptionDate: "2027-04-01", quoteDeadline: "2027-03-15" },
+    treatyDetailsConfirmed: true, normalizedArtifacts: {}, normalizedArtifactSummaries: {},
+  });
+  put(storage.submissions, `${submissionId}/draft.json`, draft);
+  const legacy = { ...completed.intakeResult, treatyDetailsConfirmed: true, normalizedArtifacts: {} };
+  delete legacy.sha256;
+  legacy.sha256 = hashCanonicalJson(legacy);
+  const pointer = read(storage.results, `${submissionId}/intake-results/latest.json`);
+  put(storage.results, pointer.blobName, legacy);
+  put(storage.results, `${submissionId}/intake-results/latest.json`, { ...pointer, sha256: legacy.sha256 });
+  return legacy;
 }
 
 describe("shared durable bundle completion", () => {
@@ -290,6 +310,58 @@ describe("shared durable bundle completion", () => {
     expect(completed.intakeResult.normalizedArtifacts.supportingEvidence.schemaVersion).toBe("1.6.0");
     const again = await startIntake(bundle, { actor, archiveFileId: batchId });
     expect(again.intakeResult.intakeResultId).toBe(completed.intakeResult.intakeResultId);
+    expect(storage.send).toHaveBeenCalledOnce();
+  });
+  it("recovers missing active-batch references on reopening and starts underwriting without re-uploading", async () => {
+    const legacy = await legacyIntakeWithoutReferences();
+    const reopened = await api("GET", `/api/submissions/${submissionId}`);
+    expect(reopened.status).toBe(200);
+    const intake = reopened.body.intakeResult;
+    expect(intake.version).toBe(legacy.version + 1);
+    expect(intake.normalizedArtifacts).toEqual(analysis().normalized_artifacts);
+    expect(intake.treatyDetailsConfirmed).toBe(true);
+    expect(read(storage.results, `${submissionId}/intake-results/v000001.json`)).toEqual(legacy);
+    const repeated = await api("GET", `/api/submissions/${submissionId}`);
+    expect(repeated.body.intakeResult.intakeResultId).toBe(intake.intakeResultId);
+    const path = `/api/submissions/${submissionId}/start-underwriting`;
+    const body = { intakeResultId: intake.intakeResultId, intakeResultVersion: intake.version };
+    const headers = { "idempotency-key": `${submissionId}:${intake.version}` };
+    const started = await api("POST", path, body, headers);
+    expect(started).toMatchObject({ status: 202, body: { status: "exposure_reconstruction" } });
+    const handoff = read(storage.results, started.body.request.blobName);
+    expect(handoff.inputs).toEqual(analysis().normalized_artifacts);
+    expect((await api("POST", path, body, headers)).status).toBe(200);
+    expect(storage.send).toHaveBeenCalledTimes(2);
+  });
+  it("preserves active-batch references when confirming a draft whose artifact mirror was lost", async () => {
+    await legacyIntakeWithoutReferences();
+    const confirmed = await api("POST", `/api/submissions/${submissionId}/confirm-treaty-details`, { confirmedBy: "Underwriter" });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.intakeResult.normalizedArtifacts).toEqual(analysis().normalized_artifacts);
+  });
+  it.each(["superseded batch", "unfinished file", "missing analysis"])("does not recover references or publish an incomplete handoff with %s", async reason => {
+    const legacy = await legacyIntakeWithoutReferences();
+    if (reason === "superseded batch") {
+      const draft = read(storage.submissions, `${submissionId}/draft.json`);
+      draft.activeIntakeBatchId = "new-batch";
+      put(storage.submissions, `${submissionId}/draft.json`, draft);
+    } else if (reason === "unfinished file") {
+      const name = `${submissionId}/files/file-0.json`;
+      put(storage.submissions, name, { ...read(storage.submissions, name), state: "uploaded" });
+    } else {
+      storage.results.delete(`submission-intake/${submissionId}/${batchId}/analysis.json`);
+    }
+    const reopened = await api("GET", `/api/submissions/${submissionId}`);
+    expect(reopened.body.intakeResult.intakeResultId).toBe(legacy.intakeResultId);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const started = await api("POST", `/api/submissions/${submissionId}/start-underwriting`, {
+        intakeResultId: legacy.intakeResultId, intakeResultVersion: legacy.version,
+      }, { "idempotency-key": `${submissionId}:${legacy.version}` });
+      expect(started.status).toBe(409);
+      expect(started.body.error).toContain("document references");
+      expect(errorLog).not.toHaveBeenCalled();
+    } finally { errorLog.mockRestore(); }
     expect(storage.send).toHaveBeenCalledOnce();
   });
   it("persists the actual worker extraction methods, including legacy Word service extraction", async () => {
