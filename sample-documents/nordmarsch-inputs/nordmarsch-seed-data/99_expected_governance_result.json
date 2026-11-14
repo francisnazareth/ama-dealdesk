@@ -13,7 +13,7 @@
       "severity": "INFO",
       "eventId": "evt-002",
       "eventType": "IctIncident",
-      "timestamp": "2026-11-09T09:03:05Z",
+      "timestamp": "2026-12-07T09:03:05Z",
       "message": "ICT incident: document-intelligence throttling_429, 3 retries, 140 s; logged to DORA incident register",
       "state": "RECORDED",
       "key": null
@@ -25,12 +25,12 @@
       "severity": "AMBER",
       "eventId": "evt-003",
       "eventType": "IntakeCompleted",
-      "timestamp": "2026-11-09T09:16:30Z",
+      "timestamp": "2026-12-07T09:16:30Z",
       "message": "exposure confidence 0.86 below 0.9; human review required",
       "state": "ACKNOWLEDGED",
       "key": "exposure",
       "acknowledgedBy": "uw.anna.keller",
-      "acknowledgedAt": "2026-11-09T10:05:00Z",
+      "acknowledgedAt": "2026-12-07T10:05:00Z",
       "reason": "38 ungeocoded Nordmarsch locations and centroid-geocoded terminal reviewed; geocodes requested from broker and covered by a subjectivity."
     },
     {
@@ -40,12 +40,12 @@
       "severity": "AMBER",
       "eventId": "evt-003",
       "eventType": "IntakeCompleted",
-      "timestamp": "2026-11-09T09:16:30Z",
+      "timestamp": "2026-12-07T09:16:30Z",
       "message": "lossHistory confidence 0.89 below 0.9; human review required",
       "state": "ACKNOWLEDGED",
       "key": "lossHistory",
       "acknowledgedBy": "uw.anna.keller",
-      "acknowledgedAt": "2026-11-09T10:07:00Z",
+      "acknowledgedAt": "2026-12-07T10:07:00Z",
       "reason": "AY2020 gap backfilled from our prior-year records (Storm Sabine); reviewed."
     },
     {
@@ -55,12 +55,12 @@
       "severity": "RED",
       "eventId": "evt-026",
       "eventType": "TermsDraftCreated",
-      "timestamp": "2026-11-10T13:10:00Z",
+      "timestamp": "2026-12-08T13:10:00Z",
       "message": "Prompt version drafting-comments-v2 not approved for terms-drafting",
       "state": "CLEARED",
       "key": null,
       "clearedByEventId": "evt-030",
-      "clearedAt": "2026-11-10T14:05:00Z"
+      "clearedAt": "2026-12-08T14:05:00Z"
     },
     {
       "findingId": "F-GOV-011-evt-029",
@@ -69,7 +69,7 @@
       "severity": "RED",
       "eventId": "evt-029",
       "eventType": "TermsReleaseRequested",
-      "timestamp": "2026-11-10T13:50:00Z",
+      "timestamp": "2026-12-08T13:50:00Z",
       "message": "Release blocked: governance status RED; open findings F-GOV-002-evt-026",
       "state": "RECORDED",
       "key": null
@@ -78,7 +78,7 @@
   "statusTimeline": [
     {
       "eventId": "evt-003",
-      "timestamp": "2026-11-09T09:16:30Z",
+      "timestamp": "2026-12-07T09:16:30Z",
       "fromStatus": "GREEN",
       "toStatus": "AMBER",
       "action": "ATTENTION",
@@ -86,7 +86,7 @@
     },
     {
       "eventId": "evt-007",
-      "timestamp": "2026-11-09T10:07:00Z",
+      "timestamp": "2026-12-07T10:07:00Z",
       "fromStatus": "AMBER",
       "toStatus": "GREEN",
       "action": "GREEN",
@@ -94,7 +94,7 @@
     },
     {
       "eventId": "evt-026",
-      "timestamp": "2026-11-10T13:10:00Z",
+      "timestamp": "2026-12-08T13:10:00Z",
       "fromStatus": "GREEN",
       "toStatus": "RED",
       "action": "HOLD_PLACED",
@@ -102,7 +102,7 @@
     },
     {
       "eventId": "evt-030",
-      "timestamp": "2026-11-10T14:05:00Z",
+      "timestamp": "2026-12-08T14:05:00Z",
       "fromStatus": "RED",
       "toStatus": "GREEN",
       "action": "HOLD_CLEARED",
@@ -112,7 +112,7 @@
   "releaseGate": [
     {
       "eventId": "evt-029",
-      "timestamp": "2026-11-10T13:50:00Z",
+      "timestamp": "2026-12-08T13:50:00Z",
       "statusAtRequest": "RED",
       "decision": "BLOCKED",
       "blockingFindings": [
@@ -121,7 +121,7 @@
     },
     {
       "eventId": "evt-031",
-      "timestamp": "2026-11-10T14:10:00Z",
+      "timestamp": "2026-12-08T14:10:00Z",
       "statusAtRequest": "GREEN",
       "decision": "ALLOWED",
       "blockingFindings": []
@@ -181,7 +181,7 @@
     ],
     "handoffChain": [
       {
-        "ref": "intake-SUB-20261110-7C3D90E2-v2",
+        "ref": "intake-SUB-20261207-7C3D90E2-v2",
         "hash": "sha256:c4066e96b5644119"
       },
       {

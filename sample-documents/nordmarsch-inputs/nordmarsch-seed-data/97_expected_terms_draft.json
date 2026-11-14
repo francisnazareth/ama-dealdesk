@@ -3,7 +3,7 @@
   "docType": "TermsDraft",
   "partitionKey": "WSV-AGRI-CAT-XOL",
   "treatyId": "TR-2027-WSV-AGR-001",
-  "createdAt": "2026-11-10T13:10:00Z",
+  "createdAt": "2026-12-08T13:10:00Z",
   "schemaVersion": "1.0.0",
   "requestId": "tdr-TR-2027-WSV-AGR-001-v1",
   "correlationId": "corr-5b81c4d7",
@@ -205,7 +205,7 @@
   "subjectivities": [
     {
       "source": "missing_location_data",
-      "text": "Subject to receipt of geocodes for all locations not geocoded in the submission, satisfactory to the Reinsurers, by 15 December 2026."
+      "text": "Subject to receipt of geocodes for all locations not geocoded in the submission, satisfactory to the Reinsurers, by 18 December 2026."
     },
     {
       "source": "risk_survey_outstanding",
@@ -213,7 +213,7 @@
     },
     {
       "source": "greenhouse_hail_class_missing",
-      "text": "Subject to receipt of the hail resistance class for greenhouse and glasshouse locations in Lower Saxony by 15 December 2026."
+      "text": "Subject to receipt of the hail resistance class for greenhouse and glasshouse locations in Lower Saxony by 18 December 2026."
     },
     {
       "source": "imputed_year_2020",

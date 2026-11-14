@@ -91,7 +91,7 @@ def build_terms_draft(seed):
         ourProposedWrittenLinePct=req['ourProposedWrittenLinePct'])
 
 # ---------------- 2. Word generation ----------------
-AUTHOR = 'Atlas Terms Drafting Agent'; DATE = '2026-11-08T11:10:00Z'; _id = [100]
+AUTHOR = 'Atlas Terms Drafting Agent'; DATE = '2026-12-08T13:10:00Z'; _id = [100]
 def _rev(tag, text, deleted=False):
     _id[0] += 1
     el = OxmlElement(tag); el.set(qn('w:id'), str(_id[0])); el.set(qn('w:author'), AUTHOR); el.set(qn('w:date'), DATE)

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { parseSlip } from "../../submission/visualisation/parseSlip";
 import { SlipCompact } from "./SlipCompact";
 
-const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", file), "utf8"));
+const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", file), "utf8"));
 describe("compact slip", () => {
   it("renders parsed KPIs, proportional bands, model overlays and accessible top-first details", async () => {
     const data = await parseSlip({

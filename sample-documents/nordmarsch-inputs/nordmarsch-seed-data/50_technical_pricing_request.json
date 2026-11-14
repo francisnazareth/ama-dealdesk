@@ -7,11 +7,11 @@
   "underwritingYear": 2027,
   "schemaVersion": "1.0.0",
   "requestId": "tpr-TR-2027-WSV-AGR-001-v1",
-  "submissionId": "SUB-20261110-7C3D90E2",
+  "submissionId": "SUB-20261207-7C3D90E2",
   "exposureReconstructionResultId": "err-result-TR-2027-WSV-AGR-001-v1",
   "exposureReconstructionResultVersion": 2,
   "correlationId": "corr-5b81c4d7",
-  "createdAt": "2026-11-10T10:30:00Z",
+  "createdAt": "2026-12-08T10:30:00Z",
   "treatyTermsRef": "terms-TR-2027-WSV-AGR-001-intake-v1",
   "catModelResultsRef": "catmodel-TR-2027-WSV-AGR-001-intake-v1",
   "lossHistoryRef": "losshistory-TR-2027-WSV-AGR-001-intake-v1",
@@ -25,7 +25,7 @@
       "underwriterAction": "ACCEPT",
       "note": "Use bound records as prior-year baseline; broker figure includes EUR 500m mid-term additions.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:02:00Z"
+      "resolvedAt": "2026-12-08T09:02:00Z"
     },
     {
       "rule": "exposure_delta",
@@ -33,7 +33,7 @@
       "underwriterAction": "ACCEPT",
       "note": "Growth explained by the new Nordmarsch Rhine terminal and the acquired feed mill.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:05:00Z"
+      "resolvedAt": "2026-12-08T09:05:00Z"
     },
     {
       "rule": "exposure_delta",
@@ -41,7 +41,7 @@
       "underwriterAction": "QUERY_BROKER",
       "note": "Requested hail resistance class for new Lower Saxony glasshouses. Open.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:08:00Z"
+      "resolvedAt": "2026-12-08T09:08:00Z"
     },
     {
       "rule": "key_account",
@@ -49,7 +49,7 @@
       "underwriterAction": "QUERY_BROKER",
       "note": "Requested geocodes for the 38 new Nordmarsch locations and the NMA-007 risk survey. Open.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:11:00Z"
+      "resolvedAt": "2026-12-08T09:11:00Z"
     },
     {
       "rule": "model_vs_schedule_tiv",
@@ -57,7 +57,7 @@
       "underwriterAction": "OVERRIDE",
       "note": "Gross up Vendor B pro rata for 1,950 dropped locations.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:13:00Z"
+      "resolvedAt": "2026-12-08T09:13:00Z"
     },
     {
       "rule": "model_coverage_gap",
@@ -65,7 +65,7 @@
       "underwriterAction": "OVERRIDE",
       "note": "Gross up Vendor B pro rata for excluded BI values.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:15:00Z"
+      "resolvedAt": "2026-12-08T09:15:00Z"
     },
     {
       "rule": "modelled_loss_delta",
@@ -73,7 +73,7 @@
       "underwriterAction": "ACCEPT",
       "note": "Driven by hail (greenhouse growth) and exposure growth.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:17:00Z"
+      "resolvedAt": "2026-12-08T09:17:00Z"
     },
     {
       "rule": "model_version_change",
@@ -81,7 +81,7 @@
       "underwriterAction": "ACCEPT",
       "note": "Versions approved by Model Governance (MG-2026-044).",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:18:00Z"
+      "resolvedAt": "2026-12-08T09:18:00Z"
     },
     {
       "rule": "layer_structure_change",
@@ -89,7 +89,7 @@
       "underwriterAction": "ACCEPT",
       "note": "Limit EUR 90m xs EUR 120m accepted for pricing.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:20:00Z"
+      "resolvedAt": "2026-12-08T09:20:00Z"
     },
     {
       "rule": "loss_development",
@@ -97,7 +97,7 @@
       "underwriterAction": "ACCEPT",
       "note": "Price on developed ultimate.",
       "resolvedBy": "uw.anna.keller",
-      "resolvedAt": "2026-11-10T09:22:00Z"
+      "resolvedAt": "2026-12-08T09:22:00Z"
     }
   ],
   "adjustmentsFromExposureReconstruction": {

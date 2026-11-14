@@ -64,11 +64,11 @@
   "subjectivityRules": [
     {
       "whenOpenIssue": "agricultural_book_unmodelled_split",
-      "text": "Subject to receipt of a location-level split of the acquired Bavarian agricultural portfolio, satisfactory to the Reinsurers, by 15 December 2026."
+      "text": "Subject to receipt of a location-level split of the acquired Bavarian agricultural portfolio, satisfactory to the Reinsurers, by 18 December 2026."
     },
     {
       "whenOpenIssue": "missing_location_data",
-      "text": "Subject to receipt of geocodes for all locations not geocoded in the submission, satisfactory to the Reinsurers, by 15 December 2026."
+      "text": "Subject to receipt of geocodes for all locations not geocoded in the submission, satisfactory to the Reinsurers, by 18 December 2026."
     },
     {
       "whenOpenIssue": "risk_survey_outstanding",
@@ -76,7 +76,7 @@
     },
     {
       "whenOpenIssue": "greenhouse_hail_class_missing",
-      "text": "Subject to receipt of the hail resistance class for greenhouse and glasshouse locations in Lower Saxony by 15 December 2026."
+      "text": "Subject to receipt of the hail resistance class for greenhouse and glasshouse locations in Lower Saxony by 18 December 2026."
     },
     {
       "whenImputedYear": true,

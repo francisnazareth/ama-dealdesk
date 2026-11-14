@@ -8,7 +8,7 @@
   "schemaVersion": "1.0.0",
   "datasetId": "exposure-TR-2027-WSV-AGR-001-intake-v1",
   "source": "broker_submission",
-  "submissionId": "SUB-20261110-7C3D90E2",
+  "submissionId": "SUB-20261207-7C3D90E2",
   "granularity": "aggregate_region_lob_with_key_account_sites",
   "currency": "EUR",
   "unitMultiplier": 1,

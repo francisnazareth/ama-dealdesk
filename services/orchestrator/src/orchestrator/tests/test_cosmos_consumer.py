@@ -43,7 +43,7 @@ print(json.dumps({
     ))
     artifacts, evidence = generated["artifacts"], generated["evidence"]
     treaty_id = "TR-2027-WSV-AGR-001" if scenario == "nordmarsch" else "TR-2027-RMV-AGR-001"
-    seed = source.parent / "nordmarsch-seed" if scenario == "nordmarsch" else source / "agravis-seed-data"
+    seed = source / "nordmarsch-seed-data" if scenario == "nordmarsch" else source / "agravis-seed-data"
     # Only prior bound financial history, lineage, and actual configuration are available.
     references = [
         json.loads(path.read_text(encoding="utf-8"))

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseSlip, type SlipData } from "../../submission/visualisation/parseSlip";
 import { bandLabelY, change, comparisonGeometry, daysToQuote, deriveSlip, deriveSlipDetails, largestFloodSite, layerTop, locateLoss, premium, premiumDetailValues, premiumTerms, quoteDueLabel, rate, reinstatementCount, timelineGeometry } from "./slipDerived";
 
-const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", file), "utf8"));
+const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", file), "utf8"));
 let data: SlipData;
 const ep = [ { returnPeriod: 10, oepBlended: 34.5 }, { returnPeriod: 25, oepBlended: 50 },
   { returnPeriod: 50, oepBlended: 67 }, { returnPeriod: 100, oepBlended: 86.5 }, { returnPeriod: 250, oepBlended: 119.5 } ];

@@ -16,7 +16,7 @@ export async function smokeSlipCompact(page, { baseURL = "http://127.0.0.1:5178"
       import ReactDOM from "/node_modules/.vite/deps/react-dom_client.js";
       import { SlipInputCard } from "/src/submission/visualisation/SlipVisualisation.tsx";
       import "/src/styles.css";
-      const read = name => fetch("/sample-documents/nordmarsch-seed/" + name).then(response => {
+      const read = name => fetch("/sample-documents/nordmarsch-inputs/nordmarsch-seed-data/" + name).then(response => {
         if (!response.ok) throw new Error("Cannot load fixture: " + name);
         return response.json();
       });

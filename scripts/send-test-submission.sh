@@ -12,7 +12,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$BaseUrl" && -n "$Key" ]] || { echo "BaseUrl and Key are required." >&2; exit 2; }
-SampleDir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../samples/email-submission" && pwd)"
+SampleDir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../sample-documents/nordmarsch-inputs" && pwd)"
 if command -v cygpath >/dev/null 2>&1; then SampleDir="$(cygpath -w "$SampleDir")"; fi
 export ATLAS_TEST_BASE_URL="$BaseUrl" ATLAS_TEST_KEY="$Key" ATLAS_TEST_MESSAGE_ID="$MessageId" ATLAS_TEST_SAMPLE_DIR="$SampleDir"
 python3 - <<'PY'
@@ -32,12 +32,12 @@ types = {
 }
 files = []
 for path in sorted(pathlib.Path(os.environ["ATLAS_TEST_SAMPLE_DIR"]).iterdir()):
-    if path.is_file() and path.suffix.lower() in types:
+    if path.is_file() and path.suffix.lower() in types and path.name.lower() != "nordmarsch-seed-data.zip":
         content = path.read_bytes()
         files.append({"name": path.name, "contentType": types[path.suffix.lower()],
                       "size": len(content), "contentBytes": base64.b64encode(content).decode("ascii")})
 if not files:
-    sys.exit("Copy the input documents into samples/email-submission first.")
+    sys.exit("No input documents found in sample-documents/nordmarsch-inputs.")
 payload = {
     "source": "email", "internetMessageId": os.environ["ATLAS_TEST_MESSAGE_ID"],
     "from": "AndreL@Caldova27253403.OnMicrosoft.com", "to": "atlas-intake@alpenkreuz.ch", "cc": "",

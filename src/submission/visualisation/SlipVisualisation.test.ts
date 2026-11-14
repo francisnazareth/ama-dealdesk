@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseSlip, slipFindings } from "./parseSlip";
 
-const read = (name: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", name), "utf8"));
+const read = (name: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", name), "utf8"));
 const currentTerms = read("21_current_2027_treaty_terms_from_slip.json");
 const priorTerms = read("10_prior_2026_bound_treaty_terms.json");
 

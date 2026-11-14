@@ -2,13 +2,20 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { handleSubmissionApi, startEmailIntakeWorker } from "./server/submission-api.mjs";
+import { handleSubmissionApi, startEmailIntakeWorker, loadVoiceContext, recordVoiceEvent, endVoiceSession,
+  subscribeToSubmissionEvents, validateSerializedSession } from "./server/submission-api.mjs";
 import { attachSubmissionWebSocketServer } from "./server/submission-websocket.mjs";
 import { getSearchService } from "./server/search-service.mjs";
+import { attachVoiceWebSocketServer } from "./server/voice-relay.mjs";
+import { voiceSettings } from "./server/voice-live.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
 getSearchService();
+if (process.env.VOICELIVE_ENDPOINT || process.env.VOICELIVE_API_VERSION) {
+  const voice = voiceSettings();
+  if (process.env.NODE_ENV !== "production" && !process.env.WEBSITE_INSTANCE_ID) console.info(`Voice Live upstream: ${voice.upstreamUrl}`);
+}
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -49,6 +56,15 @@ const server = createServer(async (request, response) => {
 });
 
 attachSubmissionWebSocketServer(server);
+const stopVoice = attachVoiceWebSocketServer(server, {
+  loadContext: loadVoiceContext, recordEvent: recordVoiceEvent, endSession: endVoiceSession,
+  validateSession: validateSerializedSession,
+  subscribe: (submissionId, handler) => subscribeToSubmissionEvents(submissionId, {
+    readyState: 1, send: value => handler(JSON.parse(value)),
+  }),
+  searchSubmission: (...args) => getSearchService().SearchSubmission(...args),
+});
+server.once("close", () => { void stopVoice().catch(error => console.error("Voice shutdown failed", { code: error.code ?? error.name })); });
 const stopEmailWorker = startEmailIntakeWorker();
 server.once("close", stopEmailWorker);
 

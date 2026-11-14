@@ -94,7 +94,7 @@ def test_is_idempotent_immutable_and_loads_multiple_seed_dirs(
 def test_nordmarsch_word_schedule_preserves_source_interest_territory_and_perils(drafted, tmp_path):
     from terms_drafting.document import build_docx
 
-    terms = json.loads((ROOT / "sample-documents" / "nordmarsch-seed" /
+    terms = json.loads((ROOT / "sample-documents" / "nordmarsch-inputs" / "nordmarsch-seed-data" /
                        "21_current_2027_treaty_terms_from_slip.json").read_text(encoding="utf-8"))
     path = tmp_path / "source-schedule.docx"
     build_docx(drafted, terms, path)

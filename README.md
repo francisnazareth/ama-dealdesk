@@ -105,6 +105,81 @@ allows up to five minutes for App Service cold-start recovery (HTTP 503), while
 still requiring healthy API/data responses, the expected contract registry and
 the demo route. Permanent HTTP errors and unexpected payloads fail explicitly.
 
+### In-car Atlas voice: Phase 1 backend
+
+The existing email read-out and drive UI are unchanged. Phase 1 adds the
+server-only `@azure/ai-voicelive` SDK relay at
+`/api/voice/ws?submissionId=SUB-...`; Phase 2 wake recognition, overlay and browser
+audio are intentionally not built yet. No Foundry hosted-agent endpoint is used.
+
+Configure App Service settings before enabling the relay:
+
+| Setting | Value |
+| --- | --- |
+| `VOICELIVE_ENDPOINT` | Foundry resource root, HTTPS or WSS, e.g. `https://your-resource.services.ai.azure.com` |
+| `VOICELIVE_API_VERSION` | Supported service version, e.g. `2026-01-01-preview` |
+| `VOICELIVE_MODEL` | Defaults to `gpt-realtime-2.1`; must be your BYOM deployment |
+| `VOICELIVE_PROFILE` | Defaults to `byom-azure-openai-realtime` |
+| `VOICELIVE_VOICE` | Defaults to `en-GB-SoniaNeural` |
+| `ATLAS_APP_URL` | Allowed application origin; defaults to `https://WEBSITE_HOSTNAME` in App Service |
+| `DEMO_MODE` | `true`, as for the existing drive demo |
+
+Endpoint and API version are required together. With neither set, Atlas still
+starts normally and the voice route returns 503. Partial/invalid configuration
+fails startup explicitly. Localhost origins are also allowed. Authentication is
+`DefaultAzureCredential` with managed identity/Azure CLI, first using
+`https://ai.azure.com/.default`, then the Cognitive Services scope only after a
+minted token is rejected. No key or Azure token reaches the browser. The caller
+needs Voice Live/model access on the configured Foundry resource. App Service
+WebSockets must be enabled, and its identity needs the existing Blob,
+embedding and Search data-plane permissions.
+
+After upgrade, send the existing Atlas demo session within five seconds:
+`{"type":"authenticate","session":"<serialized Atlas demo session>"}`.
+This uses the same demo authentication as the submission event socket, not a
+production identity/security boundary. After the `greeting` state, send binary
+24 kHz mono PCM16 (normally 40 ms frames; maximum one second per message).
+For testing, send a user-only `conversation.item.create` with one `input_text`
+part, followed by `{"type":"response.create"}`. Client instructions, tool
+outputs and arbitrary upstream protocol events are rejected.
+
+The relay returns binary PCM16 and small `state`, `readiness`, `user_transcript`,
+`assistant_transcript`, `tool_called`, `stop_playback`, `closing` and `error`
+JSON events. Barge-in cancels the active response and suppresses stale audio.
+Browser control-frame heartbeats run every 20 seconds. Since the SDK does not
+expose transport pings, empty acknowledged session updates keep the upstream
+alive. Sessions have a ten-minute limit. The closing response is followed by
+`closing`; close after playback, or the server closes after eight seconds.
+
+Voice tools use the current submission brief and shared slip calculations.
+Before brief readiness they return `processing`; Search returns `indexing`
+until Search readiness. Tool execution has a four-second timeout. Readiness
+refreshes instructions without generating or interrupting a response.
+Existing governance audit/timeline entries record `voice.session.started`,
+`voice.tool.called` and `voice.session.ended`. Final user/assistant text is stored
+under `SUB-.../voice/<sessionId>/transcript.json` in the existing results container;
+audio and partial captions are not stored. Protect and retain this transcript
+according to the same access/retention rules as submission evidence. These
+records support traceability; they do not constitute compliance certification.
+
+Run the focused tests:
+
+```powershell
+npx vitest run server\voice-live.test.mjs server\voice-relay.test.mjs server\voice-tools.test.mjs server\submission-intake.test.mjs scripts\voice-smoke.test.mjs src\features\slip\slipDerived.test.ts
+```
+
+After GitHub Actions deployment and submitting the sample with a ready brief:
+
+```powershell
+node scripts\voice-smoke.mjs --base-url https://YOUR_APP.azurewebsites.net --submission-id SUB-YOUR-READY-SUBMISSION
+```
+
+The smoke script uses the existing Charlotte demo directory entry (or
+`ATLAS_DEMO_SESSION`), checks the exact greeting, audio, the 195-million total
+limit and exact farewell/closing sequence. It accepts both digits and their spoken-word equivalent. In development,
+startup prints the exact BYOM URL without credentials. Deploy application code
+through the existing GitHub Actions workflow, not a direct CLI deployment.
+
 Email intake and ZIP upload use the same Service Bus intake pipeline, AI
 classification, document-gap checks and persisted results. Upload endpoints and
 their limits are unchanged. ZIP `classify-bundle` now returns HTTP **202**
@@ -233,9 +308,10 @@ module disabled through an empty `emailIntake.workflowName`.
 ```
 
 The example has dummy bytes, not a parseable PDF. Use the actual five documents
+from [`sample-documents/nordmarsch-inputs`](sample-documents/nordmarsch-inputs)
 with the [PowerShell](scripts/send-test-submission.ps1) or
-[Bash](scripts/send-test-submission.sh) sender; see
-[`samples/email-submission/README.md`](samples/email-submission/README.md).
+[Bash](scripts/send-test-submission.sh) sender. The nested seed directory,
+reference ZIP and image are not email attachments.
 The tiny [automated-test payload](server/fixtures/email-submission.json) also
 contains dummy bytes and tests the transport, not document extraction.
 
@@ -402,7 +478,7 @@ Alpenkreuz Re AG the reinsurer. Atlas Workbench remains the product name.
 Upload the four primary Office documents from `sample-documents/nordmarsch-inputs`
 in a ZIP (leave the NMA-007 survey out of the primary bundle).
 Reference import includes only the 21 numbered input JSON files from
-`sample-documents/nordmarsch-seed`; expected outputs and the event replay are
+`sample-documents/nordmarsch-inputs/nordmarsch-seed-data`; expected outputs and the event replay are
 never imported into the live workflow.
 
 ```powershell

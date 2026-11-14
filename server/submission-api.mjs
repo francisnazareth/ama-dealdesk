@@ -3885,6 +3885,70 @@ export async function loadSubmissionBrief(submissionId) {
   return { ...brief, batchId: draft.briefBatchId };
 }
 
+export async function loadVoiceContext(submissionId, actor) {
+  const { submissions } = getBackend();
+  let draft;
+  if (submissionId) {
+    validateId(submissionId, "Submission ID");
+    draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
+    if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
+  } else {
+    for await (const blob of submissions.listBlobsFlat({ prefix: "SUB-" })) {
+      if (!blob.name.endsWith("/draft.json")) continue;
+      const candidate = await downloadJson(submissions, blob.name);
+      if (!canAccessSubmission(candidate, actor)) continue;
+      if (!draft || (candidate.receivedAt ?? candidate.createdAt) > (draft.receivedAt ?? draft.createdAt)) draft = candidate;
+    }
+    if (!draft) throw new ApiError(404, "No accessible submission is available for voice.");
+  }
+  const [brief, job] = await Promise.all([
+    loadSubmissionBrief(draft.submissionId),
+    tryDownloadJson(submissions, `.intake/jobs/${draft.submissionId}.json`),
+  ]);
+  return { submissionId: draft.submissionId, brief, searchStatus: draft.searchStatus ?? "indexing",
+    metadata: {
+      subject: job?.bundle?.subject ?? null, broker: draft.sender?.company ?? draft.treatyDetails?.broker ?? null,
+      sender: draft.sender?.displayName ?? null, programme: draft.treatyDetails?.programmeName ?? null,
+      attachmentCount: job?.bundle?.files?.length ?? (await listSubmissionFiles(submissions, draft.submissionId)).length,
+    } };
+}
+
+export async function recordVoiceEvent(submissionId, actor, type, details) {
+  validateId(submissionId, "Submission ID");
+  if (!["voice.session.started", "voice.tool.called", "voice.session.ended"].includes(type)) {
+    throw new ApiError(400, "Invalid voice audit event.");
+  }
+  const event = await appendAuditEvent(getBackend().results, submissionId, type, actor, {
+    ...details, correlationId: `${submissionId}:voice:${details.sessionId}`,
+  });
+  await updatePipelineDraft(submissionId, draft => {
+    if (!canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
+    draft.intakeTimeline ??= [];
+    draft.intakeTimeline.push({ id: event.eventId, source: "system", pipelineEvent: type,
+      occurredAt: event.occurredAt, voiceSessionId: details.sessionId, details,
+      message: type === "voice.session.started" ? "Atlas voice session started."
+        : type === "voice.session.ended" ? "Atlas voice session ended."
+        : `Atlas voice checked ${details.name} (${details.durationMs} ms).` });
+    return draft;
+  });
+  publishSubmissionEvent(submissionId, { action: type });
+}
+
+export async function endVoiceSession(submissionId, actor, details, transcript) {
+  validateId(submissionId, "Submission ID");
+  validateId(details.sessionId, "Voice session ID");
+  const { results } = getBackend();
+  const blobName = `${submissionId}/voice/${details.sessionId}/transcript.json`;
+  const finalText = transcript.map(({ speaker, text }) => {
+    if (!["user", "assistant"].includes(speaker) || typeof text !== "string") throw new ApiError(400, "Invalid voice transcript.");
+    return { speaker, text };
+  });
+  await uploadJson(results, blobName, { submissionId, sessionId: details.sessionId, turns: finalText },
+    { conditions: { ifNoneMatch: "*" } });
+  await recordVoiceEvent(submissionId, actor, "voice.session.ended",
+    { ...details, transcriptRef: results.getBlockBlobClient(blobName).url });
+}
+
 export async function handleSubmissionApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health/data") {
     try {

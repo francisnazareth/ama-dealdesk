@@ -7,11 +7,11 @@
   "underwritingYear": 2027,
   "schemaVersion": "1.0.0",
   "requestId": "tdr-TR-2027-WSV-AGR-001-v1",
-  "submissionId": "SUB-20261110-7C3D90E2",
+  "submissionId": "SUB-20261207-7C3D90E2",
   "technicalPricingResultId": "tpres-TR-2027-WSV-AGR-001-v1",
   "correlationId": "corr-5b81c4d7",
-  "createdAt": "2026-11-10T13:05:00Z",
-  "draftCreatedAt": "2026-11-10T13:10:00Z",
+  "createdAt": "2026-12-08T13:05:00Z",
+  "draftCreatedAt": "2026-12-08T13:10:00Z",
   "treatyTermsRef": "terms-TR-2027-WSV-AGR-001-intake-v1",
   "clauseLibraryRef": "clause-library-propcat-v2026.4",
   "draftingRulesRef": "drafting-rules-propcat-v2026.5",
@@ -54,7 +54,7 @@
       "agreedRateOnLine": 0.3,
       "reason": "Broker will not support the 31.75% counter; keeping 30.00% given the margin on Layers 2 to 4 (programme adequacy 1.19) and subjectivities on geocodes and survey.",
       "decidedBy": "uw.anna.keller",
-      "decidedAt": "2026-11-10T12:40:00Z"
+      "decidedAt": "2026-12-08T12:40:00Z"
     },
     {
       "layer": "Layer 2",
@@ -66,7 +66,7 @@
       "agreedRateOnLine": 0.13,
       "reason": null,
       "decidedBy": "uw.anna.keller",
-      "decidedAt": "2026-11-10T12:42:00Z"
+      "decidedAt": "2026-12-08T12:42:00Z"
     },
     {
       "layer": "Layer 3",
@@ -78,7 +78,7 @@
       "agreedRateOnLine": 0.06,
       "reason": null,
       "decidedBy": "uw.anna.keller",
-      "decidedAt": "2026-11-10T12:43:00Z"
+      "decidedAt": "2026-12-08T12:43:00Z"
     },
     {
       "layer": "Layer 4",
@@ -90,7 +90,7 @@
       "agreedRateOnLine": 0.028,
       "reason": null,
       "decidedBy": "uw.anna.keller",
-      "decidedAt": "2026-11-10T12:44:00Z"
+      "decidedAt": "2026-12-08T12:44:00Z"
     }
   ],
   "openIssues": [

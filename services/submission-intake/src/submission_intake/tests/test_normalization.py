@@ -1,7 +1,6 @@
 import io
-from pathlib import Path
 import unittest
-import zipfile
+from openpyxl import load_workbook
 
 from archive import InMemoryDocument
 from normalization import (
@@ -12,33 +11,11 @@ from normalization import (
     normalize_region,
     normalize_treaty_terms,
 )
-
-
-ARCHIVE = (
-    Path(__file__).resolve().parents[5]
-    / "sample-documents"
-    / "Rheinland Mutual 2027 - Broker Bundle.zip"
-)
+from test_contract_validation import demo_documents
 
 
 def demo_document(name_fragment: str) -> InMemoryDocument:
-    with zipfile.ZipFile(ARCHIVE) as archive:
-        file_name = next(
-            name for name in archive.namelist() if name_fragment in name
-        )
-        return InMemoryDocument(
-            file_name=file_name,
-            content_type=(
-                "application/vnd.openxmlformats-officedocument."
-                "spreadsheetml.sheet"
-                if file_name.endswith(".xlsx")
-                else (
-                    "application/vnd.openxmlformats-officedocument."
-                    "wordprocessingml.document"
-                )
-            ),
-            content=archive.read(file_name),
-        )
+    return next(document for document in demo_documents() if name_fragment in document.file_name)
 
 
 class NormalizationTests(unittest.TestCase):
@@ -48,31 +25,46 @@ class NormalizationTests(unittest.TestCase):
             submission_id="SUB-DEMO",
         )
 
-        self.assertEqual(exposure["schemaVersion"], "1.0.0")
+        self.assertEqual(exposure["schemaVersion"], "1.6.0")
         self.assertEqual(exposure["granularity"], "aggregate_region")
         self.assertEqual(exposure["currency"], "EUR")
         self.assertEqual(exposure["unitMultiplier"], 1_000_000)
-        self.assertEqual(exposure["totals"]["tivTotal"], 434_000_000_000)
+        self.assertEqual(exposure["totals"]["tivTotal"], 65_200_000_000)
         self.assertTrue(exposure["totals"]["reconciledToSourceTotal"])
         self.assertEqual(exposure["totals"]["reconciliationDelta"], 0)
         self.assertTrue(
             all("latitude" not in record for record in exposure["records"])
         )
 
+        document = demo_document("Exposure Schedule")
+        workbook = load_workbook(io.BytesIO(document.content), data_only=True)
+        workbook["TIV by State and LoB"]["A4"] = "Bavaria"
+        workbook["TIV by State and LoB"]["B4"] = "Agricultural (acquired, unsplit)"
+        content = io.BytesIO()
+        workbook.save(content)
+        workbook.close()
+        acquired_exposure = normalize_exposure(
+            InMemoryDocument(
+                file_name=document.file_name,
+                content_type=document.content_type,
+                content=content.getvalue(),
+            ),
+            submission_id="SUB-ACQUIRED",
+        )
         acquired = next(
             record
-            for record in exposure["records"]
+            for record in acquired_exposure["records"]
             if record["region"]["code"] == "DE-BY"
             and record["dataStatus"] == "missing_split"
         )
         self.assertEqual(acquired["lineOfBusiness"], "agricultural")
-        self.assertEqual(acquired["tivTotal"], 9_200_000_000)
+        self.assertEqual(acquired["tivTotal"], 9_050_000_000)
         self.assertTrue(
             any(
                 issue["id"] == "acquired-agricultural-missing-split"
                 and issue["severity"] == "warning"
                 and not issue["blocking"]
-                for issue in exposure["dataQuality"]["issues"]
+                for issue in acquired_exposure["dataQuality"]["issues"]
             )
         )
 
@@ -97,9 +89,9 @@ class NormalizationTests(unittest.TestCase):
         )
 
         self.assertEqual(len(terms["layers"]), 4)
-        self.assertEqual(terms["layers"][0]["limit"], 50_000_000)
-        self.assertEqual(terms["layers"][3]["attachment"], 350_000_000)
-        self.assertEqual(terms["depositPremium"], 32_500_000)
+        self.assertEqual(terms["layers"][0]["limit"], 15_000_000)
+        self.assertEqual(terms["layers"][3]["attachment"], 120_000_000)
+        self.assertEqual(terms["depositPremium"], 14_520_000)
         self.assertIn("CL-CAT-007", terms["clauseRefs"])
 
     def test_normalizes_loss_history(self) -> None:
@@ -108,7 +100,7 @@ class NormalizationTests(unittest.TestCase):
             submission_id="SUB-DEMO",
         )
 
-        self.assertEqual(loss_history["missingYears"], [2019])
+        self.assertEqual(loss_history["missingYears"], [2020])
         self.assertEqual(loss_history["valuationDate"], "2025-12-31")
         self.assertEqual(
             loss_history["triangles"]["incurred"]["accidentYears"][0],
@@ -125,8 +117,8 @@ class NormalizationTests(unittest.TestCase):
         )
 
         self.assertEqual(len(model_results["runs"]), 2)
-        self.assertEqual(model_results["runs"][0]["tivModelled"], 434_000_000_000)
-        self.assertEqual(model_results["runs"][1]["tivModelled"], 431_800_000_000)
+        self.assertEqual(model_results["runs"][0]["tivModelled"], 65_200_000_000)
+        self.assertEqual(model_results["runs"][1]["tivModelled"], 64_380_000_000)
         self.assertEqual(len(model_results["layerLossCost"]), 4)
 
 

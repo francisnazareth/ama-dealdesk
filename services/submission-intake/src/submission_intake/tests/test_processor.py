@@ -1,7 +1,5 @@
 import hashlib
 import json
-from pathlib import Path
-import zipfile
 
 import processor as processor_module
 from contracts import (
@@ -11,13 +9,7 @@ from contracts import (
 )
 from processor import SubmissionProcessor
 from settings import Settings
-
-
-ARCHIVE = (
-    Path(__file__).resolve().parents[5]
-    / "sample-documents"
-    / "Rheinland Mutual 2027 - Broker Bundle.zip"
-)
+from test_contract_validation import demo_documents
 
 
 class FakeStore:
@@ -99,11 +91,10 @@ def settings() -> Settings:
 
 
 def demo_request() -> tuple[SubmissionIntakeRequest, dict[str, bytes]]:
-    with zipfile.ZipFile(ARCHIVE) as archive:
-        content_by_name = {
-            file_name: archive.read(file_name)
-            for file_name in archive.namelist()
-        }
+    content_by_name = {
+        document.file_name: document.content
+        for document in demo_documents()
+    }
     request = SubmissionIntakeRequest(
         message_type="submission.intake.request",
         contract_version="1.0",
@@ -169,7 +160,7 @@ def test_processor_persists_validated_normalized_artifacts(
         "catModelResults",
     }
     assert all(
-        reference.schemaVersion == "1.0.0"
+        reference.schemaVersion == "1.6.0"
         for reference in result.normalized_artifacts.values()
     )
     analysis = store.uploads[
@@ -180,7 +171,7 @@ def test_processor_persists_validated_normalized_artifacts(
     )
     assert analysis["normalized_artifact_summaries"]["exposure"]["totals"][
         "tivTotal"
-    ] == 434_000_000_000
+    ] == 65_200_000_000
 
 
 def test_schema_failure_stops_model_after_documents_are_read(

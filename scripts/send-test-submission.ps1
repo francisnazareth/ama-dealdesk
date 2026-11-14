@@ -4,14 +4,14 @@ param(
   [string]$MessageId = "<demo-001@caldova>"
 )
 $ErrorActionPreference = "Stop"
-$sampleDirectory = Join-Path $PSScriptRoot "..\samples\email-submission"
+$sampleDirectory = Join-Path $PSScriptRoot "..\sample-documents\nordmarsch-inputs"
 $types = @{
   ".docx" = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   ".xlsx" = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   ".pdf" = "application/pdf"
   ".zip" = "application/zip"
 }
-$files = @(Get-ChildItem -LiteralPath $sampleDirectory -File | Where-Object { $types.ContainsKey($_.Extension.ToLowerInvariant()) } | Sort-Object Name | ForEach-Object {
+$files = @(Get-ChildItem -LiteralPath $sampleDirectory -File | Where-Object { $types.ContainsKey($_.Extension.ToLowerInvariant()) -and $_.Name -ne "nordmarsch-seed-data.zip" } | Sort-Object Name | ForEach-Object {
   @{
     name = $_.Name
     contentType = $types[$_.Extension.ToLowerInvariant()]
@@ -19,7 +19,7 @@ $files = @(Get-ChildItem -LiteralPath $sampleDirectory -File | Where-Object { $t
     contentBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
   }
 })
-if ($files.Count -eq 0) { throw "Copy the input documents into samples\email-submission first." }
+if ($files.Count -eq 0) { throw "No input documents found in sample-documents\nordmarsch-inputs." }
 $payload = @{
   source = "email"
   internetMessageId = $MessageId

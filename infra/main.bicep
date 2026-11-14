@@ -1696,11 +1696,11 @@ resource intakeSearchIndexDataContributor 'Microsoft.Authorization/roleAssignmen
   }
 }
 
-// The web app also needs writes for the later immediate email-text indexing path.
 resource webAppSearchIndexDataContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (searchEnabled) {
   name: guid(searchService.id, webApp.id, searchIndexDataContributorRoleDefinitionId)
   scope: searchService
   properties: {
+    description: 'Atlas Workbench email ingestion and hybrid submission search.'
     principalId: webApp.identity.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchIndexDataContributorRoleDefinitionId)

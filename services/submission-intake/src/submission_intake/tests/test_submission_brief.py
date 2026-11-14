@@ -52,7 +52,7 @@ def test_real_slip_layers_and_expiring_comparison(real_submission):
     assert brief["parties"]["broker"]["name"] == "Wharfside Re Brokers Ltd"
     assert "Weserstein Versicherung AG" in brief["parties"]["cedent"]
     assert brief["dates"] == {
-        "submission": "2026-11-05", "quoteDeadline": "2026-12-01", "firmOrderDeadline": "2026-12-15",
+        "submission": "2026-12-07", "quoteDeadline": "2026-12-11", "firmOrderDeadline": "2026-12-18",
         "inception": "2027-01-01", "expiry": "2027-12-31", "exposureAsAt": "2026-09-30",
         "lossValuation": "2025-12-31",
     }
@@ -108,7 +108,7 @@ def test_real_summary_is_deterministic_json_safe_and_fast(real_submission):
                  "EUR 86.50m", "EUR 119.50m", "+8.9%", "2020", "38 sites not geocoded",
                  "Layer 4: 90.00 xs 120.00", "Expiring: 70.00 xs 120.00",
                  "Wharfside Re Brokers Ltd", "Weserstein Versicherung AG",
-                 "2026-11-05", "2026-12-01", "2026-12-15", "2027-01-01", "2027-12-31"):
+                 "2026-12-07", "2026-12-11", "2026-12-18", "2027-01-01", "2027-12-31"):
         assert fact in text
     assert len(tiktoken.get_encoding("cl100k_base").encode(text)) <= 2_000
     expected_refs = [(x["file_name"], b.get("locator")) for x in real_submission[1] for b in x["blocks"]]

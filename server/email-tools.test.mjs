@@ -20,9 +20,12 @@ let directory, server, origin, received;
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), "atlas-mail-tools-"));
   await mkdir(join(directory, "scripts"));
-  await mkdir(join(directory, "samples", "email-submission"), { recursive: true });
-  for (const file of fixture.files) await writeFile(join(directory, "samples", "email-submission", file.name), Buffer.from(file.contentBytes, "base64"));
-  await writeFile(join(directory, "samples", "email-submission", "README.md"), "Not an attachment.");
+  const inputs = join(directory, "sample-documents", "nordmarsch-inputs");
+  await mkdir(join(inputs, "nordmarsch-seed-data"), { recursive: true });
+  for (const file of fixture.files) await writeFile(join(inputs, file.name), Buffer.from(file.contentBytes, "base64"));
+  await writeFile(join(inputs, "README.md"), "Not an attachment.");
+  await writeFile(join(inputs, "nordmarsch-seed-data.zip"), "Reference data, not an attachment.");
+  await writeFile(join(inputs, "nordmarsch-seed-data", "00_treaty_lineage.json"), "{}");
   server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);

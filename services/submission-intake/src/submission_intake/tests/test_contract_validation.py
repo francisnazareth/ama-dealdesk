@@ -1,39 +1,25 @@
 from pathlib import Path
-import zipfile
-
-from archive import InMemoryDocument
+from archive import InMemoryDocument, validate_document
 from contract_validation import validate_normalized_artifacts
 from normalization import normalize_documents
 
 
-ARCHIVE = (
+SOURCES = (
     Path(__file__).resolve().parents[5]
     / "sample-documents"
-    / "Rheinland Mutual 2027 - Broker Bundle.zip"
+    / "nordmarsch-inputs"
 )
 
 
 def demo_documents() -> list[InMemoryDocument]:
-    with zipfile.ZipFile(ARCHIVE) as archive:
-        return [
-            InMemoryDocument(
-                file_name=file_name,
-                content_type=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                    if file_name.endswith(".xlsx")
-                    else (
-                        "application/vnd.openxmlformats-officedocument."
-                        "wordprocessingml.document"
-                    )
-                ),
-                content=archive.read(file_name),
-            )
-            for file_name in archive.namelist()
-        ]
+    return [
+        validate_document(path.name, path.read_bytes())
+        for path in sorted(SOURCES.iterdir())
+        if path.suffix in {".docx", ".xlsx"} and "Risk Survey" not in path.name
+    ]
 
 
-def test_rheinland_normalized_outputs_match_public_contracts() -> None:
+def test_nordmarsch_normalized_outputs_match_public_contracts() -> None:
     artifacts = normalize_documents(
         demo_documents(),
         submission_id="SUB-RHEINLAND",

@@ -6,7 +6,7 @@ import { heatmapColour } from "./triangleChartHelpers";
 import { largestYear, parseLossTriangles, triangleFindings } from "./parseLossTriangles";
 
 const workbook = readFileSync(join("sample-documents", "nordmarsch-inputs", "Weserstein Agri 2027 - Cat Loss Triangles.xlsx"));
-const seed = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "23_current_2027_loss_history_from_intake.json"), "utf8"));
+const seed = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "23_current_2027_loss_history_from_intake.json"), "utf8"));
 function file(bytes: Uint8Array = workbook) {
   const blob = new Blob([new Uint8Array(bytes)]);
   Object.defineProperty(blob, "arrayBuffer", { value: async () => new Uint8Array(bytes).buffer });

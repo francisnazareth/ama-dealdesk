@@ -8,7 +8,7 @@ import { SlipInputCard } from "./SlipVisualisation";
 import { createTestSubmissionService, type SubmissionService } from "../submissionService";
 import type { SubmissionFile } from "../types";
 
-const lossHistory = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "23_current_2027_loss_history_from_intake.json"), "utf8"));
+const lossHistory = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "23_current_2027_loss_history_from_intake.json"), "utf8"));
 let root: Root, container: HTMLDivElement;
 const upload: SubmissionFile = {
   localId: "loss-1", fileId: "stored-loss-1", file: new File([], "Loss triangles.xlsx"),
@@ -120,8 +120,8 @@ describe("InputCardVisualiser and triangle explorer", () => {
     expect(container.textContent).toContain("Loss triangles.xlsx");
   });
   it("waits for slip extraction, then uses structured terms and an explicit unloaded-model message", async () => {
-    const currentTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "21_current_2027_treaty_terms_from_slip.json"), "utf8"));
-    const priorTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", "10_prior_2026_bound_treaty_terms.json"), "utf8"));
+    const currentTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "21_current_2027_treaty_terms_from_slip.json"), "utf8"));
+    const priorTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "10_prior_2026_bound_treaty_terms.json"), "utf8"));
     vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms });
     const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "processing" as const };
     const onData = vi.fn();
@@ -136,7 +136,7 @@ describe("InputCardVisualiser and triangle explorer", () => {
     expect(document.querySelector("dialog")?.textContent).toContain("Load cat model outputs to overlay return periods");
   });
   it("renders all redesigned slip tabs from parsed data, matches clauses and restores focus", async () => {
-    const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-seed", file), "utf8"));
+    const read = (file: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", file), "utf8"));
     const clauseLibrary = read("71_clause_library.json");
     const ids = ["CL-GEN-003", "CL-GEN-011", "CL-GEN-015", "CL-CAT-007", "CL-CLM-002",
       "CL-REG-001", "CL-REG-006", "CL-SEC-004", "CL-EXC-014", "CL-EXC-019", "CL-EXC-021", "CL-EXC-002"];

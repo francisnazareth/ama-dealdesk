@@ -22,7 +22,7 @@ export const SCENARIO_SOURCES = Object.freeze({
     join("sample-documents", "agravis", "agravis-seed-data"),
   ]),
   "agri-nordmarsch": Object.freeze([
-    join("sample-documents", "nordmarsch-seed"),
+    join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data"),
   ]),
 });
 const OUTPUT_TYPES = new Set([

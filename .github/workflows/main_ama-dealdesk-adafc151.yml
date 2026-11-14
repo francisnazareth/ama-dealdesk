@@ -47,7 +47,9 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm ci
+          uv sync --frozen --project services/submission-intake/src/submission_intake
 
       - name: Validate and build
         run: |
@@ -62,7 +64,6 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          uv sync --frozen
           uv run pytest tests
 
       - name: Validate treaty orchestrator
@@ -109,7 +110,8 @@ jobs:
           cp src/underwriters.json deploy/src/
           cp scripts/import-treaty-reference-data.mjs deploy/scripts/
           cp -r sample-documents/agravis/agravis-seed-data deploy/sample-documents/agravis/
-          cp -r sample-documents/nordmarsch-seed deploy/sample-documents/
+          mkdir -p deploy/sample-documents/nordmarsch-inputs
+          cp -r sample-documents/nordmarsch-inputs/nordmarsch-seed-data deploy/sample-documents/nordmarsch-inputs/
           npm ci --omit=dev --prefix deploy
           node deploy/scripts/import-treaty-reference-data.mjs --dry-run
           test -f deploy/server/submission-api.mjs
@@ -122,7 +124,7 @@ jobs:
           node --check deploy/server.mjs
           node --check deploy/server/submission-api.mjs
           node --check deploy/server/submission-websocket.mjs
-          node --input-type=module -e "await import('./deploy/server/submission-api.mjs')"
+          node --input-type=module -e "await import('./deploy/server/submission-api.mjs'); await import('./deploy/server/voice-relay.mjs')"
 
       - name: Login to Azure
         uses: azure/login@v2

@@ -15,7 +15,7 @@ Glaernisch Re AG, Wharfside Re Brokers Ltd) are fictitious.
 | Expiring lead (2026) | Glaernisch Re AG (Alpenkreuz Re wrote 25%) |
 
 IDs: lineage `WSV-AGRI-CAT-XOL`; treaties `TR-2026-WSV-AGR-001` (bound) and `TR-2027-WSV-AGR-001`
-(in underwriting); UMR `B9999MRB2701401`; submission `SUB-20261110-7C3D90E2`; correlation `corr-5b81c4d7`.
+(in underwriting); UMR `B9999MRB2701401`; submission `SUB-20261207-7C3D90E2`; correlation `corr-5b81c4d7`.
 
 ## How to use
 Same file names as the earlier seed sets (the original property set and the earlier agri set), so each scenario is one folder:
@@ -25,11 +25,6 @@ seed/agri-agravis/       <- earlier agri set (UMR ...1301)
 seed/agri-nordmarsch/    <- this folder (UMR ...1401)
 ```
 Point the app's seed loader at a folder. Check the reference engines with `python run_golden_checks.py`.
-
-The source Office documents and four-primary broker ZIP in `../nordmarsch-inputs`
-use Wharfside Re Brokers Ltd, London. Upload the refreshed ZIP for new submissions;
-this fixture rename does not migrate existing saved submissions. Treaty IDs, UMRs,
-financial inputs and expected financial outputs are unchanged.
 
 ## Files
 | File | Agent | What it is |

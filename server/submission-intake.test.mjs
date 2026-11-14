@@ -61,7 +61,8 @@ vi.mock("./governance-workflow.mjs", async importOriginal => ({
   InProcessEventBus: class { sequences = new Map(); async publish() {} },
   GovernanceWorker: class { engines = new Map(); async load() {} state() { return { status: "GREEN", openFindings: [] }; } },
 }));
-import { handleSubmissionApi, startIntake, startEmailIntakeWorker } from "./submission-api.mjs";
+import { handleSubmissionApi, startIntake, startEmailIntakeWorker, loadVoiceContext,
+  recordVoiceEvent, endVoiceSession } from "./submission-api.mjs";
 
 const submissionId = "SUB-20261113-LATE0001", batchId = "batch-late";
 const actor = { userId: "usr-underwriter", email: "charloette@alpenkreuz.ch" };
@@ -129,6 +130,33 @@ describe("shared durable bundle completion", () => {
     startEmailIntakeWorker()();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+  it("selects the latest accessible voice submission and exposes only intake metadata while processing", async () => {
+    const draft = read(storage.submissions, `${submissionId}/draft.json`);
+    Object.assign(draft, { createdAt: "2026-11-13T10:00:00Z", sender: { company: "Wharfside", displayName: "Broker" } });
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    put(storage.submissions, "SUB-VOICE-OLDER/draft.json", { ...draft, submissionId: "SUB-VOICE-OLDER", createdAt: "2026-11-12T10:00:00Z" });
+    put(storage.submissions, "SUB-VOICE-OTHER/draft.json", { ...draft, submissionId: "SUB-VOICE-OTHER",
+      createdAt: "2026-11-14T10:00:00Z", createdBy: { userId: "external-broker" } });
+    put(storage.submissions, `.intake/jobs/${submissionId}.json`, { bundle: { subject: "Renewal submission", files: bundle.files } });
+    expect(await loadVoiceContext(undefined, actor)).toMatchObject({ submissionId, brief: { status: "processing" },
+      metadata: { subject: "Renewal submission", broker: "Wharfside", attachmentCount: 5 } });
+    await expect(loadVoiceContext("SUB-VOICE-OTHER", actor)).rejects.toMatchObject({ status: 404 });
+  });
+  it("uses the existing audit and timeline and stores final text without audio", async () => {
+    const details = { sessionId: "voice-test", model: "gpt-realtime-2.1", profile: "byom-azure-openai-realtime" };
+    await recordVoiceEvent(submissionId, actor, "voice.session.started", details);
+    await recordVoiceEvent(submissionId, actor, "voice.tool.called", { ...details, name: "get_programme_overview", args: {}, durationMs: 20, ok: true });
+    await endVoiceSession(submissionId, actor, { ...details, durationSec: 4, turns: 1, reason: "user_finished" },
+      [{ speaker: "user", text: "Total limit?", audio: "must-not-store" }, { speaker: "assistant", text: "195 million euros." }]);
+    expect(read(storage.results, `${submissionId}/voice/voice-test/transcript.json`).turns).toEqual([
+      { speaker: "user", text: "Total limit?" }, { speaker: "assistant", text: "195 million euros." },
+    ]);
+    expect(read(storage.submissions, `${submissionId}/draft.json`).intakeTimeline.map(event => event.pipelineEvent)).toEqual([
+      "voice.session.started", "voice.tool.called", "voice.session.ended",
+    ]);
+    const events = [...storage.results.values()].map(value => JSON.parse(value.toString())).filter(value => value.eventType);
+    expect(events.map(event => event.eventType)).toEqual(["voice.session.started", "voice.tool.called", "voice.session.ended"]);
   });
   it("protects brief and Search endpoints with the intake key and reports processing explicitly", async () => {
     vi.stubEnv("ATLAS_INTAKE_KEY", "test-intake-key");

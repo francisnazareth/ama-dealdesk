@@ -185,7 +185,7 @@ describe("Cosmos live workflow", () => {
         openIssues: ["missing_location_data", "risk_survey_outstanding", "greenhouse_hail_class_missing"],
       },
     });
-    const result = JSON.parse(await readFile(join("sample-documents", "nordmarsch-seed", "95_expected_pricing_result.json"), "utf8"));
+    const result = JSON.parse(await readFile(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "95_expected_pricing_result.json"), "utf8"));
     Object.assign(result, {
       requestId: "pricing-live", resultId: "pricing-result-live", resultVersion: 1,
       underwritingYear: 2027, correlationId: "corr-nma-live",
