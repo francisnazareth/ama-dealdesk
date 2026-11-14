@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { selectLossHistory, selectInputReferences, readExtractedSlip } from "./input-visualisation-source.mjs";
+import { selectInputReferences, readExtractedSlip } from "./input-visualisation-source.mjs";
 
 const document = (name: string) => JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", name), "utf8"));
 const lineage = document("00_treaty_lineage.json");
@@ -11,20 +11,20 @@ const prior = document("13_prior_2026_loss_history_at_renewal.json");
 const priorTerms = document("10_prior_2026_bound_treaty_terms.json");
 const envelopes = [lineage, loss, prior].map(document => ({ partitionKey: "agri-nordmarsch", document }));
 
-describe("loss triangle source selection", () => {
-  it("chooses only the current programme's loss history", () => {
-    expect(selectLossHistory(envelopes, { umr: " b9999mrb2701401 " })).toEqual(loss);
-    expect(selectLossHistory(envelopes, { umr: "unrelated" })).toBeNull();
-    expect(selectLossHistory(envelopes, {})).toBeNull();
-    expect(selectLossHistory(envelopes.filter(item => item.document !== loss), { umr: "B9999MRB2701401" })).toBeNull();
+describe("input visualisation reference selection", () => {
+  it("does not return a current-submission loss fixture even for a matching UMR", () => {
+    expect(selectInputReferences(envelopes, { umr: " b9999mrb2701401 " })).toEqual({ priorTerms: undefined });
+    expect(selectInputReferences(envelopes, { umr: "unrelated" })).toEqual({});
+    expect(selectInputReferences(envelopes, {})).toEqual({});
   });
-  it("does not use a different scenario or silently choose between duplicate sources", () => {
-    expect(selectLossHistory(envelopes.map(item => item.document === loss ? { ...item, partitionKey: "other" } : item), { umr: "B9999MRB2701401" })).toBeNull();
-    expect(() => selectLossHistory([...envelopes, envelopes[1]], { umr: "B9999MRB2701401" })).toThrow("Ambiguous");
+  it("does not use another scenario's terms or silently choose between programmes", () => {
+    expect(selectInputReferences([...envelopes, { partitionKey: "other", document: priorTerms }],
+      { umr: "B9999MRB2701401" }).priorTerms).toBeUndefined();
+    expect(() => selectInputReferences([...envelopes, envelopes[0]], { umr: "B9999MRB2701401" })).toThrow("Ambiguous reference programme");
   });
   it("selects only the correct expiring bound treaty terms", () => {
     expect(selectInputReferences([...envelopes, { partitionKey: "agri-nordmarsch", document: priorTerms }],
-      { umr: "B9999MRB2701401" })).toEqual({ lossHistory: loss, priorTerms });
+      { umr: "B9999MRB2701401" })).toEqual({ priorTerms });
   });
   it("reads only hash-matched agent terms belonging to the current uploaded slip", async () => {
     const metadata = { fileName: "Broker Slip.docx", sha256: "upload-sha" };

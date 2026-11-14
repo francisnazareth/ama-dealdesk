@@ -10,7 +10,7 @@ export type WorkflowState =
   | "DECLINED_BY_HUMAN";
 
 export function routeSubmission(submission: TreatySubmission): WorkflowState {
-  if (submission.fields.some((field) => field.value === null) || submission.confidence < 70) {
+  if (submission.fields.some((field) => field.value === null) || submission.confidence === null || submission.confidence < 70) {
     return "INTAKE_EXCEPTION";
   }
   if (submission.status === "Authority review") return "AUTHORITY_REVIEW";
@@ -32,6 +32,9 @@ export function recordBindDecision(
   }
   if (!rationale.trim()) {
     throw new Error("An authenticated actor and rationale are required.");
+  }
+  if (submission.premium === null) {
+    throw new Error("Proposed premium is required before a human bind decision.");
   }
   if (submission.premium > 12_000_000 && !coApprover?.trim()) {
     throw new Error("Four-eyes approval is required above delegated authority.");

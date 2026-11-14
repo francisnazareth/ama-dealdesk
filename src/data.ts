@@ -11,6 +11,7 @@ const provenanceDate = "2026-09-28T08:42:00Z";
 export const treaties: TreatySubmission[] = [
   {
     id: "TR-2026-0841",
+    isSample: true,
     insured: "Alpine Mutual",
     broker: "Helvetia Risk Partners",
     territory: "DACH",
@@ -35,6 +36,7 @@ export const treaties: TreatySubmission[] = [
   },
   {
     id: "TR-2026-0837",
+    isSample: true,
     insured: "Nordstern Industrie",
     broker: "Locke & Rowe",
     territory: "Germany",
@@ -59,6 +61,7 @@ export const treaties: TreatySubmission[] = [
   },
   {
     id: "TR-2026-0829",
+    isSample: true,
     insured: "Meridian Coastal",
     broker: "Atwood Specialty",
     territory: "United Kingdom",
@@ -83,6 +86,7 @@ export const treaties: TreatySubmission[] = [
   },
   {
     id: "TR-2026-0816",
+    isSample: true,
     insured: "Bermuda Arc Re",
     broker: "Mariner Broking",
     territory: "EU / Bermuda",
@@ -107,6 +111,7 @@ export const treaties: TreatySubmission[] = [
   },
   {
     id: "TR-2027-RMV-001",
+    isSample: true,
     insured: "Rheinland Mutual Versicherung AG",
     broker: "Meridian Re Brokers Ltd",
     territory: "Germany",
@@ -131,31 +136,31 @@ export const treaties: TreatySubmission[] = [
 ];
 
 export const pricingScenarios: PricingScenario[] = [
-  { name: "Conservative", expectedLoss: 4.12, capitalLoad: 1.75, expenseLoad: 0.92, technicalPremium: 8.96, rateOnLine: 8.96 },
-  { name: "Base case", expectedLoss: 3.64, capitalLoad: 1.52, expenseLoad: 0.85, technicalPremium: 8.45, rateOnLine: 8.45, selected: true },
-  { name: "Competitive", expectedLoss: 3.31, capitalLoad: 1.28, expenseLoad: 0.78, technicalPremium: 7.82, rateOnLine: 7.82 },
+  { isSample: true, name: "Conservative", expectedLoss: 4.12, capitalLoad: 1.75, expenseLoad: 0.92, technicalPremium: 8.96, rateOnLine: 8.96 },
+  { isSample: true, name: "Base case", expectedLoss: 3.64, capitalLoad: 1.52, expenseLoad: 0.85, technicalPremium: 8.45, rateOnLine: 8.45, selected: true },
+  { isSample: true, name: "Competitive", expectedLoss: 3.31, capitalLoad: 1.28, expenseLoad: 0.78, technicalPremium: 7.82, rateOnLine: 7.82 },
 ];
 
 export const exceptions: ExceptionCase[] = [
-  { id: "EX-204", treatyId: "TR-2026-0837", title: "Missing attachment point", detail: "The broker slip and schedule do not provide an attachment value.", severity: "critical", owner: "Jonas Keller", due: "Today, 16:00", status: "Open" },
-  { id: "EX-203", treatyId: "TR-2026-0837", title: "Subject premium unavailable", detail: "Required pricing input is blank in the submitted schedule.", severity: "warning", owner: "Jonas Keller", due: "Today, 16:00", status: "Open" },
-  { id: "EX-199", treatyId: "TR-2026-0829", title: "Exposure changed by 17.8%", detail: "Current total insured value exceeds prior year above the configured 10% threshold.", severity: "warning", owner: "Amara Okafor", due: "Tomorrow", status: "In review" },
-  { id: "EX-198", treatyId: "TR-2026-0829", title: "Delegated authority exceeded", detail: "Proposed signed line creates a maximum exposure above the underwriter authority limit.", severity: "critical", owner: "Elena Rossi", due: "Today, 17:30", status: "In review" },
+  { isSample: true, id: "EX-204", treatyId: "TR-2026-0837", title: "Missing attachment point", detail: "The broker slip and schedule do not provide an attachment value.", severity: "critical", owner: "Jonas Keller", due: "Today, 16:00", status: "Open" },
+  { isSample: true, id: "EX-203", treatyId: "TR-2026-0837", title: "Subject premium unavailable", detail: "Required pricing input is blank in the submitted schedule.", severity: "warning", owner: "Jonas Keller", due: "Today, 16:00", status: "Open" },
+  { isSample: true, id: "EX-199", treatyId: "TR-2026-0829", title: "Exposure changed by 17.8%", detail: "Current total insured value exceeds prior year above the configured 10% threshold.", severity: "warning", owner: "Amara Okafor", due: "Tomorrow", status: "In review" },
+  { isSample: true, id: "EX-198", treatyId: "TR-2026-0829", title: "Delegated authority exceeded", detail: "Proposed signed line creates a maximum exposure above the underwriter authority limit.", severity: "critical", owner: "Elena Rossi", due: "Today, 17:30", status: "In review" },
 ];
 
 export const auditEvents: AuditEvent[] = [
-  { id: "AE-901", treatyId: "TR-2026-0841", actor: "Submission Intake Agent", actorType: "Agent", action: "Bundle normalized", detail: "4 artifacts classified; 38 fields passed schema validation.", timestamp: "28 Sep, 08:42", modelVersion: "doc-extract-2.4.1", confidence: 94 },
-  { id: "AE-902", treatyId: "TR-2026-0841", actor: "Exposure Reconstruction Agent", actorType: "Agent", action: "Reconciliation completed", detail: "124 exposure records matched; aggregate TIV delta +6.4%.", timestamp: "28 Sep, 08:44", modelVersion: "reconcile-rules-1.8", confidence: 97 },
-  { id: "AE-903", treatyId: "TR-2026-0841", actor: "Approved Pricing Engine", actorType: "System", action: "Scenarios calculated", detail: "Three deterministic scenarios produced using pricing adapter 3.2.0.", timestamp: "28 Sep, 08:47", modelVersion: "cat-xol-adapter-3.2.0", confidence: 96 },
-  { id: "AE-904", treatyId: "TR-2026-0841", actor: "Maya Chen", actorType: "Human", action: "Base scenario selected", detail: "Selected 8.45% rate-on-line for underwriting review.", timestamp: "28 Sep, 09:02" },
-  { id: "AE-905", treatyId: "TR-2026-0841", actor: "Terms Drafting Agent", actorType: "Agent", action: "Draft terms generated", detail: "6 approved clauses selected; 2 variables require confirmation.", timestamp: "28 Sep, 09:04", modelVersion: "terms-assist-1.6.0", confidence: 91 },
+  { isSample: true, id: "AE-901", treatyId: "TR-2026-0841", actor: "Submission Intake Agent", actorType: "Agent", action: "Bundle normalized", detail: "4 artifacts classified; 38 fields passed schema validation.", timestamp: "28 Sep, 08:42", modelVersion: "doc-extract-2.4.1", confidence: 94 },
+  { isSample: true, id: "AE-902", treatyId: "TR-2026-0841", actor: "Exposure Reconstruction Agent", actorType: "Agent", action: "Reconciliation completed", detail: "124 exposure records matched; aggregate TIV delta +6.4%.", timestamp: "28 Sep, 08:44", modelVersion: "reconcile-rules-1.8", confidence: 97 },
+  { isSample: true, id: "AE-903", treatyId: "TR-2026-0841", actor: "Approved Pricing Engine", actorType: "System", action: "Scenarios calculated", detail: "Three deterministic scenarios produced using pricing adapter 3.2.0.", timestamp: "28 Sep, 08:47", modelVersion: "cat-xol-adapter-3.2.0", confidence: 96 },
+  { isSample: true, id: "AE-904", treatyId: "TR-2026-0841", actor: "Maya Chen", actorType: "Human", action: "Base scenario selected", detail: "Selected 8.45% rate-on-line for underwriting review.", timestamp: "28 Sep, 09:02" },
+  { isSample: true, id: "AE-905", treatyId: "TR-2026-0841", actor: "Terms Drafting Agent", actorType: "Agent", action: "Draft terms generated", detail: "6 approved clauses selected; 2 variables require confirmation.", timestamp: "28 Sep, 09:04", modelVersion: "terms-assist-1.6.0", confidence: 91 },
 ];
 
 export const governanceChecks: GovernanceCheck[] = [
-  { control: "Approved model versions", status: "Passing", evidence: "12 / 12 invocations approved", lastRun: "2 min ago" },
-  { control: "Provenance coverage", status: "Passing", evidence: "99.2% of extracted facts linked", lastRun: "2 min ago" },
-  { control: "Human bind enforcement", status: "Passing", evidence: "No automated bind transitions", lastRun: "2 min ago" },
-  { control: "Open authority breaches", status: "Attention", evidence: "1 treaty requires four-eyes review", lastRun: "2 min ago" },
-  { control: "Clause library integrity", status: "Passing", evidence: "Library v2026.3 checksum verified", lastRun: "2 min ago" },
-  { control: "Audit chain integrity", status: "Passing", evidence: "1,284 events verified", lastRun: "2 min ago" },
+  { isSample: true, control: "Approved model versions", status: "Passing", evidence: "12 / 12 invocations approved", lastRun: "2 min ago" },
+  { isSample: true, control: "Provenance coverage", status: "Passing", evidence: "99.2% of extracted facts linked", lastRun: "2 min ago" },
+  { isSample: true, control: "Human bind enforcement", status: "Passing", evidence: "No automated bind transitions", lastRun: "2 min ago" },
+  { isSample: true, control: "Open authority breaches", status: "Attention", evidence: "1 treaty requires four-eyes review", lastRun: "2 min ago" },
+  { isSample: true, control: "Clause library integrity", status: "Passing", evidence: "Library v2026.3 checksum verified", lastRun: "2 min ago" },
+  { isSample: true, control: "Audit chain integrity", status: "Passing", evidence: "1,284 events verified", lastRun: "2 min ago" },
 ];

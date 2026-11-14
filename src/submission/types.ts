@@ -166,12 +166,25 @@ export interface SubmissionDraftSummary extends SubmissionOrigin {
 
 export interface SubmissionDraft extends SubmissionDraftSummary {
   files: SavedSubmissionFile[];
+  submissionBrief?: SubmissionCardBrief;
   missingDocuments?: string[];
   fieldExtractions?: TreatyFieldExtractions;
   treatyDetailsConfirmed?: boolean;
   detailsConfirmed?: TreatyDetailsConfirmation;
   intakeResult?: IntakeResult;
   exposureReconstructionRequest?: ExposureReconstructionState | null;
+}
+
+export interface SubmissionCardBrief {
+  status: string;
+  submissionId?: string;
+  parties?: { cedent?: string | { name?: string }; broker?: string | { name?: string } };
+  programme?: { type?: string; territory?: string };
+  umr?: string;
+  currency?: string;
+  dates?: { inception?: string; expiry?: string };
+  layers?: { name?: string; limit?: number | null; attachment?: number | null; depositPremium?: number | null }[];
+  totals?: { limit?: number | null; depositPremium?: number | null; expiringPremium?: number | null; premiumChangePct?: number | null };
 }
 
 export interface SubmissionState {
@@ -225,6 +238,7 @@ export interface SubmissionActivityEvent {
 
 export interface SubmissionResult {
   submissionId: string;
+  draft?: SubmissionDraft;
   details: TreatyDetails;
   needsReviewCount: number;
   auditRecords: SubmissionAuditRecord[];

@@ -1,6 +1,8 @@
 """Preserve source metadata needed by canonical reconstruction."""
 
 import re
+from calendar import monthrange
+from datetime import date, datetime, timedelta
 
 from normalization import _iso_date, _money, _text, normalize_region
 
@@ -18,8 +20,23 @@ def enrich_terms(result, paragraphs):
         return paragraphs[paragraphs.index(name) + 1]
 
     text = "\n".join(paragraphs)
-    year = int(re.search(r"1 January (\d{4})", field("Period")).group(1))
-    result["period"].update(start=f"{year}-01-01", end=f"{year}-12-31")
+    period = field("Period")
+    dates = [datetime.strptime(value, "%d %B %Y").date()
+             for value in re.findall(r"\b\d{1,2}\s+[A-Za-z]+\s+\d{4}\b", period)]
+    if not dates:
+        raise ValueError("Slip period must include an inception date")
+    start = dates[0]
+    if len(dates) > 1:
+        end = dates[1]
+    else:
+        duration = re.search(r"\b([1-9]\d*)\s+months?\b", period, re.I)
+        if not duration:
+            raise ValueError("Slip period must include an expiry date or duration in months")
+        year, month = divmod(start.year * 12 + start.month - 1 + int(duration[1]), 12)
+        end = date(year, month + 1, min(start.day, monthrange(year, month + 1)[1])) - timedelta(days=1)
+    if end < start:
+        raise ValueError("Slip expiry must not precede inception")
+    result["period"].update(start=start.isoformat(), end=end.isoformat())
     if "Agricultural" not in text:
         return
     result["schemaVersion"] = VERSION

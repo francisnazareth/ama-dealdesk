@@ -93,7 +93,11 @@ async function api(method, path, body, headers = {}) {
   const request = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   request.method = method;
   request.headers = { "x-atlas-demo-session": JSON.stringify(actor), ...headers };
-  const response = { status: 0, body: null, writeHead(status) { this.status = status; }, end(value) { this.body = JSON.parse(value); } };
+  const response = {
+    status: 0, body: null, headers: {},
+    writeHead(status, headers) { this.status = status; this.headers = headers; },
+    end(value) { this.body = Buffer.isBuffer(value) ? value : JSON.parse(value); },
+  };
   await handleSubmissionApi(request, response, path);
   return response;
 }
@@ -136,6 +140,59 @@ describe("shared durable bundle completion", () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
   });
+  it("returns the selected uploaded loss workbook instead of the matching UMR's fixture", async () => {
+    const draft = read(storage.submissions, `${submissionId}/draft.json`);
+    draft.treatyDetails = { umr: "B9999MRB2701401" };
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    const blobName = `${submissionId}/originals/loss-workbook.xlsx`;
+    const metadataPath = `${submissionId}/files/file-2.json`;
+    put(storage.submissions, metadataPath, {
+      ...read(storage.submissions, metadataPath), blobName, documentType: "loss_triangles",
+    });
+    const uploaded = Buffer.from("PK\u0003\u0004distinct uploaded loss workbook");
+    storage.submissions.set(blobName, uploaded);
+    const response = await api("GET", `/api/submissions/${submissionId}/files/file-2/visualisation-source`);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(uploaded);
+    expect(response.headers).toMatchObject({
+      "Content-Type": "application/octet-stream", "Content-Length": uploaded.length,
+      "X-Atlas-Input-Type": "loss_triangles", "Cache-Control": "no-store",
+    });
+
+    storage.submissions.delete(blobName);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const missing = await api("GET", `/api/submissions/${submissionId}/files/file-2/visualisation-source`);
+      expect(missing.status).toBe(500);
+      expect(missing.body).toMatchObject({ error: "The submission service encountered an unexpected error." });
+      expect(errorLog).toHaveBeenCalledWith("Submission API failure", expect.objectContaining({ statusCode: 404 }));
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+  it("returns current-batch card facts and actual attachments through the authenticated draft response", async () => {
+    const draft = read(storage.submissions, `${submissionId}/draft.json`);
+    Object.assign(draft, { briefStatus: "briefReady", activeIntakeBatchId: batchId, briefBatchId: batchId });
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    const brief = { status: "briefReady", submissionId, umr: "B9999MRB2701401", currency: "EUR",
+      parties: { cedent: "Weserstein Versicherung AG", broker: "Wharfside Re Brokers Ltd" },
+      programme: { territory: "Germany" }, dates: { inception: "2027-01-01" },
+      layers: [{ name: "Layer 1", limit: 15_000_000 }], totals: { limit: 195_000_000, depositPremium: 14_520_000 },
+      exposure: { sites: "not needed for the submission card" } };
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/brief.json`, brief);
+    const response = await api("GET", `/api/submissions/${submissionId}`);
+    expect(response.status).toBe(200);
+    expect(response.body.submissionBrief).toMatchObject({ umr: brief.umr, totals: brief.totals });
+    expect(response.body.submissionBrief).not.toHaveProperty("exposure");
+    expect(response.body.files.map(file => file.fileName)).toEqual(definitions.map(([fileName]) => fileName));
+    draft.briefStatus = "processing";
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    expect((await api("GET", `/api/submissions/${submissionId}`)).body.submissionBrief).toEqual({ status: "processing" });
+    Object.assign(draft, { briefStatus: "briefReady", briefBatchId: "older-batch" });
+    put(storage.submissions, `${submissionId}/draft.json`, draft);
+    expect((await api("GET", `/api/submissions/${submissionId}`)).status).toBe(502);
+  });
+
   it("hydrates Key terms dates only from the active batch's brief without mutating canonical terms", async () => {
     const metadata = read(storage.submissions, `${submissionId}/files/file-0.json`);
     Object.assign(metadata, { documentType: "broker_slip", analysisBatchId: batchId });

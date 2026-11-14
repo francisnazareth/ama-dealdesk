@@ -26,6 +26,11 @@ describe("workflow guardrails", () => {
     );
   });
 
+  it("does not bypass bind authority checks when the premium is still pending", () => {
+    expect(() => recordBindDecision({ ...treaties[3], premium: null }, demoUsers[0], "Reviewed"))
+      .toThrow("Proposed premium is required");
+  });
+
   it("records an explicitly human-approved bind", () => {
     const decision = recordBindDecision(
       treaties[3],

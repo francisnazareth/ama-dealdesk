@@ -22,7 +22,8 @@ import type {
 
 const severityOrder = { critical: 0, warning: 1, info: 2 };
 
-function formatCurrency(value: number, currency = "EUR") {
+function formatCurrency(value: number, currency?: string | null) {
+  if (!currency) return "Pending";
   return new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency,
@@ -58,7 +59,7 @@ function RegionalComparison({
   currency,
 }: {
   findings: ReconstructionFinding[];
-  currency: string;
+  currency: string | null;
 }) {
   const rows = findings
     .filter(

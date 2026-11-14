@@ -541,6 +541,86 @@ account-specific site-ID prefix. Triangle valuation and account-loss shares come
 from their supplied workbook or structured loss history. The existing EUR-only
 visualisation and German exposure-map format constraints are unchanged.
 
+#### Submission completion cards and retained samples
+
+Completion cards use the authenticated draft response's current-batch
+`SubmissionBrief`, the consumed intake result and the actual file manifest.
+Confirmed treaty details take precedence for user-editable fields. Programme
+structure is the layer count and total limit; individual layer details remain
+available in the extracted facts and the structure tooltip. Premium is the
+submission's proposed/deposit premium, with an expiring comparison only when
+documented. Missing facts show `Pending`, not legacy sample numbers. Missing
+premium does not block completion, but cannot bypass bind authority checks.
+Receipt/attachment provenance refers to submission metadata, not the broker slip.
+Reopening a completed row in the same session preserves its processed snapshot.
+Cold workflow links fetch the authenticated draft and use the same card mapper.
+Loading, errors and retries remain scoped to the requested submission ID; late
+responses after navigation cannot replace the selected treaty. No previous
+treaty's facts or bind controls are shown while the requested submission loads.
+The legacy synthetic paper, timestamp and extractor version are sample-only.
+Live workspaces show reported provenance (or `Pending`) and an explicit pending
+preview linking to the actual uploaded documents in Document Intake, including
+when no extracted fields are available.
+Native slip periods are parsed from their inception and explicit expiry or
+stated duration, rather than assuming a January renewal.
+
+Changed production files: [card mapping](src/submission/submissionCard.ts),
+[completion hook](src/submission/useSubmissionUpload.ts),
+[submission types](src/submission/types.ts), [draft API](server/submission-api.mjs),
+[app rendering](src/App.tsx), [domain types](src/domain.ts),
+[samples](src/data.ts), [bind guards](src/orchestration.ts),
+[reconstruction pending-currency rendering](src/reconstruction/ExposureReconstructionView.tsx),
+[native period parsing](services/submission-intake/src/submission_intake/readable_primaries.py)
+and [normalization](services/submission-intake/src/submission_intake/normalization.py).
+Regression tests cover actual Office documents, a copied slip with another cedent,
+UMR, layer limit and April inception, missing premium, source metadata, sample
+identity isolation, deep-link loading/error/retry/races, uploaded loss-workbook
+selection and bind safety. The native Office test fixture generator is
+shared with voice tests; source documents and expected/golden files are unchanged.
+
+All records below, including exceptions and governance checks, have `isSample: true`.
+No retained static record uses the live Weserstein/Nordmarsch name, UMR or submission
+IDs. They are retained without visual changes; live completions have `isSample: false`.
+
+| Static treaty in `src/data.ts` | Cedent / broker | Currency; structure; premium | Other recorded figures |
+| --- | --- | --- | --- |
+| TR-2026-0841 | Alpine Mutual / Helvetia Risk Partners | EUR; 100m xs 50m; 8.45m | Subject premium 312.4m; brokerage 10%; confidence 94%. |
+| TR-2026-0837 | Nordstern Industrie / Locke & Rowe | EUR; 75m xs 25m; 6.12m | Extracted attachment and subject premium missing; brokerage 12.5%; confidence 61%; 3 exceptions. |
+| TR-2026-0829 | Meridian Coastal / Atwood Specialty | GBP; 80m xs 40m; 9.87m | Subject premium 226m; brokerage 10%; confidence 87%; 2 exceptions. |
+| TR-2026-0816 | Bermuda Arc Re / Mariner Broking | USD; 120m xs 80m; 14.2m | Subject premium 455m; brokerage 7.5%; confidence 96%. |
+| TR-2027-RMV-001 | Rheinland Mutual Versicherung AG / Meridian Re Brokers Ltd | EUR; 600m xs 50m; 32.5m | Programme-top field 600m; TIV 434bn; confidence 98%; 13 exceptions. |
+
+None stores a UMR; all five renew on 1 January 2027. App initialization selects
+the first treaty, copies this treaty list, loads the audit list below and starts
+with four exceptions. Rheinland Mutual and Meridian Re Brokers are retained
+names awaiting a separate rename decision. No static record here uses Agravis,
+Matterhorn Re or Atlas AG.
+
+| Static pricing scenario (no treaty/UMR or units stored) | Expected loss | Capital | Expense | Technical premium | ROL |
+| --- | --- | --- | --- | --- | --- |
+| Conservative | 4.12 | 1.75 | 0.92 | 8.96 | 8.96 |
+| Base case, selected | 3.64 | 1.52 | 0.85 | 8.45 | 8.45 |
+| Competitive | 3.31 | 1.28 | 0.78 | 7.82 | 7.82 |
+
+| Static audit, all for TR-2026-0841 / Alpine Mutual; no UMR | Facts |
+| --- | --- |
+| AE-901, intake, 28 Sep 08:42 | 4 artifacts; 38 fields; doc-extract-2.4.1; confidence 94%. |
+| AE-902, reconstruction, 08:44 | 124 records; TIV +6.4%; reconcile-rules-1.8; confidence 97%. |
+| AE-903, pricing, 08:47 | 3 scenarios; cat-xol-adapter-3.2.0; confidence 96%. |
+| AE-904, human scenario selection, 09:02 | Selected 8.45% ROL. |
+| AE-905, drafting, 09:04 | 6 clauses; 2 variables; terms-assist-1.6.0; confidence 91%. |
+
+The four sample exceptions are EX-204 and EX-203 for Nordstern (missing attachment
+and subject premium), and EX-199 and EX-198 for Meridian Coastal (exposure +17.8%
+against a 10% threshold, and delegated authority). The six governance records
+report 12/12 approved invocations, 99.2% provenance, human bind enforcement,
+one authority breach, clause library v2026.3 and 1,284 verified events.
+
+Remaining `550`, `32.5` and `0.98` matches are the test-only Rheinland adapter in
+[submissionService.ts](src/submission/submissionService.ts); the retained Rheinland
+sample also keeps its 32.5m premium and 98% confidence. None supplies the completion
+card. The exported application service uses the real API, not the test adapter.
+
 #### Reference inputs versus fixtures: existing loader limitations
 
 These roles describe the intended data boundary; loaders are unchanged by the
@@ -564,9 +644,10 @@ reference loads once through an upsert:
   to select approved pricing/clause/rule references. Financial/current input
   documents must still be live runtime records; they do not fall back to seeds.
 - [Input visualisation reference selection](server/input-visualisation-source.mjs)
-  can return current sample loss history `23` for a matching UMR, and
-  [the API](server/submission-api.mjs) can show that history instead of the uploaded
-  loss workbook, including with the Cosmos provider.
+  supplies only programme-scoped prior terms and clause references. Loss-triangle
+  visuals read the selected uploaded workbook through the authenticated file API,
+  never current sample loss history `23`. A missing upload returns an error,
+  not a seeded replacement, with either provider.
 - The non-Cosmos governance runtime replays `87` at initialization. The JSON
   provider materializes pricing and terms from expected outputs `95` and `97`.
   Cosmos does not use these expected-output materializers.
@@ -580,10 +661,33 @@ reference loads once through an upsert:
   [the submission service](src/submission/submissionService.ts) belongs only to
   `createTestSubmissionService`; the exported application service is the real API.
 
+Runtime-source audit (updated after the approved preview, deep-link and loss-source fixes):
+`N` below means `sample-documents/nordmarsch-inputs/nordmarsch-seed-data/`.
+
+| Screen / agent | Source and reader | Data set | Runtime handling |
+| --- | --- | --- | --- |
+| Loss-triangle input visual | Selected uploaded workbook's Blob, through the authenticated draft/file API and [workbook parser](src/submission/triangles/parseLossTriangles.ts) | The actual uploaded submission, regardless of programme | Parsed from the uploaded bytes; no seeded current-loss fallback. File and draft access checks remain enforced. |
+| Broker-slip comparisons | `N/10_prior_2026_bound_treaty_terms.json` and `N/71_clause_library.json`, same reader | Weserstein, or the selected older scenario | Stored reference data; current terms and dates still come from the verified uploaded slip/current-batch brief. |
+| Reference catalog / importer | `20`-`23`, `30_exposure_reconstruction_request.json`, `50_technical_pricing_request.json`, `70_terms_drafting_request.json`, via [treaty-reference-data.mjs](server/treaty-reference-data.mjs) | All three scenarios: Weserstein, Agravis and Rheinland | Current-document/request fixtures are imported alongside references. Importing them is not live computation. |
+| Cosmos pricing / drafting orchestration | `N/50_technical_pricing_request.json`, `N/70_terms_drafting_request.json`, through [cosmos-workflow.mjs](server/cosmos-workflow.mjs) | Selected scenario | Precomputed request templates select approved reference versions. Current financial inputs must be live runtime documents, not seeded current-year financials. |
+| JSON/file reconstruction, pricing and drafting engines | Configured `DATA_SEED_DIR`, otherwise root `exposure-reconstruction-data-seed`, `technical-pricing-seed`, `terms-drafting-seed`, `model-governance-seed`, via [repository.py](services/orchestrator/src/orchestrator/exposure_reconstruction/repository.py) | Older Rheinland by default; Weserstein/Agravis when explicitly configured | Loads current sample documents/requests plus references and saved runs. Engines compute results from those supplied inputs, not necessarily live intake. Cosmos live adaptation uses verified intake artifacts and programme-scoped prior references instead. |
+| JSON API technical-pricing screen | `technical-pricing-seed/95_expected_pricing_result.json`, or a matching file in `DATA_SEED_DIR`, via [submission-api.mjs](server/submission-api.mjs) and [pricing-workflow.mjs](server/pricing-workflow.mjs) | Older Rheinland by default; configured oracle must match the requested treaty | Reads expected output, not a fresh pricing calculation. The JSON source-hash adapter is Rheinland-specific and rejects unknown references; it does not silently substitute Rheinland output for Weserstein. |
+| JSON API terms / contract screens | `terms-drafting-seed/97_expected_terms_draft.json` and matching `70_terms_drafting_request.json`, or configured equivalents, via the same API | Older Rheinland by default; exact treaty-ID selection | Precomputed draft/template; Cosmos does not use this expected-output materializer. |
+| Non-Cosmos Model Governance | `model-governance-seed/87_event_stream.jsonl`, or `MODEL_GOVERNANCE_SEED_DIR/87_event_stream.jsonl`, via the same API | Older Rheinland by default; configurable Weserstein/Agravis | Replays fixture events at initialization; governance state is calculated from replay plus subsequent events. Cosmos does not replay this stream. |
+| Governance configuration | `85_governance_policies.json`, `86_approved_register.json`, `88_governance_agent_config.json`, through [cosmos-workflow.mjs](server/cosmos-workflow.mjs) | All three reference scenarios | Stored policy/register configuration, not submission financials. Compatibility is checked before combining shared policies/register entries. |
+| Voice / Search evidence | `N/10_prior_2026_bound_treaty_terms.json`, `N/71_clause_library.json`, `N/72_drafting_rules.json`, via [reference_corpus.py](services/submission-intake/src/submission_intake/reference_corpus.py) | Weserstein reference corpus by default | Indexed stored references; live submission facts come from the brief/uploaded documents. No request, event-stream or expected-output files enter this reference corpus. |
+| Legacy Treaty workspace paper / provenance **resolved** | Inline sample preview and real completion-card provenance in [App.tsx](src/App.tsx) | Synthetic Alpine/Helvetia content only when `isSample === true` | Live records show a pending preview linked to Document Intake. Capture time/extractor come from saved intake metadata when reported, otherwise `Pending`. |
+| Cold/deep-link treaty recovery **resolved** | Authenticated saved-draft lookup in [App.tsx](src/App.tsx) and [shared card mapper](src/submission/submissionCard.ts) | Requested submission only | Loading/error/retry state replaces object copying; identity mismatches and late responses cannot display another treaty. |
+
+**Approved follow-ups implemented:** sample-only synthetic preview/provenance,
+identity-safe deep-link loading, and uploaded-workbook loss visuals. Other
+provider/importer limitations listed above remain unchanged.
+No older Rheinland/Agravis financial fixture was found silently crossing the
+UMR/scenario guards into the Weserstein Cosmos pipeline.
+
 Proposed follow-up, **not implemented here**: import only reference/configuration
 inputs; replace request templates with dedicated approved reference-version
-configuration; read loss history from the current uploaded batch with provenance
-checks; and isolate replay/oracles in explicit test/demo adapters. Decide reference
+configuration; and isolate replay/oracles in explicit test/demo adapters. Decide reference
 refresh/cache semantics separately rather than silently changing immutable data.
 Seed-source scenario names and exact retired-ID migration guards intentionally
 remain in maintenance code; removing those guards would weaken live-data safety.

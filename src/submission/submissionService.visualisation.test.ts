@@ -26,6 +26,16 @@ describe("input visualisation source service", () => {
     expect(fetch.mock.calls[1][0]).toBe("/api/submissions/SUB-1/visualisation-geocodes");
     expect(fetch.mock.calls[0][1].credentials).toBe("same-origin");
   });
+  it("uses only the uploaded loss workbook bytes for the loss visual", async () => {
+    const fetch = vi.fn(async () => new Response("uploaded loss workbook", {
+      headers: { "Content-Type": "application/octet-stream", "X-Atlas-Input-Type": "loss_triangles" },
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const source = await createRealSubmissionService().getInputVisualisationSource!("SUB-1", "loss-1");
+    expect(await source.file?.text()).toBe("uploaded loss workbook");
+    expect(source.lossHistory).toBeUndefined();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
   it("surfaces API errors instead of falling back to an unrelated preview", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Source does not match" }), {
       status: 409, headers: { "Content-Type": "application/json" },

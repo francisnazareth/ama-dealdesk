@@ -798,6 +798,8 @@ describe("NewSubmissionPage", () => {
             assignedUnderwriter: "Maya Chen",
           },
           fileCount: 4,
+          submissionBrief: { status: "briefReady", submissionId, currency: "GBP",
+            totals: { limit: 87_000_000, depositPremium: 3_400_000 } },
           createdAt: "2026-11-05T10:00:00.000Z",
           updatedAt: "2026-11-08T20:25:00.000Z",
           files: [
@@ -869,6 +871,11 @@ describe("NewSubmissionPage", () => {
         intakeResult,
       );
       expect(onSubmitted).toHaveBeenCalledOnce();
+    });
+    expect(onSubmitted.mock.lastCall?.[0].draft).toMatchObject({
+      submissionBrief: { currency: "GBP", totals: { limit: 87_000_000, depositPremium: 3_400_000 } },
+      intakeResult: { overallConfidence: .96 },
+      files: expect.arrayContaining([expect.objectContaining({ fileName: "Saved Broker Slip.pdf" })]),
     });
 
     await act(async () => root.unmount());

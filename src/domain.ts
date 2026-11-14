@@ -30,16 +30,18 @@ export interface ProvenanceReference {
   artifact: string;
   locator: string;
   capturedAt: string;
+  extractor?: string;
 }
 
 export interface ExtractedField {
   label: string;
   value: string | null;
-  confidence: number;
+  confidence: number | null;
   source: ProvenanceReference;
 }
 
 export interface TreatySubmission {
+  isSample?: boolean;
   id: string;
   insured: string;
   broker: string;
@@ -48,10 +50,18 @@ export interface TreatySubmission {
   structure: string;
   owner: string;
   status: TreatyStatus;
-  premium: number;
+  premium: number | null;
   premiumDisplay?: string;
-  currency: "USD" | "EUR" | "GBP";
-  confidence: number;
+  currency: string | null;
+  confidence: number | null;
+  umr?: string;
+  inceptionDate?: string;
+  expiryDate?: string;
+  receivedAt?: string;
+  attachments?: string[];
+  totalLimit?: number | null;
+  premiumChangePct?: number | null;
+  layers?: { name: string; limit: number | null; attachment: number | null; premium: number | null }[];
   exceptions: number;
   renewalDate: string;
   updatedAt: string;
@@ -60,6 +70,7 @@ export interface TreatySubmission {
 }
 
 export interface PricingScenario {
+  isSample?: boolean;
   name: string;
   expectedLoss: number;
   capitalLoad: number;
@@ -70,6 +81,7 @@ export interface PricingScenario {
 }
 
 export interface ExceptionCase {
+  isSample?: boolean;
   id: string;
   treatyId: string;
   title: string;
@@ -81,6 +93,7 @@ export interface ExceptionCase {
 }
 
 export interface AuditEvent {
+  isSample?: boolean;
   id: string;
   treatyId: string;
   actor: string;
@@ -98,6 +111,7 @@ export interface AuditEvent {
 }
 
 export interface GovernanceCheck {
+  isSample?: boolean;
   control: string;
   status: "Passing" | "Attention" | "Blocked";
   evidence: string;

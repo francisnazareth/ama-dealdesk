@@ -322,8 +322,6 @@ def normalize_treaty_terms(
         ],
         "layers": layers,
         "period": {
-            "start": "2027-01-01",
-            "end": "2027-12-31",
             "basis": "losses_occurring",
             "confidence": 1.0,
         },

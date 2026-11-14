@@ -874,27 +874,29 @@ export function useSubmissionUpload({
     }
     const submissionId = await ensureSubmission();
     const currentIntakeResult = intakeResultRef.current;
-    if (
-      currentIntakeResult?.status === "READY_FOR_EXPOSURE_RECONSTRUCTION" &&
-      currentIntakeResult.treatyDetailsConfirmed
-    ) {
-      recordAudit("Resumed underwriting from an existing exposure reconstruction handoff");
-      return {
-        submissionId,
-        details,
-        needsReviewCount: stateRef.current.files.filter(
-          (file) =>
-            REQUIRED_DOCUMENT_TYPES.includes(file.documentType) &&
-            file.state === "needs_review",
-        ).length,
-        auditRecords: [...auditRef.current],
-        orchestrationId:
-          exposureReconstructionRequestRef.current?.requestId,
-        workflowStatus: "exposure_reconstruction" as const,
-      };
-    }
     setSubmitting(true);
     try {
+      const draft = await service.getDraft(submissionId);
+      if (
+        currentIntakeResult?.status === "READY_FOR_EXPOSURE_RECONSTRUCTION" &&
+        currentIntakeResult.treatyDetailsConfirmed
+      ) {
+        recordAudit("Resumed underwriting from an existing exposure reconstruction handoff");
+        return {
+          submissionId,
+          draft: { ...draft, intakeResult: currentIntakeResult },
+          details,
+          needsReviewCount: stateRef.current.files.filter(
+            (file) =>
+              REQUIRED_DOCUMENT_TYPES.includes(file.documentType) &&
+              file.state === "needs_review",
+          ).length,
+          auditRecords: [...auditRef.current],
+          orchestrationId:
+            exposureReconstructionRequestRef.current?.requestId,
+          workflowStatus: "exposure_reconstruction" as const,
+        };
+      }
       const response =
         service.startUnderwriting && currentIntakeResult
           ? await service.startUnderwriting(
@@ -911,6 +913,7 @@ export function useSubmissionUpload({
       });
       return {
         submissionId,
+        draft: { ...draft, intakeResult: "intakeResult" in response ? response.intakeResult : currentIntakeResult ?? draft.intakeResult },
         details,
         needsReviewCount: stateRef.current.files.filter(
           (file) =>

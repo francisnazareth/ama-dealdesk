@@ -32,43 +32,22 @@ export async function readExtractedSlip({ reference, results, submissionId, meta
   return currentTerms;
 }
 
-export function selectLossHistory(envelopes, details) {
-  const umr = normaliseUmr(details?.umr);
-  if (!umr) return null;
-  const treaties = envelopes.filter(item => item.document.docType === "TreatyLineage")
-    .flatMap(item => (item.document.treaties ?? [])
-      .filter(treaty => normaliseUmr(treaty.umr) === umr)
-      .map(treaty => ({ treatyId: treaty.treatyId, scenarioId: item.partitionKey })));
-  if (treaties.length > 1) throw new Error("Ambiguous loss-history programme for this submission.");
-  if (!treaties.length) return null;
-  const { treatyId, scenarioId } = treaties[0];
-  const matches = envelopes.filter(item =>
-    item.partitionKey === scenarioId && item.document.docType === "LossHistory" &&
-    item.document.treatyId === treatyId &&
-    Array.isArray(item.document.incurredTriangle) && Array.isArray(item.document.paidTriangle));
-  if (matches.length > 1) throw new Error("Ambiguous loss-history document for this submission.");
-  return matches[0]?.document ?? null;
-}
-
-export async function loadTriangleLossHistory(details) {
-  return (await loadInputVisualisationReferences(details)).lossHistory ?? null;
-}
-
 export function selectInputReferences(envelopes, details) {
-  const lossHistory = selectLossHistory(envelopes, details);
   const umr = normaliseUmr(details?.umr);
+  if (!umr) return {};
   const matches = envelopes.filter(item => item.document.docType === "TreatyLineage")
     .flatMap(item => (item.document.treaties ?? [])
       .filter(treaty => normaliseUmr(treaty.umr) === umr)
       .map(treaty => ({ treaty, scenarioId: item.partitionKey })));
-  if (!matches.length) return { lossHistory };
+  if (matches.length > 1) throw new Error("Ambiguous reference programme for this submission.");
+  if (!matches.length) return {};
   const { treaty, scenarioId } = matches[0];
   const prior = envelopes.filter(item => item.partitionKey === scenarioId &&
     item.document.docType === "BoundTreatyTerms" && item.document.treatyId === treaty.priorTreatyId);
   if (prior.length > 1) throw new Error("Ambiguous expiring terms for this submission.");
   const libraries = envelopes.filter(item => item.partitionKey === scenarioId && item.document.docType === "ClauseLibrary");
   if (libraries.length > 1) throw new Error("Ambiguous clause library for this submission.");
-  return { lossHistory, priorTerms: prior[0]?.document, ...(libraries[0] ? { clauseLibrary: libraries[0].document } : {}) };
+  return { priorTerms: prior[0]?.document, ...(libraries[0] ? { clauseLibrary: libraries[0].document } : {}) };
 }
 
 export async function loadInputVisualisationReferences(details) {
@@ -83,7 +62,7 @@ export async function loadInputVisualisationReferences(details) {
   const lineages = groups.flat();
   const matching = lineages.filter(item => item.document.treaties?.some(treaty =>
     normaliseUmr(treaty.umr) === normaliseUmr(details.umr)));
-  const histories = await Promise.all([...new Set(matching.map(item => item.partitionKey))]
-    .flatMap(scenario => ["LossHistory", "BoundTreatyTerms", "ClauseLibrary"].map(type => repository.findBySourceType(scenario, type))));
-  return selectInputReferences([...lineages, ...histories.flat()], details);
+  const references = await Promise.all([...new Set(matching.map(item => item.partitionKey))]
+    .flatMap(scenario => ["BoundTreatyTerms", "ClauseLibrary"].map(type => repository.findBySourceType(scenario, type))));
+  return selectInputReferences([...lineages, ...references.flat()], details);
 }

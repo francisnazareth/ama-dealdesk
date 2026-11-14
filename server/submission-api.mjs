@@ -75,7 +75,7 @@ import {
 import { homeSubmission } from "./home-dashboard.mjs";
 import underwriters from "../src/underwriters.json" with { type: "json" };
 import organization from "../appsettings/organization.json" with { type: "json" };
-import { loadTriangleLossHistory, loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
+import { loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -1318,6 +1318,7 @@ async function handleGetDraft(request, response, submissionId) {
       trigger: "draft_reopened",
     }),
   );
+  const brief = await loadSubmissionBrief(submissionId);
   sendJson(response, 200, {
     submissionId,
     status: "draft",
@@ -1328,6 +1329,11 @@ async function handleGetDraft(request, response, submissionId) {
     createdAt: draft.createdAt,
     updatedAt: draft.updatedAt,
     files: files.map(toSavedFile),
+    submissionBrief: brief.status === "briefReady" ? {
+      status: brief.status, submissionId: brief.submissionId,
+      parties: brief.parties, programme: brief.programme, umr: brief.umr,
+      currency: brief.currency, dates: brief.dates, layers: brief.layers, totals: brief.totals,
+    } : { status: brief.status },
     missingDocuments: draft.missingDocuments ?? [],
     fieldExtractions: draft.fieldExtractions ?? {},
     treatyDetailsConfirmed: Boolean(draft.treatyDetailsConfirmed),
@@ -1949,10 +1955,6 @@ async function handleInputVisualisationSource(request, response, submissionId, f
       ? { dates: brief.dates, parties: brief.parties, programme: brief.programme, terms: brief.terms, totals: brief.totals } : undefined;
     sendJson(response, 200, { currentTerms, priorTerms: references.priorTerms, clauseLibrary: references.clauseLibrary, submissionBrief });
     return;
-  }
-  if (type === "loss_triangles") {
-    const lossHistory = await loadTriangleLossHistory(draft.treatyDetails);
-    if (lossHistory) { sendJson(response, 200, { lossHistory }); return; }
   }
   const body = await submissions.getBlobClient(metadata.blobName).downloadToBuffer();
   response.writeHead(200, {

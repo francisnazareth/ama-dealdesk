@@ -11,10 +11,26 @@ from archive import expand_zip_archive, validate_document
 from contract_validation import validate_normalized_artifacts
 from normalization import normalize_documents
 from supporting_evidence import normalize_supporting_evidence
+from readable_primaries import enrich_terms
 
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCES = ROOT / "sample-documents" / "agravis"
+
+
+@pytest.mark.parametrize(("wording", "expiry"), [
+    ("12 months at 1 April 2027, both days inclusive", "2028-03-31"),
+    ("1 April 2027 to 30 September 2027", "2027-09-30"),
+])
+def test_treaty_period_uses_the_slip_dates_instead_of_january(wording, expiry):
+    result = {"period": {"basis": "losses_occurring"}}
+    enrich_terms(result, ["Period", wording])
+    assert result["period"] == {"basis": "losses_occurring", "start": "2027-04-01", "end": expiry}
+
+
+def test_treaty_period_without_dates_fails_explicitly():
+    with pytest.raises(ValueError, match="must include an inception date"):
+        enrich_terms({"period": {}}, ["Period", "Dates to be agreed"])
 
 
 def documents(*, supporting=False):
