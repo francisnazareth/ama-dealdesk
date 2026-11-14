@@ -1,6 +1,33 @@
 import os
+import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
+
+
+@dataclass(frozen=True)
+class SearchSettings:
+    endpoint: str
+    index_name: str
+    openai_endpoint: str
+    embedding_deployment: str
+    embedding_dimensions: int
+
+    @classmethod
+    def from_environment(cls) -> "SearchSettings":
+        endpoint = _required("AZURE_SEARCH_ENDPOINT").rstrip("/")
+        openai_endpoint = _required("AZURE_OPENAI_ENDPOINT").rstrip("/")
+        _validate_https_url("AZURE_SEARCH_ENDPOINT", endpoint)
+        _validate_https_url("AZURE_OPENAI_ENDPOINT", openai_endpoint)
+        index_name = os.getenv("AZURE_SEARCH_INDEX", "atlas-submissions").strip()
+        if "--" in index_name or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,126}[a-z0-9]|[a-z0-9]", index_name):
+            raise RuntimeError("AZURE_SEARCH_INDEX must be a valid lowercase Search index name.")
+        return cls(
+            endpoint=endpoint,
+            index_name=index_name,
+            openai_endpoint=openai_endpoint,
+            embedding_deployment=_required("AZURE_OPENAI_EMBEDDING_DEPLOYMENT"),
+            embedding_dimensions=_positive_int("EMBEDDING_DIMENSIONS", 1536),
+        )
 
 
 @dataclass(frozen=True)

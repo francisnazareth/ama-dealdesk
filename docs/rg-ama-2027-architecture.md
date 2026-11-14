@@ -5,7 +5,7 @@
 **Tenant:** `33b4c8cd-cf87-4722-91c2-a7c23b67b41d`  
 **Workload region:** Sweden Central  
 **Verified:** 12 November 2026  
-**Email workflow verified:** 13 November 2026  
+**Email intake end-to-end verified:** 14 November 2026 (UTC+03)\
 **Inventory:** 44 Azure Resource Graph resources, plus the selected child resources listed below.
 
 ## Overview
@@ -30,9 +30,10 @@ The enabled workflow posts to
 Its key was verified against the App Service setting without exporting the value.
 Chunked transfer is still enabled. The Bicep version retains this endpoint and
 uses a secure `ATLAS_INTAKE_KEY` parameter, a single JSON request and protected
-HTTP run history. Those configuration differences are documented below;
-the 13 November email retry verified HTTP acceptance, five persisted documents
-and the move-after-success action.
+HTTP run history. Those configuration differences are documented below.
+A fresh five-document broker email passed end-to-end intake on 14 November
+(UTC+03): HTTP 202, matching original sizes and hashes, five normalized artifacts
+and no processing errors. Processing completed in about three minutes.
 
 ## Architecture overview
 
@@ -171,10 +172,32 @@ The inline signature image was ignored, and `Move_email_(V2)` succeeded.
 The receipt's Message-ID matches the newly sent email, not the older demo
 submission.
 
-Downstream normalization did not complete: the Intake agent rejected malformed
+Downstream normalization initially did not complete: the Intake agent rejected malformed
 `IntakeAgentAnalysis` JSON, the request was dead-lettered, and the submission
 recorded a processing failure. This is separate from the corrected Logic App
 mapping; workflow success and HTTP 202 confirm receipt, not normalized outputs.
+
+#### Successful five-document email test - 14 November 2026 (UTC+03)
+
+After the structured-output and durable-completion fixes were deployed through
+GitHub Actions, a fresh broker email passed the full mailbox-to-normalized-intake
+path without retries or deployment/configuration changes during verification:
+
+- Logic App run `08584070010303229724841384227CU17` succeeded, including
+  `Files`, `UMR`, `Send_to_Atlas` and `Move_email_(V2)`.
+- Atlas returned HTTP **202 in 97 ms** and created
+  [submission `SUB-20261113-D6544523`](https://atlas-workbench-ce7a58d1.azurewebsites.net/submissions/SUB-20261113-D6544523/edit).
+- All five document sizes and SHA-256 hashes matched the originals; the inline
+  signature image was excluded correctly.
+- The worker completed at `2026-11-13T21:40:38.147Z`, about three minutes after
+  Atlas acceptance. The durable job completed and `INTAKE_COMPLETE` was
+  confirmed at `2026-11-13T21:40:43Z`, with no failed or processing files.
+- All five normalized references were present: treaty terms, exposure, loss
+  history, cat-model results and supporting evidence. Each referenced the
+  expected v1.6.0 schema and a submission-scoped artifact with a valid SHA-256.
+  Read-only normalized broker visualization also succeeded.
+- The latest saved submission subsequently reached
+  `READY_FOR_EXPOSURE_RECONSTRUCTION`. The queue drained with no new dead letters.
 
 ### Network and private endpoints
 
@@ -419,8 +442,10 @@ user-assigned ACR pull identities.
   unless listed in the inventory.
 - The live HTTP route now reaches the Atlas intake API with the matching key.
   Chunked transfer remains enabled; Bicep sends a single JSON request and protects
-  the key and HTTP history. Configured arrows do not imply end-to-end success.
-  No emails were sent and no Azure resources were modified during this refresh.
+  the key and HTTP history. The email-intake path passed a real five-document
+  end-to-end test; this does not certify every other configured route.
+  No Azure configuration changes or deployments were performed during that
+  verification or this diagram update.
 - The external policy diagnostic sink is outside the 44-resource group inventory.
 - No shared-key values, tokens, connection strings or callback signatures are
   embedded. Only configuration names and non-secret resource metadata are shown.

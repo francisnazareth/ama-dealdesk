@@ -2,7 +2,8 @@
 
 The submission intake service is a private, queue-triggered Container App that uses the
 existing Microsoft Foundry project and model. It performs deterministic file handling and
-Document Intelligence extraction before asking Foundry to classify and assess the submission.
+native Office parsing or Document Intelligence extraction before asking Foundry to classify
+and assess the submission.
 
 Readable AGRAVIS ZIP submissions contain only the original slip, exposure
 schedule, loss triangles and catastrophe model workbook. Supporting evidence
@@ -69,7 +70,13 @@ For a ZIP submission, omit `files` and provide `archive` with the same Blob-refe
 1. Receive one treaty session from Service Bus.
 2. Download the referenced files with managed identity.
 3. Safely validate and expand ZIP archives in memory.
-4. Run `prebuilt-layout` through Document Intelligence.
+4. Extract content by file type:
+   - `.docx`: read native OpenXML locally, preserving paragraph/table order,
+     tabs/line breaks, headers/footers and notes (`openxml_document`).
+   - `.xlsx`: read numeric/date cells with `openpyxl`; `.xls` uses `xlrd` and
+     `.csv` is read directly (`spreadsheet_cached_values`).
+   - PDFs and scanned images: use Document Intelligence `prebuilt-layout`.
+     Other previously supported formats retain that service route.
 5. Store extraction artifacts in the private `intake-results` container.
 6. Ask `gpt-6.1-sol` to classify documents, identify missing information and contradictions,
    and produce a typed analysis.
@@ -77,6 +84,97 @@ For a ZIP submission, omit `files` and provide `archive` with the same Blob-refe
 
 Rejected contracts and unsafe archives are dead-lettered. Transient Azure or model failures
 are abandoned for the queue's bounded retry policy.
+
+Native Word/spreadsheet parsing makes no Document Intelligence request. Excel formulas use saved
+cached values; `openpyxl` does not recalculate formulas. Native Word has no
+authoritative page count. Corrupt, encrypted or textless Word files are rejected
+explicitly, not silently sent to the service; upload scans as PDF/images.
+Extraction artifacts retain the actual method, original file hash and private
+evidence reference. Classification and semantic review still use Foundry, so
+removing Office service calls does not eliminate model-processing time.
+
+## Azure AI Search foundation (checkpoint)
+
+This checkpoint provides configuration, idempotent index bootstrap, and an offline
+section-aware chunker. Embedding/push, parallel brief/index jobs, readiness events,
+API endpoints and reference ingestion are **not integrated yet**. ZIP/email input
+contracts and the existing agent pipeline are unchanged.
+
+The worker validates these settings before opening any Azure connections:
+
+| App setting | Required/default |
+| --- | --- |
+| `AZURE_SEARCH_ENDPOINT` | Required absolute HTTPS Search endpoint |
+| `AZURE_SEARCH_INDEX` | `atlas-submissions` |
+| `AZURE_OPENAI_ENDPOINT` | Required absolute HTTPS Azure OpenAI endpoint |
+| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | Required embedding deployment name |
+| `EMBEDDING_DIMENSIONS` | Positive integer, default `1536`; must match the embedding deployment |
+
+These settings must be supplied to the intake Container App as well as to the
+App Service when the later search API is integrated; App Service settings do
+not automatically propagate to the worker. No API keys are accepted by the
+Search/embedding factories. Both use the existing `DefaultAzureCredential`
+principal (managed identity in Azure, Azure CLI credentials via `az login`
+locally). The embedding client uses the Cognitive Services Entra token scope.
+The worker identity needs **Search Service Contributor** for bootstrap and
+**Search Index Data Contributor** for later document ingestion. The later API
+identity needs **Search Index Data Reader**, and identities calling embeddings
+need **Cognitive Services OpenAI User** on the OpenAI resource. Semantic ranking
+must be available/enabled on the provisioned Search service.
+
+`SearchIndexService.EnsureIndex()` creates the requested fields, semantic
+configuration `default`, and HNSW cosine vector profile `hnsw-cosine`, using the
+configured dimension count. There is no index vectorizer. It runs at startup;
+an unchanged index causes no update. Updates preserve unmanaged fields and
+configurations and use an ETag. Incompatible changes are rejected explicitly;
+Atlas never deletes/rebuilds an existing index. Transient Search connectivity or
+service failures are logged without disabling existing intake. Invalid settings,
+authorization failures and incompatible schemas fail startup explicitly.
+
+Bootstrap independently from the repository root (after syncing the worker's
+environment and supplying settings via its `.env` or environment):
+
+```powershell
+uv run --project .\services\submission-intake\src\submission_intake --no-sync python .\scripts\ensure-search-index.py
+```
+
+The CLI returns `created`, `updated` or `unchanged` and exits unsuccessfully on
+any failure; it requires no Blob/Service Bus/Foundry settings.
+
+`Chunker.chunk(extraction, submission_id=..., doc_role=..., umr=...)` consumes
+the **saved extraction representation**, not original files:
+
+- Native DOCX preserves heading hierarchy, paragraphs, table rows and their
+  locators in an additive `blocks` property; existing plain-text agent input is
+  unchanged. Slip/clause/prior-treaty tables become individual key/value, clause
+  or layer-row chunks with heading context. Survey/supporting/guideline tables
+  remain Markdown.
+- Workbooks retain cached numeric text for the agent and formatted values for
+  search, including percentages. Each sheet contributes title/notes/headers
+  plus up to **200 data-row sentences**, with original sheet/row citations.
+  Search text is not the source of authoritative numeric answers.
+- PDF/scan Document Intelligence Markdown is split by headings; page markers
+  and Markdown/HTML tables retain citation context. Inline images are omitted.
+- `Chunker.chunk_email(...)` consumes receipt text directly, strips HTML,
+  common signature/disclaimer tails, scripts/styles and images, and emits the
+  subject/body under role `email`. It is not yet connected to mailbox receipt.
+- Keys are URL-safe SHA-1 of `submissionId|fileName|chunkIndex`. Reference chunks
+  require `submission_id="reference"` and `is_reference=True`.
+
+Prose split sizes target **150-500 actual `cl100k_base` tokens**, including
+heading context, with approximately 10% body overlap only when a unit is split.
+Atomic clause/table rows and short sections/emails may be shorter than 150
+tokens: they are not padded or merged with unrelated facts. No chunk exceeds
+500 tokens. Long emails are split rather than silently truncated. The tokenizer
+vocabulary is fetched/cached once locally and baked into the Docker image at
+build time, so deployed chunking makes no tokenizer network call.
+
+Focused checkpoint validation:
+
+```powershell
+Set-Location .\services\submission-intake\src\submission_intake
+uv run --no-sync python -m pytest tests\test_settings.py tests\test_search_index.py tests\test_chunker.py tests\test_document_intelligence.py tests\test_processor.py -q
+```
 
 ## Local validation
 

@@ -1,4 +1,5 @@
 import type { DemoUser } from "./domain";
+import underwriters from "./underwriters.json";
 
 export const DEMO_PASSWORD = "atlas-demo";
 export const SESSION_STORAGE_KEY = "atlas.demo.session";
@@ -47,17 +48,21 @@ export const demoUsers: DemoUser[] = [
     role: "Platform Administrator",
     initials: "SA",
   },
+  ...underwriters.filter(user => user.id !== "usr-underwriter").map(user => ({
+    ...user, role: "Treaty Underwriter" as const,
+  })),
 ];
 
 export function authenticateDemoUser(email: string, password: string): DemoUser {
   const normalizedEmail = email.trim().toLowerCase();
-  if (!COMPANY_EMAIL_PATTERN.test(normalizedEmail) || !password) {
-    throw new Error("Enter an @alpenkreuz.ch email address and any password.");
-  }
-
   const user = demoUsers.find(
     (candidate) => candidate.email.toLowerCase() === normalizedEmail,
-  );
+  ) ?? demoUsers.find(candidate => candidate.id === underwriters.find(
+    person => person.email.toLowerCase() === normalizedEmail,
+  )?.id);
+  if ((!user && !COMPANY_EMAIL_PATTERN.test(normalizedEmail)) || !password) {
+    throw new Error("Enter an @alpenkreuz.ch email address or a listed underwriter's work email, and any password.");
+  }
   if (user) return user;
 
   const localPart = normalizedEmail.slice(0, normalizedEmail.indexOf("@"));

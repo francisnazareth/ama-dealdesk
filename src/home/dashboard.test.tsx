@@ -96,6 +96,7 @@ describe("Agravis work-first Home", () => {
   const open = vi.fn();
   const retry = vi.fn();
   const newSubmission = vi.fn();
+  const assign = vi.fn().mockResolvedValue(undefined);
   const scenario = [
     row({ id: "draft", status: "Draft", intakeConfirmed: false, grossPremium: null, confidence: null, updatedAt: "2026-11-10T09:00:00Z" }),
     row({ id: "agravis", status: "Exceptions", pricingEscalations: 1 }),
@@ -104,7 +105,7 @@ describe("Agravis work-first Home", () => {
   const render = async (rows = scenario, changes: { loading?: boolean; error?: string } = {}) => {
     await act(async () => root.render(<HomeDashboard user={user} submissions={rows} query=""
       loading={changes.loading ?? false} error={changes.error} onRetry={retry} onOpen={open}
-      onNewSubmission={newSubmission} renderActions={() => <button>Actions</button>} />));
+      onNewSubmission={newSubmission} onAssign={assign} renderActions={() => <button>Actions</button>} />));
   };
   beforeEach(() => {
     vi.useFakeTimers();
@@ -163,6 +164,61 @@ describe("Agravis work-first Home", () => {
       .toBe("Email · Andre Lawson, Wharfside Re Brokers");
     expect(container.querySelector('[data-submission-id="email"] time')?.getAttribute("dateTime")).toBe("2026-11-10T08:30:00Z");
     expect(container.querySelector('[data-submission-id="upload"] .home-source-badge')?.textContent).toBe("Upload");
+  });
+  it("searches the five-user directory, assigns another underwriter with Enter and offers self-assignment", async () => {
+    const unassigned = row({ ownerId: null, ownerName: "Unassigned" });
+    await render([unassigned]);
+    const trigger = container.querySelector<HTMLButtonElement>(".owner-picker-trigger")!;
+    expect(trigger.textContent).toBe("Unassigned");
+    await act(async () => trigger.click());
+    expect(document.querySelectorAll('.owner-picker-options [role="option"]')).toHaveLength(6);
+    expect(document.querySelector(".owner-picker-popover")?.textContent).toContain("Kadji Bell");
+    expect(document.querySelector(".owner-picker-popover")?.textContent).toContain("CharlotteW@Caldova27253403.onmicrosoft.com");
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Search underwriters"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "COLINB@");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.querySelectorAll('.owner-picker-options [role="option"]')).toHaveLength(1);
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(assign).toHaveBeenCalledWith(unassigned, "usr-colin");
+    expect(document.querySelector(".owner-picker-popover")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    await render([row({ ownerId: "usr-colin", ownerName: "Colin Ballinger" })]);
+    expect(trigger.getAttribute("aria-label")).toContain(": Colin Ballinger");
+    await act(async () => trigger.click());
+    await act(async () => document.querySelector<HTMLButtonElement>(".owner-picker-self")!.click());
+    expect(assign).toHaveBeenLastCalledWith(expect.objectContaining({ ownerId: "usr-colin" }), "usr-underwriter");
+  });
+  it("keeps the previous owner and surfaces failed saves; empty search results never unassign", async () => {
+    assign.mockRejectedValueOnce(new Error("Storage unavailable"));
+    await render([row({ ownerId: "usr-underwriter", ownerName: "Charlotte Waltson" })]);
+    const trigger = container.querySelector<HTMLButtonElement>(".owner-picker-trigger")!;
+    await act(async () => trigger.click());
+    await act(async () => {
+      [...document.querySelectorAll<HTMLButtonElement>('.owner-picker-options [role="option"]')]
+        .find(button => button.textContent?.includes("Brooke Gray"))!.click();
+    });
+    expect(trigger.getAttribute("aria-label")).toContain(": Charlotte Waltson");
+    expect(document.querySelector(".owner-picker-error")?.textContent).toBe("Storage unavailable");
+    assign.mockClear();
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Search underwriters"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Nobody");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(assign).not.toHaveBeenCalled();
+    expect(document.querySelector(".owner-picker-message")?.textContent).toBe("No matching underwriters.");
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.querySelector(".owner-picker-popover")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+  it("can clear an existing assignment", async () => {
+    await render([row()]);
+    await act(async () => container.querySelector<HTMLButtonElement>(".owner-picker-trigger")!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.owner-picker-options [role="option"]')!.click());
+    expect(assign).toHaveBeenCalledWith(expect.anything(), null);
   });
   it("provides four loading cards and six skeleton rows without showing invented values", async () => {
     await render([], { loading: true });

@@ -9,7 +9,8 @@ from agent import create_intake_agent
 from document_intelligence import DocumentExtractor
 from health import create_health_app
 from processor import SubmissionProcessor
-from settings import Settings
+from search_index import ensure_at_startup
+from settings import SearchSettings, Settings
 from storage import BlobArtifactStore
 from telemetry import configure_telemetry
 from worker import SubmissionIntakeWorker
@@ -17,9 +18,11 @@ from worker import SubmissionIntakeWorker
 
 def main() -> None:
     load_dotenv()
+    search_settings = SearchSettings.from_environment()
     settings = Settings.from_environment()
     logger = configure_telemetry()
     credential = DefaultAzureCredential()
+    ensure_at_startup(search_settings, credential, logger)
     service_bus_client = ServiceBusClient(
         fully_qualified_namespace=settings.service_bus_namespace_fqdn,
         credential=credential,

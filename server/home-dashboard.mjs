@@ -1,4 +1,5 @@
 import { unresolvedEscalations } from "./terms-workflow.mjs";
+import underwriters from "../src/underwriters.json" with { type: "json" };
 
 const requiredDocuments = ["broker_slip", "exposure_schedule", "loss_triangles", "cat_model_outputs"];
 const amount = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -48,8 +49,9 @@ export function homeSubmission({ draft, files, intake, exposure, pricing, terms,
     grossPremium: amount(terms?.premium?.depositPremiumTotal) ??
       (pricing?.status === "PRICED" ? amount(pricing.programme?.proposedPremium) : null),
     confidence: confidence !== null && confidence <= 1 ? confidence : null,
-    ownerId: details.assignedUnderwriter ? null : draft.createdBy?.userId ?? null,
-    ownerName: details.assignedUnderwriter || draft.createdBy?.email || "Unassigned",
+    ownerId: underwriters.find(user => user.name === details.assignedUnderwriter ||
+      user.email.toLowerCase() === details.assignedUnderwriter?.toLowerCase())?.id ?? null,
+    ownerName: details.assignedUnderwriter || "Unassigned",
     status, updatedAt: timestamps.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? draft.createdAt,
     inceptionDate: details.inceptionDate || null, quoteDeadline: details.quoteDeadline || null,
     missingDocuments, intakeConfirmed: Boolean(draft.treatyDetailsConfirmed && intake?.treatyDetailsConfirmed),

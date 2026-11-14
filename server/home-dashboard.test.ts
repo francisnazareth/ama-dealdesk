@@ -17,6 +17,14 @@ const input = { draft, files, intake: { treatyDetailsConfirmed: true, overallCon
   pricing: { ...pricing, status: "PRICED" }, terms: null, governance: { status: "GREEN" } };
 
 describe("persisted Home summary", () => {
+  it("does not infer an assignment from the creator and resolves saved directory owners", () => {
+    expect(homeSubmission({ ...input, draft: { ...draft,
+      treatyDetails: { ...draft.treatyDetails, assignedUnderwriter: "" } } }))
+      .toMatchObject({ ownerId: null, ownerName: "Unassigned" });
+    expect(homeSubmission({ ...input, draft: { ...draft,
+      treatyDetails: { ...draft.treatyDetails, assignedUnderwriter: "Colin Ballinger" } } }))
+      .toMatchObject({ ownerId: "usr-colin", ownerName: "Colin Ballinger" });
+  });
   it("preserves email origin and receipt evidence while defaulting older drafts to Upload", () => {
     const origin = { source: "email", receivedAt: "2026-11-12T17:50:00Z",
       sender: { address: "andre@example.invalid", displayName: "Andre Lawson", company: "Wharfside Re Brokers" },

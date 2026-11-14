@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowRight, Boxes, FileCheck2, FileText, ShieldCheck, Upload, UserCheck } from "lucide-react";
 import type { DemoUser } from "../domain";
+import { OwnerPicker } from "./OwnerPicker";
 import "./home.css";
 import {
   actionPath, dashboardStats, filterDashboard, localDate, nextAction, sortDashboard, statusLabels,
@@ -26,7 +27,7 @@ function updatedLabel(value: string) {
 }
 
 export function HomeDashboard({
-  user, submissions, query, loading, error, onRetry, onOpen, onNewSubmission, renderActions,
+  user, submissions, query, loading, error, onRetry, onOpen, onNewSubmission, renderActions, onAssign,
 }: {
   user: DemoUser;
   submissions: DashboardSubmission[];
@@ -37,6 +38,7 @@ export function HomeDashboard({
   onOpen: (row: DashboardSubmission) => void;
   onNewSubmission: () => void;
   renderActions: (row: DashboardSubmission) => ReactNode;
+  onAssign: (row: DashboardSubmission, userId: string | null) => Promise<void>;
 }) {
   const [now, setNow] = useState(() => new Date());
   const [filter, setFilter] = useState<DashboardFilter>("all");
@@ -149,7 +151,7 @@ export function HomeDashboard({
                   <td data-label="Gross premium">{row.grossPremium === null || !row.currency ? "—" : `${row.currency} ${(row.grossPremium / 1e6).toFixed(1)}m`}</td>
                   <td data-label="Confidence">{row.confidence === null ? "—" : <span className={`pill home-confidence ${row.confidence >= 0.9 ? "high" : "low"}`}>{row.confidence.toFixed(2)}</span>}</td>
                   <td data-label="Next action"><a className="home-next-action" href={actionPath(row)} onClick={event => open(event, row)}>{nextAction(row).label}</a></td>
-                  <td data-label="Owner"><div className="owner"><span aria-hidden="true">{row.ownerName.split(/\s+/).slice(0, 2).map(part => part[0]).join("")}</span>{row.ownerName}</div></td>
+                  <td data-label="Owner"><OwnerPicker row={row} user={user} onAssign={onAssign} /></td>
                   <td data-label="Status"><span className={`pill home-status home-status-${row.status.toLowerCase()}`}>{statusLabels[row.status]}</span></td>
                   <td data-label="Updated"><time dateTime={row.updatedAt}>{updatedLabel(row.updatedAt)}</time></td>
                   <td className="home-actions-cell">{renderActions(row)}</td>

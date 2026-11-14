@@ -161,7 +161,9 @@ export function TreatyDetailsPanel({
     sourceFiles.length === 1
       ? sourceFiles[0]
       : `${sourceFiles.length} source documents`;
-  const requiredValues = Object.values(details);
+  const requiredValues = Object.entries(details)
+    .filter(([field]) => field !== "assignedUnderwriter")
+    .map(([, value]) => value);
   const detailsValid =
     requiredValues.every((value) => value.trim().length > 0) &&
     [details.inceptionDate, details.quoteDeadline].every(
@@ -209,7 +211,7 @@ export function TreatyDetailsPanel({
                 <dd>
                   {field === "inceptionDate" || field === "quoteDeadline"
                     ? formatDate(details[field])
-                    : details[field]}
+                    : details[field] || "Unassigned"}
                 </dd>
               </div>
             ))}

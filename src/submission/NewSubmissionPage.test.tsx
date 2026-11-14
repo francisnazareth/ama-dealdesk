@@ -98,6 +98,7 @@ describe("NewSubmissionPage", () => {
     expect(inputs[2].value).toBe("B9999MRB2701234");
     expect(inputs[3].value).toBe("1 Jan 2027");
     expect(inputs[4].value).toBe("1 Dec 2026");
+    expect(inputs[5].value).toBe("");
     expect(container.querySelectorAll(".field-provenance-marker")).toHaveLength(6);
     expect(container.textContent).toContain("6 fields auto-filled from");
     expect(container.querySelectorAll(".required-tag")).toHaveLength(0);
@@ -138,6 +139,7 @@ describe("NewSubmissionPage", () => {
     await waitFor(() => {
       expect(onSubmitted).toHaveBeenCalledOnce();
     });
+    expect(onSubmitted.mock.calls[0][0].details.assignedUnderwriter).toBe("");
 
     await act(async () => root.unmount());
   });

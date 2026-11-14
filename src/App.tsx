@@ -84,7 +84,7 @@ import {
   type UnderwritingWizardStep,
 } from "./workflow/UnderwritingWizard";
 import { HomeDashboard } from "./home/HomeDashboard";
-import { loadHomeData } from "./home/homeService";
+import { assignOwner, loadHomeData } from "./home/homeService";
 import { nextAction, type DashboardSubmission } from "./home/dashboard";
 
 type View =
@@ -173,6 +173,7 @@ function QueueView({
   user,
   loading,
   onRetry,
+  onAssign,
 }: {
   onOpen: (treaty: DashboardSubmission) => void;
   onNewSubmission: () => void;
@@ -183,6 +184,7 @@ function QueueView({
   user: DemoUser;
   loading: boolean;
   onRetry: () => void;
+  onAssign: (row: DashboardSubmission, userId: string | null) => Promise<void>;
 }) {
   const [actionsOpenId, setActionsOpenId] = useState<string>();
   const [actionsMenuPosition, setActionsMenuPosition] = useState({
@@ -250,6 +252,7 @@ function QueueView({
       <HomeDashboard
         user={user} submissions={submissions} query={query} loading={loading}
         error={draftError} onRetry={onRetry} onOpen={onOpen} onNewSubmission={onNewSubmission}
+        onAssign={onAssign}
         renderActions={(treaty) => <div className="queue-row-actions">
                           <button
                             type="button"
@@ -994,6 +997,16 @@ export default function App() {
     setHomeRows(current => current.filter(row => row.id !== submissionId));
   }, []);
 
+  const assignTreatyOwner = useCallback(async (row: DashboardSubmission, userId: string | null) => {
+    const owner = await assignOwner(row.id, userId);
+    ++homeRequestId.current;
+    setHomeRows(current => current.map(item => item.id === row.id ? { ...item, ...owner } : item));
+    setDrafts(current => current.map(draft => draft.submissionId === row.id
+      ? { ...draft, updatedAt: owner.updatedAt, treatyDetails: { ...draft.treatyDetails,
+        assignedUnderwriter: owner.ownerName === "Unassigned" ? "" : owner.ownerName } } : draft));
+    setHomeLoading(false);
+  }, []);
+
   useEffect(() => {
     void loadDrafts();
   }, [loadDrafts]);
@@ -1157,7 +1170,7 @@ export default function App() {
       territory: "Germany",
       peril: "Property Cat",
       structure: "EUR 550m xs 50m",
-      owner: result.details.assignedUnderwriter || currentUser.name,
+      owner: result.details.assignedUnderwriter || "Unassigned",
       status:
         result.workflowStatus === "exposure_reconstruction"
           ? "Exposure reconstruction"
@@ -1443,6 +1456,7 @@ export default function App() {
                   onRetry={() => void loadDrafts()}
                   onNewSubmission={() => navigate("/submissions/new")}
                   onDeleteDraft={(treaty) => deleteDraft(treaty.id)}
+                  onAssign={assignTreatyOwner}
                   submissions={homeRows}
                   query={globalQuery}
                   draftError={draftError}

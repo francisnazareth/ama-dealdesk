@@ -83,7 +83,7 @@ describe("BI approval HTTP and queued rerun", () => {
     let data: Record<string, unknown> = {};
     const response = {
       writeHead(value: number) { status = value; },
-      end(value: string) { data = JSON.parse(value); },
+      end(value?: string) { data = value ? JSON.parse(value) : {}; },
     };
     expect(await handleSubmissionApi(request, response, path)).toBe(true);
     return { status, data };
@@ -226,6 +226,7 @@ describe("BI approval HTTP and queued rerun", () => {
       id: "repriced", resultId: "repriced", resultVersion: 2,
       requestId: id, treatyId: source.treatyId, partitionKey: source.partitionKey,
     });
+
     validateContract("technical-pricing-result", completed);
     const completedPath = `technical-pricing/${source.treatyId}/results/2-repriced.json`;
     cloud.blobs.set(completedPath, completed);
@@ -233,6 +234,56 @@ describe("BI approval HTTP and queued rerun", () => {
     const fetched = await call("GET", `/api/technical-pricing/${source.submissionId}`);
     expect(fetched.status).toBe(200);
     expect(fetched.data.resultId).toBe("repriced");
+  });
+
+  it("persists owner changes across team reloads without changing creator, confirmation or downstream state", async () => {
+    const id = "SUB-ASSIGNMENT";
+    const draft = {
+      submissionId: id, status: "draft", createdBy: { userId: "usr-underwriter", email: "charloette@alpenkreuz.ch" },
+      treatyDetails: { cedent: "Assignment test", assignedUnderwriter: "" },
+      treatyDetailsConfirmed: true, detailsConfirmed: { by: "Charlotte", at: "2026-11-13T21:00:00Z" },
+      exposureReconstructionRequest: { requestId: "existing-request" },
+      savedAt: "2026-11-13T21:00:00Z", createdAt: "2026-11-13T21:00:00Z", updatedAt: "2026-11-13T21:00:00Z",
+    };
+    cloud.blobs.set(`${id}/draft.json`, draft);
+    const pending = await call("GET", "/api/home-dashboard");
+    expect(pending.data.submissions).toContainEqual(expect.objectContaining({ id, ownerId: null, ownerName: "Unassigned" }));
+    const assigned = await call("PATCH", `/api/submissions/${id}/owner`, { userId: "usr-colin" });
+    expect(assigned).toMatchObject({ status: 200, data: { ownerId: "usr-colin", ownerName: "Colin Ballinger" } });
+    const saved = cloud.blobs.get(`${id}/draft.json`);
+    expect(saved).toMatchObject({
+      createdBy: draft.createdBy, treatyDetailsConfirmed: true,
+      detailsConfirmed: draft.detailsConfirmed, exposureReconstructionRequest: draft.exposureReconstructionRequest,
+      treatyDetails: { assignedUnderwriter: "Colin Ballinger" },
+      assignmentHistory: [expect.objectContaining({
+        previousOwner: null, owner: expect.objectContaining({ id: "usr-colin" }), assignedBy: JSON.parse(session),
+      })],
+    });
+    const colin = JSON.stringify({ userId: "usr-colin", email: "ColinB@Caldova27253403.OnMicrosoft.com" });
+    const reloaded = await call("GET", "/api/home-dashboard", undefined, colin);
+    expect(reloaded.data.submissions).toContainEqual(expect.objectContaining({ id, ownerId: "usr-colin", ownerName: "Colin Ballinger" }));
+    expect((await call("PATCH", `/api/submissions/${id}/owner`, { userId: "usr-aisha-west" }, colin)).status).toBe(200);
+    expect((await call("PATCH", `/api/submissions/${id}/owner`, { userId: null }, colin)).data.ownerName).toBe("Unassigned");
+    expect((await call("PATCH", `/api/submissions/${id}`, {
+      treatyDetails: { assignedUnderwriter: "Charlotte Waltson" },
+    }, colin)).status).toBe(204);
+    expect(cloud.blobs.get(`${id}/draft.json`)).toMatchObject({
+      treatyDetails: { assignedUnderwriter: "Charlotte Waltson" },
+      treatyDetailsConfirmed: true, exposureReconstructionRequest: draft.exposureReconstructionRequest,
+    });
+    expect(cloud.send).not.toHaveBeenCalled();
+    expect(cloud.events).toHaveLength(0);
+  });
+
+  it("rejects unknown owners, unauthenticated assignment and non-underwriter assignment without writing", async () => {
+    const id = "SUB-ASSIGNMENT";
+    const draft = { submissionId: id, status: "draft", createdBy: { userId: "usr-underwriter" }, treatyDetails: {} };
+    cloud.blobs.set(`${id}/draft.json`, draft);
+    expect((await call("PATCH", `/api/submissions/${id}/owner`, { userId: "not-a-directory-user" })).status).toBe(400);
+    expect((await call("PATCH", `/api/submissions/${id}/owner`, { userId: "usr-colin" }, null)).status).toBe(401);
+    expect((await call("PATCH", `/api/submissions/${id}/owner`, { userId: "usr-colin" },
+      JSON.stringify({ userId: "usr-pricing", email: "noah.williams@alpenkreuz.ch" }))).status).toBe(403);
+    expect(cloud.blobs.get(`${id}/draft.json`)).toEqual(draft);
   });
 
   it("rejects unauthenticated, non-underwriter, stale and incomplete approvals", async () => {

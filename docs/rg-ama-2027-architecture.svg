@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1300" viewBox="0 0 1920 1300" role="img" aria-labelledby="architecture-title architecture-description" style="max-width:100%;height:auto;display:block">
   <title id="architecture-title">Atlas Workbench Azure architecture</title>
-  <desc id="architecture-description">Verified 12 November 2026: 44 resources in rg-ama-2027, with regional workloads in Sweden Central. A public App Service connects through Service Bus to an internal Container Apps intake worker and orchestrator. Blob Storage, Cosmos DB, Document Intelligence and Microsoft Foundry use four private endpoints. GitHub Actions deploys through OIDC and separate identities pull images. Monitoring uses Log Analytics, Application Insights and a failure alert. The refreshed Logic App posts to the Atlas intake API with a key matching the App Service setting. Chunked transfer remains enabled. Bicep uses a secure key parameter, single JSON transfer and protected HTTP history; no end-to-end email test was performed. Detailed inventory and Mermaid diagrams accompany this SVG.</desc>
+  <desc id="architecture-description">Resource inventory verified 12 November 2026: 44 resources in rg-ama-2027, with regional workloads in Sweden Central. A public App Service connects through Service Bus to an internal Container Apps intake worker and orchestrator. Blob Storage, Cosmos DB, Document Intelligence and Microsoft Foundry use four private endpoints. GitHub Actions deploys through OIDC and separate identities pull images. Monitoring uses Log Analytics, Application Insights and a failure alert. The refreshed Logic App posts to the Atlas intake API with a key matching the App Service setting. Chunked transfer remains enabled. Bicep uses a secure key parameter, single JSON transfer and protected HTTP history. Email intake passed end to end on 14 November 2026 (UTC+03): a real broker email returned HTTP 202, all five original document sizes and hashes matched, and five normalized artifacts were persisted after about three minutes of processing with no processing errors. Verified submission: SUB-20261113-D6544523. Detailed inventory and Mermaid diagrams accompany this SVG.</desc>
   <defs>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="135%">
       <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#173454" flood-opacity="0.07"/>
@@ -37,7 +37,7 @@
   <rect x="40" y="36" width="54" height="54" rx="14" fill="#0078d4"/>
   <text x="67" y="75" text-anchor="middle" style="font-size:37px;font-weight:700;fill:white">A</text>
   <text class="page-title" x="112" y="67">Atlas Workbench</text>
-  <text class="subtitle" x="114" y="95">Azure component architecture / rg-ama-2027 / Sweden Central workloads / verified 12 Nov 2026</text>
+  <text class="subtitle" x="114" y="95">Azure component architecture / rg-ama-2027 / Sweden Central workloads / inventory verified 12 Nov 2026</text>
   <rect x="1580" y="44" width="300" height="48" rx="24" fill="#e1effc"/>
   <text x="1730" y="74" text-anchor="middle" style="font-size:17px;font-weight:650;fill:#0063b1">44 Azure resources verified</text>
   <text class="small" x="42" y="132">EXTERNAL ACTORS</text>
@@ -285,9 +285,9 @@
   <path class="association" d="M1175 1091V1117H1697V1091"/>
 
   <g class="node" id="email-status-note" transform="translate(40 1160)">
-    <rect width="1380" height="80" rx="14" fill="#fff7ef" stroke="#e5b585"/>
-    <text x="20" y="31" style="font-size:19px;font-weight:700;fill:#a64e0a">EMAIL ENDPOINT + KEY VERIFIED / NO END-TO-END TEST</text>
-    <text class="body" x="20" y="58">One Logic App polls the underwriter inbox and posts to Atlas. Live transfer is chunked; Bicep uses single JSON and protected HTTP history.</text>
+    <rect width="1380" height="80" rx="14" fill="#f0f8f4" stroke="#c7e0d4"/>
+    <text x="20" y="31" style="font-size:19px;font-weight:700;fill:#13795b">EMAIL INTAKE END-TO-END VERIFIED / 14 NOV 2026 (UTC+03)</text>
+    <text class="body" x="20" y="58">Real broker email / HTTP 202 / all 5 documents normalized in ~3 min / original sizes and hashes match / no processing errors.</text>
   </g>
   <g class="node" id="external-governance-workspace" transform="translate(1460 1160)">
     <rect width="420" height="80" rx="14" fill="#edf1f7" stroke="#cbd5e1"/>
@@ -301,6 +301,6 @@
   <path class="private-flow" d="M340 1270H380"/>
   <text class="small" x="392" y="1275">Private service routing (permissions vary by identity)</text>
   <text class="small" x="758" y="1275">Email actions share one Logic App</text>
-  <text class="small" x="1040" y="1275">Configured / not end-to-end tested</text>
+  <text class="small" x="1040" y="1275">Email intake E2E verified</text>
   <text class="small" x="1880" y="1275" text-anchor="end">Details + full resource inventory in the accompanying Markdown diagram.</text>
 </svg>

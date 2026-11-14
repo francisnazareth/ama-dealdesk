@@ -300,6 +300,20 @@ describe("submission API helpers", () => {
     });
   });
 
+  it("allows the shared underwriter team but not other roles to access an underwriter's draft", () => {
+    const draft = { status: "draft", createdBy: { userId: "usr-underwriter" } };
+    expect(() => assertDraftAccess(draft, {
+      userId: "usr-colin", email: "colinb@caldova27253403.onmicrosoft.com",
+    })).not.toThrow();
+    expect(() => assertDraftAccess(draft, { userId: "usr-pricing", email: "noah.williams@alpenkreuz.ch" })).toThrow("not found");
+    expect(validateSerializedSession(JSON.stringify({
+      userId: "usr-colin", email: "COLINB@CALDOVA27253403.ONMICROSOFT.COM",
+    }))).toEqual({ userId: "usr-colin", email: "colinb@caldova27253403.onmicrosoft.com" });
+    expect(validateSerializedSession(JSON.stringify({
+      userId: "usr-colin", email: "unknown@caldova27253403.onmicrosoft.com",
+    }))).toBeNull();
+  });
+
   it("deletes every blob under an exact draft prefix", async () => {
     const deleteBlob = vi.fn(async () => undefined);
     const container = {

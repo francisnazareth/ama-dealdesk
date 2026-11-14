@@ -71,6 +71,7 @@ import {
   reconcileIntakeProvenance,
 } from "./intake-provenance.mjs";
 import { homeSubmission } from "./home-dashboard.mjs";
+import underwriters from "../src/underwriters.json" with { type: "json" };
 import { loadTriangleLossHistory, loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -243,7 +244,9 @@ export function validateSerializedSession(serialized) {
     if (
       typeof session.userId !== "string" ||
       typeof session.email !== "string" ||
-      !session.email.toLowerCase().endsWith("@alpenkreuz.ch")
+      (!session.email.toLowerCase().endsWith("@alpenkreuz.ch") &&
+        !underwriters.some(user => user.id === session.userId &&
+          user.email.toLowerCase() === session.email.toLowerCase()))
     ) {
       return null;
     }
@@ -739,25 +742,60 @@ async function readAnalysis(submissionId, batchId) {
   return downloadJson(results, analysisBlobName(submissionId, batchId));
 }
 
-async function publishExtractionProgress(submissionId, batchId, files) {
+async function readDocumentExtractions(submissionId, batchId) {
   const { results } = getBackend();
-  let extractionCount = 0;
-  for await (const _blob of results.listBlobsFlat({
+  const extractions = new Map();
+  let count = 0;
+  for await (const blob of results.listBlobsFlat({
     prefix: `submission-intake/${submissionId}/${batchId}/extractions/`,
   })) {
-    extractionCount += 1;
+    const extraction = await downloadJson(results, blob.name);
+    if (typeof extraction?.file_name !== "string" ||
+      !["azure_document_intelligence", "spreadsheet_cached_values", "openxml_document"].includes(extraction.extraction_method)) {
+      throw new ApiError(502, "The intake worker published invalid extraction metadata.");
+    }
+    const previous = extractions.get(extraction.file_name);
+    if (previous && previous.extraction_method !== extraction.extraction_method) {
+      throw new ApiError(502, "The intake worker published ambiguous document extraction methods.");
+    }
+    extractions.set(extraction.file_name, extraction);
+    count += 1;
   }
-  if (extractionCount < Math.max(files.length, 1)) return false;
+  return { extractions, count };
+}
+
+function extractionMessage(fileName) {
+  if ([".csv", ".xls", ".xlsx"].includes(extensionOf(fileName))) return `Reading spreadsheet values from ${fileName}`;
+  if (extensionOf(fileName) === ".docx") return `Reading Word content locally from ${fileName}`;
+  return `Extracting contents from ${fileName} with Document Intelligence`;
+}
+
+function extractionCompleteMessage(method) {
+  if (method === "spreadsheet_cached_values") return "Reading spreadsheet values";
+  if (method === "openxml_document") return "Native Word extraction complete";
+  return "Document Intelligence extraction complete";
+}
+
+function documentExtractionMethod(extractions, fileName) {
+  // Older batches may not have per-document extraction artifacts.
+  return extractions.get(fileName)?.extraction_method ??
+    ([".csv", ".xls", ".xlsx"].includes(extensionOf(fileName))
+      ? "spreadsheet_cached_values" : "azure_document_intelligence");
+}
+
+async function publishExtractionProgress(submissionId, batchId, files) {
+  const { extractions, count } = await readDocumentExtractions(submissionId, batchId);
+  if (count < Math.max(files.length, 1) || files.some(file => !extractions.has(file.fileName))) return false;
   for (const file of files) {
-    const spreadsheet = [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName));
+    const method = documentExtractionMethod(extractions, file.fileName);
     const provenance = {
       agentName: "Atlas Submission Intake Agent", agentVersion: "intake-2.0",
       modelDeployment: process.env.FOUNDRY_MODEL_DEPLOYMENT_NAME, fileHash: file.sha256,
-      extractionMethod: spreadsheet ? "spreadsheet_cached_values" : "azure_document_intelligence",
+      extractionMethod: method,
     };
     publishSubmissionEvent(submissionId, {
       stage: "contents_extracted", status: "complete", fileId: file.fileId, fileName: file.fileName,
-      message: spreadsheet ? "Reading spreadsheet values" : "Document Intelligence extraction complete",
+      message: extractionCompleteMessage(method),
       ...provenance,
     });
     publishSubmissionEvent(submissionId, {
@@ -1075,17 +1113,27 @@ async function persistNextIntakeResult({
   return intakeResult;
 }
 
+function isUnderwriterActor(actor) {
+  return typeof actor?.userId === "string" &&
+    (underwriters.some(user => user.id === actor.userId) || actor.userId.startsWith("usr-atlas-"));
+}
+
+function canAccessSubmission(draft, actor) {
+  return draft.createdBy?.userId === actor.userId ||
+    (isUnderwriterActor(actor) && isUnderwriterActor(draft.createdBy));
+}
+
 export function assertDraftAccess(draft, actor) {
   if (
     draft.status !== "draft" ||
-    draft.createdBy?.userId !== actor.userId
+    !canAccessSubmission(draft, actor)
   ) {
     throw new ApiError(404, "Draft was not found.");
   }
 }
 
 function assertFileAccess(metadata, actor) {
-  if (metadata.createdBy?.userId !== actor.userId) {
+  if (!canAccessSubmission(metadata, actor)) {
     throw new ApiError(404, "File was not found.");
   }
 }
@@ -1129,7 +1177,7 @@ async function handleListDrafts(request, response) {
     const draft = await downloadJson(submissions, blob.name);
     if (
       draft.status !== "draft" ||
-      draft.createdBy?.userId !== actor.userId
+      !canAccessSubmission(draft, actor)
     ) {
       continue;
     }
@@ -1174,7 +1222,7 @@ async function handleHomeDashboard(request, response) {
   for (let offset = 0; offset < names.length; offset += 8) {
     await Promise.all(names.slice(offset, offset + 8).map(async name => {
       const draft = await downloadJson(submissions, name);
-      if (draft.createdBy?.userId !== actor.userId) return;
+      if (!canAccessSubmission(draft, actor)) return;
       const [files, intake, exposure, pricing, terms] = await Promise.all([
         listSubmissionFiles(submissions, draft.submissionId),
         readLatestIntakeResult(results, draft.submissionId),
@@ -1527,7 +1575,7 @@ async function handleClassify(request, response, submissionId, fileId) {
         status: "active",
         fileId,
         fileName: metadata.fileName,
-        message: `Extracting contents from ${metadata.fileName} with Document Intelligence`,
+        message: extractionMessage(metadata.fileName),
       });
     }
     analysis = await waitForAnalysis(
@@ -1537,6 +1585,7 @@ async function handleClassify(request, response, submissionId, fileId) {
     );
   }
   const document = analysis.documents?.[0] ?? {};
+  const { extractions } = await readDocumentExtractions(submissionId, analysisBatchId);
   const classifiedDocument = (analysis.documents ?? [])
     .slice()
     .sort((left, right) => Number(right.confidence ?? 0) - Number(left.confidence ?? 0))[0] ?? document;
@@ -1552,11 +1601,7 @@ async function handleClassify(request, response, submissionId, fileId) {
     agentVersion: analysis.agent_version ?? "intake-1.0",
     modelDeployment: analysis.model_deployment,
     fileHash: metadata.sha256,
-    extractionMethod: [".csv", ".xls", ".xlsx"].includes(
-      extensionOf(metadata.fileName),
-    )
-      ? "spreadsheet_cached_values"
-      : "azure_document_intelligence",
+    extractionMethod: documentExtractionMethod(extractions, metadata.fileName),
   };
   await saveFileMetadata(submissions, metadata);
   publishSubmissionEvent(submissionId, {
@@ -1564,10 +1609,7 @@ async function handleClassify(request, response, submissionId, fileId) {
     status: "complete",
     fileId,
     fileName: metadata.fileName,
-    message:
-      metadata.provenance.extractionMethod === "spreadsheet_cached_values"
-        ? "Reading spreadsheet values"
-        : "Document Intelligence extraction complete",
+    message: extractionCompleteMessage(metadata.provenance.extractionMethod),
     ...metadata.provenance,
   });
   publishSubmissionEvent(submissionId, {
@@ -1675,9 +1717,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
         await saveFileMetadata(submissions, file);
         publishSubmissionEvent(submissionId, {
           stage: "extracting_contents", status: "active", fileId: file.fileId, fileName: file.fileName,
-          message: [".csv", ".xls", ".xlsx"].includes(extensionOf(file.fileName))
-            ? `Reading spreadsheet values from ${file.fileName}`
-            : `Extracting contents from ${file.fileName} with Document Intelligence`,
+          message: extractionMessage(file.fileName),
           fileHash: file.sha256,
         });
       }
@@ -1693,6 +1733,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
   }
 
   const results = [];
+  const { extractions } = await readDocumentExtractions(submissionId, archiveFileId);
   for (const file of files) {
     const document = (analysis.documents ?? []).find(
       (candidate) => candidate.file_name === file.fileName,
@@ -1718,11 +1759,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
       agentVersion: analysis.agent_version ?? "intake-2.0",
       modelDeployment: analysis.model_deployment,
       fileHash: file.sha256,
-      extractionMethod: [".csv", ".xls", ".xlsx"].includes(
-        extensionOf(file.fileName),
-      )
-        ? "spreadsheet_cached_values"
-        : "azure_document_intelligence",
+      extractionMethod: documentExtractionMethod(extractions, file.fileName),
     };
     await saveFileMetadata(submissions, file);
     publishSubmissionEvent(submissionId, {
@@ -1730,10 +1767,7 @@ export async function startIntake(bundle, { actor, archiveFileId }) {
       status: "complete",
       fileId: file.fileId,
       fileName: file.fileName,
-      message:
-        file.provenance.extractionMethod === "spreadsheet_cached_values"
-          ? "Reading spreadsheet values"
-          : "Document Intelligence extraction complete",
+      message: extractionCompleteMessage(file.provenance.extractionMethod),
       ...file.provenance,
     });
     publishSubmissionEvent(submissionId, {
@@ -2014,8 +2048,11 @@ async function handlePatch(request, response, submissionId) {
   assertDraftAccess(draft, actor);
   const previousTreatyDetails = JSON.stringify(draft.treatyDetails ?? {});
   draft.treatyDetails = { ...draft.treatyDetails, ...treatyDetails };
-  const treatyDetailsChanged =
-    JSON.stringify(draft.treatyDetails) !== previousTreatyDetails;
+  const previousValues = JSON.parse(previousTreatyDetails);
+  const changedFields = Object.keys(draft.treatyDetails).filter(
+    field => previousValues[field] !== draft.treatyDetails[field],
+  );
+  const treatyDetailsChanged = changedFields.some(field => field !== "assignedUnderwriter");
   if (
     changes.fieldExtractions &&
     typeof changes.fieldExtractions === "object"
@@ -2029,10 +2066,6 @@ async function handlePatch(request, response, submissionId) {
   }
   if (treatyDetailsChanged) {
     const previousConfirmation = draft.detailsConfirmed;
-    const previousValues = JSON.parse(previousTreatyDetails);
-    const changedFields = Object.keys(draft.treatyDetails).filter(
-      (field) => previousValues[field] !== draft.treatyDetails[field],
-    );
     draft.treatyDetailsConfirmed = false;
     delete draft.detailsConfirmed;
     draft.exposureReconstructionRequest = null;
@@ -2062,9 +2095,37 @@ async function handlePatch(request, response, submissionId) {
     sendJson(response, 200, { intakeResult });
   } else {
     await uploadJson(submissions, draftBlobName(submissionId), draft);
+    if (changedFields.includes("assignedUnderwriter")) {
+      publishInboxUpdate(actor, { type: "submission.updated", submissionId });
+    }
     response.writeHead(204);
     response.end();
   }
+}
+
+async function handleAssignOwner(request, response, submissionId) {
+  const actor = parseActor(request);
+  if (!isUnderwriterActor(actor)) throw new ApiError(403, "Only underwriters can assign treaties.");
+  validateId(submissionId, "Submission ID");
+  const { userId } = await readJsonBody(request);
+  const owner = underwriters.find(user => user.id === userId);
+  if (userId !== null && !owner) throw new ApiError(400, "Select an underwriter from the assignment directory.");
+  const { submissions } = getBackend();
+  const draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
+  if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
+  const previousOwner = draft.treatyDetails?.assignedUnderwriter ?? "";
+  if (previousOwner !== (owner?.name ?? "")) {
+    const at = new Date().toISOString();
+    draft.treatyDetails = { ...draft.treatyDetails, assignedUnderwriter: owner?.name ?? "" };
+    draft.updatedAt = at;
+    draft.lastEditedBy = actor;
+    draft.assignmentHistory = [...(draft.assignmentHistory ?? []), {
+      previousOwner: previousOwner || null, owner: owner ?? null, assignedBy: actor, at,
+    }];
+    await uploadJson(submissions, draftBlobName(submissionId), draft);
+    publishInboxUpdate(actor, { type: "submission.updated", submissionId });
+  }
+  sendJson(response, 200, { ownerId: owner?.id ?? null, ownerName: owner?.name ?? "Unassigned", updatedAt: draft.updatedAt });
 }
 
 async function handleConfirmTreatyDetails(request, response, submissionId) {
@@ -2082,7 +2143,6 @@ async function handleConfirmTreatyDetails(request, response, submissionId) {
     "lineOfBusiness",
     "inceptionDate",
     "quoteDeadline",
-    "assignedUnderwriter",
   ];
   const missingFields = requiredTreatyFields.filter(
     (field) =>
@@ -3743,14 +3803,23 @@ class IntakeConflict extends ApiError {
 
 export function publishIntakeEvent(bundle, actor, type) {
   if (bundle.source !== "email") {
-    publishSubmissionEvent(`inbox-${actor.userId}`, { type, submissionId: bundle.submissionId });
+    publishInboxUpdate(actor, { type, submissionId: bundle.submissionId });
     return;
   }
   const event = { type, submissionId: bundle.submissionId, sender: bundle.sender.displayName,
     company: bundle.sender.company, subject: bundle.subject };
-  publishSubmissionEvent(`inbox-${actor.userId}`, event);
+  publishInboxUpdate(actor, event);
   if (type === "submission.received") publishDriveMail({ submissionId: bundle.submissionId, sender: bundle.sender,
     subject: bundle.subject, attachmentCount: bundle.files.length });
+}
+function publishInboxUpdate(actor, event) {
+  const recipients = new Set([actor.userId]);
+  if (isUnderwriterActor(actor)) {
+    for (const key of submissionSubscribers.keys()) {
+      if (key.startsWith("inbox-") && isUnderwriterActor({ userId: key.slice(6) })) recipients.add(key.slice(6));
+    }
+  }
+  for (const userId of recipients) publishSubmissionEvent(`inbox-${userId}`, event);
 }
 const emailIntake = createEmailIntake({
   getBackend, startIntake, extractZip: extractZipToTemp, safeFileName, createSubmissionId,
@@ -3810,7 +3879,12 @@ export async function handleSubmissionApi(request, response, pathname) {
       await handleCreate(request, response);
       return true;
     }
-    let match = /^\/api\/submissions\/([^/]+)\/visualisation-geocodes$/.exec(pathname);
+    let match = /^\/api\/submissions\/([^/]+)\/owner$/.exec(pathname);
+    if (request.method === "PATCH" && match) {
+      await handleAssignOwner(request, response, match[1]);
+      return true;
+    }
+    match = /^\/api\/submissions\/([^/]+)\/visualisation-geocodes$/.exec(pathname);
     if (request.method === "GET" && match) {
       await handleVisualisationGeocodes(request, response, match[1]);
       return true;

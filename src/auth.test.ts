@@ -7,6 +7,7 @@ import {
   restoreDemoSession,
   serializeDemoSession,
 } from "./auth";
+import underwriters from "./underwriters.json";
 
 describe("demo authentication", () => {
   it("authenticates every configured account with any password", () => {
@@ -37,6 +38,16 @@ describe("demo authentication", () => {
       role: "Treaty Underwriter",
       initials: "JS",
     });
+  });
+
+  it("maps listed work emails to stable underwriter identities without accepting arbitrary tenant accounts", () => {
+    for (const person of underwriters) {
+      const user = authenticateDemoUser(` ${person.email.toUpperCase()} `, DEMO_PASSWORD);
+      expect(user).toMatchObject({ id: person.id, name: person.name, role: "Treaty Underwriter" });
+      expect(restoreDemoSession(serializeDemoSession(user))).toEqual(user);
+    }
+    expect(authenticateDemoUser(underwriters[0].email, DEMO_PASSWORD)).toEqual(demoUsers[0]);
+    expect(() => authenticateDemoUser("unknown@Caldova27253403.onmicrosoft.com", DEMO_PASSWORD)).toThrow();
   });
 
   it("rejects other email domains and empty passwords", () => {
@@ -70,6 +81,7 @@ describe("demo authentication", () => {
 
   it("restricts final bind decisions to treaty underwriters", () => {
     expect(canRecordBindDecision(demoUsers[0])).toBe(true);
-    expect(demoUsers.slice(1).every((user) => !canRecordBindDecision(user))).toBe(true);
+    expect(demoUsers.filter(user => user.role !== "Treaty Underwriter")
+      .every(user => !canRecordBindDecision(user))).toBe(true);
   });
 });

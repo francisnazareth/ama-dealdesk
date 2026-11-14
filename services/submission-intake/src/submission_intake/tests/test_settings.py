@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from settings import Settings
+from settings import SearchSettings, Settings
 
 
 VALID_ENVIRONMENT = {
@@ -55,6 +55,46 @@ class SettingsTests(unittest.TestCase):
         with patch.dict(os.environ, environment, clear=True):
             with self.assertRaisesRegex(RuntimeError, "greater than zero"):
                 Settings.from_environment()
+
+
+class SearchSettingsTests(unittest.TestCase):
+    environment = {
+        "AZURE_SEARCH_ENDPOINT": "https://atlas.search.windows.net/",
+        "AZURE_OPENAI_ENDPOINT": "https://atlas.openai.azure.com/",
+        "AZURE_OPENAI_EMBEDDING_DEPLOYMENT": "embed-3-small",
+    }
+
+    def test_defaults_and_custom_dimensions(self) -> None:
+        with patch.dict(os.environ, self.environment, clear=True):
+            result = SearchSettings.from_environment()
+        self.assertEqual(result.index_name, "atlas-submissions")
+        self.assertEqual(result.embedding_dimensions, 1536)
+        self.assertEqual(result.endpoint, "https://atlas.search.windows.net")
+        with patch.dict(os.environ, {**self.environment, "EMBEDDING_DIMENSIONS": "3072"}, clear=True):
+            self.assertEqual(SearchSettings.from_environment().embedding_dimensions, 3072)
+
+    def test_missing_settings_name_the_missing_setting(self) -> None:
+        for name in self.environment:
+            with self.subTest(name=name):
+                env = {key: value for key, value in self.environment.items() if key != name}
+                with patch.dict(os.environ, env, clear=True):
+                    with self.assertRaisesRegex(RuntimeError, name):
+                        SearchSettings.from_environment()
+
+    def test_invalid_endpoints_index_and_dimensions(self) -> None:
+        for name, value in [
+            ("AZURE_SEARCH_ENDPOINT", "http://atlas.search.windows.net"),
+            ("AZURE_OPENAI_ENDPOINT", "not-a-url"),
+            ("AZURE_SEARCH_INDEX", ""),
+            ("AZURE_SEARCH_INDEX", "Invalid Index"),
+            ("AZURE_SEARCH_INDEX", "double--dash"),
+            ("EMBEDDING_DIMENSIONS", "0"),
+            ("EMBEDDING_DIMENSIONS", "not-a-number"),
+        ]:
+            with self.subTest(name=name, value=value):
+                with patch.dict(os.environ, {**self.environment, name: value}, clear=True):
+                    with self.assertRaisesRegex(RuntimeError, name):
+                        SearchSettings.from_environment()
 
 
 if __name__ == "__main__":

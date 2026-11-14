@@ -89,8 +89,8 @@ before `npm run dev`). Never put the key in frontend/Vite variables or source:
 | Setting | Purpose |
 | --- | --- |
 | `ATLAS_INTAKE_KEY` | Strong random shared secret sent as `x-atlas-intake-key`; missing/wrong keys return 401. |
-| `ATLAS_INTAKE_OWNER_ID` | Queue owner; defaults to `usr-underwriter` (Charlotte Waltson). |
-| `ATLAS_INTAKE_OWNER_EMAIL` | Owner email; defaults to `charloette@alpenkreuz.ch`. |
+| `ATLAS_INTAKE_OWNER_ID` | Intake creator identity; defaults to `usr-underwriter` (Charlotte Waltson). Treaty assignment still defaults to Unassigned. |
+| `ATLAS_INTAKE_OWNER_EMAIL` | Intake creator email; defaults to `charloette@alpenkreuz.ch`. |
 
 Sender names/companies are mapped case-insensitively in
 [`appsettings/intake-senders.json`](appsettings/intake-senders.json). Unknown
@@ -291,7 +291,7 @@ when hints are enabled; the independent **M** trigger remains available.
 
 ### Work-first Home dashboard
 
-Home uses `/api/home-dashboard` to read the signed-in user's saved submissions
+Home uses `/api/home-dashboard` to read the shared underwriter submission queue
 and submission-scoped intake, reconstruction, pricing, terms and governance
 results. It does not populate the queue or statistics with the illustrative
 workspace fixtures. Missing prices and confidence remain unavailable.
@@ -303,6 +303,19 @@ in the exception total and shown separately when present. Queue links resume
 the relevant existing workflow step without repeating approvals. The queue
 shows ten exception-first rows by default, with View all, loading/error/retry
 states, and mobile row cards; the workflow strip appears only for an empty queue.
+
+Owner is a work assignment, separate from the immutable upload creator. New
+submissions default to **Unassigned**; existing saved assignments are retained.
+Click the Owner cell to search Charlotte Waltson, Colin Ballinger, Aisha West,
+Brooke Gray or Kadji Bell by name/email, choose **Assign to me**, or clear an
+assignment with **Unassigned**. `PATCH /api/submissions/:id/owner` validates the
+selected directory user and persists the change with its actor/history. Only
+underwriters can assign treaties, and underwriters can access one another's
+submissions and documents. Other roles retain creator-scoped access.
+Reassignment does not invalidate treaty confirmation or dispatch processing.
+Assigned-underwriter details are optional for treaty confirmation. The listed
+work-email accounts can use demo login; Charlotte's existing demo login remains
+an alias for the same stable user identity.
 
 The five-step workflow navigation can reopen Document Intake for the same saved
 submission from any later step. Once intake has handed off to underwriting, its
@@ -851,16 +864,23 @@ submission-scoped prefix in private Blob Storage. The API publishes Blob-referen
 to Service Bus for the private Submission Intake Container App, which uses Document
 Intelligence and Microsoft Foundry. See [Architecture](docs/architecture.md).
 
-ZIP children are classified as one bundle. The intake worker extracts PDF and Word content
-with Azure Document Intelligence, reads XLSX/XLS/CSV values directly (including cached
-formula results), and then makes one Foundry call that first classifies each document and
+ZIP children are classified as one bundle. The intake worker extracts PDFs and scanned
+images with Azure Document Intelligence, reads DOCX OpenXML locally (paragraphs, tables,
+headers/footers and notes), and reads XLSX/XLS/CSV values directly (including cached
+formula results). It then makes one Foundry call that first classifies each document and
 then performs cross-document reconciliation. Findings retain severity, evidence references,
 agent/version, model deployment, extraction method, and file hash provenance.
+Native Word/spreadsheet extraction makes no Document Intelligence call; semantic interpretation
+still uses Foundry. Textless/corrupt Word files are explicitly rejected; scanned pages
+should be uploaded as PDFs/images. Saved worker extraction artifacts determine provenance,
+so recovering older service-extracted Word batches does not relabel them as native.
 Treaty fields show one compact extraction summary plus field-level source, verbatim evidence,
 confidence, conflict, and user-edit states; manually entered and system-default values are not
 presented as AI output.
 
-Drafts are auto-saved and scoped to their creating user. Meaningful auto-saved drafts and
+Drafts are auto-saved; underwriters share underwriter-created drafts while other users
+remain scoped to their own. The creator is immutable provenance, not the treaty's Owner.
+Meaningful auto-saved drafts and
 drafts explicitly saved with **Save and close** appear in the submission queue with a Draft
 status. Opening a Draft row restores its treaty details, uploaded document metadata,
 classification results, and any processing that still needs to resume.
@@ -869,8 +889,8 @@ ZIP uploads are expanded in an isolated operating-system temporary directory. Th
 encrypted entries, symbolic links, path traversal, nested archives, unsupported types, more
 than ten files, expanded content above 200 MB, and suspicious compression ratios. The
 temporary directory is removed in a `finally` block. Each accepted entry receives its own
-file ID and Blob metadata record before it is sent to Document Intelligence and the Azure
-OpenAI-backed intake agent for classification.
+file ID and Blob metadata record before format-specific extraction and classification
+by the Azure OpenAI-backed intake agent.
 
 ## Security and governance
 

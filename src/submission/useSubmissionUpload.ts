@@ -87,7 +87,7 @@ export function useSubmissionUpload({
   const [submissionId, setSubmissionId] = useState(existingSubmissionId ?? "");
   const [loaded, setLoaded] = useState(false);
   const [creationError, setCreationError] = useState("");
-  const [details, setDetails] = useState<TreatyDetails>(() => EMPTY_TREATY_DETAILS(user));
+  const [details, setDetails] = useState<TreatyDetails>(() => EMPTY_TREATY_DETAILS());
   const [fieldExtractions, setFieldExtractions] =
     useState<TreatyFieldExtractions>({});
   const [detailsConfirmation, setDetailsConfirmation] =
@@ -127,7 +127,7 @@ export function useSubmissionUpload({
         agentName?: string;
         agentVersion?: string;
         modelDeployment?: string;
-        extractionMethod?: "azure_document_intelligence" | "spreadsheet_cached_values";
+        extractionMethod?: SubmissionActivityEvent["extractionMethod"];
       },
     ) => {
       auditRef.current.push({
@@ -173,7 +173,7 @@ export function useSubmissionUpload({
         submissionIdRef.current = draft.submissionId;
         setSubmissionId(draft.submissionId);
         setDetails({
-          ...EMPTY_TREATY_DETAILS(user),
+          ...EMPTY_TREATY_DETAILS(),
           ...draft.treatyDetails,
         });
         const restoredExtractions = draft.fieldExtractions ?? {};
@@ -208,7 +208,7 @@ export function useSubmissionUpload({
             : "The draft could not be created.",
       );
     }
-  }, [ensureSubmission, existingSubmissionId, service, user]);
+  }, [ensureSubmission, existingSubmissionId, service]);
 
   useEffect(() => {
     void initializeSubmission();

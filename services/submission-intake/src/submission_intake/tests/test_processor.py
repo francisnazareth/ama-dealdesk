@@ -53,11 +53,15 @@ class FakeStore:
 class FakeExtractor:
     def extract(self, document: object) -> dict[str, object]:
         return {
+            "file_name": document.file_name,
+            "content_type": document.content_type,
             "content": "synthetic extraction",
             "page_count": 1,
             "extraction_method": (
                 "spreadsheet_cached_values"
                 if str(document.file_name).endswith(".xlsx")
+                else "openxml_document"
+                if str(document.file_name).endswith(".docx")
                 else "azure_document_intelligence"
             ),
         }
@@ -139,6 +143,12 @@ def test_processor_persists_validated_normalized_artifacts(
     result = processor.process(request)
 
     assert result.status == "completed"
+    word_artifacts = [doc for doc in result.documents if doc.file_name.endswith(".docx")]
+    assert word_artifacts
+    assert all(doc.extraction_method == "openxml_document" for doc in word_artifacts)
+    for doc in word_artifacts:
+        blob_name = str(doc.extraction_blob_url).split("/results/", 1)[1]
+        assert store.uploads[blob_name]["extraction_method"] == "openxml_document"
     assert set(result.normalized_artifacts) == {
         "exposure",
         "treatyTerms",

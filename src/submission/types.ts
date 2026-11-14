@@ -70,7 +70,8 @@ export interface ProcessingProvenance {
   fileHash?: string;
   extractionMethod?:
     | "azure_document_intelligence"
-    | "spreadsheet_cached_values";
+    | "spreadsheet_cached_values"
+    | "openxml_document";
 }
 
 export interface TreatyDetails {
@@ -267,12 +268,12 @@ export const DOCUMENT_ACCEPTS: Record<DocumentType, string[]> = {
   unassigned: [".pdf", ".docx", ".xlsx", ".xls", ".csv", ".zip"],
 };
 
-export const EMPTY_TREATY_DETAILS = (user: DemoUser): TreatyDetails => ({
+export const EMPTY_TREATY_DETAILS = (): TreatyDetails => ({
   cedent: "",
   broker: "",
   umr: "",
   lineOfBusiness: "",
   inceptionDate: "",
   quoteDeadline: "",
-  assignedUnderwriter: user.name,
+  assignedUnderwriter: "",
 });

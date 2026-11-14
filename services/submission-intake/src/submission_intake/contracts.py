@@ -126,6 +126,7 @@ class ExtractedDocumentArtifact(StrictModel):
     extraction_method: Literal[
         "azure_document_intelligence",
         "spreadsheet_cached_values",
+        "openxml_document",
     ]
     file_hash: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     agent_name: str

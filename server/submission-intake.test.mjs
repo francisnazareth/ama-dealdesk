@@ -131,6 +131,35 @@ describe("shared durable bundle completion", () => {
     expect(again.intakeResult.intakeResultId).toBe(completed.intakeResult.intakeResultId);
     expect(storage.send).toHaveBeenCalledOnce();
   });
+  it("persists the actual worker extraction methods, including legacy Word service extraction", async () => {
+    const methods = [
+      "openxml_document", "spreadsheet_cached_values", "spreadsheet_cached_values",
+      "spreadsheet_cached_values", "azure_document_intelligence",
+    ];
+    definitions.forEach(([file_name], index) => put(
+      storage.results, `submission-intake/${submissionId}/${batchId}/extractions/${index}.json`,
+      { file_name, extraction_method: methods[index] },
+    ));
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, analysis());
+    await startIntake(bundle, { actor, archiveFileId: batchId });
+    for (let index = 0; index < definitions.length; index += 1) {
+      const status = await api("GET", `/api/submissions/${submissionId}/files/file-${index}/status`);
+      expect(status.body.provenance.extractionMethod).toBe(methods[index]);
+    }
+  });
+  it("keeps missing-artifact legacy Word batches attributed to Document Intelligence", async () => {
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, analysis());
+    await startIntake(bundle, { actor, archiveFileId: batchId });
+    const status = await api("GET", `/api/submissions/${submissionId}/files/file-0/status`);
+    expect(status.body.provenance.extractionMethod).toBe("azure_document_intelligence");
+  });
+  it("rejects invalid extraction metadata rather than inventing native provenance", async () => {
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/extractions/0.json`,
+      { file_name: definitions[0][0], extraction_method: "unknown" });
+    put(storage.results, `submission-intake/${submissionId}/${batchId}/analysis.json`, analysis());
+    await expect(startIntake(bundle, { actor, archiveFileId: batchId })).rejects.toThrow("invalid extraction metadata");
+    expect(read(storage.submissions, `${submissionId}/draft.json`).intakeResultId).toBeUndefined();
+  });
   it("acknowledges browser work with 202 and publishes late results after coordinator restart", async () => {
     const response = await api("POST", `/api/submissions/${submissionId}/files/${batchId}/classify-bundle`, { fileIds: bundle.files.map(file => file.fileId) });
     expect(response).toMatchObject({ status: 202, body: { status: "processing" } });

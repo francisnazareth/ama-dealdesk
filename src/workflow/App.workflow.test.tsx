@@ -8,6 +8,7 @@ import { NewSubmissionPage } from "../submission/NewSubmissionPage";
 
 vi.mock("../home/homeService", () => ({
   loadHomeData: vi.fn().mockResolvedValue({ submissions: [], drafts: [] }),
+  assignOwner: vi.fn(),
 }));
 vi.mock("../governance/GovernanceBadge", () => ({ GovernanceBadge: () => null }));
 vi.mock("../submission/NewSubmissionPage", () => ({
