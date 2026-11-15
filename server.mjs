@@ -10,8 +10,7 @@ import { voiceSettings } from "./server/voice-live.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
-const indexPath = join(root, "index.html");
-const indexHtml = readFileSync(indexPath, "utf8");
+const indexHtml = readFileSync(join(root, "index.html"), "utf8");
 getSearchService();
 if (process.env.VOICELIVE_ENDPOINT || process.env.VOICELIVE_API_VERSION) {
   const voice = voiceSettings();
@@ -23,8 +22,6 @@ const contentTypes = {
   ".ico": "image/x-icon",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
   ".map": "application/json; charset=utf-8",
   ".mp3": "audio/mpeg",
   ".png": "image/png",
@@ -34,11 +31,6 @@ const contentTypes = {
 
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
-  if (pathname === "/presentation") {
-    response.writeHead(308, { Location: "/presentation/" });
-    response.end();
-    return;
-  }
   if (pathname === "/drive" && process.env.DEMO_MODE !== "true") {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     response.end("Page not found.");
@@ -50,23 +42,17 @@ const server = createServer(async (request, response) => {
     response.end(JSON.stringify({ error: "API route not found." }));
     return;
   }
-  const staticPathname = pathname === "/presentation/" ? "/presentation/index.html" : pathname;
-  const requestedPath = normalize(join(root, staticPathname));
-  const assetExists = requestedPath.startsWith(root) && existsSync(requestedPath) && statSync(requestedPath).isFile();
-  if (pathname.startsWith("/presentation/") && !assetExists) {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("Presentation asset not found.");
-    return;
-  }
-  const assetPath = assetExists ? requestedPath : indexPath;
+  const requestedPath = normalize(join(root, pathname));
+  const assetPath = requestedPath.startsWith(root) && existsSync(requestedPath) && statSync(requestedPath).isFile()
+    ? requestedPath
+    : join(root, "index.html");
 
   response.writeHead(200, {
-    "Cache-Control": assetPath === indexPath || pathname.startsWith("/presentation/")
-      ? "no-cache" : "public, max-age=31536000, immutable",
+    "Cache-Control": assetPath.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable",
     "Content-Type": contentTypes[extname(assetPath)] ?? "application/octet-stream",
     "X-Content-Type-Options": "nosniff",
   });
-  if (assetPath === indexPath) response.end(indexHtml);
+  if (assetPath.endsWith("index.html")) response.end(indexHtml);
   else createReadStream(assetPath).pipe(response);
 });
 

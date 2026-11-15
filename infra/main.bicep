@@ -69,7 +69,7 @@ type SearchIntegrationSettings = {
   embeddingDimensions: int
 }
 
-@description('Existing Search/OpenAI resources and index settings. Empty serviceName leaves legacy environments unchanged. Search networking, SKU and authentication are not modified.')
+@description('Existing Search/OpenAI resources and index settings. Empty serviceName leaves legacy environments unchanged. Adds Search private endpoint/DNS resources; the existing Search service configuration is not modified.')
 param searchIntegration SearchIntegrationSettings = {
   serviceName: ''
   indexName: 'atlas-submissions'
@@ -77,6 +77,12 @@ param searchIntegration SearchIntegrationSettings = {
   embeddingDeploymentName: 'text-embedding-3-small'
   embeddingDimensions: 1536
 }
+
+@description('Search private endpoint name. Reuse the provisioned name when adopting an existing endpoint; its connection and custom NIC names follow this name.')
+param searchPrivateEndpointName string = 'pe-${searchIntegration.serviceName}'
+
+@description('Search private DNS VNet link name. Reuse the provisioned link name to avoid linking the same VNet twice.')
+param searchPrivateDnsVnetLinkName string = '${virtualNetworkName}-link'
 
 @description('Existing Log Analytics workspace name.')
 param logAnalyticsWorkspaceName string
@@ -440,6 +446,10 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'ATLAS_INTAKE_KEY'
           value: atlasIntakeKey
         }
+        {
+          name: 'LOGICAPP_WORKFLOW_URL'
+          value: 'https://management.azure.com${resourceId('Microsoft.Logic/workflows', emailIntake.workflowName)}'
+        }
       ] : [])
       alwaysOn: true
       appCommandLine: initializeReferenceDataOnStartup
@@ -453,6 +463,9 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
       webSocketsEnabled: true
     }
   }
+  dependsOn: [
+    searchPrivateDnsZoneGroup
+  ]
 }
 
 module brokerEmailIntake './modules/broker-email-intake.bicep' = if (!empty(emailIntake.workflowName)) {
@@ -462,6 +475,7 @@ module brokerEmailIntake './modules/broker-email-intake.bicep' = if (!empty(emai
     settings: emailIntake
     intakeUri: 'https://${webApp.properties.defaultHostName}/api/intake/submissions'
     atlasIntakeKey: atlasIntakeKey
+    webAppPrincipalId: webApp.identity.principalId
   }
 }
 
@@ -1100,6 +1114,7 @@ resource submissionIntakeContainerApp 'Microsoft.App/containerApps@2025-01-01' =
   }
   dependsOn: [
     submissionIntakeAcrPullAssignment
+    searchPrivateDnsZoneGroup
   ]
 }
 
@@ -1252,6 +1267,12 @@ resource foundryServicesPrivateDnsZone 'Microsoft.Network/privateDnsZones@2020-0
   tags: tags
 }
 
+resource searchPrivateDnsZone 'Microsoft.Network/privateDnsZones@2020-06-01' = if (searchEnabled) {
+  name: 'privatelink.search.windows.net'
+  location: 'global'
+  tags: tags
+}
+
 resource blobPrivateDnsVnetLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
   parent: blobPrivateDnsZone
   name: '${virtualNetworkName}-link'
@@ -1315,6 +1336,60 @@ resource foundryServicesPrivateDnsVnetLink 'Microsoft.Network/privateDnsZones/vi
       id: virtualNetwork.id
     }
   }
+}
+
+resource searchPrivateDnsVnetLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = if (searchEnabled) {
+  parent: searchPrivateDnsZone
+  name: searchPrivateDnsVnetLinkName
+  location: 'global'
+  tags: tags
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: {
+      id: virtualNetwork.id
+    }
+  }
+}
+
+resource searchPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = if (searchEnabled) {
+  name: searchPrivateEndpointName
+  location: location
+  tags: tags
+  properties: {
+    customNetworkInterfaceName: '${searchPrivateEndpointName}-nic'
+    subnet: {
+      id: privateEndpointSubnet.id
+    }
+    privateLinkServiceConnections: [
+      {
+        name: searchPrivateEndpointName
+        properties: {
+          privateLinkServiceId: searchService.id
+          groupIds: [
+            'searchService'
+          ]
+        }
+      }
+    ]
+  }
+}
+
+resource searchPrivateDnsZoneGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01' = if (searchEnabled) {
+  parent: searchPrivateEndpoint
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'privatelink-search-windows-net'
+        properties: {
+          privateDnsZoneId: searchPrivateDnsZone.id
+        }
+      }
+    ]
+  }
+  dependsOn: [
+    searchPrivateDnsVnetLink
+  ]
 }
 
 resource storagePrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {

@@ -12,7 +12,7 @@ export async function smokeDeployment(baseUrl, registryVersion, {
     throw new Error("A valid deployment base URL and expected registry version are required.");
   }
   const deadline = now() + timeoutMs;
-  async function check(path, matches, responseType = "json") {
+  async function check(path, matches) {
     let lastFailure = "not attempted";
     while (now() < deadline) {
       let response;
@@ -31,9 +31,7 @@ export async function smokeDeployment(baseUrl, registryVersion, {
           throw new Error(`Deployment check ${path} failed with HTTP ${response.status}.`);
         }
         if (response.ok) {
-          const value = matches
-            ? responseType === "text" ? await response.text() : await response.json()
-            : null;
+          const value = matches ? await response.json() : null;
           if (matches && !matches(value)) throw new Error(`Deployment check ${path} returned an unexpected response.`);
           if (!matches) await response.body?.cancel();
           log(`Deployment check passed: ${path}`);
@@ -50,9 +48,6 @@ export async function smokeDeployment(baseUrl, registryVersion, {
   await check("/api/contracts/versions", value => value?.registryVersion === registryVersion);
   await check("/api/health/data", value => value?.status === "ready");
   await check("/drive");
-  await check("/presentation/", value =>
-    value.includes('id="azureArchitecture"') && value.includes('class="stream-video-link"'), "text",
-  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

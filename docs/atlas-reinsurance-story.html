@@ -174,12 +174,6 @@
     .video-frame { position: relative; width: min(100%, calc((100vh - 180px) * 1.777778)); aspect-ratio: 16 / 9; }
     .video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
     .slide-video { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s linear; }
-    .stream-video-slide .video-frame { display: grid; place-items: center; min-height: min(420px, calc(100vh - 180px)); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ink); }
-    .stream-video-slide .video-poster { opacity: .28; }
-    .stream-video-content { position: relative; padding: 32px; text-align: center; }
-    .stream-video-content p { margin: 22px 0 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
-    .stream-video-link { display: inline-flex; margin-top: 28px; padding: 16px 24px; border-radius: 14px; color: var(--ink); background: var(--lime); font-weight: 650; text-decoration: none; }
-    .stream-video-link:focus-visible { outline: 2px solid var(--lime); outline-offset: 5px; }
     .video-status { position: absolute; bottom: 76px; left: 7vw; margin: 0; color: var(--muted); font-size: 12px; }
     .profile-slide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); }
     .profile-figure { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 20px; min-height: 0; margin: 0; }
@@ -1074,17 +1068,6 @@
       </figure>
     </section>
 
-    <section class="slide video-slide stream-video-slide" data-title="Nordmarsch introduction" id="introVideo">
-      <div class="video-frame">
-        <img class="video-poster" src="../public/images/nm-scene1-fields.png" alt="">
-        <div class="stream-video-content">
-          <h2>Nordmarsch introduction</h2>
-          <a class="stream-video-link" href="https://microsofteur-my.sharepoint.com/personal/fnazaret_microsoft_com/_layouts/15/stream.aspx?id=%2Fpersonal%2Ffnazaret%5Fmicrosoft%5Fcom%2FDocuments%2FVideos%2FClipchamp%2FVideo%20Project%201%2FExports%2FVideo%20Project%201%2Emp4" target="_blank" rel="noopener noreferrer">Play Video Project 1</a>
-          <p>Opens in Microsoft Stream. Microsoft sign-in and permission to the video may be required.<br>Press Space or select Play to open the video.</p>
-        </div>
-      </div>
-    </section>
-
     <section class="slide" data-title="Agenda" id="agenda">
       <header class="slide-head">
         <h2>Agenda</h2>
@@ -1097,6 +1080,17 @@
         <li class="featured" data-animate style="--delay:.32s"><div><strong>Atlas Workbench, live</strong><p>five agents, one decision</p></div></li>
         <li data-animate style="--delay:.4s"><div><strong>Wrap-up and Q&amp;A</strong><p>Questions and discussion</p></div></li>
       </ol>
+    </section>
+
+    <section class="slide video-slide" data-title="Nordmarsch introduction" aria-label="Nordmarsch introduction">
+      <div class="video-frame">
+        <img class="video-poster" src="../public/images/nm-scene1-fields.png" alt="">
+        <video class="slide-video" controls playsinline preload="metadata" poster="../public/images/nm-scene1-fields.png" aria-label="Nordmarsch introduction video">
+          <source src="../videos/nordmarsch_with_music.mp4" type="video/mp4">
+          Your browser does not support video playback. <a href="../videos/nordmarsch_with_music.mp4">Open the Nordmarsch introduction video</a>.
+        </video>
+      </div>
+      <p class="video-status" role="status" hidden></p>
     </section>
 
     <section class="slide profile-slide" id="lydiaProfile" data-title="Lydia Brandt, Head of Risk, Nordmarsch Agrar eG">
@@ -1587,12 +1581,6 @@
       });
       document.addEventListener("keydown", (event) => {
         if (event.target instanceof Element && event.target.closest("input, textarea, select, video, [contenteditable]")) return;
-        const streamVideo = slides[current].querySelector(".stream-video-link");
-        if (event.key === " " && streamVideo) {
-          event.preventDefault();
-          if (!event.repeat) streamVideo.click();
-          return;
-        }
         if (event.key === " " && slides[current].querySelector("video")) {
           event.preventDefault();
           if (!event.repeat) toggleSlideVideo(slides[current]);

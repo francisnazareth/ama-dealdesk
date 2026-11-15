@@ -25,6 +25,10 @@ param intakeUri string
 @minLength(1)
 param atlasIntakeKey string
 
+@description('App Service system-assigned principal allowed to discover and run this workflow trigger.')
+@minLength(1)
+param webAppPrincipalId string
+
 var office365ApiId = subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'office365')
 var office365Binding = {
   id: office365ApiId
@@ -88,6 +92,42 @@ resource workflow 'Microsoft.Logic/workflows@2019-05-01' = {
   dependsOn: [
     office365Connection
   ]
+}
+
+resource triggerPollerRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(resourceGroup().id, 'atlas-intake-trigger-poller')
+  properties: {
+    roleName: 'Atlas Intake Trigger Poller (${resourceGroup().name})'
+    description: 'Discover and run the broker-mailbox trigger, without changing the workflow or accessing connector credentials.'
+    type: 'CustomRole'
+    assignableScopes: [
+      resourceGroup().id
+    ]
+    permissions: [
+      {
+        actions: [
+          'Microsoft.Logic/workflows/triggers/read'
+          'Microsoft.Logic/workflows/triggers/run/action'
+        ]
+        notActions: []
+        dataActions: []
+        notDataActions: []
+      }
+    ]
+  }
+}
+
+// Custom role references are subscription-qualified even when defined at resource-group scope.
+var triggerPollerRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', triggerPollerRole.name)
+
+resource webAppTriggerPoller 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(workflow.id, webAppPrincipalId, triggerPollerRoleId)
+  scope: workflow
+  properties: {
+    roleDefinitionId: triggerPollerRoleId
+    principalId: webAppPrincipalId
+    principalType: 'ServicePrincipal'
+  }
 }
 
 output workflowId string = workflow.id

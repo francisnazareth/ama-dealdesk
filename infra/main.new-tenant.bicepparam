@@ -21,6 +21,8 @@ param searchIntegration = {
   embeddingDeploymentName: 'text-embedding-3-small'
   embeddingDimensions: 1536
 }
+param searchPrivateEndpointName = 'pe-aisearch-ama-vectordb'
+param searchPrivateDnsVnetLinkName = '4xbf42xkdjliq'
 param logAnalyticsWorkspaceName = 'law-atlas-ce7a58d1'
 param applicationInsightsName = 'appi-atlas-ce7a58d1'
 param containerRegistryName = 'acratlasce7a58d1'

@@ -4,18 +4,28 @@
 **Subscription:** `ce7a58d1-520e-4caa-9d50-a91a2b6d9066`  
 **Tenant:** `33b4c8cd-cf87-4722-91c2-a7c23b67b41d`  
 **Workload region:** Sweden Central  
-**Verified:** 12 November 2026  
+**Base configuration verified:** 12 November 2026\
+**AI Search and Voice Live refreshed:** 15 November 2026\
 **Email intake end-to-end verified:** 14 November 2026 (UTC+03)\
-**Inventory:** 44 Azure Resource Graph resources, plus the selected child resources listed below.
+**Inventory:** 50 ARM resources listed on 15 November 2026, plus the selected child resources listed below.
 
 ## Overview
 
 Atlas runs its React interface and Node.js API on Linux App Service. Azure Service
 Bus connects the API to the submission-intake worker and treaty orchestrator in an
 internal Container Apps environment. Private endpoints provide access to Blob
-Storage, Cosmos DB for NoSQL, Document Intelligence and Microsoft Foundry.
+Storage, Cosmos DB for NoSQL, Document Intelligence, Microsoft Foundry and Azure AI Search.
 Application identities use Microsoft Entra ID and resource-scoped data-plane
 permissions; separate user-assigned identities pull container images.
+
+Azure AI Search supplies submission-scoped hybrid retrieval and source citations.
+The API indexes email text; the intake worker indexes attachment text. Both generate
+1536-dimensional embeddings using `text-embedding-3-small` in the same Foundry
+account. Drive voice runs through an in-process App Service relay to Foundry
+Voice Live and the deployed `gpt-realtime-2.1` model. Search has public network
+access disabled and is reached through its private endpoint and VNet-linked DNS
+zone. Foundry retains its private endpoint but also currently permits public
+network access. Application clients authenticate with Entra ID, not API keys.
 
 GitHub Actions uses OIDC to deploy the web app and immutable agent images.
 Resource and container logs flow to Log Analytics, with workspace-linked
@@ -68,7 +78,9 @@ graph LR
   subgraph WEB["Public web entry point"]
     PLAN["asp-atlas-ce7a58d1<br/>Linux / P0v4"]
     APP["atlas-workbench-ce7a58d1<br/>React UI + Node.js 22 API"]
+    VOICE["Voice relay + server tools<br/>In-process App Service capability"]
     PLAN -->|"Hosts"| APP
+    APP -->|"Hosts in the same process"| VOICE
   end
 
   subgraph SB["sb-atlas-ce7a58d1 / Standard / public TLS endpoint"]
@@ -82,19 +94,30 @@ graph LR
     ORCH["aca-atlas-orchestrator-ce7a58d1<br/>0.5 vCPU / 1 GiB / 0-1 replicas"]
   end
 
-  subgraph PRIVATE["Private PaaS services / public network access disabled"]
+  subgraph PRIVATE["Private-link PaaS services / Foundry also enables public access"]
+    SEARCH["Azure AI Search / ai-search-ama-vectordb<br/>Standard / Private Link / public access disabled"]
     BLOB["statlasce7a58d1 / Standard_LRS<br/>submissions + intake-results + diagnostics"]
     COSMOS["cosmos-atlas-ce7a58d1 / NoSQL<br/>atlas-dealdesk / treaty-reference-data"]
     DI["di-atlas-ce7a58d1<br/>Document Intelligence / S0"]
     subgraph FOUNDRY["foundry-atlas-ce7a58d1 / Microsoft Foundry / S0"]
       PROJECT["Foundry project: atlas"]
       MODEL["Account model deployment: gpt-6.1-sol<br/>GlobalStandard / capacity 125"]
+      REALTIME["Voice Live: gpt-realtime-2.1<br/>DataZoneStandard / capacity 10"]
+      EMBED["text-embedding-3-small<br/>1536-dimensional client-generated embeddings"]
       PROJECT -->|"Configured model"| MODEL
     end
   end
 
   BROWSER ==>|"HTTPS: UI, ZIP upload, API"| APP
   APP -->|"Live updates: WebSocket / demo SSE"| BROWSER
+  BROWSER <-->|"WSS /api/voice/ws: audio and captions"| VOICE
+  VOICE <-->|"Voice Live SDK: audio and tool events / Entra ID"| REALTIME
+  VOICE -->|"Server-side search_submission tool"| SEARCH
+  SEARCH -->|"Grounded excerpts and source citations"| VOICE
+  APP -->|"Immediate email indexing + hybrid retrieval"| SEARCH
+  INTAKE -->|"Attachment chunk indexing"| SEARCH
+  APP -->|"Query + email embeddings / Entra ID"| EMBED
+  INTAKE -->|"Attachment embeddings / Entra ID"| EMBED
   BROKER -->|"Email delivery"| MAILBOX
   MAILBOX -->|"Poll every minute; inbox / sender / UMR filters"| O365
   O365 -->|"New email and attachments"| PREPARE
@@ -121,8 +144,8 @@ graph LR
 
   classDef azure fill:#eef6ff,stroke:#0078d4,color:#1b2433;
   classDef private fill:#edf8f3,stroke:#13795b,color:#1b2433;
-  class APP,PLAN,LOGIC,O365,PREPARE,HTTP,INTAKE,ORCH,Q_IN,Q_RESULTS,Q_REVIEW azure;
-  class BLOB,COSMOS,DI,PROJECT,MODEL private;
+  class APP,PLAN,VOICE,LOGIC,O365,PREPARE,HTTP,INTAKE,ORCH,Q_IN,Q_RESULTS,Q_REVIEW azure;
+  class SEARCH,BLOB,COSMOS,DI,PROJECT,MODEL,REALTIME,EMBED private;
 ```
 
 Accepted email requests and ZIP uploads feed the same server intake pipeline.
@@ -130,6 +153,54 @@ The processed-mail move follows successful HTTP
 acceptance, not completion of AI processing. The app persists asynchronous intake
 jobs and artifacts in Blob Storage; receipt and completion events refresh the UI.
 The `/drive` page receives mail notifications over the backend's demo SSE channel.
+
+#### AI Search and realtime voice - 15 November 2026
+
+The original SVG omitted both integrations. This refresh checked the live resource
+inventory, a whitelist of non-secret App Service settings, Search configuration,
+Foundry deployments and private DNS, and the runtime code:
+
+- **Search:** `ai-search-ama-vectordb`, Standard, one replica and one partition,
+  public network access disabled, semantic tier `free`. The configured index is
+  `atlas-submissions`. The API performs keyword-plus-vector queries with semantic
+  ranking, filters by submission, and returns source-file/section/locator citations.
+  Voice search excludes shared reference records.
+- **Search networking:** approved endpoint `pe-aisearch-ama-vectordb` in `snet-pe`,
+  group `searchService`, custom NIC `pe-aisearch-ama-vectordb-nic`, private IP
+  `10.0.0.11`. The `privatelink.search.windows.net` zone contains the matching A
+  record and links to `vnet-atlas-ce7a58d1` through the existing `4xbf42xkdjliq`
+  link (registration disabled). The `default` endpoint DNS zone group manages
+  that record. Clients keep the normal `https://ai-search-ama-vectordb.search.windows.net`
+  URL; private DNS selects the endpoint. Bicep now declares these networking
+  resources and reuses their live names. The Search service remains an existing
+  resource, so Bicep does not change its manually disabled public access, SKU,
+  capacity or authentication. This checks control-plane configuration, not DNS
+  resolution or authenticated Search requests from inside the runtimes.
+- **Indexing and embeddings:** the API indexes email text independently of the
+  worker's attachment indexing. Both clients call the account deployment
+  `text-embedding-3-small` (version `1`, GlobalStandard, capacity 1000), with
+  `EMBEDDING_DIMENSIONS=1536`. There is no Search index vectorizer or direct
+  Search-to-model embedding call.
+- **Voice:** browser PCM16 audio crosses `/api/voice/ws` to the App Service relay.
+  The relay uses the Voice Live SDK, API version `2026-01-01-preview`, profile
+  `byom-azure-openai-realtime`, and model deployment `gpt-realtime-2.1` (version
+  `2026-07-07`, DataZoneStandard, capacity 10). Its configured resource endpoint is
+  `https://foundry-atlas-ce7a58d1.cognitiveservices.azure.com`. The existing private
+  DNS record resolves that resource's private-link name to `10.0.0.5`; public
+  network access is also currently enabled on the account.
+- **Tools and trust boundary:** realtime tool calls execute in the App Service,
+  not the browser or a separate agent host. `search_submission` calls the same
+  submission-filtered `SearchSubmission` service used by the API. Financial tools
+  read authoritative persisted artifacts rather than calculating from retrieved
+  prose. Azure credentials remain server-side.
+
+The runtime uses managed identity via `DefaultAzureCredential`. Bicep declares
+Search Index Data Contributor for the API, that role plus Search Service
+Contributor for worker index bootstrap, and Cognitive Services OpenAI User for
+embedding access. These are the required runtime grants, not an assertion that
+all existing role assignments were re-audited during this documentation refresh.
+No live audio call, new document ingestion, deployment or Azure configuration
+change was performed as part of this verification.
 
 #### Refreshed Logic App configuration
 
@@ -217,10 +288,12 @@ graph TB
     PE_COSMOS["pe-cosmos-atlas-ce7a58d1-sql<br/>Approved / Sql"]
     PE_DI["pe-di-atlas-ce7a58d1<br/>Approved / account"]
     PE_FOUNDRY["pe-foundry-atlas-ce7a58d1<br/>Approved / account"]
+    PE_SEARCH["pe-aisearch-ama-vectordb<br/>Approved / searchService / 10.0.0.11"]
     NIC_BLOB["Blob private-endpoint NIC"]
     NIC_COSMOS["Cosmos private-endpoint NIC"]
     NIC_DI["Document Intelligence private-endpoint NIC"]
     NIC_FOUNDRY["Foundry private-endpoint NIC"]
+    NIC_SEARCH["Search private-endpoint NIC"]
 
     NSG_WEB -->|"Associated NSG"| WEB_NET
     NSG_ACA -->|"Associated NSG"| ACA_NET
@@ -231,10 +304,12 @@ graph TB
     PE_NET -->|"Contains"| PE_COSMOS
     PE_NET -->|"Contains"| PE_DI
     PE_NET -->|"Contains"| PE_FOUNDRY
+    PE_NET -->|"Contains"| PE_SEARCH
     PE_BLOB -->|"Managed NIC"| NIC_BLOB
     PE_COSMOS -->|"Managed NIC"| NIC_COSMOS
     PE_DI -->|"Managed NIC"| NIC_DI
     PE_FOUNDRY -->|"Managed NIC"| NIC_FOUNDRY
+    PE_SEARCH -->|"Managed NIC"| NIC_SEARCH
   end
 
   subgraph PAAS["PaaS targets / not deployed inside the VNet"]
@@ -242,6 +317,7 @@ graph TB
     COSMOS["Cosmos DB for NoSQL"]
     DI["Document Intelligence"]
     FOUNDRY["Microsoft Foundry account"]
+    SEARCH["Azure AI Search<br/>Public network access disabled"]
   end
 
   subgraph DNS["Global private DNS resources"]
@@ -251,18 +327,21 @@ graph TB
     DNS_OPENAI["privatelink.openai.azure.com"]
     DNS_SERVICES["privatelink.services.ai.azure.com"]
     DNS_CA["livelymoss-02cc97db.swedencentral.azurecontainerapps.io"]
+    DNS_SEARCH["privatelink.search.windows.net<br/>ai-search-ama-vectordb = 10.0.0.11"]
     LINK_BLOB["vnet-atlas-ce7a58d1-link<br/>Blob zone"]
     LINK_COSMOS["vnet-atlas-ce7a58d1-link<br/>Cosmos zone"]
     LINK_COG["vnet-atlas-ce7a58d1-link<br/>Cognitive Services zone"]
     LINK_OPENAI["vnet-atlas-ce7a58d1-link<br/>OpenAI zone"]
     LINK_SERVICES["vnet-atlas-ce7a58d1-link<br/>Foundry Services zone"]
     LINK_CA["container-apps-vnet-link<br/>Container Apps zone"]
+    LINK_SEARCH["4xbf42xkdjliq<br/>Search zone"]
     DNS_BLOB -->|"VNet link"| LINK_BLOB
     DNS_COSMOS -->|"VNet link"| LINK_COSMOS
     DNS_COG -->|"VNet link"| LINK_COG
     DNS_OPENAI -->|"VNet link"| LINK_OPENAI
     DNS_SERVICES -->|"VNet link"| LINK_SERVICES
     DNS_CA -->|"VNet link"| LINK_CA
+    DNS_SEARCH -->|"VNet link"| LINK_SEARCH
   end
 
   APP -->|"Outbound VNet integration; route all enabled"| WEB_NET
@@ -271,20 +350,26 @@ graph TB
   PE_COSMOS -->|"Private Link"| COSMOS
   PE_DI -->|"Private Link"| DI
   PE_FOUNDRY -->|"Private Link"| FOUNDRY
+  PE_SEARCH -->|"Private Link"| SEARCH
+  PE_SEARCH -->|"default DNS zone group manages A record"| DNS_SEARCH
   LINK_BLOB -->|"Registration disabled"| VNET
   LINK_COSMOS -->|"Registration disabled"| VNET
   LINK_COG -->|"Registration disabled"| VNET
   LINK_OPENAI -->|"Registration disabled"| VNET
   LINK_SERVICES -->|"Registration disabled"| VNET
   LINK_CA -->|"Registration disabled"| VNET
+  LINK_SEARCH -->|"Registration disabled"| VNET
 ```
 
 App Service VNet integration is **outbound-only**; it does not make the browser
 entry point private. The intake worker has no HTTP ingress. The orchestrator's
 port 8088 ingress is restricted to its Container Apps environment. No direct
 browser or App Service HTTP connection to that environment-only endpoint is
-assumed. Service Bus and ACR retain public endpoints, protected by Entra ID/RBAC;
-the four private endpoints apply to storage, Cosmos and the two AI accounts.
+assumed. Service Bus and ACR retain public endpoints; application clients use
+Entra ID/RBAC. Foundry also currently allows public network access. The five
+private endpoints apply to storage, Cosmos, the two AI accounts and Search.
+Search public access is disabled; local maintenance and portal Search Explorer
+require private-network connectivity. Atlas's public web UI entry point is unchanged.
 
 ### Delivery, identity and monitoring
 
@@ -336,11 +421,14 @@ authentication. No frontend Entra SSO is implied by these Azure service identiti
 
 ## Resource inventory
 
-The following **44 rows** enumerate the Resource Graph inventory. Child resources
+The following **50 rows** include the original 44-resource inventory, AI Search,
+the storage Event Grid system topic, and the Search private endpoint, managed NIC,
+private DNS zone and VNet link, confirmed through ARM on 15 November.
+Child resources
 such as queues, containers, model deployments and diagnostic settings follow in
 a separate table; this is not a census of every ARM extension or deployment record.
 
-### Application, data and email: 14 resources
+### Application, data and email: 16 resources
 
 | ID | Resource | Azure type | Verified configuration |
 | --- | --- | --- | --- |
@@ -350,7 +438,7 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | ORCH | `aca-atlas-orchestrator-ce7a58d1` | Microsoft.App/containerApps | 0.5 vCPU / 1 GiB; 0-1 replicas; consumes `agent-results`; environment-only ingress on 8088. |
 | ENV | `cae-atlas-ce7a58d1` | Microsoft.App/managedEnvironments | Internal environment; Consumption workload profile; VNet integrated; Log Analytics logging. |
 | DI | `di-atlas-ce7a58d1` | Microsoft.CognitiveServices/accounts | FormRecognizer / S0; public access and local-key authentication disabled. |
-| FOUNDRY | `foundry-atlas-ce7a58d1` | Microsoft.CognitiveServices/accounts | AIServices / S0; public access and local-key authentication disabled. |
+| FOUNDRY | `foundry-atlas-ce7a58d1` | Microsoft.CognitiveServices/accounts | AIServices / S0; private endpoint retained; public network access enabled; local-key authentication disabled (15 November). |
 | PROJECT | `foundry-atlas-ce7a58d1/atlas` | Microsoft.CognitiveServices/accounts/projects | Foundry project used by the workers. |
 | ACR | `acratlasce7a58d1` | Microsoft.ContainerRegistry/registries | Standard; public endpoint; admin account disabled; identity-based push/pull. |
 | BLOB | `statlasce7a58d1` | Microsoft.Storage/storageAccounts | StorageV2 / Standard_LRS; public access and shared-key access disabled. |
@@ -358,6 +446,8 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | SB | `sb-atlas-ce7a58d1` | Microsoft.ServiceBus/namespaces | Standard; public endpoint; local authentication disabled. |
 | LOGIC | `la-email-from-broker` | Microsoft.Logic/workflows | Enabled Consumption workflow; one-minute mailbox polling; HTTP posts to the Atlas intake API with the matching intake key; chunked transfer remains enabled. |
 | O365 | `office365` | Microsoft.Web/connections | V1 Office 365 connection; delegated OAuth; refreshed status Connected. |
+| SEARCH | `ai-search-ama-vectordb` | Microsoft.Search/searchServices | Standard; one replica / one partition; public network access disabled; approved private endpoint; semantic tier `free`; clients use Entra ID. |
+| STORAGE_EVENTS | `statlasce7a58d1-109f58b3-7bf9-43b1-9020-30945fa32c62` | Microsoft.EventGrid/systemTopics | Source: `statlasce7a58d1`; storage-account topic; `StorageAntimalwareSubscription` child subscription. |
 
 ### Identity and monitoring: 6 resources
 
@@ -370,7 +460,7 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | AI | `appi-atlas-ce7a58d1` | Microsoft.Insights/components | Workspace-linked Application Insights. |
 | ALERT | `Failure Anomalies - appi-atlas-ce7a58d1` | Microsoft.AlertsManagement/smartDetectorAlertRules | Global rule; FailureAnomaliesDetector; scoped to the Application Insights component. |
 
-### Networking: 24 resources
+### Networking: 28 resources
 
 | ID | Resource | Azure type | Verified configuration |
 | --- | --- | --- | --- |
@@ -382,22 +472,26 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | PE_COSMOS | `pe-cosmos-atlas-ce7a58d1-sql` | Microsoft.Network/privateEndpoints | Approved Sql group connection to the Cosmos account. |
 | PE_DI | `pe-di-atlas-ce7a58d1` | Microsoft.Network/privateEndpoints | Approved account group connection to Document Intelligence. |
 | PE_FOUNDRY | `pe-foundry-atlas-ce7a58d1` | Microsoft.Network/privateEndpoints | Approved account group connection to Foundry. |
+| PE_SEARCH | `pe-aisearch-ama-vectordb` | Microsoft.Network/privateEndpoints | Approved searchService group connection to Search in `snet-pe`. |
 | NIC_BLOB | `pe-statlasce7a58d1-blob.nic.ac5c121e-7198-4ba5-bc8d-40ee8a199599` | Microsoft.Network/networkInterfaces | Managed by the Blob private endpoint. |
 | NIC_COSMOS | `pe-cosmos-atlas-ce7a58d1-sql.nic.43d92e7d-de9d-4dbd-adfd-2f39bf224bae` | Microsoft.Network/networkInterfaces | Managed by the Cosmos private endpoint. |
 | NIC_DI | `pe-di-atlas-ce7a58d1.nic.7ac52e00-3afe-4466-85b6-87a9eb5a62d4` | Microsoft.Network/networkInterfaces | Managed by the Document Intelligence private endpoint. |
 | NIC_FOUNDRY | `pe-foundry-atlas-ce7a58d1.nic.7903e44d-e050-4a6c-86be-9e7353fe007b` | Microsoft.Network/networkInterfaces | Managed by the Foundry private endpoint. |
+| NIC_SEARCH | `pe-aisearch-ama-vectordb-nic` | Microsoft.Network/networkInterfaces | Managed by the Search private endpoint; private IP `10.0.0.11`. |
 | DNS_BLOB | `privatelink.blob.core.windows.net` | Microsoft.Network/privateDnsZones | Global Blob private DNS zone. |
 | DNS_COSMOS | `privatelink.documents.azure.com` | Microsoft.Network/privateDnsZones | Global Cosmos private DNS zone. |
 | DNS_COG | `privatelink.cognitiveservices.azure.com` | Microsoft.Network/privateDnsZones | Global Cognitive Services private DNS zone. |
 | DNS_OPENAI | `privatelink.openai.azure.com` | Microsoft.Network/privateDnsZones | Global OpenAI private DNS zone. |
 | DNS_SERVICES | `privatelink.services.ai.azure.com` | Microsoft.Network/privateDnsZones | Global Foundry Services private DNS zone. |
 | DNS_CA | `livelymoss-02cc97db.swedencentral.azurecontainerapps.io` | Microsoft.Network/privateDnsZones | Global private DNS zone for the internal Container Apps environment. |
+| DNS_SEARCH | `privatelink.search.windows.net` | Microsoft.Network/privateDnsZones | Search A record `ai-search-ama-vectordb` points to `10.0.0.11`. |
 | LINK_BLOB | `privatelink.blob.core.windows.net/vnet-atlas-ce7a58d1-link` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links Blob DNS to the VNet; registration disabled. |
 | LINK_COSMOS | `privatelink.documents.azure.com/vnet-atlas-ce7a58d1-link` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links Cosmos DNS to the VNet; registration disabled. |
 | LINK_COG | `privatelink.cognitiveservices.azure.com/vnet-atlas-ce7a58d1-link` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links Cognitive Services DNS to the VNet; registration disabled. |
 | LINK_OPENAI | `privatelink.openai.azure.com/vnet-atlas-ce7a58d1-link` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links OpenAI DNS to the VNet; registration disabled. |
 | LINK_SERVICES | `privatelink.services.ai.azure.com/vnet-atlas-ce7a58d1-link` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links Foundry Services DNS to the VNet; registration disabled. |
 | LINK_CA | `livelymoss-02cc97db.swedencentral.azurecontainerapps.io/container-apps-vnet-link` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links Container Apps DNS to the VNet; registration disabled. |
+| LINK_SEARCH | `privatelink.search.windows.net/4xbf42xkdjliq` | Microsoft.Network/privateDnsZones/virtualNetworkLinks | Links Search DNS to the VNet; registration disabled. |
 
 ### Selected child resources and external dependencies
 
@@ -408,6 +502,11 @@ a separate table; this is not a census of every ARM extension or deployment reco
 | Blob Storage | `insights-logs-appserviceantivirusscanauditlogs`, `insights-logs-appserviceauditlogs`, `insights-logs-appserviceconsolelogs`, `insights-logs-appservicefileauditlogs`, `insights-logs-appservicehttplogs`, `insights-logs-appserviceplatformlogs`, `insights-metrics-pt1m` | Seven private diagnostic containers. |
 | Cosmos DB | `atlas-dealdesk/treaty-reference-data` | NoSQL database/container; partition key `/partitionKey`. |
 | Foundry account | `gpt-6.1-sol` | Model version `2026-09-29`; GlobalStandard; capacity 125. The deployment belongs to the account, not to the project. |
+| Foundry account | `gpt-realtime-2.1` | Model version `2026-07-07`; DataZoneStandard; capacity 10; selected by the App Service Voice Live configuration. |
+| Foundry account | `text-embedding-3-small` | Model version `1`; GlobalStandard; capacity 1000; API and intake worker generate 1536-dimensional embeddings. |
+| AI Search | `atlas-submissions` | Configured application index; hybrid keyword/vector queries with semantic configuration `default`; submission-scoped source citations. |
+| Search private endpoint | `default` DNS zone group | Config `privatelink-search-windows-net` links to the Search private DNS zone and manages the endpoint A record. |
+| Storage Event Grid topic | `StorageAntimalwareSubscription` | Existing event subscription; provisioning state `Succeeded`; EventGridSchema. No Atlas intake delivery is implied. |
 | VNet | `snet-pe`, `snet-appservice-outbound`, `snet-container-apps` | `10.0.0.0/27`, `10.0.0.32/27`, `10.0.0.64/27`, respectively. |
 | App Service | `app-service-resource-logs` | Resource logs/metrics to Atlas Log Analytics and diagnostic Blob Storage. |
 | Service Bus | `service-bus-resource-logs` | Resource logs/metrics to Atlas Log Analytics. |
@@ -435,7 +534,7 @@ user-assigned ACR pull identities.
 - Solid arrows represent configured flows, associations or explicitly labelled
   role-granted access. Thick arrows highlight the primary submission path.
   Dashed arrows represent pending or conditional paths, as labelled.
-- Private endpoints and DNS provide private access to the four PaaS targets;
+- Private endpoints and DNS provide private access to the five PaaS targets;
   the PaaS accounts themselves are not deployed inside a subnet.
 - The diagram does not invent an API gateway, Key Vault, Redis, AKS or additional
   agent services. Business workflow modules are not separate Azure resources
@@ -446,11 +545,18 @@ user-assigned ACR pull identities.
   end-to-end test; this does not certify every other configured route.
   No Azure configuration changes or deployments were performed during that
   verification or this diagram update.
-- The external policy diagnostic sink is outside the 44-resource group inventory.
+- The external policy diagnostic sink is outside the 50-resource group inventory.
 - No shared-key values, tokens, connection strings or callback signatures are
   embedded. Only configuration names and non-secret resource metadata are shown.
 - Source: live Azure Resource Graph, ARM resource/child-resource metadata,
   diagnostic settings and resource-scoped Azure/Cosmos role assignments.
+- Search/voice refresh sources:
+  [voice configuration](../server/voice-live.mjs),
+  [voice relay](../server/voice-relay.mjs),
+  [tool wiring](../server/voice-websocket.mjs),
+  [voice tools](../server/voice-tools.mjs),
+  [Search service](../server/search-service.mjs),
+  [intake Search documentation](../services/submission-intake/README.md).
 - Related infrastructure:
   [main Bicep](../infra/main.bicep),
   [new-tenant parameters](../infra/main.new-tenant.bicepparam),

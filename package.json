@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "start": "node server.mjs",
-    "build": "tsc -b && vite build && node scripts/package-presentation.mjs",
+    "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "vitest run",
     "reference:import": "node scripts/import-treaty-reference-data.mjs",

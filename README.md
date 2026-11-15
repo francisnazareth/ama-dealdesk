@@ -4,17 +4,6 @@ A supervised treaty underwriting workbench with managed-identity submission inta
 
 The prototype never binds a treaty automatically. Missing facts remain missing, model output is labelled as recommendation-only, and authority exceptions pause for an authenticated human decision.
 
-## Published presentation
-
-[Open the published slide deck](https://atlas-workbench-ce7a58d1.azurewebsites.net/presentation/).
-`npm run build` packages the HTML presentation and its allowlisted document assets
-under `dist/presentation/`; existing public images remain under `/images/`.
-
-Slide 2 opens **Video Project 1** in Microsoft Stream in a new tab. Microsoft
-sign-in and existing permission to that video are required; Space opens the video
-without advancing the deck. The agenda is slide 3, architecture slide 16, and Q/A
-slide 17. GitHub Actions deploys the deck and verifies its HTML, not just HTTP 200.
-
 ## Run locally
 
 Requirements: Node.js 22 or later and npm 10 or later.
@@ -87,12 +76,29 @@ sets the five settings on **both App Service and the intake worker** and creates
   and **Cognitive Services OpenAI User**.
 - App Service: **Search Index Data Contributor** (read/search plus the later
   immediate email-indexing path) and **Cognitive Services OpenAI User**.
+- Search private endpoint in `snet-pe`, the `privatelink.search.windows.net`
+  DNS zone, its VNet link, and an endpoint DNS zone group that manages the A record.
+  App Service and the intake worker wait for this DNS setup before provisioning.
 
 All grants are scoped to the respective Search or embedding resource; there are
-no subscription-wide roles or API keys. Existing Search networking, authentication,
-SKU and capacity are not modified. Provision/select the Search and embedding
-resources before applying this existing-resource integration. Empty
-`searchIntegration.serviceName` leaves the legacy template unchanged.
+no subscription-wide roles or API keys. The existing Search service itself is not
+redeclared: its public-access setting, authentication, SKU and capacity are not
+modified. The current service has **public network access disabled**; configure
+that setting on the existing Search service before using a new private-only
+environment. Provision/select the Search and embedding resources before applying
+this integration. Empty `searchIntegration.serviceName` leaves the legacy template
+unchanged.
+
+The current parameters reuse `pe-aisearch-ama-vectordb` (including its connection
+and custom `-nic` name) and DNS VNet link `4xbf42xkdjliq`. When adopting an existing
+deployment, set `searchPrivateEndpointName` and `searchPrivateDnsVnetLinkName` to
+its actual names; Azure does not allow duplicate links from the same private DNS
+zone to one VNet. New deployments default to `pe-<search-service>` and
+`<vnet>-link`. Keep `AZURE_SEARCH_ENDPOINT` on the normal
+`https://<search-service>.search.windows.net` hostname; private DNS selects the
+endpoint IP. Validate DNS and authenticated Search access from both runtimes.
+Local maintenance and Search Explorer also need private-network connectivity
+after public access is disabled.
 
 Bicep provisioning and code deployment remain separate: this GitHub workflow
 does **not** apply Bicep or overwrite live role assignments. The roles above are
@@ -434,15 +440,21 @@ parameters. Discovery is cached for five minutes and refreshed when the target U
 changes. A workflow with no enabled trigger or multiple enabled triggers fails
 explicitly rather than guessing which to run.
 
-This setting and the role assignment below are deployment prerequisites; a
-code-only GitHub Actions deployment does not create them. Do not expose ARM
+When `emailIntake.workflowName` is enabled, Bicep sets this one setting
+automatically from the deployed workflow's ARM URL and assigns the App Service's
+system identity the custom `Atlas Intake Trigger Poller (<resource group>)` role
+on that workflow only. No additional deployment parameters are required.
+A code-only GitHub Actions deployment does not provision infrastructure;
+existing deployments need the role assignment once, or an infrastructure update.
+Do not expose ARM
 credentials, access tokens, or the intake key in frontend/Vite configuration.
 
-Enable the **App Service's managed identity** and grant it
+The custom role grants the **App Service's managed identity** only
 `Microsoft.Logic/workflows/triggers/read` and
 `Microsoft.Logic/workflows/triggers/run/action` on this specific workflow.
-Use a custom role containing those actions, assigned only at workflow scope;
-subscription-wide Contributor is not needed. This is the web app's outbound
+The definition is assignable within the resource group, but the web app's
+assignment is restricted to this workflow; no subscription-wide Contributor
+or workflow-edit permission is granted. This is the web app's outbound
 permission, not the Logic App's identity or its Office 365 mailbox consent.
 Locally, `DefaultAzureCredential` uses the developer's configured Azure identity,
 which needs the same trigger permissions. Existing private-blob access is also

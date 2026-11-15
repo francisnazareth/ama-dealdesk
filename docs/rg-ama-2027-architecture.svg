@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1300" viewBox="0 0 1920 1300" role="img" aria-labelledby="architecture-title architecture-description" style="max-width:100%;height:auto;display:block">
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1600" viewBox="0 0 1920 1600" role="img" aria-labelledby="architecture-title architecture-description" style="max-width:100%;height:auto;display:block">
   <title id="architecture-title">Atlas Workbench Azure architecture</title>
-  <desc id="architecture-description">Resource inventory verified 12 November 2026: 44 resources in rg-ama-2027, with regional workloads in Sweden Central. A public App Service connects through Service Bus to an internal Container Apps intake worker and orchestrator. Blob Storage, Cosmos DB, Document Intelligence and Microsoft Foundry use four private endpoints. GitHub Actions deploys through OIDC and separate identities pull images. Monitoring uses Log Analytics, Application Insights and a failure alert. The refreshed Logic App posts to the Atlas intake API with a key matching the App Service setting. Chunked transfer remains enabled. Bicep uses a secure key parameter, single JSON transfer and protected HTTP history. Email intake passed end to end on 14 November 2026 (UTC+03): a real broker email returned HTTP 202, all five original document sizes and hashes matched, and five normalized artifacts were persisted after about three minutes of processing with no processing errors. Verified submission: SUB-20261113-D6544523. Detailed inventory and Mermaid diagrams accompany this SVG.</desc>
+  <desc id="architecture-description">Resource inventory refreshed 15 November 2026: 50 resources in rg-ama-2027, with regional workloads in Sweden Central. Base configuration was verified 12 November. A public App Service connects through Service Bus to an internal Container Apps intake worker and orchestrator. Blob Storage, Cosmos DB, Document Intelligence, Microsoft Foundry and Azure AI Search use five private endpoints; Foundry also currently permits public network access. The browser exchanges audio with an App Service voice relay, which connects to Foundry Voice Live using gpt-realtime-2.1 and executes server-side tools. Azure AI Search provides submission-scoped hybrid retrieval and citations through pe-aisearch-ama-vectordb at 10.0.0.11, with public network access disabled. The privatelink.search.windows.net DNS zone is linked to the application VNet. The API indexes email and the worker indexes attachments, generating 1536-dimensional vectors with text-embedding-3-small, not a Search vectorizer. A storage Event Grid system topic has a StorageAntimalwareSubscription. GitHub Actions deploys through OIDC and separate identities pull images. Monitoring uses Log Analytics, Application Insights and a failure alert. The refreshed Logic App posts to the Atlas intake API with a key matching the App Service setting. Chunked transfer remains enabled. Bicep uses a secure key parameter, single JSON transfer and protected HTTP history. Email intake passed end to end on 14 November 2026 (UTC+03): a real broker email returned HTTP 202, all five original document sizes and hashes matched, and five normalized artifacts were persisted after about three minutes of processing with no processing errors. Verified submission: SUB-20261113-D6544523. Detailed inventory and Mermaid diagrams accompany this SVG.</desc>
   <defs>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="135%">
       <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#173454" flood-opacity="0.07"/>
     </filter>
     <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#0078d4"/></marker>
-    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#13795b"/></marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#13795b"/></marker>
     <marker id="arrow-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#718096"/></marker>
     <symbol id="web-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8"><circle cx="16" cy="16" r="12"/><ellipse cx="16" cy="16" rx="5" ry="12"/><path d="M4 16h24M7 9h18M7 23h18"/></g></symbol>
     <symbol id="mail-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="26" height="20" rx="3"/><path d="m4 8 12 9L28 8"/></g></symbol>
@@ -15,6 +15,7 @@
     <symbol id="database-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8"><ellipse cx="16" cy="7" rx="11" ry="4"/><path d="M5 7v17c0 5 22 5 22 0V7M5 15c0 5 22 5 22 0"/></g></symbol>
     <symbol id="document-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h12l6 6v20H7ZM19 3v7h6M11 15h10m-10 5h10m-10 5h6"/></g></symbol>
     <symbol id="model-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8"><path d="m16 3 4 9 9 4-9 4-4 9-4-9-9-4 9-4Z"/><circle cx="16" cy="16" r="3"/></g></symbol>
+    <symbol id="search-glyph" viewBox="0 0 32 32"><g fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><circle cx="13" cy="13" r="9"/><path d="m20 20 9 9M9 10h8m-8 5h5"/></g></symbol>
     <style>
       text { font-family: "Segoe UI", Arial, sans-serif; fill:#1b2433; }
       .page-title { font-size:34px; font-weight:700; letter-spacing:-0.8px; }
@@ -25,25 +26,25 @@
       .body { font-size:14px; fill:#43566e; }
       .small { font-size:13px; fill:#5b6878; }
       .edge-label { font-size:12px; font-weight:600; fill:#31618b; }
+      .private-label { font-size:12px; font-weight:600; fill:#13795b; }
       .card { fill:#fff; stroke:#d4dfec; stroke-width:1.3; filter:url(#shadow); }
       .flow { fill:none; stroke:#0078d4; stroke-width:2.6; stroke-linejoin:round; marker-end:url(#arrow-blue); }
       .private-trunk { fill:none; stroke:#13795b; stroke-width:2.2; stroke-linejoin:round; }
       .private-flow { fill:none; stroke:#13795b; stroke-width:2.2; marker-end:url(#arrow-green); }
+      .private-flow.duplex { marker-start:url(#arrow-green); }
       .association { fill:none; stroke:#718096; stroke-width:1.8; marker-end:url(#arrow-grey); }
     </style>
   </defs>
 
-  <rect width="1920" height="1300" fill="#f3f6fb"/>
+  <rect width="1920" height="1600" fill="#f3f6fb"/>
   <rect x="40" y="36" width="54" height="54" rx="14" fill="#0078d4"/>
   <text x="67" y="75" text-anchor="middle" style="font-size:37px;font-weight:700;fill:white">A</text>
   <text class="page-title" x="112" y="67">Atlas Workbench</text>
-  <text class="subtitle" x="114" y="95">Azure component architecture / rg-ama-2027 / Sweden Central workloads / inventory verified 12 Nov 2026</text>
-  <rect x="1580" y="44" width="300" height="48" rx="24" fill="#e1effc"/>
-  <text x="1730" y="74" text-anchor="middle" style="font-size:17px;font-weight:650;fill:#0063b1">44 Azure resources verified</text>
+  <text class="subtitle" x="114" y="95">Azure component architecture / rg-ama-2027 / Sweden Central / Search + Voice Live</text>
   <text class="small" x="42" y="132">EXTERNAL ACTORS</text>
   <text class="small" x="330" y="132">APPLICATION + MESSAGING</text>
-  <text class="small" x="1040" y="132">PRIVATE EXECUTION + SERVICES</text>
-  <rect x="300" y="156" width="1580" height="974" rx="24" fill="#fff" stroke="#cfdded" stroke-width="1.5"/>
+  <text class="small" x="1040" y="132">WORKERS / DATA + AI</text>
+  <rect x="300" y="156" width="1580" height="1274" rx="24" fill="#fff" stroke="#cfdded" stroke-width="1.5"/>
   <text class="section" x="328" y="192">AZURE RESOURCE GROUP / rg-ama-2027</text>
   <text class="small" x="1840" y="192" text-anchor="end">Regional services: Sweden Central / resource-group metadata: East US</text>
 
@@ -164,9 +165,9 @@
   <path class="flow" d="M1055 608H1010V596H955"/>
   <text class="edge-label" x="975" y="632">Review</text>
 
-  <rect x="1390" y="230" width="450" height="540" rx="16" fill="#f0f8f4" stroke="#c7e0d4"/>
-  <text class="section" x="1410" y="258">PRIVATE DATA + AI</text>
-  <text class="small" x="1410" y="282">Public access disabled / scoped managed-identity access</text>
+  <rect x="1390" y="230" width="450" height="574" rx="16" fill="#f0f8f4" stroke="#c7e0d4"/>
+  <text class="section" x="1410" y="258">PRIVATE-LINK DATA + AI</text>
+  <text class="small" x="1410" y="282">5 private endpoints / Foundry also allows public access</text>
   <path class="private-trunk" d="M620 345H640V748H1370V345"/>
   <text x="635" y="731" transform="rotate(-90 635 731)" style="font-size:12px;fill:#13795b">App Service private outbound routing</text>
   <path class="private-trunk" d="M1315 390H1370M1315 574H1370"/>
@@ -174,14 +175,14 @@
   <path class="private-flow" d="M1370 457H1410"/>
   <path class="private-flow" d="M1370 569H1410"/>
   <path class="private-flow" d="M1370 692H1410"/>
-  <text x="1356" y="710" transform="rotate(-90 1356 710)" style="font-size:12px;fill:#13795b">Private Link x4 / role-scoped access</text>
+  <text x="1356" y="710" transform="rotate(-90 1356 710)" style="font-size:12px;fill:#13795b">Private Link x5 / role-scoped access</text>
   <g class="node" id="blob-storage" transform="translate(1410 300)">
     <rect class="card" width="410" height="90" rx="12"/>
     <rect x="16" y="16" width="38" height="38" rx="10" fill="#13795b"/>
     <use href="#database-glyph" x="22" y="22" width="26" height="26"/>
     <text class="heading" x="66" y="35">Blob Storage</text>
     <text class="name" x="66" y="58">statlasce7a58d1 / Standard_LRS</text>
-    <text class="small" x="16" y="79">submissions / intake-results / diagnostic archives</text>
+    <text class="small" x="16" y="79">submissions / intake-results / diagnostics + Event Grid</text>
   </g>
   <g class="node" id="cosmos-db" transform="translate(1410 412)">
     <rect class="card" width="410" height="90" rx="12"/>
@@ -200,15 +201,64 @@
     <text class="small" x="16" y="79">Document extraction / API + intake worker</text>
   </g>
   <g class="node" id="foundry" transform="translate(1410 636)">
-    <rect class="card" width="410" height="112" rx="12"/>
+    <rect class="card" width="410" height="146" rx="12"/>
     <rect x="16" y="16" width="38" height="38" rx="10" fill="#6a4fb5"/>
     <use href="#model-glyph" x="22" y="22" width="26" height="26"/>
     <text class="heading" x="66" y="35">Microsoft Foundry</text>
-    <text class="name" x="66" y="58">foundry-atlas-ce7a58d1 / S0</text>
-    <text class="body" x="16" y="82">Project: atlas / model: gpt-6.1-sol</text>
-    <text class="small" x="16" y="102">Account deployment / GlobalStandard / capacity 125</text>
+    <text class="name" x="66" y="58">foundry-atlas-ce7a58d1 / S0 / project: atlas</text>
+    <text class="body" x="16" y="82">Analysis: gpt-6.1-sol / GlobalStandard / 125</text>
+    <text class="body" x="16" y="104">Voice Live: gpt-realtime-2.1 / DataZoneStandard</text>
+    <text class="small" x="16" y="126">Embeddings: text-embedding-3-small / 1536-d</text>
   </g>
 
+  <g class="node" id="drive-browser" transform="translate(40 860)">
+    <rect class="card" width="220" height="150" rx="14"/>
+    <text class="heading" x="18" y="35">Drive voice</text>
+    <text class="body" x="18" y="63">Browser mic + speaker</text>
+    <text class="small" x="18" y="91">PCM16 audio + captions</text>
+    <text class="small" x="18" y="123">Same Atlas browser</text>
+  </g>
+  <rect x="330" y="830" width="645" height="244" rx="16" fill="#f2f7fe" stroke="#c9dbef"/>
+  <text class="section" x="350" y="858">APP SERVICE / VOICE CAPABILITY</text>
+  <g class="node" id="voice-relay" transform="translate(350 874)">
+    <rect class="card" width="605" height="178" rx="12"/>
+    <text class="heading" x="16" y="35">Atlas voice relay + server tools</text>
+    <text class="name" x="16" y="58">App Service capability / not a separate Azure host</text>
+    <text class="body" x="16" y="82">/api/voice/ws / PCM16 audio + captions</text>
+    <text class="small" x="16" y="104">Voice Live SDK / byom-azure-openai-realtime</text>
+    <text class="small" x="16" y="126">SearchSubmission returns grounded excerpts + source citations</text>
+    <text class="small" x="16" y="148">Numeric tools read persisted, authoritative artifacts</text>
+    <text class="small" x="16" y="169">Model calls server-side tools; browser never receives Azure tokens</text>
+  </g>
+  <path class="flow" d="M260 916H350"/>
+  <text class="edge-label" x="274" y="901">WSS</text>
+  <path class="flow" d="M350 978H260"/>
+  <text class="edge-label" x="272" y="998">Audio</text>
+  <path class="private-flow duplex" d="M935 874V813H1395V740H1410"/>
+  <text x="1045" y="807" style="font-size:12px;font-weight:600;fill:#13795b">Voice Live / audio + tool events / managed identity</text>
+
+  <rect x="1035" y="830" width="805" height="244" rx="16" fill="#f0f8f4" stroke="#c7e0d4"/>
+  <text class="section" x="1055" y="858">AZURE AI SEARCH / PRIVATE LINK + ENTRA ID</text>
+  <g class="node" id="ai-search" transform="translate(1055 874)">
+    <rect class="card" width="765" height="178" rx="12"/>
+    <rect x="16" y="16" width="38" height="38" rx="10" fill="#13795b"/>
+    <use href="#search-glyph" x="22" y="22" width="26" height="26"/>
+    <text class="heading" x="66" y="35">Azure AI Search</text>
+    <text class="name" x="66" y="58">ai-search-ama-vectordb / Standard / 1 replica / 1 partition</text>
+    <text class="body" x="16" y="82">Index: atlas-submissions / submission-scoped chunks + citations</text>
+    <text class="small" x="16" y="104">Hybrid keyword + vector + semantic ranking / text-embedding-3-small / 1536-d</text>
+    <text class="small" x="16" y="126">API: email indexing + retrieval / worker: attachment indexing</text>
+    <text class="small" x="16" y="148">pe-aisearch-ama-vectordb / 10.0.0.11 / privatelink.search.windows.net</text>
+    <text class="small" x="16" y="169">Public network access disabled / Entra ID / client embeddings (no index vectorizer)</text>
+  </g>
+  <path class="private-flow" d="M955 916H1055"/>
+  <text class="private-label" x="963" y="901">Hybrid query</text>
+  <path class="private-flow" d="M1055 978H955"/>
+  <text class="private-label" x="976" y="998">Citations</text>
+  <path class="private-flow" d="M1370 748V823H1795V874"/>
+  <text class="private-label" x="1420" y="813">Private Link / attachment indexing</text>
+
+  <g id="network-operations-and-notes" transform="translate(0 300)">
   <rect x="330" y="790" width="1510" height="142" rx="16" fill="#f5f8fc" stroke="#d4dfec"/>
   <text class="section" x="350" y="819">PRIVATE ROUTING / 3 SUBNETS / 3 NSGs</text>
   <text class="name" x="1818" y="819" text-anchor="end">vnet-atlas-ce7a58d1 / 10.0.0.0/23</text>
@@ -228,9 +278,9 @@
     <rect width="495" height="72" rx="10" fill="white" stroke="#dce4ef"/>
     <text x="14" y="25" style="font-size:14px;font-weight:650">snet-pe / 10.0.0.0/27</text>
     <text class="small" x="14" y="48">nsg-atlas-private-ce7a58d1</text>
-    <text class="small" x="14" y="65">4 approved private endpoints + 4 managed NICs</text>
+    <text class="small" x="14" y="65">5 approved private endpoints + 5 managed NICs</text>
   </g>
-  <text class="small" x="350" y="953">6 private DNS zones + 6 VNet links: Blob, Cosmos, Cognitive Services, OpenAI, Foundry Services and internal Container Apps.</text>
+  <text class="small" x="350" y="953">7 private DNS zones + 7 VNet links: Blob, Cosmos, Cognitive Services, OpenAI, Foundry Services, Search and internal Container Apps.</text>
 
   <g class="node" id="github-actions" transform="translate(40 970)">
     <rect class="card" width="220" height="136" rx="14"/>
@@ -303,4 +353,5 @@
   <text class="small" x="758" y="1275">Email actions share one Logic App</text>
   <text class="small" x="1040" y="1275">Email intake E2E verified</text>
   <text class="small" x="1880" y="1275" text-anchor="end">Details + full resource inventory in the accompanying Markdown diagram.</text>
+  </g>
 </svg>
