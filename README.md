@@ -4,6 +4,17 @@ A supervised treaty underwriting workbench with managed-identity submission inta
 
 The prototype never binds a treaty automatically. Missing facts remain missing, model output is labelled as recommendation-only, and authority exceptions pause for an authenticated human decision.
 
+## Published presentation
+
+[Open the published slide deck](https://atlas-workbench-ce7a58d1.azurewebsites.net/presentation/).
+`npm run build` packages the HTML presentation and its allowlisted document assets
+under `dist/presentation/`; existing public images remain under `/images/`.
+
+Slide 2 opens **Video Project 1** in Microsoft Stream in a new tab. Microsoft
+sign-in and existing permission to that video are required; Space opens the video
+without advancing the deck. The agenda is slide 3, architecture slide 16, and Q/A
+slide 17. GitHub Actions deploys the deck and verifies its HTML, not just HTTP 200.
+
 ## Run locally
 
 Requirements: Node.js 22 or later and npm 10 or later.

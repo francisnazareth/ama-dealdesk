@@ -151,6 +151,14 @@
     }
     .hero-content { max-width: 1100px; }
     .hero .lead { max-width: 700px; }
+    .cover-slide { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 80px); }
+    .cover-slide h1 { font-size: clamp(44px, 5.5vw, 88px); }
+    .cover-subtitle { display: block; margin-top: 16px; font-size: clamp(22px, 2.4vw, 36px); font-weight: 500; line-height: 1.25; letter-spacing: -.02em; }
+    .cover-microsoft { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; font-size: 24px; font-weight: 600; }
+    .cover-microsoft img { width: 36px; height: 36px; object-fit: contain; }
+    .cover-customer { justify-self: end; margin: 0; text-align: center; }
+    .cover-customer img { display: block; width: clamp(220px, 26vw, 400px); max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 20px; }
+    .cover-customer figcaption { margin-top: 20px; color: var(--muted); font-size: 14px; line-height: 1.5; letter-spacing: .04em; }
     .agenda-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; align-content: start; counter-reset: agenda; }
     .agenda-list li { counter-increment: agenda; display: grid; grid-template-columns: 36px 1fr; gap: 16px; padding: 10px 0; font-size: clamp(18px, 1.65vw, 26px); }
     .agenda-list li::before { content: counter(agenda, decimal-leading-zero); color: var(--muted); font-size: 16px; padding-top: 4px; }
@@ -160,10 +168,18 @@
     .presenter { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; margin-top: 28px; }
     .presenter-photo { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
     .presenter .lead { flex: 1 1 240px; margin: 0; }
+    .slide.architecture-slide { grid-template-rows: minmax(0, 1fr); gap: 0; padding: 24px clamp(20px, 3vw, 48px) 78px; }
+    .architecture-diagram { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
     .video-slide { grid-template-rows: minmax(0, 1fr); place-items: center; }
     .video-frame { position: relative; width: min(100%, calc((100vh - 180px) * 1.777778)); aspect-ratio: 16 / 9; }
     .video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
     .slide-video { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s linear; }
+    .stream-video-slide .video-frame { display: grid; place-items: center; min-height: min(420px, calc(100vh - 180px)); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ink); }
+    .stream-video-slide .video-poster { opacity: .28; }
+    .stream-video-content { position: relative; padding: 32px; text-align: center; }
+    .stream-video-content p { margin: 22px 0 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
+    .stream-video-link { display: inline-flex; margin-top: 28px; padding: 16px 24px; border-radius: 14px; color: var(--ink); background: var(--lime); font-weight: 650; text-decoration: none; }
+    .stream-video-link:focus-visible { outline: 2px solid var(--lime); outline-offset: 5px; }
     .video-status { position: absolute; bottom: 76px; left: 7vw; margin: 0; color: var(--muted); font-size: 12px; }
     .profile-slide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); }
     .profile-figure { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 20px; min-height: 0; margin: 0; }
@@ -175,8 +191,19 @@
     .quote-image { width: clamp(64px, 7vw, 104px); height: auto; aspect-ratio: 3 / 2; object-fit: cover; flex-shrink: 0; }
     .quote-image.logo { object-fit: contain; background: var(--text); }
     .lydia-quote.revealed { visibility: visible; opacity: 1; }
-    .trust-network { min-height: 0; overflow: auto; }
-    .trust-network svg { width: 100%; height: 100%; min-width: 760px; min-height: 440px; }
+    .hail-quote { position: relative; overflow: hidden; isolation: isolate; }
+    .hail-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+    .hail-stone { position: absolute; top: -8px; border-radius: 45%; background: #d6edff; box-shadow: 0 0 3px rgba(190, 224, 255, .25); }
+    .hail-quote > .quote-image, .hail-quote > p { position: relative; z-index: 1; }
+    .trust-slide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: clamp(32px, 4vw, 64px); }
+    .trust-ceo { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 24px; min-height: 0; margin: 0; }
+    .trust-ceo img { width: 100%; height: 100%; min-height: 0; object-fit: contain; object-position: left center; }
+    .trust-ceo figcaption { font-size: 18px; line-height: 1.4; }
+    .trust-ceo blockquote { margin: 0 0 16px; color: var(--lime); font-size: clamp(28px, 2.7vw, 44px); font-weight: 600; line-height: 1.15; letter-spacing: -.03em; }
+    .trust-ceo strong { display: block; margin-bottom: 6px; }
+    .trust-ceo span { color: var(--muted); font-size: 16px; }
+    .trust-network { min-width: 0; min-height: 0; }
+    .trust-network svg { width: 100%; height: 100%; }
     .trust-link { fill: none; stroke: var(--cyan); stroke-width: 1.25; opacity: .2; }
     .trust-flow { fill: none; stroke: var(--cyan); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 5 95; opacity: 0; filter: drop-shadow(0 0 5px var(--cyan)); }
     .active .trust-flow { animation: trust-flow 3.8s linear infinite; animation-delay: var(--delay); }
@@ -281,6 +308,8 @@
     }
     .chain-card strong { display: block; margin-top: 6px; font-size: clamp(15px, 1.5vw, 22px); }
     .chain-card b { display: block; margin-top: 4px; color: var(--cyan); font-size: 12px; font-weight: 600; }
+    #closer .chain-card { text-align: center; }
+    #closer .chain-card img { display: block; width: clamp(72px, 6vw, 112px); height: auto; aspect-ratio: 1; margin: 12px auto; border-radius: 12px; object-fit: contain; }
 
     .two-col {
       display: grid;
@@ -424,24 +453,62 @@
     .grid-legend { position: relative; margin: 0 24px; color: var(--text); font-size: 12px; }
 
     .slip-flow {
+      position: relative;
       display: grid;
-      grid-template-columns: 1fr 90px 1fr 90px 1fr;
+      grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr) 64px minmax(0, 1fr);
       align-items: stretch;
+      align-self: center;
       gap: 10px;
     }
     .flow-card {
-      min-height: 230px;
-      padding: 24px;
+      position: relative;
+      padding: clamp(24px, 2.4vw, 38px);
       border: 1px solid var(--line);
       border-radius: var(--radius);
       background: var(--panel);
+      text-align: center;
     }
-    .flow-card .entity-icon { background: var(--blue); }
+    .flow-card .entity-icon { width: clamp(140px, 12vw, 224px); height: auto; aspect-ratio: 1; margin: 0 auto 24px; border-radius: 22px; overflow: hidden; background: var(--blue); }
+    .flow-card .entity-icon svg { width: 48%; height: 48%; }
     .flow-card .entity-icon.company-logo { background: var(--text); }
     .company-logo img { width: 100%; height: 100%; object-fit: contain; }
     .flow-card:nth-child(3) .entity-icon { background: var(--amber); }
-    .flow-card:nth-child(5) .entity-icon { background: var(--lime); }
-    .flow-card p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .flow-card.reinsurer-card .entity-icon { background: transparent; }
+    .flow-card h3 { font-size: clamp(20px, 1.65vw, 26px); line-height: 1.2; }
+    .flow-card p { margin: 0; color: var(--muted); font-size: clamp(14px, 1.2vw, 18px); line-height: 1.5; }
+    .flow-role {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      padding: 7px 18px;
+      border-radius: 8px;
+      background: var(--lime);
+      color: var(--ink);
+      font-size: clamp(14px, 1.1vw, 18px);
+      font-weight: 650;
+      line-height: 1.2;
+      white-space: nowrap;
+      transform: translate(-50%, -50%);
+    }
+    .reinsurer-card .flow-role { background: var(--line); color: var(--muted); }
+    .reinsurer-participation { position: relative; display: grid; min-width: 0; }
+    .placement-lines { position: absolute; right: 0; bottom: calc(100% + 26px); left: 0; }
+    .placement-lines p { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.4; text-align: center; }
+    .other-reinsurers { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .other-reinsurers li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel);
+      font-size: clamp(14px, 1.1vw, 18px);
+    }
+    .other-reinsurers strong { color: var(--muted); font-weight: 650; white-space: nowrap; }
+    .reinsurer-connections { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .reinsurer-connection { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; marker-end: url(#reinsurer-arrowhead); }
     .flow-arrow { position: relative; height: 2px; background: var(--line); }
     .slip-flow > .flow-arrow { align-self: center; }
     .flow-arrow::after {
@@ -699,15 +766,18 @@
       line-height: 1.45;
     }
     .governance-band {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      min-height: 140px;
       margin-top: 24px;
-      padding: 20px 24px;
-      border: 1px solid rgba(183,236,106,.28);
-      border-radius: 16px;
-      color: var(--lime);
-      background: var(--ink);
+      padding: 24px;
       font-size: 16px;
-      font-weight: 750;
     }
+    .governance-band .agent-number { flex-shrink: 0; margin-bottom: 0; }
+    .governance-band > div { flex: 1; min-width: 0; text-align: center; }
+    .governance-band h3 { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .governance-band p { margin: 0; color: var(--muted); font-size: 14px; font-weight: 400; line-height: 1.5; }
     .challenge-layout { display: grid; grid-template-columns: .7fr 1.3fr; align-items: center; gap: 48px; }
     .renewal-date strong { display: block; color: var(--lime); font-size: clamp(100px, 12vw, 180px); line-height: 1; letter-spacing: -.06em; }
     .renewal-date p { max-width: 300px; margin: 16px 0 0; font-size: 22px; color: var(--muted); }
@@ -915,18 +985,27 @@
     .dot:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
     @media (max-width: 900px) {
+      .cover-slide { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: start; gap: 32px; }
+      .cover-customer { display: flex; align-items: center; gap: 20px; justify-self: start; text-align: left; }
+      .cover-customer img { width: clamp(140px, 24vw, 200px); }
+      .cover-customer figcaption { max-width: 180px; margin: 0; }
       .profile-slide { grid-template-columns: 1fr; grid-template-rows: max-content max-content; align-content: start; }
       .profile-figure { grid-template-rows: auto auto; }
       .profile-image { height: min(40vh, 360px); }
       .lydia-quotes { display: flex; flex-direction: column; height: max-content; }
       .lydia-quote { min-height: 104px; }
+      .trust-slide { grid-template-columns: 1fr; grid-template-rows: max-content minmax(260px, 55vw); align-content: start; }
+      .trust-ceo { grid-template-rows: auto auto; }
+      .trust-ceo img { height: min(45vh, 420px); }
       .slide { overflow-y: auto; padding: 72px 28px 90px; }
       .two-col, .layer-layout { grid-template-columns: 1fr; }
       .brick-tower { height: 400px; }
       .challenge-layout { grid-template-columns: 1fr; }
       .chain { grid-template-columns: repeat(2, 1fr); }
       .chain-card::after { display: none; }
-      .slip-flow { grid-template-columns: 1fr; }
+      .slip-flow { grid-template-columns: 1fr; align-self: start; }
+      .flow-role { position: static; display: table; margin: 0 auto 18px; transform: none; }
+      .placement-lines { position: static; margin-bottom: 24px; }
       .flow-arrow { width: 2px; height: 36px; margin: auto; }
       .flow-arrow::after { top: auto; right: auto; bottom: -2px; left: 50%; border-width: 8px 5px 0; border-color: var(--cyan) transparent transparent; transform: translateX(-50%); }
       .flow-arrow i { top: 0; left: -3px; }
@@ -948,6 +1027,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .hail-layer { display: none; }
     }
     @media print {
       html, body { height: auto; overflow: visible; background: var(--ink); }
@@ -955,7 +1035,7 @@
       .lydia-quote { visibility: visible; opacity: 1; }
       .deck { height: auto; }
       .slide { position: relative; width: 100vw; height: 100vh; visibility: visible; opacity: 1; transform: none; break-after: page; }
-      .controls, .dots, .hint, .progress, .ambient { display: none; }
+      .controls, .dots, .hint, .progress, .ambient, .hail-layer { display: none; }
       [data-animate] { opacity: 1; transform: none; }
     }
   </style>
@@ -976,13 +1056,31 @@
     <div class="ambient one"></div><div class="ambient two"></div>
     <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
 
-    <section class="slide hero active" data-title="Atlas Workbench">
+    <section class="slide hero cover-slide active" data-title="Atlas Workbench">
       <div class="hero-content">
-        <div class="kicker" data-animate>Agent-assisted reinsurance underwriting</div>
-        <h1 data-animate style="--delay:.08s">Atlas Workbench<br><span class="accent">Evidence to decision</span></h1>
+        <div class="cover-microsoft" data-animate>
+          <img src="microsoft-logo.png" alt="Microsoft" width="447" height="447">
+          <span aria-hidden="true">Microsoft</span>
+        </div>
+        <h1 data-animate style="--delay:.08s">Atlas Workbench<span class="accent cover-subtitle">Agent-assisted reinsurance underwriting</span></h1>
         <div class="presenter" data-animate style="--delay:.28s">
           <img class="presenter-photo" src="francis_profile_new_1.jpg" alt="Francis Simy Nazareth" width="88" height="88">
           <p class="lead"><strong>Francis Simy Nazareth</strong><br>Senior Solution Engineer, Apps &amp; AI · Microsoft</p>
+        </div>
+      </div>
+      <figure class="cover-customer" data-animate style="--delay:.18s">
+        <img src="alpenkreuz-re-logo.png" alt="Alpenkreuz Re" width="391" height="391">
+        <figcaption>Prepared for Alpenkreuz Re</figcaption>
+      </figure>
+    </section>
+
+    <section class="slide video-slide stream-video-slide" data-title="Nordmarsch introduction" id="introVideo">
+      <div class="video-frame">
+        <img class="video-poster" src="../public/images/nm-scene1-fields.png" alt="">
+        <div class="stream-video-content">
+          <h2>Nordmarsch introduction</h2>
+          <a class="stream-video-link" href="https://microsofteur-my.sharepoint.com/personal/fnazaret_microsoft_com/_layouts/15/stream.aspx?id=%2Fpersonal%2Ffnazaret%5Fmicrosoft%5Fcom%2FDocuments%2FVideos%2FClipchamp%2FVideo%20Project%201%2FExports%2FVideo%20Project%201%2Emp4" target="_blank" rel="noopener noreferrer">Play Video Project 1</a>
+          <p>Opens in Microsoft Stream. Microsoft sign-in and permission to the video may be required.<br>Press Space or select Play to open the video.</p>
         </div>
       </div>
     </section>
@@ -1001,17 +1099,6 @@
       </ol>
     </section>
 
-    <section class="slide video-slide" data-title="Nordmarsch introduction" aria-label="Nordmarsch introduction">
-      <div class="video-frame">
-        <img class="video-poster" src="../public/images/nm-scene1-fields.png" alt="">
-        <video class="slide-video" controls muted playsinline preload="metadata" poster="../public/images/nm-scene1-fields.png" aria-label="Nordmarsch introduction video">
-          <source src="../videos/nordmarsch-intro-20s.mp4" type="video/mp4">
-          Your browser does not support video playback. <a href="../videos/nordmarsch-intro-20s.mp4">Open the Nordmarsch introduction video</a>.
-        </video>
-      </div>
-      <p class="video-status" role="status" hidden></p>
-    </section>
-
     <section class="slide profile-slide" id="lydiaProfile" data-title="Lydia Brandt, Head of Risk, Nordmarsch Agrar eG">
       <figure class="profile-figure">
         <img class="profile-image" src="../public/images/lydia-nordmarsh.png" alt="Lydia Brandt, Head of Risk, Nordmarsch Agrar eG" width="1024" height="1024">
@@ -1022,7 +1109,8 @@
           <img class="quote-image" src="../public/images/nm-scene2-mill.png" alt="Grain terminal beside the river" width="1536" height="1024">
           <p>&ldquo;Our new Rhine terminal is our biggest site, and it sits right by the river.&rdquo;</p>
         </blockquote>
-        <blockquote class="lydia-quote" aria-hidden="true">
+        <blockquote class="lydia-quote hail-quote" aria-hidden="true">
+          <span class="hail-layer" aria-hidden="true"></span>
           <img class="quote-image" src="../public/images/nm-scene3-greenhouse.png" alt="Glasshouses growing crops" width="1536" height="1024">
           <p>&ldquo;Hail can wipe out a season of glasshouse crops in twenty minutes.&rdquo;</p>
         </blockquote>
@@ -1037,10 +1125,14 @@
       </div>
     </section>
 
-    <section class="slide" data-title="Weserstein Versicherung AG: Trust is our business." id="trustSlide">
-      <header class="slide-head">
-        <h2>Weserstein Versicherung AG:<br><span class="accent">Trust is our business.</span></h2>
-      </header>
+    <section class="slide trust-slide" data-title="Weserstein Versicherung AG: Trust is our business." id="trustSlide">
+      <figure class="trust-ceo">
+        <img src="westerstein-ceo-profile.png" alt="Herr Werner Scholenberger" width="1024" height="1024">
+        <figcaption>
+          <blockquote>&ldquo;Trust is our business.&rdquo;</blockquote>
+          <strong>Herr Werner Scholenberger</strong><span>CEO, Weserstein Versicherung AG</span>
+        </figcaption>
+      </figure>
       <div class="trust-network">
         <svg viewBox="0 0 1200 650" role="img" aria-labelledby="trustTitle trustDescription">
           <title id="trustTitle">Weserstein Versicherung AG customer network</title>
@@ -1066,46 +1158,65 @@
           <div class="storm"><svg width="19" height="19"><use href="#i-storm"/></svg> One severe storm</div>
           <div class="customer-cloud" id="customerCloud" aria-hidden="true"></div>
           <p class="grid-legend">Each square = a group of insured sites</p>
-          <div class="risk-stat"><strong>€86.5m</strong><span>modelled loss from a 1-in-100-year storm</span></div>
+          <div class="risk-stat"><strong>€86.5bn</strong><span>illustrative loss across 1,000 customers</span></div>
         </div>
         <div data-animate style="--delay:.14s">
           <h3>Correlation changes everything.</h3>
           <p class="lead">Weserstein Versicherung AG has insured agricultural firms across Germany. A major weather system does not damage just one customer — it can hit many customers across many locations at once.</p>
-          <p class="lead">Weserstein's agricultural portfolio insures €65.2bn of property.</p>
-          <div class="takeaway"><b>!</b><div><h3>Balance-sheet risk</h3><p>A single catastrophe could seriously weaken—or even sink—the insurer.</p></div></div>
+          <p class="lead">Illustrative scenario: €86.5m per customer &times; 1,000 customers = €86.5bn.</p>
+          <div class="takeaway"><b>!</b><div><h3>Balance Sheet Risk (Solvency II)</h3><p>A single catastrophe could seriously weaken—or even sink—the insurer.</p></div></div>
         </div>
       </div>
     </section>
 
     <section class="slide" data-title="Reinsurance">
       <header class="slide-head">
-        <div><div class="kicker">Risk transfer</div><h2>So the insurer buys insurance <span class="accent">for itself.</span></h2></div>
+        <div><div class="kicker">Risk transfer</div><h2>Insurance for the <span class="accent">insurer.</span></h2></div>
       </header>
       <div class="slip-flow">
         <article class="flow-card" data-animate>
-          <div class="entity-icon company-logo"><img src="../public/images/logo-weserstein.png" alt="Weserstein Versicherung AG logo" width="52" height="52"></div>
-          <h3>Weserstein Versicherung AG</h3>
-          <p>Defines how much catastrophe risk it wants to retain and how much to transfer.</p>
+          <span class="flow-role">Cedent</span>
+          <div class="entity-icon company-logo"><img src="../public/images/logo-weserstein.png" alt="Weserstein Versicherung AG logo" width="1254" height="1254"></div>
+          <h3>Weserstein</h3>
+          <p>Insurer &middot; transfers risk</p>
         </article>
         <div class="flow-arrow" data-animate style="--delay:.1s"><i></i></div>
-        <article class="flow-card" data-animate style="--delay:.18s">
-          <div class="entity-icon"><svg><use href="#i-doc"/></svg></div>
-          <h3>Wharfside Re Brokers Ltd, London</h3>
-          <p>Packages the risk, exposure data and offered price into the broker slip.</p>
-          <div class="slip" aria-label="Broker slip illustration"><span></span><span></span><span></span></div>
+        <article class="flow-card broker-card" data-animate style="--delay:.18s">
+          <span class="flow-role">Works for the cedent</span>
+          <div class="entity-icon company-logo"><img src="wharfside-broker-logo.png" alt="Wharfside Re Brokers logo" width="1024" height="1024"></div>
+          <h3>Wharfside Re Brokers</h3>
+          <p>Broker &middot; places cover</p>
         </article>
         <div class="flow-arrow" data-animate style="--delay:.28s"><i></i></div>
-        <article class="flow-card" data-animate style="--delay:.36s">
-          <div class="entity-icon"><svg><use href="#i-atlas"/></svg></div>
-          <h3>Alpenkreuz Re AG</h3>
-          <p>Decides whether to participate, at what price, and for what share.</p>
-        </article>
+        <div class="reinsurer-participation" data-animate style="--delay:.36s">
+          <div class="placement-lines">
+            <p>Illustrative placement &middot; 100% total</p>
+            <ul class="other-reinsurers" aria-label="Additional reinsurers sharing the same cover">
+              <li><span>Other reinsurer</span><strong>25% line</strong></li>
+              <li><span>Other reinsurer</span><strong>20% line</strong></li>
+              <li><span>Other reinsurer</span><strong>15% line</strong></li>
+            </ul>
+          </div>
+          <article class="flow-card reinsurer-card">
+            <span class="flow-role">40% line</span>
+            <div class="entity-icon company-logo"><img src="alpenkreuz-re-logo.png" alt="Alpenkreuz Re logo" width="391" height="391"></div>
+            <h3>Alpenkreuz Re</h3>
+            <p>Reinsurer &middot; shares risk</p>
+          </article>
+        </div>
+        <svg class="reinsurer-connections" aria-hidden="true" focusable="false" data-animate style="--delay:.36s">
+          <defs>
+            <marker id="reinsurer-arrowhead" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M0 0 8 4 0 8Z" fill="var(--cyan)"/>
+            </marker>
+          </defs>
+        </svg>
       </div>
     </section>
 
     <section class="slide" data-title="The layer stack">
       <header class="slide-head">
-        <div><div class="kicker">Catastrophe tower</div><h2>Think of cover as a stack of buckets.</h2></div>
+        <div><h2 class="accent">Catastrophe Tower</h2><p class="lead" style="margin:14px 0 0">Think of cover as a stack of buckets.</p></div>
       </header>
       <div class="layer-layout">
         <div class="tower brick-tower proportional-tower">
@@ -1130,12 +1241,12 @@
       </header>
       <div class="two-col brick-layout">
         <div>
-          <div class="claim-total" data-animate><strong>€90m</strong><span>total event loss</span></div>
+          <div class="claim-total" data-animate><strong>€75m</strong><span>total event loss</span></div>
           <p class="lead" data-animate style="--delay:.08s">Nordmarsch Agrar eG and 20,000 other customers are paid by Weserstein Versicherung AG as normal. Behind the scenes, the tower allocates the cost.</p>
         </div>
         <div class="tower brick-tower">
           <div class="layer brick l4" style="--size:90;--drop-delay:600ms"><b>Layer 4</b><span>Not reached</span><strong>€0</strong></div>
-          <div class="layer brick l3" style="--size:60;--drop-delay:450ms;--fill:50%;--fill-delay:2250ms"><b>Layer 3</b><span>Partly used</span><strong>€30m</strong></div>
+          <div class="layer brick l3" style="--size:60;--drop-delay:450ms;--fill:25%;--fill-delay:2250ms"><b>Layer 3</b><span>Partly used</span><strong>€15m</strong></div>
           <div class="layer brick l2" style="--size:30;--drop-delay:300ms;--fill:100%;--fill-delay:1800ms"><b>Layer 2</b><span>Fully used</span><strong>€30m</strong></div>
           <div class="layer brick l1" style="--size:15;--drop-delay:150ms;--fill:100%;--fill-delay:1350ms"><b>Layer 1</b><span>Fully used</span><strong>€15m</strong></div>
           <div class="layer brick retention" style="--size:15;--drop-delay:0ms;--fill:100%;--fill-delay:900ms"><b>Weserstein</b><span>Fully retained</span><strong>€15m</strong></div>
@@ -1194,7 +1305,7 @@
           <article class="agent" style="--delay:.2s;--tone:var(--lime)" data-animate><span class="agent-number">03</span><h3>Pricing</h3><p>Calculates technical rates and tests the broker's offered economics.</p><output>Layer 1 needs 31.7%</output></article>
           <article class="agent" style="--delay:.3s;--tone:var(--lime)" data-animate><span class="agent-number">04</span><h3>Terms Drafting</h3><p>Assembles approved clauses and produces controlled wording.</p><output>Versioned contract draft</output></article>
         </div>
-        <div class="governance-band" data-animate style="--delay:.4s">Governance: watches provenance, authority and audit evidence throughout · always on</div>
+        <article class="agent governance-band" data-animate style="--delay:.4s;--tone:var(--lime)"><span class="agent-number">05</span><div><h3>Governance</h3><p>Watches provenance, authority and audit evidence throughout · always on</p></div></article>
       </div>
     </section>
 
@@ -1218,7 +1329,7 @@
         <div class="takeaways">
           <div class="takeaway compact" data-animate><b>1</b><h3>Customer promise stays intact</h3></div>
           <div class="takeaway compact" data-animate style="--delay:.1s"><b>2</b><h3>Large events become shareable</h3></div>
-          <div class="takeaway decision-quality" data-animate style="--delay:.2s"><b>3</b><div><h3>Decision quality becomes visible</h3><p>Atlas Workbench combines evidence, pricing, wording and governance—without automating away accountability.</p></div></div>
+          <div class="takeaway decision-quality" data-animate style="--delay:.2s"><b>3</b><div><h3>Decision quality becomes visible</h3></div></div>
         </div>
       </div>
     </section>
@@ -1229,12 +1340,16 @@
         <h1 data-animate style="--delay:.08s">One storm. Four companies. Five agents. <span class="accent">One accountable decision.</span></h1>
         <p class="lead" data-animate style="--delay:.18s">Atlas Workbench helps the underwriter understand the risk, challenge the price and control the contract—before choosing whether to put Alpenkreuz Re AG capital on the line.</p>
         <div class="chain" data-animate style="--delay:.3s">
-          <div class="chain-card"><span>Protect</span><strong>Nordmarsch Agrar eG</strong><b>Customer certainty</b></div>
-          <div class="chain-card"><span>Stabilise</span><strong>Weserstein Versicherung AG</strong><b>Balance-sheet resilience</b></div>
-          <div class="chain-card"><span>Structure</span><strong>Wharfside Re Brokers Ltd, London</strong><b>Efficient placement</b></div>
-          <div class="chain-card"><span>Decide</span><strong>Alpenkreuz Re AG</strong><b>Disciplined capital</b></div>
+          <div class="chain-card"><span>Protect</span><img src="../public/images/nm-logo.png" alt="Nordmarsch Agrar eG logo" width="112" height="112"><strong>Nordmarsch Agrar eG</strong><b>Customer certainty</b></div>
+          <div class="chain-card"><span>Stabilise</span><img src="../public/images/logo-weserstein.png" alt="Weserstein Versicherung AG logo" width="112" height="112"><strong>Weserstein Versicherung AG</strong><b>Balance-sheet resilience</b></div>
+          <div class="chain-card"><span>Structure</span><img src="wharfside-broker-logo.png" alt="Wharfside Re Brokers logo" width="112" height="112"><strong>Wharfside Re Brokers Ltd, London</strong><b>Efficient placement</b></div>
+          <div class="chain-card"><span>Decide</span><img src="alpenkreuz-re-logo.png" alt="Alpenkreuz Re logo" width="112" height="112"><strong>Alpenkreuz Re AG</strong><b>Disciplined capital</b></div>
         </div>
       </div>
+    </section>
+
+    <section class="slide architecture-slide" data-title="Azure solution architecture" id="azureArchitecture">
+      <img class="architecture-diagram" src="atlas-azure-solution-architecture.svg" alt="Atlas Workbench Azure solution architecture in Switzerland North, connecting broker email intake, App Service, Service Bus, Container Apps, private-link data and AI services, and Voice Live." width="1920" height="1175">
     </section>
 
     <section class="slide hero" data-title="Q/A" id="qa">
@@ -1246,7 +1361,7 @@
     <nav class="dots" id="dots" aria-label="Slide navigation"></nav>
     <nav class="controls" aria-label="Presentation controls">
       <button class="control" id="prev" aria-label="Previous slide" title="Previous slide"><svg style="transform:rotate(180deg)"><use href="#i-chevron"/></svg></button>
-      <span class="slide-count" id="slideCount">01 / 16</span>
+      <span class="slide-count" id="slideCount">01 / 17</span>
       <button class="control" id="next" aria-label="Next slide" title="Next slide"><svg><use href="#i-chevron"/></svg></button>
       <button class="control" id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg><use href="#i-full"/></svg></button>
     </nav>
@@ -1262,30 +1377,63 @@
       let touchStartX = 0;
       const lydiaSlide = document.getElementById("lydiaProfile");
       const lydiaQuotes = [...lydiaSlide.querySelectorAll(".lydia-quote")];
+      const hailQuote = lydiaSlide.querySelector(".hail-quote");
+      const hailLayer = hailQuote.querySelector(".hail-layer");
+      const hailMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      const hailAnimations = Array.from({ length: 24 }, (_, index) => {
+        const stone = document.createElement("i");
+        stone.className = "hail-stone";
+        stone.style.left = `${(index * 37) % 101}%`;
+        stone.style.width = stone.style.height = `${2 + index % 4}px`;
+        hailLayer.append(stone);
+        const animation = stone.animate([
+          { top: "-8px", transform: "translateX(12px)", opacity: 0 },
+          { opacity: .55, offset: .12 },
+          { opacity: .55, offset: .85 },
+          { top: "calc(100% + 8px)", transform: "translateX(-16px)", opacity: 0 }
+        ], { duration: 5000 + index % 6 * 650, delay: -index * 431, iterations: Infinity });
+        animation.pause();
+        return animation;
+      });
+      const updateHail = () => {
+        const active = lydiaSlide.classList.contains("active") && hailQuote.classList.contains("revealed") && !hailMotion.matches && !document.hidden;
+        hailAnimations.forEach((animation) => active ? animation.play() : animation.pause());
+      };
+      hailMotion.addEventListener("change", updateHail);
+      document.addEventListener("visibilitychange", updateHail);
       const revealNextQuote = () => {
         const quote = lydiaQuotes.find((quote) => !quote.classList.contains("revealed"));
         if (!quote) return false;
         quote.classList.add("revealed");
         quote.setAttribute("aria-hidden", "false");
+        updateHail();
         return true;
       };
       lydiaSlide.addEventListener("click", () => revealNextQuote());
       const pad = (value) => String(value).padStart(2, "0");
       document.querySelectorAll("video").forEach((video) => {
+        video.loop = false;
         video.addEventListener("timeupdate", () => {
-          video.style.opacity = String(Math.max(0, Math.min(1, video.currentTime, video.duration - video.currentTime)));
+          video.style.opacity = String(Math.max(0, Math.min(1, video.currentTime)));
+        });
+        video.addEventListener("ended", () => {
+          video.pause();
+          video.style.opacity = "1";
         });
       });
-      const startSlideVideo = (slide) => {
+      const toggleSlideVideo = (slide) => {
         const video = slide.querySelector("video");
         if (!video) return;
+        if (!video.paused) {
+          video.pause();
+          return;
+        }
         const status = slide.querySelector(".video-status");
         status.hidden = true;
-        video.muted = true;
         video.play().catch((error) => {
           if (!slide.classList.contains("active") && error.name === "AbortError") return;
           video.style.opacity = "1";
-          status.textContent = `Video could not start automatically. Use Play to retry. ${error.message}`;
+          status.textContent = `Video could not play. Use Play to retry. ${error.message}`;
           status.hidden = false;
         });
       };
@@ -1334,6 +1482,46 @@
         document.getElementById("trustCompanies").append(group);
       });
 
+      const slipFlow = document.querySelector(".slip-flow");
+      const brokerCard = slipFlow.querySelector(".broker-card");
+      const connections = slipFlow.querySelector(".reinsurer-connections");
+      const placementLines = slipFlow.querySelector(".placement-lines");
+      const reinsurerLinks = [...placementLines.querySelectorAll("li")].map((target, index) => {
+        const path = svgElement("path", { class: "reinsurer-connection" });
+        const pulse = svgElement("path", { class: "trust-flow reinsurer-flow", pathLength: 100, style: `--delay:${-index * .3}s` });
+        connections.append(path, pulse);
+        return { target, path, pulse };
+      });
+      const flowPoint = (element, right) => {
+        let x = right ? element.offsetWidth : 0;
+        let y = element.offsetHeight / 2;
+        // Layout offsets keep reveal transforms from shifting the arrow endpoints.
+        for (let node = element; node !== slipFlow; node = node.offsetParent) {
+          x += node.offsetLeft;
+          y += node.offsetTop;
+        }
+        return { x, y };
+      };
+      const updateReinsurerConnections = () => {
+        const stacked = matchMedia("(max-width: 900px)").matches;
+        const start = flowPoint(brokerCard, true);
+        start.x += stacked ? 0 : 10;
+        reinsurerLinks.forEach(({ target, path, pulse }) => {
+          const end = flowPoint(target, stacked);
+          end.x -= stacked ? 0 : 10;
+          const bend = stacked ? Math.max(start.x, end.x) + 18 : end.x - 16;
+          const vertical = Math.sign(end.y - start.y);
+          const horizontal = stacked ? -1 : 1;
+          const d = `M ${start.x} ${start.y} H ${bend - 8} Q ${bend} ${start.y} ${bend} ${start.y + vertical * 8} V ${end.y - vertical * 8} Q ${bend} ${end.y} ${bend + horizontal * 8} ${end.y} H ${end.x}`;
+          path.setAttribute("d", d);
+          pulse.setAttribute("d", d);
+        });
+      };
+      updateReinsurerConnections();
+      const reinsurerResize = new ResizeObserver(updateReinsurerConnections);
+      reinsurerResize.observe(slipFlow);
+      reinsurerResize.observe(placementLines);
+
       slides.forEach((slide, index) => {
         slide.setAttribute("role", "group");
         slide.setAttribute("aria-roledescription", "slide");
@@ -1359,7 +1547,6 @@
         next = Math.max(0, Math.min(slides.length - 1, next));
         if (next === current && slides[next].classList.contains("active")) {
           restartAnimations(slides[next]);
-          startSlideVideo(slides[next]);
           return;
         }
         if (slides[next] === lydiaSlide) {
@@ -1376,6 +1563,7 @@
           slide.toggleAttribute("inert", index !== next);
         });
         current = next;
+        updateHail();
         [...dots.children].forEach((dot, index) => {
           dot.classList.toggle("active", index === current);
           dot.setAttribute("aria-current", index === current ? "true" : "false");
@@ -1384,7 +1572,6 @@
         progress.style.width = `${((current + 1) / slides.length) * 100}%`;
         history.replaceState(null, "", `#${current + 1}`);
         restartAnimations(slides[current]);
-        startSlideVideo(slides[current]);
         document.title = `${slides[current].dataset.title} | Atlas Workbench`;
       };
 
@@ -1400,6 +1587,17 @@
       });
       document.addEventListener("keydown", (event) => {
         if (event.target instanceof Element && event.target.closest("input, textarea, select, video, [contenteditable]")) return;
+        const streamVideo = slides[current].querySelector(".stream-video-link");
+        if (event.key === " " && streamVideo) {
+          event.preventDefault();
+          if (!event.repeat) streamVideo.click();
+          return;
+        }
+        if (event.key === " " && slides[current].querySelector("video")) {
+          event.preventDefault();
+          if (!event.repeat) toggleSlideVideo(slides[current]);
+          return;
+        }
         if (event.key === " " && event.target instanceof Element && event.target.closest("button, a")) return;
         if (["ArrowRight", "PageDown", " "].includes(event.key)) { event.preventDefault(); move(1); }
         if (["ArrowLeft", "PageUp"].includes(event.key)) { event.preventDefault(); move(-1); }
