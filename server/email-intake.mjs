@@ -41,6 +41,7 @@ export async function readEmailBody(request) {
 }
 export function validateEmail(input) {
   if (!input || Array.isArray(input) || input.source !== "email") invalid("source must be email.");
+  input = { ...input, internetMessageId: input.internetMessageId ?? input.messageId };
   for (const field of ["internetMessageId", "from", "subject", "receivedAt"]) {
     if (typeof input[field] !== "string" || !input[field].trim() || input[field].length > (field === "subject" ? 1000 : 500)) invalid(`${field} is required and must be a non-empty string.`);
   }

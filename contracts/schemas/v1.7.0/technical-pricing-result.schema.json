@@ -522,6 +522,105 @@
               },
               "technicalRateOnLine": {
                 "type": "number"
+              },
+              "calculation": {
+                "description": "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "blendWeightVendorA": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "exposureShock": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "exposureBase": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dataQualityUplift": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "diversificationFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "costOfCapital": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "brokerage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "internalExpense": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "netRequiredPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "expenseGrossedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementPremiumPct": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementCreditFactor": {
+                    "type": "number",
+                    "minimum": 1
+                  },
+                  "indicatedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumRateOnLine": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minimumPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumApplied": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "blendWeightVendorA",
+                  "exposureShock",
+                  "exposureBase",
+                  "dataQualityUplift",
+                  "diversificationFactor",
+                  "costOfCapital",
+                  "brokerage",
+                  "internalExpense",
+                  "netRequiredPremium",
+                  "expenseGrossedPremium",
+                  "reinstatementPremiumPct",
+                  "reinstatementCreditFactor",
+                  "indicatedPremium",
+                  "minimumRateOnLine",
+                  "minimumPremium",
+                  "minimumApplied"
+                ]
               }
             },
             "required": [
@@ -1204,6 +1303,105 @@
               },
               "technicalRateOnLine": {
                 "type": "number"
+              },
+              "calculation": {
+                "description": "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "blendWeightVendorA": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "exposureShock": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "exposureBase": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dataQualityUplift": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "diversificationFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "costOfCapital": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "brokerage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "internalExpense": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "netRequiredPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "expenseGrossedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementPremiumPct": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementCreditFactor": {
+                    "type": "number",
+                    "minimum": 1
+                  },
+                  "indicatedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumRateOnLine": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minimumPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumApplied": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "blendWeightVendorA",
+                  "exposureShock",
+                  "exposureBase",
+                  "dataQualityUplift",
+                  "diversificationFactor",
+                  "costOfCapital",
+                  "brokerage",
+                  "internalExpense",
+                  "netRequiredPremium",
+                  "expenseGrossedPremium",
+                  "reinstatementPremiumPct",
+                  "reinstatementCreditFactor",
+                  "indicatedPremium",
+                  "minimumRateOnLine",
+                  "minimumPremium",
+                  "minimumApplied"
+                ]
               }
             },
             "required": [
@@ -1635,6 +1833,105 @@
               },
               "technicalRateOnLine": {
                 "type": "number"
+              },
+              "calculation": {
+                "description": "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "blendWeightVendorA": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "exposureShock": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "exposureBase": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dataQualityUplift": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "diversificationFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "costOfCapital": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "brokerage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "internalExpense": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "netRequiredPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "expenseGrossedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementPremiumPct": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementCreditFactor": {
+                    "type": "number",
+                    "minimum": 1
+                  },
+                  "indicatedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumRateOnLine": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minimumPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumApplied": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "blendWeightVendorA",
+                  "exposureShock",
+                  "exposureBase",
+                  "dataQualityUplift",
+                  "diversificationFactor",
+                  "costOfCapital",
+                  "brokerage",
+                  "internalExpense",
+                  "netRequiredPremium",
+                  "expenseGrossedPremium",
+                  "reinstatementPremiumPct",
+                  "reinstatementCreditFactor",
+                  "indicatedPremium",
+                  "minimumRateOnLine",
+                  "minimumPremium",
+                  "minimumApplied"
+                ]
               }
             },
             "required": [

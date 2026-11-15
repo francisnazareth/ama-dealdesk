@@ -149,6 +149,25 @@ describe("Logic App email intake HTTP and durable work", () => {
     expect(storage.deps.indexEmail).toHaveBeenCalledOnce();
     expect(storage.deps.log.mock.calls.filter(([level]) => level === "error")).toEqual([]);
   });
+  it("accepts messageId as an alias and deduplicates a canonical replay after a restart", async () => {
+    const alias = { ...fixture, messageId: fixture.internetMessageId };
+    delete alias.internetMessageId;
+    const response = await post(alias);
+    expect(response.status).toBe(202);
+    const accepted = await response.json();
+    expect(await storage.read(`${accepted.submissionId}/draft.json`)).toMatchObject({
+      internetMessageId: fixture.internetMessageId,
+    });
+    intake.stop();
+    intake = createEmailIntake(storage.deps);
+    const count = storage.data.size;
+    const duplicate = await post(fixture);
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toEqual({ submissionId: accepted.submissionId, status: "duplicate" });
+    expect(storage.data.size).toBe(count);
+    expect(storage.deps.emit).toHaveBeenCalledOnce();
+    expect(storage.deps.startIntake).not.toHaveBeenCalled();
+  });
   it.each(["ready", "failed"])("recovers pending email Search jobs without blocking document intake when Search becomes %s", async outcome => {
     const accepted = await (await post()).json();
     intake.stop();

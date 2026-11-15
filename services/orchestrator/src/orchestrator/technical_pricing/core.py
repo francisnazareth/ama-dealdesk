@@ -231,7 +231,9 @@ def calculate_price(
             else 1.0
         )
         premium = net_required / gross_divisor / reinstatement
-        premium = max(premium, limit * loadings.get("minimumRateOnLine", 0))
+        indicated_premium = premium
+        minimum_premium = limit * loadings.get("minimumRateOnLine", 0)
+        premium = max(premium, minimum_premium)
         technical_rol = premium / limit
         proposed_rol = layer["proposedRateOnLine"]
         adequacy = proposed_rol / technical_rol
@@ -275,6 +277,31 @@ def calculate_price(
                     "allocatedCapital": round(capital),
                 },
                 "riskLoad": round(risk_load),
+                "calculation": {
+                    "currency": terms["currency"],
+                    "blendWeightVendorA": weight_a,
+                    "exposureShock": basis["exposure"].get("shock", 1.0),
+                    "exposureBase": round(
+                        (weight_a * expected_a + (1 - weight_a) * expected_b)
+                        * basis["exposure"].get("shock", 1.0)
+                    ),
+                    "dataQualityUplift": round(
+                        (weight_a * expected_a + (1 - weight_a) * expected_b)
+                        * data_quality_load * basis["exposure"].get("shock", 1.0)
+                    ),
+                    "diversificationFactor": loadings["diversificationFactor"],
+                    "costOfCapital": loadings["costOfCapital"],
+                    "brokerage": loadings["brokerage"],
+                    "internalExpense": loadings["internalExpense"],
+                    "netRequiredPremium": round(net_required),
+                    "expenseGrossedPremium": round(net_required / gross_divisor),
+                    "reinstatementPremiumPct": loadings["reinstatementPremiumPct"],
+                    "reinstatementCreditFactor": reinstatement,
+                    "indicatedPremium": round(indicated_premium),
+                    "minimumRateOnLine": loadings.get("minimumRateOnLine", 0),
+                    "minimumPremium": round(minimum_premium),
+                    "minimumApplied": minimum_premium > indicated_premium,
+                },
                 "technicalPremium": round(premium),
                 "technicalRateOnLine": round(technical_rol, 4),
                 "proposedRateOnLine": proposed_rol,

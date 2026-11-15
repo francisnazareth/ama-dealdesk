@@ -1,6 +1,38 @@
 import { SESSION_STORAGE_KEY } from "../auth";
 import type { DriveMail } from "./driveConfig";
 
+export function startDriveIntakePolling() {
+  let closed = false, inFlight = false;
+  const controller = new AbortController();
+  const stop = () => {
+    closed = true;
+    clearInterval(interval);
+    clearTimeout(deadline);
+    controller.abort();
+    window.removeEventListener("offline", stop);
+  };
+  const poll = async () => {
+    if (closed || inFlight) return;
+    const session = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!session || !navigator.onLine) { stop(); return; }
+    inFlight = true;
+    try {
+      const response = await fetch("/api/intake/poll-now", {
+        method: "POST", headers: { "x-atlas-demo-session": session }, signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`Mailbox poll returned ${response.status}.`);
+    } catch (error) {
+      if (!closed) console.warn("Drive immediate mailbox poll unavailable; normal intake remains active", error);
+      stop();
+    } finally { inFlight = false; }
+  };
+  const interval = window.setInterval(() => { void poll(); }, 8000);
+  const deadline = window.setTimeout(stop, 60_000);
+  window.addEventListener("offline", stop);
+  void poll();
+  return stop;
+}
+
 export function isDriveMail(value: unknown): value is DriveMail {
   if (!value || typeof value !== "object") return false;
   const mail = value as Record<string, unknown>;

@@ -10,6 +10,34 @@ const reasons = { type: "array", minItems: 1, items: { type: "string", minLength
 const priced = structuredClone(original);
 for (const key of ["$id", "$schema", "title", "description"]) delete priced[key];
 priced.properties.status = { const: "PRICED" };
+const amount = { type: "number", minimum: 0 };
+const fraction = { type: "number", minimum: 0, maximum: 1 };
+const calculationProperties = {
+  currency: { type: "string", pattern: "^[A-Z]{3}$" },
+  blendWeightVendorA: fraction,
+  exposureShock: { type: "number", exclusiveMinimum: 0 },
+  exposureBase: amount,
+  dataQualityUplift: amount,
+  diversificationFactor: fraction,
+  costOfCapital: fraction,
+  brokerage: fraction,
+  internalExpense: fraction,
+  netRequiredPremium: amount,
+  expenseGrossedPremium: amount,
+  reinstatementPremiumPct: amount,
+  reinstatementCreditFactor: { type: "number", minimum: 1 },
+  indicatedPremium: amount,
+  minimumRateOnLine: fraction,
+  minimumPremium: amount,
+  minimumApplied: { type: "boolean" },
+};
+priced.properties.layers.items.properties.calculation = {
+  description: "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+  type: "object",
+  additionalProperties: false,
+  properties: calculationProperties,
+  required: Object.keys(calculationProperties),
+};
 
 function unpriced(status) {
   const schema = structuredClone(priced);

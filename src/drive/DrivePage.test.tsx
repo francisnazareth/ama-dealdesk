@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DrivePage from "./DrivePage";
 import { driveConfig, mailCaption, readDriveOptions, tripAt } from "./driveConfig";
-import { connectDriveEvents, isDriveMail } from "./driveEvents";
+import { connectDriveEvents, isDriveMail, startDriveIntakePolling } from "./driveEvents";
 
 type VoiceCallbacks = ConstructorParameters<typeof import("./voiceClient").DriveVoiceClient>[1];
 const atlas = vi.hoisted(() => ({
@@ -33,6 +33,7 @@ const audio = vi.hoisted(() => ({
   stop: vi.fn(),
   unlock: vi.fn(async () => {}),
   dispose: vi.fn(),
+  stopPolling: vi.fn(),
 }));
 vi.mock("./voiceOutput", () => ({
   BrowserVoiceOutput: class { speak = audio.speak; cancel = audio.cancel; },
@@ -41,6 +42,7 @@ vi.mock("./voiceOutput", () => ({
 vi.mock("./driveEvents", async (original) => ({
   ...await original<typeof import("./driveEvents")>(),
   connectDriveEvents: vi.fn(() => () => {}),
+  startDriveIntakePolling: vi.fn(() => audio.stopPolling),
 }));
 
 describe("driving display", () => {
@@ -84,6 +86,22 @@ describe("driving display", () => {
     await act(async () => { vi.advanceTimersByTime(milliseconds); });
   };
   const state = () => container.querySelector(".drive-stage")?.getAttribute("data-state");
+
+  it("starts mailbox polling only on Start and stops immediately on a new submission, reset and unmount", async () => {
+    await render();
+    expect(startDriveIntakePolling).not.toHaveBeenCalled();
+    await start();
+    expect(startDriveIntakePolling).toHaveBeenCalledOnce();
+    expect(state()).toBe("idle");
+    const onMail = vi.mocked(connectDriveEvents).mock.calls[0][0];
+    await act(async () => onMail({ ...driveConfig.mail, submissionId: "SUB-NEW-MAIL" }));
+    expect(audio.stopPolling).toHaveBeenCalledOnce();
+    expect(state()).toBe("mailIncoming");
+    await key("r");
+    expect(audio.stopPolling).toHaveBeenCalledTimes(2);
+    await act(async () => root.unmount());
+    expect(audio.stopPolling).toHaveBeenCalledTimes(3);
+  });
 
   it("reads only once, arms wake only after speech, opens Atlas and fully resets", async () => {
     await render();

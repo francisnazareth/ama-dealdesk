@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
 import { createEmailIntake, EmailIntakeError, roleForFile, authorizeIntake } from "./email-intake.mjs";
+import { createIntakePoll } from "./intake-poll.mjs";
 import { getSearchService, validateSearchInput, SearchError } from "./search-service.mjs";
 import { createSearchWorkflow } from "./search-workflow.mjs";
 import {
@@ -3895,6 +3896,7 @@ const emailIntake = createEmailIntake({
   refreshReadiness: refreshSearchReadiness,
   indexEmail: bundle => getSearchService().indexEmail(bundle),
 });
+const handleIntakePoll = createIntakePoll({ getBackend, uploadJson, parseActor });
 export function startEmailIntakeWorker() {
   if (!process.env.STORAGE_BLOB_ENDPOINT || !process.env.SERVICE_BUS_NAMESPACE_FQDN) return () => {};
   emailIntake.start();
@@ -3997,6 +3999,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleIntakePoll(request, response, pathname)) return true;
     if (await emailIntake.handle(request, response, pathname)) return true;
     const briefMatch = /^\/api\/submissions\/([^/]+)\/brief$/.exec(pathname);
     if (request.method === "GET" && briefMatch) {

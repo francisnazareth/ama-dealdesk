@@ -501,6 +501,21 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .pricing-summary-strip .adequacy-medium { box-shadow: inset 0 -3px #d89225; }
 .pricing-summary-strip .adequacy-bad { box-shadow: inset 0 -3px #c94d3c; }
 .pricing-decision-count { color: #6f7c90; font-size: 9px; }
+.pricing-calculation-panel { margin-bottom: 16px; }
+.pricing-calculation-note { margin: 0; padding: 0 18px 12px; color: #637084; font-size: 11px; line-height: 1.6; }
+.pricing-calculation-scroll { overflow-x: auto; }
+.pricing-calculation-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pricing-calculation-table th, .pricing-calculation-table td { min-width: 180px; padding: 12px 18px; border-bottom: 1px solid #e8ecf1; text-align: right; vertical-align: top; color: #344156; }
+.pricing-calculation-table th:first-child { position: sticky; left: 0; min-width: 300px; max-width: 420px; text-align: left; background: var(--card-bg); }
+.pricing-calculation-table thead th { background: #f6f8fa; font-weight: 700; }
+.pricing-calculation-table thead th:first-child { background: #f6f8fa; }
+.pricing-calculation-table tbody th { font-weight: 500; }
+.pricing-calculation-table small { display: block; margin-top: 5px; color: #728096; font-size: 10px; font-weight: 400; line-height: 1.5; }
+.pricing-calculation-table .pricing-calculation-total > * { background: #eff5fc; font-weight: 700; color: #193e72; }
+.pricing-not-recorded { color: #778398; font-style: italic; }
+@media (max-width: 700px) {
+  .pricing-calculation-table th:first-child { position: static; min-width: 220px; }
+}
 .pricing-layer-table { overflow-x: auto; }
 .pricing-layer-group { min-width: 1260px; border-bottom: 1px solid #e8ecf1; }
 .pricing-layer-row { display: grid; grid-template-columns: 1fr .45fr .8fr .8fr .8fr .75fr .75fr .7fr .65fr 1fr 1fr; gap: 9px; align-items: center; padding: 12px 15px; color: #566378; font-size: 9px; }

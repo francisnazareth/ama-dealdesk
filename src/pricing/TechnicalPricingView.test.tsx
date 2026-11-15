@@ -1,0 +1,128 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TechnicalPricingView } from "./TechnicalPricingView";
+import { pricingService } from "./pricingService";
+import { treaties } from "../data";
+import { demoUsers } from "../auth";
+import type { PricingLayer, PricedTechnicalPricingResult } from "./types";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+vi.mock("./pricingService", () => ({
+  pricingService: { getResult: vi.fn() },
+}));
+
+function layer(): PricingLayer {
+  return {
+    layer: "Primary layer", limit: 15_000_000, attachment: 15_000_000,
+    exposure: { elVendorA: 5_000_000, elVendorB: 3_000_000, elBlendedAdjusted: 4_200_000, dataQualityLoadPct: .05 },
+    experience: { years: 10, eventsHittingLayer: 4, recoveries: [], burningCost: 2_200_000 },
+    credibilityZ: .25, expectedLoss: 3_700_000, lossOnLine: .2467,
+    capital: { returnPeriod: 200, groundUpLoss: 33_700_000, layerLoss: 15_000_000, allocatedCapital: 3_000_000 },
+    riskLoad: 300_000, technicalPremium: 4_500_000, technicalRateOnLine: .3,
+    proposedRateOnLine: .28, proposedPremium: 4_200_000, adequacyRatio: .9333,
+    recommendation: "COUNTER_OFFER", counterOfferRateOnLine: .3,
+    calculation: {
+      currency: "GBP", blendWeightVendorA: .5, exposureShock: 1,
+      exposureBase: 4_000_000, dataQualityUplift: 200_000,
+      diversificationFactor: .2, costOfCapital: .1, brokerage: .1, internalExpense: .05,
+      netRequiredPremium: 4_000_000, expenseGrossedPremium: 4_705_882,
+      reinstatementPremiumPct: 1, reinstatementCreditFactor: 1 + 3_700_000 / 15_000_000, indicatedPremium: 3_774_772,
+      minimumRateOnLine: .3, minimumPremium: 4_500_000, minimumApplied: true,
+    },
+  };
+}
+
+function result(layers = [layer()]): PricedTechnicalPricingResult {
+  return {
+    id: "pricing-test", docType: "TechnicalPricingResult", partitionKey: "test",
+    resultId: "pricing-test", resultVersion: 1, treatyId: "test", requestId: "request",
+    correlationId: "correlation", status: "PRICED", engineVersion: "1.0.0", assumptionsVersion: "test.2",
+    inputRefs: {}, development: { incurredAgeToAgeFactors: [], cumulativeToUltimate: [] },
+    eventsUsed: [], exposureAdjustments: [], layers,
+    programme: { technicalPremium: 4_500_000, proposedPremium: 4_200_000, adequacyRatio: .9333 },
+    rateChangeVsPrior: [], sensitivities: [], flags: [], narrative: "Engine explanation.",
+    underwriterDecision: null, auditEvents: [],
+    provenance: {
+      agentVersion: "1", engineVersion: "1", assumptionsVersion: "test.2",
+      narrative: { llmDeployment: "test", promptVersion: "1" },
+      timestamps: { requestedAt: "2030-01-01T00:00:00Z", completedAt: "2030-01-01T00:00:00Z" },
+    },
+  };
+}
+
+describe("visible technical pricing calculation", () => {
+  let container: HTMLDivElement, root: Root;
+  beforeEach(() => {
+    vi.resetAllMocks();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  async function render(priced: PricedTechnicalPricingResult, currency = "GBP") {
+    vi.mocked(pricingService.getResult).mockResolvedValue(priced);
+    await act(async () => root.render(
+      <TechnicalPricingView treaty={{ ...treaties[0], currency }} user={demoUsers[0]} />,
+    ));
+  }
+  function row(label: string) {
+    const match = [...container.querySelectorAll("tbody tr")].find(tr =>
+      tr.querySelector("th")?.childNodes[0]?.textContent === label,
+    );
+    if (!match) throw new Error(`Missing calculation row: ${label}`);
+    return match;
+  }
+
+  it("shows formulas, actual loadings, floor and quote comparison without expanding a layer", async () => {
+    const excess = { ...layer(), layer: "Excess layer", limit: 30_000_000, attachment: 30_000_000,
+      technicalPremium: 3_850_000, proposedPremium: 3_900_000, expectedLoss: 1_880_000,
+      technicalRateOnLine: 3_850_000 / 30_000_000, proposedRateOnLine: .13,
+      exposure: { elVendorA: 2_000_000, elVendorB: 2_000_000, elBlendedAdjusted: 2_100_000, dataQualityLoadPct: .05 },
+      experience: { ...layer().experience, burningCost: 1_220_000 },
+      calculation: {
+        ...layer().calculation!,
+        exposureBase: 2_000_000, dataQualityUplift: 100_000,
+        netRequiredPremium: 2_180_000, expenseGrossedPremium: 2_564_706,
+        reinstatementCreditFactor: 1 + 1_880_000 / 30_000_000, indicatedPremium: 2_413_462,
+        minimumRateOnLine: 3_850_000 / 30_000_000, minimumPremium: 3_850_000,
+      },
+    };
+    await render(result([layer(), excess]), "EUR");
+    expect(container.textContent).toContain("How the technical price is built");
+    expect(container.textContent).toContain("assumptions test.2");
+    expect(container.querySelector("table")?.textContent).toContain("£15.00m xs £15.00m");
+    expect(container.querySelector("table")?.textContent).toContain("£30.00m xs £30.00m");
+    expect(row("Exposure uncertainty / data-quality uplift").textContent).toContain("£200.00k+5.00% on model exposure only");
+    expect(row("Expected loss").textContent).toContain("£3.70mCredibility Z = 0.2500");
+    expect(row("After brokerage and expenses").textContent).toContain("10.00% brokerage + 5.00% expenses");
+    expect(row("After brokerage and expenses").textContent).toContain("÷ (1 − brokerage − internal expense)");
+    expect(row("Reinstatement credit divisor").textContent).toContain("÷ 1.246667");
+    expect(row("Minimum premium").textContent).toContain("30.00% minimum ROL · Floor applied");
+    expect(row("Technical premium").textContent).toContain("£4.50m");
+    expect(row("Quoted vs technical").textContent).toContain("6.67% below");
+    expect(row("Quoted vs technical").textContent).toContain("1.30% above");
+    expect(row("Quoted expected loss ratio").textContent).toContain("88.10%");
+    expect(row("Quoted expected loss ratio").textContent).toContain("48.21%");
+    expect(container.querySelector(".pricing-breakdown")).toBeNull();
+    expect(container.querySelector(".pricing-summary-strip")?.textContent).not.toContain("€");
+  });
+
+  it("keeps historical results readable without inventing assumptions or dividing by zero", async () => {
+    const historical = layer();
+    delete historical.calculation;
+    historical.proposedPremium = 0;
+    await render(result([historical]));
+    expect(container.textContent).toContain("predates the calculation trace");
+    expect(row("After brokerage and expenses").textContent).toContain("Not recorded");
+    expect(row("Minimum premium").textContent).toContain("Not recorded");
+    expect(row("Subtotal").textContent).toContain("£4.00m");
+    expect(row("Quoted expected loss ratio").querySelector("td")?.textContent).toBe("—");
+    expect(container.textContent).not.toMatch(/NaN|Infinity|undefined/);
+  });
+});

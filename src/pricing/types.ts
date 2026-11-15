@@ -1,3 +1,5 @@
+import type { PricedTechnicalPricingResult as PricingContract } from "../../contracts/generated/typescript/v1_7_0/technical_pricing_result";
+
 export type PricingRecommendation =
   | "ACCEPT"
   | "ACCEPT_WITH_NOTE"
@@ -40,6 +42,7 @@ export interface PricingLayer {
     allocatedCapital: number;
   };
   riskLoad: number;
+  calculation?: PricingContract["layers"][number]["calculation"];
   technicalPremium: number;
   technicalRateOnLine: number;
   proposedRateOnLine: number;

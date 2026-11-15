@@ -369,8 +369,10 @@ contains dummy bytes and tests the transport, not document extraction.
   provisional; the shared Intake agent remains authoritative. Other documents
   appear as supporting files; missing required inputs are recorded as gaps.
 - Message-ID claims are atomic and persisted. A repeated accepted
-  `internetMessageId` returns **200** `{submissionId,status:"duplicate"}` without
-  saving/dispatching again. A simultaneous save returns 409 and can be retried.
+  `internetMessageId` (or `messageId` when `internetMessageId` is absent) returns
+  **200** `{submissionId,status:"duplicate"}` without saving/dispatching again,
+  including after a server restart. Existing Message-ID identity is preserved.
+  A simultaneous unfinished save returns 409 and can be retried.
 - Durable blob-backed jobs resume after process restart and use leases to avoid
   concurrent workers. **GET `/api/intake/submissions/{submissionId}`**, with the
   same key, returns `status`, `files`, `timelineCount` and `error`/`correlationId`
@@ -395,6 +397,68 @@ the **M** hotkey remains available. The map itself still works offline.
 for replacing the key with Entra token validation later (`aud=api://atlas-intake`
 and the Logic App managed-identity object ID). It does not change other routes.
 
+#### Immediate mailbox pickup from Drive
+
+After sending the broker email, click **Click to start** on `/drive`. Drive sends
+an authenticated **POST `/api/intake/poll-now`** immediately, then every eight
+seconds for at most sixty seconds. Fast polling stops on the first new-mail SSE
+event, reset, navigation/unmount, going offline, or a failed poll request. Pending
+requests do not overlap. The original Logic App one-minute recurrence and the
+Drive mail-event subscription remain unchanged. No error banner interrupts the
+demo; failed fast polls are logged and normal scheduled pickup remains available.
+This shortens mailbox pickup latency, not document extraction or AI processing.
+
+Configure just one **server-only App Service application setting**:
+
+```text
+LOGICAPP_WORKFLOW_URL=https://portal.azure.com/#@caldova27253403.onmicrosoft.com/resource/subscriptions/ce7a58d1-520e-4caa-9d50-a91a2b6d9066/resourceGroups/rg-ama-2027/providers/Microsoft.Logic/workflows/la-email-from-broker/logicApp
+```
+
+Paste the normal Logic App portal URL, as above; an ARM workflow resource URL
+(`https://management.azure.com/subscriptions/.../providers/Microsoft.Logic/workflows/...`)
+is also accepted. Atlas extracts the subscription, resource group and workflow
+from this URL, then discovers the workflow's enabled trigger through ARM.
+There are no separate subscription, resource-group, workflow-name or trigger-name
+parameters. Discovery is cached for five minutes and refreshed when the target URL
+changes. A workflow with no enabled trigger or multiple enabled triggers fails
+explicitly rather than guessing which to run.
+
+This setting and the role assignment below are deployment prerequisites; a
+code-only GitHub Actions deployment does not create them. Do not expose ARM
+credentials, access tokens, or the intake key in frontend/Vite configuration.
+
+Enable the **App Service's managed identity** and grant it
+`Microsoft.Logic/workflows/triggers/read` and
+`Microsoft.Logic/workflows/triggers/run/action` on this specific workflow.
+Use a custom role containing those actions, assigned only at workflow scope;
+subscription-wide Contributor is not needed. This is the web app's outbound
+permission, not the Logic App's identity or its Office 365 mailbox consent.
+Locally, `DefaultAzureCredential` uses the developer's configured Azure identity,
+which needs the same trigger permissions. Existing private-blob access is also
+required for the shared rate limit and timeline.
+
+The endpoint requires `DEMO_MODE=true` and a valid `x-atlas-demo-session`, never
+the server-only intake key. It uses `DefaultAzureCredential` with
+`https://management.azure.com/.default` and the
+[Logic Apps trigger Run API](https://learn.microsoft.com/en-us/rest/api/logic/workflow-triggers/run?view=rest-logic-2019-05-01).
+HTTP **200/202** means the trigger request succeeded, not that an email was found
+or its documents finished processing. A missing, blank or invalid workflow URL
+returns **501** with a server warning. Only HTTPS Azure portal/ARM workflow URLs
+are accepted; tokens are sent only to `management.azure.com`. The shared, atomic blob-backed five-second limit
+returns **429** and `Retry-After: 5`, including across app instances/restarts.
+Other Azure responses return **502** with the Azure error message; authentication,
+transport, storage-gate or malformed-response failures also return **502**.
+
+Because no submission ID exists when polling starts, `intake.poll_requested`
+is a **mailbox-level timeline event**, with the HTTP result and (when available)
+the Azure status. It is logged and saved immutably under
+`.intake/poll-events/` in the private submissions container. Audit-storage
+failures are explicitly logged without changing the poll's result. The atomic
+rate-limit marker is `.intake/poll-now`. Tokens are never logged or persisted.
+Duplicate mailbox deliveries still use the existing persistent Message-ID claim,
+so scheduled and manually requested polls cannot create two accepted submissions
+for the same message.
+
 ### Driving display demo
 
 Set `DEMO_MODE=true` before starting Vite or building. Open `/drive` directly;
@@ -415,9 +479,10 @@ restarts the route, and rearms the configured auto-mail delay. At the destinatio
 the route parks; it never loops. Reduced-motion mode advances in two-second steps.
 Atlas conversation is intentionally not implemented.
 
-The map uses only local SVG geometry. This route does not load external fonts,
-map services or the workbench's APIs. With no saved Atlas session, or while
-offline, no event request is made. Local presenter controls still work. For a
+The map uses only local SVG geometry, with no external fonts or map services.
+Drive uses the authenticated mail-event feed and, on Start, the optional mailbox
+poll endpoint above. With no saved Atlas session, or while offline, neither
+request is made. Local presenter controls still work. For a
 fully disconnected demo, serve the built assets locally; this is not an
 installable/offline-cached application.
 Real Zurich street names appear in the top turn card and just above the route,
@@ -1074,6 +1139,24 @@ The command prints the four-layer pricing table and persists a
 underwriter records an accept, edit, or reject action in the Pricing tab.
 Only after all layers are actioned does Atlas emit a typed
 `TermsDraftingRequest`.
+
+The Technical Pricing screen shows an always-visible, per-layer calculation
+table with formulas: adjusted model blend, exposure data-quality uplift,
+historical burning cost, credibility-weighted expected loss, allocated capital,
+risk load, expense gross-up, reinstatement credit, minimum premium, technical
+premium/ROL, quoted premium, quote-vs-technical difference and quoted expected
+loss ratio. Data-quality uncertainty loads apply to the model exposure component
+before credibility weighting, not as an additional uplift to final expected loss.
+Brokerage and internal expenses are grossed up by dividing by
+`1 - brokerage - internalExpense`; reinstatement credits and minimum ROL can
+change the final premium.
+
+New engine results persist their actual applied assumptions and intermediate
+steps in each layer's optional `calculation` trace. This is display/provenance
+data, not a change to the pricing formula. Existing immutable results remain
+readable, with unrecorded steps explicitly labelled **Not recorded** rather
+than inferred from current assumptions. Deploying the change does not rewrite
+old pricing results; a new pricing request is needed to generate a full trace.
 
 ### Run the Terms Drafting Agent locally
 

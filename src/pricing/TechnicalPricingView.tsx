@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -20,10 +20,9 @@ import type {
   TechnicalPricingResult,
 } from "./types";
 
-function money(value: number, currency = "EUR") {
+function money(value: number, currency?: string | null) {
   return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency,
+    ...(currency ? { style: "currency", currency } : {}),
     notation: "compact",
     maximumFractionDigits: 2,
   }).format(value);
@@ -39,12 +38,157 @@ function adequacyTone(value: number) {
   return "bad";
 }
 
+export function PricingCalculationTable({
+  layers,
+  currency,
+  assumptionsVersion,
+}: {
+  layers: PricingLayer[];
+  currency?: string | null;
+  assumptionsVersion: string;
+}) {
+  const amount = (layer: PricingLayer, value: number) => money(value, layer.calculation?.currency ?? currency);
+  const detail = (value: string, basis: string) => <>{value}<small>{basis}</small></>;
+  const notRecorded = <span className="pricing-not-recorded">Not recorded</span>;
+  const rows: Array<{
+    label: string;
+    formula: string;
+    value: (layer: PricingLayer) => ReactNode;
+    emphasis?: boolean;
+  }> = [
+    {
+      label: "Model blend before data-quality load",
+      formula: "(wA × adjusted Vendor A EL + wB × adjusted Vendor B EL) × exposure shock",
+      value: l => l.calculation ? detail(amount(l, l.calculation.exposureBase),
+        `A ${rate(l.calculation.blendWeightVendorA)} / B ${rate(1 - l.calculation.blendWeightVendorA)} · shock ×${l.calculation.exposureShock.toFixed(2)}`) : notRecorded,
+    },
+    {
+      label: "Exposure uncertainty / data-quality uplift",
+      formula: "Model blend × applicable data-quality load; applied before credibility weighting",
+      value: l => l.calculation ? detail(amount(l, l.calculation.dataQualityUplift),
+        `+${rate(l.exposure.dataQualityLoadPct)} on model exposure only`) : notRecorded,
+    },
+    {
+      label: "Adjusted exposure expected loss",
+      formula: "Model blend + data-quality uplift",
+      value: l => amount(l, l.exposure.elBlendedAdjusted),
+    },
+    {
+      label: "Historical burning cost",
+      formula: "Sum of developed, layer-capped event recoveries ÷ experience years",
+      value: l => detail(amount(l, l.experience.burningCost), `${l.experience.years} years · ${l.experience.eventsHittingLayer} layer hits`),
+    },
+    {
+      label: "Expected loss",
+      formula: "Z × burning cost + (1 − Z) × adjusted exposure expected loss",
+      value: l => detail(amount(l, l.expectedLoss), `Credibility Z = ${l.credibilityZ.toFixed(4)}`),
+      emphasis: true,
+    },
+    {
+      label: "Allocated capital",
+      formula: "max(0, layer loss at capital return period − expected loss) × diversification factor",
+      value: l => detail(amount(l, l.capital.allocatedCapital),
+        `1-in-${l.capital.returnPeriod} OEP${l.calculation ? ` · diversification ×${l.calculation.diversificationFactor.toFixed(4)}` : " · diversification not recorded"}`),
+    },
+    {
+      label: "Risk load",
+      formula: "Allocated capital × cost of capital",
+      value: l => detail(amount(l, l.riskLoad),
+        l.calculation ? `${rate(l.calculation.costOfCapital)} cost of capital` : "Cost-of-capital rate not recorded"),
+    },
+    {
+      label: "Subtotal",
+      formula: "Expected loss + risk load",
+      value: l => amount(l, l.calculation?.netRequiredPremium ?? l.expectedLoss + l.riskLoad),
+    },
+    {
+      label: "After brokerage and expenses",
+      formula: "Subtotal ÷ (1 − brokerage − internal expense); gross-up, not a markup",
+      value: l => l.calculation ? detail(amount(l, l.calculation.expenseGrossedPremium),
+        `${rate(l.calculation.brokerage)} brokerage + ${rate(l.calculation.internalExpense)} expenses`) : notRecorded,
+    },
+    {
+      label: "Reinstatement credit divisor",
+      formula: "When credited: 1 + (expected loss ÷ limit) × reinstatement premium rate; otherwise 1",
+      value: l => l.calculation ? detail(`÷ ${l.calculation.reinstatementCreditFactor.toFixed(6)}`,
+        l.calculation.reinstatementCreditFactor > 1 ? `${rate(l.calculation.reinstatementPremiumPct)} reinstatement premium rate` : "No reinstatement credit applied") : notRecorded,
+    },
+    {
+      label: "Indicated premium before floor",
+      formula: "Expense-grossed premium ÷ reinstatement credit divisor",
+      value: l => l.calculation ? amount(l, l.calculation.indicatedPremium) : notRecorded,
+    },
+    {
+      label: "Minimum premium",
+      formula: "Layer limit × approved minimum rate on line",
+      value: l => l.calculation ? detail(amount(l, l.calculation.minimumPremium),
+        `${rate(l.calculation.minimumRateOnLine)} minimum ROL · ${l.calculation.minimumApplied ? "Floor applied" : "Floor not applied"}`) : notRecorded,
+    },
+    {
+      label: "Technical premium",
+      formula: "max(indicated premium, minimum premium)",
+      value: l => amount(l, l.technicalPremium),
+      emphasis: true,
+    },
+    {
+      label: "Technical rate on line",
+      formula: "Technical premium ÷ layer limit",
+      value: l => rate(l.technicalRateOnLine),
+      emphasis: true,
+    },
+    {
+      label: "Quoted premium",
+      formula: "Proposed rate on line × layer limit",
+      value: l => detail(amount(l, l.proposedPremium), `${rate(l.proposedRateOnLine)} of limit`),
+    },
+    {
+      label: "Quoted vs technical",
+      formula: "(Quoted premium ÷ technical premium − 1) × 100%",
+      value: l => l.technicalPremium > 0
+        ? `${rate(Math.abs(l.proposedPremium / l.technicalPremium - 1))} ${l.proposedPremium < l.technicalPremium ? "below" : l.proposedPremium > l.technicalPremium ? "above" : "(at technical)"}`
+        : "—",
+    },
+    {
+      label: "Quoted expected loss ratio",
+      formula: "Expected loss ÷ quoted premium",
+      value: l => l.proposedPremium > 0 ? rate(l.expectedLoss / l.proposedPremium) : "—",
+    },
+  ];
+  return (
+    <section className="panel pricing-calculation-panel">
+      <div className="panel-heading">
+        <div><span className="eyebrow">Deterministic calculation · assumptions {assumptionsVersion}</span><h2>How the technical price is built</h2></div>
+      </div>
+      <p className="pricing-calculation-note">Exposure uncertainty is loaded before credibility weighting, not added again to blended expected loss. Figures are rounded for display; the engine uses unrounded values.</p>
+      {layers.some(layer => !layer.calculation) && (
+        <p className="pricing-calculation-note" role="status">This saved result predates the calculation trace. Unrecorded assumptions and intermediate steps are not inferred. A new pricing run is required for the full breakdown.</p>
+      )}
+      <div className="pricing-calculation-scroll" role="region" aria-label="Technical pricing calculation" tabIndex={0}>
+        <table className="pricing-calculation-table">
+          <caption className="sr-only">Per-layer technical premium calculation and quote comparison</caption>
+          <thead><tr><th scope="col">Calculation</th>{layers.map(layer => (
+            <th key={layer.layer} scope="col">{layer.layer}<small>{amount(layer, layer.limit)} xs {amount(layer, layer.attachment)}</small></th>
+          ))}</tr></thead>
+          <tbody>{rows.map(row => (
+            <tr key={row.label} className={row.emphasis ? "pricing-calculation-total" : undefined}>
+              <th scope="row">{row.label}<small>{row.formula}</small></th>
+              {layers.map(layer => <td key={layer.layer}>{row.value(layer)}</td>)}
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function LayerBreakdown({
   layer,
   result,
+  currency,
 }: {
   layer: PricingLayer;
   result: PricedTechnicalPricingResult;
+  currency?: string | null;
 }) {
   const imputedYears = new Set(
     result.eventsUsed
@@ -64,7 +208,7 @@ function LayerBreakdown({
         ].map(([label, value]) => (
           <div key={String(label)}>
             <span>{label}</span>
-            <strong>{money(Number(value))}</strong>
+            <strong>{money(Number(value), currency)}</strong>
           </div>
         ))}
       </div>
@@ -74,7 +218,7 @@ function LayerBreakdown({
           {layer.experience.recoveries.length === 0 && <p>No historical event pierced this layer.</p>}
           {layer.experience.recoveries.map((recovery) => (
             <p key={`${recovery.event}-${recovery.accidentYear}`}>
-              {recovery.event} · {recovery.accidentYear} · {money(recovery.recovery)}
+              {recovery.event} · {recovery.accidentYear} · {money(recovery.recovery, currency)}
               {imputedYears.has(recovery.accidentYear) && <em>Imputed</em>}
             </p>
           ))}
@@ -118,6 +262,7 @@ export function TechnicalPricingView({
   const [biComment, setBiComment] = useState("");
   const [biConfirmed, setBiConfirmed] = useState(false);
   const [rerunRequestId, setRerunRequestId] = useState<string | null>(null);
+  const currency = result?.status === "PRICED" ? result.layers[0]?.calculation?.currency ?? treaty.currency : treaty.currency;
 
   const reviewBiAdjustment = async () => {
     if (!result) return;
@@ -303,11 +448,13 @@ export function TechnicalPricingView({
       {result?.status === "PRICED" && (
         <>
           <div className="pricing-summary-strip">
-            <div><span>Technical premium</span><strong>{money(result.programme.technicalPremium)}</strong></div>
-            <div><span>Proposed premium</span><strong>{money(result.programme.proposedPremium)}</strong></div>
+            <div><span>Technical premium</span><strong>{money(result.programme.technicalPremium, currency)}</strong></div>
+            <div><span>Proposed premium</span><strong>{money(result.programme.proposedPremium, currency)}</strong></div>
             <div className={`adequacy-${adequacyTone(result.programme.adequacyRatio)}`}><span>Programme adequacy</span><strong>{(result.programme.adequacyRatio * 100).toFixed(2)}%</strong></div>
             <div><span>Layers to counter</span><strong>{counterCount}</strong></div>
           </div>
+
+          <PricingCalculationTable layers={result.layers} currency={currency} assumptionsVersion={result.assumptionsVersion} />
 
           <section className="panel">
             <div className="panel-heading">
@@ -325,17 +472,17 @@ export function TechnicalPricingView({
                     <div className="pricing-layer-row">
                       <span><button className="row-expander" onClick={() => setExpanded(expanded === layer.layer ? null : layer.layer)}>{expanded === layer.layer ? <ChevronDown /> : <ChevronRight />}{layer.layer}</button></span>
                       <span>{layer.credibilityZ.toFixed(4)}</span>
-                      <span>{money(layer.experience.burningCost)}</span>
-                      <span>{money(layer.exposure.elBlendedAdjusted)}</span>
-                      <span>{money(layer.expectedLoss)}</span>
-                      <span>{money(layer.riskLoad)}</span>
+                      <span>{money(layer.experience.burningCost, currency)}</span>
+                      <span>{money(layer.exposure.elBlendedAdjusted, currency)}</span>
+                      <span>{money(layer.expectedLoss, currency)}</span>
+                      <span>{money(layer.riskLoad, currency)}</span>
                       <span>{rate(layer.technicalRateOnLine)}</span>
                       <span>{rate(layer.proposedRateOnLine)}</span>
                       <span><i className={`adequacy-chip ${adequacyTone(layer.adequacyRatio)}`}>{(layer.adequacyRatio * 100).toFixed(2)}%</i></span>
                       <span><strong className={`recommendation recommendation-${layer.recommendation.toLowerCase()}`}>{layer.recommendation.replaceAll("_", " ")}</strong></span>
                       <span>{decision ? <span className="decision-recorded"><CheckCircle2 /> {decision.action.replaceAll("_", " ")}</span> : <button className="button secondary compact" onClick={() => setDecisionLayer(layer)}>Action</button>}</span>
                     </div>
-                    {expanded === layer.layer && <LayerBreakdown layer={layer} result={result} />}
+                    {expanded === layer.layer && <LayerBreakdown layer={layer} result={result} currency={currency} />}
                   </div>
                 );
               })}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DriveMap } from "./DriveMap";
 import { DriveGlyph, type DriveGlyphName } from "./DriveGlyph";
 import { driveConfig, localTime, mailCaption, readDriveOptions, type DriveMail } from "./driveConfig";
-import { connectDriveEvents } from "./driveEvents";
+import { connectDriveEvents, startDriveIntakePolling } from "./driveEvents";
 import { BrowserVoiceOutput, DriveChime } from "./voiceOutput";
 import { DriveVoiceAudio } from "./voiceAudio";
 import { DriveVoiceOverlay } from "./DriveVoiceOverlay";
@@ -43,6 +43,7 @@ export default function DrivePage() {
   const [toast, setToast] = useState(false);
   const stopWake = useRef<() => void>();
   const autoWakePending = useRef(false);
+  const stopIntakePolling = useRef<() => void>();
 
   const transition = useCallback((next: DriveState) => {
     stateRef.current = next;
@@ -79,6 +80,7 @@ export default function DrivePage() {
   }, [hasMail, transition]);
 
   const reset = useCallback(() => {
+    stopIntakePolling.current?.();
     stopWake.current?.();
     autoWakePending.current = false;
     setWakeArmed(false);
@@ -105,7 +107,12 @@ export default function DrivePage() {
     return () => { clearInterval(timer); window.removeEventListener("resize", resize); };
   }, []);
 
-  useEffect(() => connectDriveEvents(notify, setFeedStatus), [notify]);
+  useEffect(() => connectDriveEvents(incoming => {
+    stopIntakePolling.current?.();
+    notify(incoming);
+  }, setFeedStatus), [notify]);
+
+  useEffect(() => () => stopIntakePolling.current?.(), []);
 
   useEffect(() => {
     if (options.autostartMailAfter === 0) return;
@@ -199,6 +206,8 @@ export default function DrivePage() {
   useEffect(() => () => { voice.cancel(); chime.dispose(); atlasAudio.dispose(); }, [atlasAudio, chime, voice]);
 
   const start = () => {
+    if (startedRef.current) return;
+    stopIntakePolling.current = startDriveIntakePolling();
     void atlasAudio.unlock().catch(error => console.warn("Atlas audio activation failed", error));
     // Resume in the click handler itself, before any asynchronous state updates.
     void chime.unlock().catch((error: unknown) => {
@@ -208,6 +217,7 @@ export default function DrivePage() {
     startedRef.current = true;
     setStarted(true);
     if (pendingMail.current) {
+      stopIntakePolling.current?.();
       const queued = pendingMail.current;
       pendingMail.current = undefined;
       // The audio context finishes resuming before the queued chime is played.

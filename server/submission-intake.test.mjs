@@ -160,6 +160,22 @@ describe("shared durable bundle completion", () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
   });
+  it("routes poll-now through session authentication and records unconfigured requests without running intake", async () => {
+    vi.stubEnv("DEMO_MODE", "true");
+    vi.stubEnv("LOGICAPP_WORKFLOW_URL", undefined);
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const information = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      expect((await api("POST", "/api/intake/poll-now", undefined, { "x-atlas-demo-session": "" })).status).toBe(401);
+      expect((await api("POST", "/api/intake/poll-now")).status).toBe(501);
+      const path = [...storage.submissions.keys()].find(name => name.startsWith(".intake/poll-events/"));
+      expect(path).toBeTruthy();
+      expect(read(storage.submissions, path)).toMatchObject({
+        pipelineEvent: "intake.poll_requested", actor, details: { status: 501 },
+      });
+      expect(storage.send).not.toHaveBeenCalled();
+    } finally { warning.mockRestore(); information.mockRestore(); }
+  });
   it("returns the selected uploaded loss workbook instead of the matching UMR's fixture", async () => {
     const draft = read(storage.submissions, `${submissionId}/draft.json`);
     draft.treatyDetails = { umr: "B9999MRB2701401" };

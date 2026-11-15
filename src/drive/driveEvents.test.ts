@@ -1,6 +1,81 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_STORAGE_KEY } from "../auth";
-import { connectDriveEvents } from "./driveEvents";
+import { connectDriveEvents, startDriveIntakePolling } from "./driveEvents";
+
+describe("Drive immediate mailbox polling", () => {
+  const fetcher = vi.fn<typeof fetch>();
+  let stop: (() => void) | undefined;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    localStorage.setItem(SESSION_STORAGE_KEY, "test-session");
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetcher.mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetcher);
+  });
+  afterEach(() => {
+    stop?.();
+    stop = undefined;
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  it("polls immediately, every eight seconds and never beyond sixty seconds", async () => {
+    stop = startDriveIntakePolling();
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith("/api/intake/poll-now", expect.objectContaining({
+      method: "POST", headers: { "x-atlas-demo-session": "test-session" }, signal: expect.any(AbortSignal),
+    }));
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(fetcher).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(48_000);
+    expect(fetcher).toHaveBeenCalledTimes(8);
+    const signal = fetcher.mock.calls.at(-1)?.[1]?.signal;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(signal?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetcher).toHaveBeenCalledTimes(8);
+  });
+  it("does not overlap pending requests and aborts when stopped", async () => {
+    let finish!: (response: Response) => void;
+    fetcher.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    stop = startDriveIntakePolling();
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(fetcher).toHaveBeenCalledOnce();
+    finish(new Response(null, { status: 202 }));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    stop();
+    expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    finish(new Response(null, { status: 202 }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it.each([429, 501, 502])("falls back without further polls when the endpoint returns %i", async status => {
+    fetcher.mockResolvedValue(new Response(null, { status }));
+    stop = startDriveIntakePolling();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(console.warn).toHaveBeenCalledOnce();
+  });
+  it("logs network failures and leaves no polling timer active", async () => {
+    fetcher.mockRejectedValue(new TypeError("Network unavailable"));
+    stop = startDriveIntakePolling();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(console.warn).toHaveBeenCalledOnce();
+  });
+  it.each(["offline", "signed-out"])("makes no requests when %s", async mode => {
+    if (mode === "offline") vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    else localStorage.removeItem(SESSION_STORAGE_KEY);
+    stop = startDriveIntakePolling();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
 
 describe("drive mail reconnects", () => {
   const fetcher = vi.fn<typeof fetch>();

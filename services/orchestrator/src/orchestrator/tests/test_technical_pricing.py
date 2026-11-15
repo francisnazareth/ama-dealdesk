@@ -177,6 +177,57 @@ def test_golden_all_numeric_fields_and_headlines(
         assert actual["proposedPremium"] == golden["proposedPremium"]
 
 
+@pytest.mark.parametrize(
+    ("credit_reinstatement", "minimum_rol"),
+    [(False, 0), (True, 0), (True, 0.9)],
+)
+def test_calculation_trace_reconciles_to_actual_premium(
+    repository: JsonFileTreatyDataRepository,
+    credit_reinstatement: bool,
+    minimum_rol: float,
+) -> None:
+    request = repository.getTechnicalPricingRequest(REQUEST_ID)
+    assumptions = repository.getPricingAssumptions("2027.1")
+    assumptions["loadings"]["creditReinstatementPremium"] = credit_reinstatement
+    assumptions["loadings"]["minimumRateOnLine"] = minimum_rol
+    assumptions["exposure"]["shock"] = 1.1
+    terms = repository.get_by_id(request["treatyTermsRef"])
+    terms["currency"] = "GBP"
+    actual = calculate_price(
+        request, terms,
+        repository.get_by_id(request["catModelResultsRef"]),
+        repository.get_by_id(request["lossHistoryRef"]), assumptions,
+    )
+    for layer in actual["layers"]:
+        trace = layer["calculation"]
+        assert trace["currency"] == "GBP"
+        assert trace["exposureShock"] == 1.1
+        assert trace["blendWeightVendorA"] == assumptions["exposure"]["blendWeightVendorA"]
+        assert trace["exposureBase"] + trace["dataQualityUplift"] == pytest.approx(
+            layer["exposure"]["elBlendedAdjusted"], abs=1,
+        )
+        assert trace["netRequiredPremium"] == pytest.approx(
+            layer["expectedLoss"] + layer["riskLoad"], abs=1,
+        )
+        assert trace["expenseGrossedPremium"] == pytest.approx(
+            trace["netRequiredPremium"] / (1 - trace["brokerage"] - trace["internalExpense"]),
+            abs=1,
+        )
+        assert trace["indicatedPremium"] == pytest.approx(
+            trace["expenseGrossedPremium"] / trace["reinstatementCreditFactor"], abs=1,
+        )
+        assert trace["minimumPremium"] == round(layer["limit"] * minimum_rol)
+        assert trace["minimumApplied"] is (minimum_rol == 0.9)
+        assert layer["technicalPremium"] == max(trace["indicatedPremium"], trace["minimumPremium"])
+        if credit_reinstatement:
+            assert trace["reinstatementCreditFactor"] == pytest.approx(
+                1 + layer["expectedLoss"] / layer["limit"] * trace["reinstatementPremiumPct"],
+                abs=1e-6,
+            )
+        else:
+            assert trace["reinstatementCreditFactor"] == 1
+
+
 def test_is_deterministic_idempotent_and_immutable(
     repository: JsonFileTreatyDataRepository,
 ) -> None:

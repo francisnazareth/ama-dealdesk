@@ -121,6 +121,25 @@ export interface PricedTechnicalPricingResult {
   riskLoad: number;
   technicalPremium: number;
   technicalRateOnLine: number;
+  calculation?: {
+  currency: string;
+  blendWeightVendorA: number;
+  exposureShock: number;
+  exposureBase: number;
+  dataQualityUplift: number;
+  diversificationFactor: number;
+  costOfCapital: number;
+  brokerage: number;
+  internalExpense: number;
+  netRequiredPremium: number;
+  expenseGrossedPremium: number;
+  reinstatementPremiumPct: number;
+  reinstatementCreditFactor: number;
+  indicatedPremium: number;
+  minimumRateOnLine: number;
+  minimumPremium: number;
+  minimumApplied: boolean;
+};
 }>;
   narrative: string;
   partitionKey: string;
@@ -274,6 +293,25 @@ export interface BlockedTechnicalPricingResult {
   riskLoad: number;
   technicalPremium: number;
   technicalRateOnLine: number;
+  calculation?: {
+  currency: string;
+  blendWeightVendorA: number;
+  exposureShock: number;
+  exposureBase: number;
+  dataQualityUplift: number;
+  diversificationFactor: number;
+  costOfCapital: number;
+  brokerage: number;
+  internalExpense: number;
+  netRequiredPremium: number;
+  expenseGrossedPremium: number;
+  reinstatementPremiumPct: number;
+  reinstatementCreditFactor: number;
+  indicatedPremium: number;
+  minimumRateOnLine: number;
+  minimumPremium: number;
+  minimumApplied: boolean;
+};
 }>;
   partitionKey: string;
   provenance: {
@@ -370,6 +408,25 @@ export interface FailedTechnicalPricingResult {
   riskLoad: number;
   technicalPremium: number;
   technicalRateOnLine: number;
+  calculation?: {
+  currency: string;
+  blendWeightVendorA: number;
+  exposureShock: number;
+  exposureBase: number;
+  dataQualityUplift: number;
+  diversificationFactor: number;
+  costOfCapital: number;
+  brokerage: number;
+  internalExpense: number;
+  netRequiredPremium: number;
+  expenseGrossedPremium: number;
+  reinstatementPremiumPct: number;
+  reinstatementCreditFactor: number;
+  indicatedPremium: number;
+  minimumRateOnLine: number;
+  minimumPremium: number;
+  minimumApplied: boolean;
+};
 }>;
   partitionKey: string;
   provenance: {
