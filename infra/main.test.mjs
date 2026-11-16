@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 
 const template = JSON.parse(readFileSync(new URL("./main.json", import.meta.url), "utf8"));
 const { resources } = template;
+const referenceResources = Object.values(resources.referenceImport.properties.template.resources);
+const referenceJob = referenceResources.find(resource => resource.type === "Microsoft.App/jobs");
 const searchId = "[resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName)]";
 
 describe("automated reference initialization", () => {
   it("runs a bounded manual job in the existing private network, separate from application startup", () => {
-    const job = resources.referenceImportJob;
+    const job = referenceJob;
     expect(job).toMatchObject({
       type: "Microsoft.App/jobs",
       properties: {
@@ -19,23 +21,27 @@ describe("automated reference initialization", () => {
         },
       },
     });
-    expect(job.dependsOn).toEqual(expect.arrayContaining([
-      "referenceImportAcrPullAssignment", "referenceImportCosmosAssignment",
-      "cosmosPrivateDnsZoneGroup", "cosmosPrivateDnsVnetLink",
+    expect(job.dependsOn.some(dependency => dependency.includes("acrPullRoleDefinitionId"))).toBe(true);
+    expect(job.dependsOn.some(dependency => dependency.includes("Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments"))).toBe(true);
+    expect(resources.referenceImport.dependsOn).toEqual(expect.arrayContaining([
+      "containerAppsEnvironment", "cosmosReferenceData", "cosmosPrivateDnsZoneGroup", "cosmosPrivateDnsVnetLink",
     ]));
     expect(template.parameters.initializeReferenceDataOnStartup.defaultValue).toBe(false);
   });
 
   it("restricts the job identity to registry pulls and the reference container, and scopes GitHub control to the job", () => {
-    expect(resources.referenceImportAcrPullAssignment.scope)
+    const registryAssignment = referenceResources.find(resource => resource.scope?.includes("Microsoft.ContainerRegistry/registries"));
+    const cosmosAssignment = referenceResources.find(resource => resource.type === "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments");
+    const deploymentAssignment = referenceResources.find(resource => resource.scope?.includes("Microsoft.App/jobs"));
+    expect(registryAssignment.scope)
       .toBe("[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]");
-    expect(resources.referenceImportCosmosAssignment.properties.scope)
+    expect(cosmosAssignment.properties.scope)
       .toBe("[format('{0}/dbs/{1}/colls/{2}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), parameters('cosmosDatabaseName'), parameters('cosmosReferenceContainerName'))]");
-    expect(resources.githubDeploymentReferenceImportAssignment.scope)
-      .toBe("[resourceId('Microsoft.App/jobs', parameters('referenceImportJobName'))]");
-    const env = resources.referenceImportJob.properties.template.containers[0].env;
+    expect(deploymentAssignment.scope)
+      .toBe("[resourceId('Microsoft.App/jobs', parameters('jobName'))]");
+    const env = referenceJob.properties.template.containers[0].env;
     expect(env.find(item => item.name === "AZURE_CLIENT_ID").value)
-      .toContain("referenceImportIdentity");
+      .toContain("Microsoft.ManagedIdentity/userAssignedIdentities");
     expect(env.some(item => /key|secret|password/i.test(item.name))).toBe(false);
   });
 

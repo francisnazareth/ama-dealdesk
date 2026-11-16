@@ -19,6 +19,7 @@ jobs:
     env:
       DEMO_MODE: "true"
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       RESOURCE_GROUP: rg-ama-2027
       WEB_APP_NAME: atlas-workbench-ce7a58d1
@@ -321,4 +322,6 @@ jobs:
           test -n "${hostname}"
           base_url="https://${hostname}"
           expected_registry_version="$(node -p "require('./contracts/versions.json').registryVersion")"
-          node scripts/deployment-smoke.mjs "${base_url}" "${expected_registry_version}"
+          node scripts/deployment-auth.mjs \
+            "${RESOURCE_GROUP}" "${WEB_APP_NAME}" "${AZURE_CLIENT_ID}" \
+            "${base_url}" "${expected_registry_version}"

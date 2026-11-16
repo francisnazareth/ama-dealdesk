@@ -1,6 +1,57 @@
 # Azure Deployment Plan
 
-> **Status:** Deployed
+> **Status:** Validated
+
+## Pipeline repair - 2026-11-16
+
+- User approved provisioning the missing reference importer and authenticating
+  smoke checks for the existing Caldova, Sweden Central environment.
+- Recipe: direct Bicep for the isolated reference-import module; application
+  code/workflow publication and releases remain through GitHub Actions.
+- Provision only the import job, its dedicated identity, ACR pull, container-scoped
+  Cosmos grant and job-scoped GitHub grant. Do not redeploy models, workers,
+  application sizing, networking or the manually authorized mailbox workflow.
+- Preserve Easy Auth, browser and Logic App callers. Add only the GitHub
+  deployment client ID to the existing allowed-applications list and acquire a
+  short-lived audience token for health/contracts/data/Drive checks.
+
+### All validation checks pass (pipeline repair)
+
+- [x] Bicep compilation and scoped ARM preflight.
+- [x] Focused importer, authentication, smoke and infrastructure regressions.
+- [x] Build verification, YAML parsing and changed-file lint.
+- [x] Static scoped-role verification and live target confirmation.
+
+### 7. Validation Proof (pipeline repair)
+
+- Target CLI context confirmed: Caldova tenant, subscription
+  `ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, existing `rg-ama-2027`.
+- Initial compile and 17 focused authentication/import/smoke tests passed.
+- Live AuthV2 CLI wraps settings in `properties`; normalize both CLI response
+  formats and fail explicitly on incomplete settings.
+- Final `az bicep build --file infra/main.bicep`: passed; only the pre-existing
+  hardcoded ARM endpoint warning remains.
+- `az deployment group validate` for the isolated import module: Succeeded,
+  error null. Only five writable job/identity/role resources are declared.
+- Focused infrastructure, job, authentication and smoke tests: 27 passed.
+- `DEMO_MODE=true npm run build`, changed-file ESLint and workflow YAML parsing:
+  passed. The smoke gate invokes the authenticated helper.
+- Static RBAC: dedicated identity has AcrPull only at the registry and Cosmos
+  Data Contributor only at the reference container. GitHub has job-scoped
+  Container Apps Jobs Contributor; no broader application role was introduced.
+- Live Easy Auth read-back: enabled and required remain true; browser and Logic
+  App client IDs preserved, GitHub client ID added. No secrets were printed.
+
+### Scoped provisioning proof (pipeline repair)
+
+- Deployment `atlas-reference-import-20261116`: Succeeded, error null.
+- Job `job-atlas-reference-import`: Succeeded, using the existing commit-SHA
+  importer image and a dedicated user-assigned identity.
+- Live RBAC read-back confirmed registry-scoped AcrPull, reference-container
+  Cosmos Data Contributor and job-scoped Container Apps Jobs Contributor for
+  GitHub. Application code and the mailbox workflow were not redeployed.
+- The corrected GitHub Actions release will verify the actual importer execution
+  and authenticated endpoint checks before this repair is considered complete.
 
 ## Automatic reference initialization - 2026-11-16
 

@@ -44,3 +44,18 @@ it("does not retry permanent HTTP failures or accept a wrong contract version", 
     log: () => {},
   })).rejects.toThrow("unexpected response");
 });
+
+it("authenticates every same-origin check and refuses to follow login redirects", async () => {
+  const fetcher = vi.fn(async url => json(responses(url.pathname)));
+  await smokeDeployment("https://atlas.invalid", "1.8.0", { accessToken: "test-token", fetcher, log: () => {} });
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  for (const [url, options] of fetcher.mock.calls) {
+    expect(url.origin).toBe("https://atlas.invalid");
+    expect(options).toMatchObject({ redirect: "manual", headers: { Authorization: "Bearer test-token" } });
+  }
+  await expect(smokeDeployment("http://atlas.invalid", "1.8.0", { accessToken: "test-token", fetcher }))
+    .rejects.toThrow("require HTTPS");
+  await expect(smokeDeployment("https://atlas.invalid", "1.8.0", {
+    accessToken: "test-token", fetcher: async () => new Response(null, { status: 302 }), log: () => {},
+  })).rejects.toThrow("HTTP 302");
+});

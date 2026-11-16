@@ -87,6 +87,9 @@ and leave the deployment smoke check returning HTTP 503. For a fresh environment
 apply the main Bicep template and then deploy code through GitHub Actions;
 reference initialization is automatic, with no SSH/import step. Existing
 environments need the updated Bicep applied once to provision the job and its roles.
+For an existing environment, the standalone
+`infra/modules/reference-import.bicep` module can provision only this job and its
+roles, without redeploying the app, workers, models or mailbox workflow.
 No additional importer image is needed before Bicep provisioning: the workflow
 supplies its own image when starting each execution. Refresh changed canonical references only
 through the reviewed maintenance procedure below, never as an automatic repair.
@@ -234,6 +237,13 @@ missing runtime JSON/assets fail before release. The post-deployment smoke check
 allows up to five minutes for App Service cold-start recovery (HTTP 503), while
 still requiring healthy API/data responses, the expected contract registry and
 the demo route. Permanent HTTP errors and unexpected payloads fail explicitly.
+When Easy Auth is enabled and required, the workflow preserves its existing
+allowed-client applications and adds the GitHub deployment identity if needed.
+It obtains a short-lived token for the configured Entra audience using its OIDC
+login, masks the token in Actions, and authenticates all four checks over HTTPS.
+Login redirects fail rather than being mistaken for a healthy application.
+No anonymous exceptions, client secrets or changes to browser/Logic App access
+are required.
 
 ### In-car Atlas voice: Voice Live relay and drive experience
 

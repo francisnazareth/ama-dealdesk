@@ -5,12 +5,13 @@ const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, millise
 
 export async function smokeDeployment(baseUrl, registryVersion, {
   timeoutMs = 300_000, intervalMs = 5000, fetcher = fetch,
-  wait = sleep, now = Date.now, log = console.log,
+  wait = sleep, now = Date.now, log = console.log, accessToken,
 } = {}) {
   const root = new URL(baseUrl);
   if (!["http:", "https:"].includes(root.protocol) || root.username || root.password || !registryVersion) {
     throw new Error("A valid deployment base URL and expected registry version are required.");
   }
+  if (accessToken && root.protocol !== "https:") throw new Error("Authenticated deployment checks require HTTPS.");
   const deadline = now() + timeoutMs;
   async function check(path, matches) {
     let lastFailure = "not attempted";
@@ -19,7 +20,8 @@ export async function smokeDeployment(baseUrl, registryVersion, {
       try {
         response = await fetcher(new URL(path, root), {
           signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, deadline - now()))),
-          headers: { "Cache-Control": "no-cache" },
+          redirect: "manual",
+          headers: { "Cache-Control": "no-cache", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
         });
       } catch (error) {
         if (!(error instanceof TypeError) && !["AbortError", "TimeoutError"].includes(error.name)) throw error;
@@ -51,7 +53,7 @@ export async function smokeDeployment(baseUrl, registryVersion, {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  smokeDeployment(process.argv[2], process.argv[3]).catch(error => {
+  smokeDeployment(process.argv[2], process.argv[3], { accessToken: process.env.ATLAS_SMOKE_ACCESS_TOKEN }).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });
