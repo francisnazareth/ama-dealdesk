@@ -126,3 +126,47 @@ export function termsEscalationKey(escalation: TermsEscalation) {
     escalation.parameter ?? "",
   ].join(":");
 }
+
+export interface ContractPreviewData {
+  draft: TermsDraft;
+  letterhead: {
+    name: string | null;
+    legalName: string | null;
+    addressLines: string[];
+    logoPath: string | null;
+  };
+  schedule: {
+    contractType: string | null;
+    programmeName: string | null;
+    underwritingYear: number | null;
+    reinsured: string | null;
+    inception: string | null;
+    expiry: string | null;
+    basis: string | null;
+    territory: string | null;
+    perils: string | null;
+    currency: string | null;
+    interest: string | null;
+  };
+  layers: Array<Omit<TermsLayer, "adjustmentRateOfGnpi"> & {
+    quotedRol: number;
+    adjustmentRateOfGnpi: number | null;
+  }>;
+  clauses: Array<TermsClause & { group: "loss" | "conditions" | "security" | "law" }>;
+  reviews: Array<TermsEscalation & { key: string; status: string; open: boolean; detail: string }>;
+  deviations: Array<{ item: string; type: string; detail: string; status: string }>;
+  premium: {
+    depositPremiumTotal: number;
+    minimumAndDeposit: number | null;
+    minimumAndDepositPct: number | null;
+    gnpiEstimate: number | null;
+    brokeragePct: number | null;
+    instalments: string | null;
+    paymentTerms: string | null;
+    adjustment: string | null;
+  };
+  preparedBy: string;
+  underwriters: string[];
+  generatedAt: string;
+  approved: boolean;
+}

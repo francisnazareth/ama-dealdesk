@@ -835,8 +835,10 @@ Review deadlines, distinct unbound January renewals, unresolved agent findings
 and release holds are calculated from saved state. Terms findings are included
 in the exception total and shown separately when present. Queue links resume
 the relevant existing workflow step without repeating approvals. The queue
-shows ten exception-first rows by default, with View all, loading/error/retry
-states, and mobile row cards; the workflow strip appears only for an empty queue.
+shows the ten most recently updated rows by default. Click Updated, Gross premium,
+Confidence or Owner to toggle ascending/descending order; unavailable values stay
+last. Sorting applies before the ten-row limit. View all, loading/error/retry
+states and mobile row cards remain available; the workflow strip appears only for an empty queue.
 
 Owner is a work assignment, separate from the immutable upload creator. New
 submissions default to **Unassigned**; existing saved assignments are retained.
@@ -1183,6 +1185,14 @@ approved request after queue failures. Stale/conflicting approvals and governanc
 holds stop explicitly. Approval does not accept layer recommendations or release
 terms; those later reviews still apply.
 
+Reconstruction decisions retain the authenticated Entra reviewer in their audit
+records, separately from the configured governance identity. Historical GOV-007
+identity-mismatch holds are corrected only when the signed-in user matches the
+original reviewer and the immutable result hash, finding decisions and reason
+verify. The server appends a corrective audit event, retaining the original
+event and cleared finding. Other users' decisions and unrelated holds are not
+cleared; BI approval and pricing authority checks still apply.
+
 Intake producing events are submission-scoped. Before consuming an intake under
 its canonical treaty, the server verifies the immutable intake version/digest
 against the original producing audit event and appends a treaty-scoped provenance
@@ -1242,6 +1252,13 @@ loss growth outpacing TIV growth, and R2 growth above the
 `BULK_NOTE_MAX_GROWTH_PCT` environment setting (default `30`). The agricultural
 seed holds back exactly the flagged R4 and the R2 greenhouse-growth finding.
 **ASK_BROKER** findings join the existing Draft broker query issue list.
+
+Click a findings column header to toggle ascending/descending order. Delta
+sorts signed percentage values numerically, with missing values last; choosing
+a column overrides the initial priority ordering. **Select all** toggles rows
+matching the current severity and status filters without changing selections
+outside those filters. With **Warning** selected it selects warnings; with
+**All** and all statuses selected it selects every finding.
 
 Below the table, **Confirm exposure basis for pricing** records the chosen
 bound/broker-expiring baseline, model weights, optional finding loadings and
@@ -1480,6 +1497,12 @@ are stored under `underwriterDecision.programme`; engine results and L2
 recommendations remain unchanged. The v1.10.0 pricing-result contract retains
 read compatibility with earlier saved decisions.
 
+The **Pricing summary** gives a plain-language recommendation for each layer,
+with broker, technical and suggested counter-offer rates formatted as percentages.
+It is rendered directly from the saved engine values, without another AI call
+or the raw narrative dump. These are recommendations, not confirmed quotes;
+the underwriter still sets and confirms rates in the quoted-rate controls.
+
 The Technical Pricing screen shows an always-visible, per-layer calculation
 table with formulas: adjusted model blend, exposure data-quality uplift,
 historical burning cost, credibility-weighted expected loss, allocated capital,
@@ -1528,6 +1551,43 @@ referral below 95% of technical requires the Underwriting Manager acting as
 `SeniorUnderwriter`. **Release to broker** first publishes
 `TermsReleaseRequested`. The release proceeds only after Model Governance
 returns an `ALLOWED` gate; Atlas does not send the document externally.
+
+#### Contract document preview
+
+**Preview contract** opens the saved draft in **Document** mode, including drafts
+with outstanding referrals. **Edit** reveals the existing audited clause and
+subjectivity editors; released drafts remain read-only. The recipient's
+**Prepared for** label and preview controls are outside the contract.
+
+The A4-style preview contains Articles 1–8, every saved subjectivity, a signing
+schedule, Appendix A and an approval block. Schedule facts come from the draft's
+referenced `TreatyTerms`; clause text and versions remain those selected in the
+saved draft. Unselected library wording is never silently adopted. Missing
+contract type, payment terms, ultimate-net-loss wording, governing law, signatures
+and other unavailable facts appear as amber **TBC** placeholders.
+
+`GET /api/terms-drafts/:reference/preview` recomputes layer deposits from the
+confirmed quoted rate (carried by the existing `agreedRateOnLine` field) times
+limit, programme totals, M&D from the source/rules percentage, and unrounded
+deposit/GNPI ratios. It does not trust cached premium totals or substitute broker
+or technical rates. Money uses currency codes and full amounts; adjustment rates
+are displayed to three decimal places. Existing immutable drafts are not rewritten.
+
+Configure letterhead in `appsettings/organization.json` under `contractLetterhead`:
+`legalName`, `addressLines` and an optional root-relative `logoPath` such as
+`/assets/reinsurer-logo.svg` (place the file under `public/assets`). The configured
+organisation name is the logo fallback. No legal entity or address is fabricated
+from the trading name.
+
+**Print / Save as PDF** prints only the document, even from Edit mode, with A4
+margins, article page breaks, unsplit table rows, and paged UMR/treaty/version/date
+footers with **Page X of Y**. Use current Chrome or Edge for CSS paged-margin
+footers; disable the browser's own headers/footers in its print dialog if enabled.
+The draft watermark remains until explicit release approval and outstanding
+document reviews are cleared. `READY_FOR_RELEASE` alone is not approval; release
+is not evidence of agreement or signature, so rates remain labelled **quoted**.
+Open referrals appear next to the affected term/clause and in Appendix A.
+An underwriter approval is never relabelled as Legal sign-off.
 
 ### Run the Model Governance Agent replay
 

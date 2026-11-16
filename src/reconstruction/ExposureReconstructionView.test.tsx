@@ -7,6 +7,8 @@ import { ExposureReconstructionView } from "./ExposureReconstructionView";
 import { reconstructionService } from "./reconstructionService";
 import type { ExposureReconstructionResult, ReconstructionFinding } from "./types";
 
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
 vi.mock("./reconstructionService", () => ({
   reconstructionService: { getResult: vi.fn(), resolveFinding: vi.fn(), reviewFindings: vi.fn(), confirmBasis: vi.fn() },
 }));
@@ -67,9 +69,9 @@ describe("reconstruction finding decisions and exposure basis", () => {
       current = { ...current, findings: current.findings.map(finding => finding.findingId === id ? { ...finding, status } : finding) };
       return current;
     });
-    vi.mocked(reconstructionService.reviewFindings).mockImplementation(async () => {
+    vi.mocked(reconstructionService.reviewFindings).mockImplementation(async (_id, ids) => {
       current = { ...current, findings: current.findings.map(finding =>
-        ["growth", "loss"].includes(finding.findingId) ? finding : { ...finding, status: "NOTED" }) };
+        !ids.includes(finding.findingId) || ["growth", "loss"].includes(finding.findingId) ? finding : { ...finding, status: "NOTED" }) };
       return { result: current, heldBack: [
         { findingId: "loss", reason: "Loss growth outpaces TIV growth; an individual decision is required." },
         { findingId: "growth", reason: "Exposure growth exceeds the 30% bulk-note limit; an individual decision is required." },
@@ -97,14 +99,15 @@ describe("reconstruction finding decisions and exposure basis", () => {
     expect(container.textContent).not.toContain("Step 2 complete");
   });
 
-  it("selects all, requires a bulk reason, highlights and pins exactly two skipped rows with a toast", async () => {
+  it("selects filtered warnings, requires a bulk reason, highlights and pins exactly two skipped rows with a toast", async () => {
+    await act(async () => button("warning").click());
     await act(async () => input("Select all findings").click());
-    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(5);
+    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(4);
     expect(button("Apply to selected").disabled).toBe(true);
     await change(input("Bulk decision reason"), "Documents reviewed against the bound records.");
     await act(async () => button("Apply to selected").click());
     expect(reconstructionService.reviewFindings).toHaveBeenCalledWith(
-      "result-1", ["normal", "growth", "loss", "layer", "info"], "NOTED", "Documents reviewed against the bound records.",
+      "result-1", ["normal", "growth", "loss", "layer"], "NOTED", "Documents reviewed against the bound records.",
     );
     expect(container.querySelector('[role="status"]')?.textContent).toBe("2 findings need an individual decision");
     expect(container.querySelectorAll(".finding-held")).toHaveLength(2);
@@ -112,6 +115,92 @@ describe("reconstruction finding decisions and exposure basis", () => {
     expect(rows.slice(0, 2).map(row => row.getAttribute("data-finding-id"))).toEqual(["loss", "growth"]);
     expect(rows[0].textContent).toContain("individual decision");
     expect(ready).not.toHaveBeenCalled();
+  });
+
+  it("selects only the filtered rows, while All selects every severity and other selections are preserved", async () => {
+    current.findings.push(finding("critical", { severity: "critical" }));
+    await act(async () => button("Refresh").click());
+    await act(async () => button("info").click());
+    await act(async () => container.querySelector<HTMLInputElement>('[data-finding-id="info"] input[type="checkbox"]')!.click());
+    await act(async () => button("warning").click());
+    expect(input("Select all findings")).toHaveProperty("indeterminate", false);
+    expect(input("Select all findings")).toHaveProperty("checked", false);
+    await act(async () => input("Select all findings").click());
+    expect(input("Select all findings")).toHaveProperty("checked", true);
+    expect(container.textContent).toContain("5 selected · 1 hidden by filters");
+    await act(async () => input("Select all findings").click());
+    expect(container.textContent).toContain("1 selected");
+    await act(async () => button("all").click());
+    expect(input("Select all findings")).toHaveProperty("indeterminate", true);
+    await act(async () => input("Select all findings").click());
+    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(6);
+    await act(async () => input("Select all findings").click());
+    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(0);
+  });
+
+  it("limits select all to the status filter and disables it when no rows match", async () => {
+    current.findings[0].status = "NOTED";
+    await act(async () => button("Refresh").click());
+    await change(input("Filter findings by status"), "decided");
+    await act(async () => input("Select all findings").click());
+    expect(container.querySelector<HTMLInputElement>('[data-finding-id="normal"] input[type="checkbox"]')?.checked).toBe(true);
+    expect(container.textContent).toContain("1 selected");
+    await act(async () => button("info").click());
+    expect(input("Select all findings")).toHaveProperty("disabled", true);
+    expect(input("Select all findings")).toHaveProperty("checked", false);
+    expect(container.textContent).toContain("1 selected · 1 hidden by filters");
+  });
+
+  function findingIds() {
+    return [...container.querySelectorAll("[data-finding-id]")].map(row => row.getAttribute("data-finding-id"));
+  }
+
+  it("sorts severity in both directions instead of retaining the default priority pins", async () => {
+    current.findings.push(finding("critical", { severity: "critical" }));
+    await act(async () => button("Refresh").click());
+    expect(findingIds()[0]).toBe("loss");
+    await act(async () => button("Severity").click());
+    expect(findingIds()[0]).toBe("info");
+    expect(findingIds().at(-1)).toBe("critical");
+    expect(button("Severity").parentElement?.getAttribute("aria-sort")).toBe("ascending");
+    await act(async () => button("Severity").click());
+    expect(findingIds()[0]).toBe("critical");
+    expect(findingIds().at(-1)).toBe("info");
+    expect(button("Severity").parentElement?.getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("sorts by the displayed segment, including account names, and preserves selection", async () => {
+    current = { ...current, findings: [
+      finding("zurich", { region: "Zurich" }),
+      finding("basel", { region: "Basel" }),
+      finding("account", { region: "Zurich", accountName: "Alpha account" }),
+    ] };
+    await act(async () => button("Refresh").click());
+    await act(async () => input("Select all findings").click());
+    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(3);
+    await act(async () => button("Segment").click());
+    expect(findingIds()).toEqual(["account", "basel", "zurich"]);
+    await act(async () => button("Segment").click());
+    expect(findingIds()).toEqual(["zurich", "basel", "account"]);
+    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(3);
+    expect(reconstructionService.reviewFindings).not.toHaveBeenCalled();
+  });
+
+  it("sorts signed Delta percentages numerically, keeps missing values last, and retains sorting through filters", async () => {
+    current.findings[0].deltaPct = .09;
+    current.findings[2].deltaPct = .1307;
+    current.findings[3].deltaPct = null;
+    current.findings[4].deltaPct = -.2;
+    await act(async () => button("Refresh").click());
+    await act(async () => button("Delta").click());
+    expect(findingIds()).toEqual(["info", "normal", "loss", "growth", "layer"]);
+    await act(async () => button("Delta").click());
+    expect(findingIds()).toEqual(["growth", "loss", "normal", "info", "layer"]);
+    await act(async () => button("warning").click());
+    expect(findingIds()).toEqual(["growth", "loss", "normal", "layer"]);
+    await act(async () => button("Severity").click());
+    expect(button("Severity").parentElement?.getAttribute("aria-sort")).toBe("ascending");
+    expect(button("Delta").parentElement?.hasAttribute("aria-sort")).toBe(false);
   });
 
   it("saves an individual status only with a valid reason, using Enter", async () => {

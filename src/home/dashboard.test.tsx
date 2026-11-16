@@ -11,6 +11,7 @@ import {
 } from "./dashboard";
 
 const user = demoUsers[0];
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const now = new Date(2026, 10, 10, 9);
 function row(changes: Partial<DashboardSubmission> = {}): DashboardSubmission {
   return {
@@ -81,11 +82,11 @@ describe("Home statistics and filters", () => {
     expect(dashboardStats([], user, new Date(2027, 0, 1)).inSeason).toBe(false);
     expect(dashboardStats([row({ governanceStatus: "AMBER" })], user, now).governanceStatus).toBe("AMBER");
   });
-  it("sorts exceptions first and then latest updates without mutating its input", () => {
+  it("sorts latest updates first regardless of status without mutating its input", () => {
     const rows = [row({ id: "new", updatedAt: "2026-11-10T09:00:00Z" }),
       row({ id: "old-exception", status: "Exceptions", updatedAt: "2026-11-08T09:00:00Z" }),
       row({ id: "new-exception", status: "Exceptions" })];
-    expect(sortDashboard(rows).map(item => item.id)).toEqual(["new-exception", "old-exception", "new"]);
+    expect(sortDashboard(rows).map(item => item.id)).toEqual(["new", "new-exception", "old-exception"]);
     expect(rows[0].id).toBe("new");
   });
 });
@@ -121,13 +122,13 @@ describe("Agravis work-first Home", () => {
     container.remove();
     vi.useRealTimers();
   });
-  it("renders four calculated cards, exception-first Agravis rows, correct pills and direct next actions", async () => {
+  it("renders four calculated cards, newest-first rows, correct pills and direct next actions", async () => {
     await render();
     expect(container.querySelectorAll("button.home-stat")).toHaveLength(4);
     expect([...container.querySelectorAll("tbody tr")].map(item => item.getAttribute("data-submission-id")))
-      .toEqual(["agravis", "draft", "ready"]);
+      .toEqual(["draft", "agravis", "ready"]);
     expect([...container.querySelectorAll(".home-status")].map(item => item.textContent))
-      .toEqual(["Exceptions", "Draft", "Ready"]);
+      .toEqual(["Draft", "Exceptions", "Ready"]);
     expect(container.querySelector(".home-status-exceptions")?.textContent).toBe("Exceptions");
     expect(container.querySelector(".home-confidence.low")?.textContent).toBe("0.86");
     expect(container.querySelector(".home-confidence.high")?.textContent).toBe("0.92");
@@ -138,12 +139,41 @@ describe("Agravis work-first Home", () => {
     expect(portrait?.nextElementSibling?.querySelector("h1")?.textContent).toBe("Welcome Charlotte");
     expect(container.querySelector(".home-greeting-copy p")?.textContent).toBe("Tuesday, 10 November 2026");
     expect(container.querySelector('button[aria-label="Exceptions open: 1, 1 pricing, 0 exposure"]')).not.toBeNull();
-    await act(async () => container.querySelector<HTMLAnchorElement>(".home-next-action")!.click());
+    await act(async () => container.querySelector<HTMLAnchorElement>('[data-submission-id="agravis"] .home-next-action')!.click());
     expect(open).toHaveBeenCalledWith(scenario[1]);
     await act(async () => container.querySelector<HTMLButtonElement>(".home-stat-exceptions")!.click());
     expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(container.querySelector(".home-hero")).toBeNull();
     expect(container.querySelector(".workflow-assurances")).toBeNull();
+  });
+  it("toggles Updated, premium, confidence and alphabetical owner sorting, keeping missing values last", async () => {
+    await render([
+      row({ id: "a", status: "Exceptions", updatedAt: "2026-11-12T09:00:00+02:00", grossPremium: 2_000_000, confidence: .8, ownerName: "Zoe" }),
+      row({ id: "b", updatedAt: "2026-11-12T06:00:00Z", grossPremium: 10_000_000, confidence: .95, ownerName: "alice" }),
+      row({ id: "c", updatedAt: "2026-11-13T06:00:00Z", grossPremium: null, confidence: null, ownerName: "Bob" }),
+    ]);
+    const ids = () => [...container.querySelectorAll("tbody tr")].map(item => item.getAttribute("data-submission-id"));
+    const click = async (label: string) => {
+      const button = [...container.querySelectorAll<HTMLButtonElement>("thead button")].find(item => item.textContent === label)!;
+      await act(async () => button.click());
+      return button.parentElement!;
+    };
+    expect(ids()).toEqual(["c", "a", "b"]);
+    expect(container.querySelector('th[aria-sort="descending"]')?.textContent).toBe("Updated");
+    expect((await click("Updated")).getAttribute("aria-sort")).toBe("ascending");
+    expect(ids()).toEqual(["b", "a", "c"]);
+    await click("Updated");
+    expect(ids()).toEqual(["c", "a", "b"]);
+    for (const column of ["Gross premium", "Confidence"]) {
+      await click(column);
+      expect(ids()).toEqual(["a", "b", "c"]);
+      await click(column);
+      expect(ids()).toEqual(["b", "a", "c"]);
+    }
+    await click("Owner");
+    expect(ids()).toEqual(["b", "c", "a"]);
+    await click("Owner");
+    expect(ids()).toEqual(["a", "c", "b"]);
   });
   it.each([12, 18])("keeps the Welcome Charlotte greeting at %i:00", async (hour) => {
     currentTime = new Date(2026, 10, 10, hour);

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
   Bot,
   CheckCircle2,
   Clock3,
@@ -24,6 +27,9 @@ import type {
 const severityOrder = { critical: 0, warning: 1, info: 2 };
 const findingStatuses: EscalationResolutionAction[] = ["OPEN", "NOTED", "LOAD_IN_PRICING", "ASK_BROKER", "SUBJECTIVITY"];
 const findingStatusLabels = { OPEN: "Open", NOTED: "Noted", LOAD_IN_PRICING: "Load in pricing", ASK_BROKER: "Ask broker", SUBJECTIVITY: "Subjectivity" };
+const sortableColumns = ["Severity", "Finding", "Segment", "Comparison", "Delta", "Status"] as const;
+type FindingSort = { column: typeof sortableColumns[number]; direction: "ascending" | "descending" };
+const findingCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 function outpacesExposure(finding: ReconstructionFinding) {
   return /loss growth outpaces tiv growth/i.test(`${finding.title} ${finding.detail ?? ""}`);
@@ -33,6 +39,31 @@ function segment(finding: ReconstructionFinding) {
   return finding.accountName || [finding.region ?? finding.regionCode, finding.lineOfBusiness].filter(Boolean).join(" · ") ||
     (finding.rule === "R4" ? finding.level : "") ||
     finding.dimension?.replaceAll(" / ", " · ") || finding.level;
+}
+
+function findingHeading(finding: ReconstructionFinding) {
+  return `${finding.rule} · ${finding.title}${finding.rule === "R4" ? ` · ${finding.metric ?? finding.dimension ?? "Metric unavailable"}` : ""}`;
+}
+
+function findingSortValue(finding: ReconstructionFinding, column: FindingSort["column"]) {
+  switch (column) {
+    case "Severity": return -severityOrder[finding.severity];
+    case "Finding": return findingHeading(finding);
+    case "Segment": return segment(finding);
+    case "Comparison": return finding.current ?? (finding.rule === "R1" ? finding.brokerStated : undefined);
+    case "Delta": return finding.deltaPct;
+    case "Status": return findingStatusLabels[finding.status];
+  }
+}
+
+function compareFindings(left: ReconstructionFinding, right: ReconstructionFinding, sort: FindingSort) {
+  const leftValue = findingSortValue(left, sort.column);
+  const rightValue = findingSortValue(right, sort.column);
+  if (leftValue == null) return rightValue == null ? 0 : 1;
+  if (rightValue == null) return -1;
+  const comparison = typeof leftValue === "number" && typeof rightValue === "number"
+    ? leftValue - rightValue : findingCollator.compare(String(leftValue), String(rightValue));
+  return sort.direction === "ascending" ? comparison : -comparison;
 }
 
 function formatCurrency(value: number, currency?: string | null) {
@@ -141,6 +172,7 @@ export function ExposureReconstructionView({
   const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
   const [checkedFindingIds, setCheckedFindingIds] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "decided">("all");
+  const [sort, setSort] = useState<FindingSort>();
   const [bulkStatus, setBulkStatus] = useState<EscalationResolutionAction>("NOTED");
   const [comment, setComment] = useState("");
   const [inline, setInline] = useState<{ findingId: string; status: EscalationResolutionAction; reason: string }>();
@@ -225,13 +257,14 @@ export function ExposureReconstructionView({
         .filter(finding => statusFilter === "all" || (statusFilter === "open" ? finding.status === "OPEN" : finding.status !== "OPEN"))
         .sort(
           (left, right) =>
+            (sort ? compareFindings(left, right, sort) : 0) ||
             Number(outpacesExposure(right)) - Number(outpacesExposure(left)) ||
             Number(Boolean(heldBack[right.findingId])) - Number(Boolean(heldBack[left.findingId])) ||
             Number(right.status === "OPEN") - Number(left.status === "OPEN") ||
             severityOrder[left.severity] - severityOrder[right.severity] ||
             Math.abs(right.deltaPct ?? 0) - Math.abs(left.deltaPct ?? 0),
         ),
-    [filter, statusFilter, result, heldBack],
+    [filter, statusFilter, result, heldBack, sort],
   );
   const brokerComparisons = result?.findings.filter((finding) => finding.rule === "R1") ?? [];
   const openEscalations =
@@ -242,8 +275,8 @@ export function ExposureReconstructionView({
   const checkedFindings = (result?.findings ?? []).filter((finding) =>
     checkedFindingIds.has(finding.findingId),
   );
-  const allChecked = Boolean(result?.findings.length) &&
-    checkedFindings.length === result?.findings.length;
+  const checkedVisibleCount = findings.filter(finding => checkedFindingIds.has(finding.findingId)).length;
+  const allVisibleChecked = findings.length > 0 && checkedVisibleCount === findings.length;
   const hiddenCheckedCount = checkedFindings.filter(
     finding => !findings.some(visible => visible.findingId === finding.findingId),
   ).length;
@@ -419,14 +452,20 @@ export function ExposureReconstructionView({
                   <input
                     type="checkbox"
                     aria-label="Select all findings"
-                    checked={allChecked}
+                    title="Select all findings matching the current filters"
+                    checked={allVisibleChecked}
                     ref={(input) => {
-                      if (input) input.indeterminate = checkedFindings.length > 0 && !allChecked;
+                      if (input) input.indeterminate = checkedVisibleCount > 0 && !allVisibleChecked;
                     }}
-                    onChange={() => setCheckedFindingIds(
-                      allChecked ? new Set() : new Set(result.findings.map((finding) => finding.findingId)),
-                    )}
-                    disabled={submitting}
+                    onChange={() => setCheckedFindingIds(current => {
+                      const next = new Set(current);
+                      for (const finding of findings) {
+                        if (allVisibleChecked) next.delete(finding.findingId);
+                        else next.add(finding.findingId);
+                      }
+                      return next;
+                    })}
+                    disabled={submitting || findings.length === 0}
                   />
                   Select all
                 </label>
@@ -452,7 +491,23 @@ export function ExposureReconstructionView({
             )}
             {toast && <p className="finding-toast" role="status">{toast}</p>}
             <div className="findings-table" role="table" aria-label="Findings and escalations">
-              <div className="finding-row finding-head" role="row">{["Select", "Severity", "Finding", "Segment", "Comparison", "Delta", "Status", "Audit"].map(label => <span role="columnheader" key={label}>{label}</span>)}</div>
+              <div className="finding-row finding-head" role="row">
+                {(["Select", ...sortableColumns, "Audit"] as const).map(label =>
+                  label === "Select" || label === "Audit" ? <span role="columnheader" key={label}>{label}</span> :
+                    <span role="columnheader" aria-sort={sort?.column === label ? sort.direction : undefined} key={label}>
+                      <button type="button" className="finding-sort-button"
+                        title={label === "Comparison" ? "Sort by current comparison value" : `Sort by ${label.toLowerCase()}`}
+                        onClick={() => setSort(current => ({
+                          column: label,
+                          direction: current?.column === label && current.direction === "ascending" ? "descending" : "ascending",
+                        }))}>
+                        {label}
+                        {sort?.column !== label ? <ArrowUpDown aria-hidden="true" /> :
+                          sort.direction === "ascending" ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+                      </button>
+                    </span>,
+                )}
+              </div>
               {findings.map((finding) => {
                 const before = finding.baseline ?? (finding.rule === "R1" ? finding.bound : undefined);
                 const after = finding.current ?? (finding.rule === "R1" ? finding.brokerStated : undefined);
@@ -470,7 +525,7 @@ export function ExposureReconstructionView({
                       />
                   </span>
                   <span><span className={`finding-severity severity-badge-${finding.severity}`}>{finding.severity}</span></span>
-                  <span className="finding-description"><strong>{finding.rule} · {finding.title}{finding.rule === "R4" && ` · ${finding.metric ?? finding.dimension ?? "Metric unavailable"}`}</strong>
+                  <span className="finding-description"><strong>{findingHeading(finding)}</strong>
                     <small>{finding.detail}</small>
                     {heldBack[finding.findingId] && finding.status === "OPEN" && <small className="finding-held-hint" title={heldBack[finding.findingId]}>{heldBack[finding.findingId]}</small>}
                   </span>

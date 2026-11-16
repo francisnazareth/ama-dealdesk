@@ -79,6 +79,8 @@ import {
 import { homeSubmission } from "./home-dashboard.mjs";
 import underwriters from "../src/underwriters.json" with { type: "json" };
 import organization from "../appsettings/organization.json" with { type: "json" };
+import { buildContractPreview } from "./contract-preview.mjs";
+import { DecisionAttributionError, reconcileDecisionAttribution } from "./decision-attribution.mjs";
 import { loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -180,7 +182,7 @@ async function publishGovernanceEvent(event) {
   return bus.publish(event);
 }
 
-async function assertGovernanceCanProceed(treatyId) {
+async function assertGovernanceCanProceed(treatyId, request) {
   const { worker } = await getGovernanceRuntime();
   await worker.load(treatyId);
   if (process.env.DATA_PROVIDER === "cosmos" && process.env.STORAGE_BLOB_ENDPOINT) {
@@ -191,12 +193,25 @@ async function assertGovernanceCanProceed(treatyId) {
         tryDownloadJson(getBackend().results, intakeResultBlobName(submissionId, version)),
     }, treatyId);
   }
+  if (request && worker.state(treatyId).status === "RED" &&
+      process.env.DATA_PROVIDER === "cosmos" && process.env.STORAGE_BLOB_ENDPOINT) {
+    await reconcileDecisionAttribution({
+      worker, publish: publishGovernanceEvent,
+      actor: governanceActor(parseActor(request)), identity: principal(request),
+      readResult: reference => {
+        const version = /-review-v([1-9]\d*)$/.exec(reference)?.[1];
+        return version
+          ? tryDownloadJson(getBackend().results, `exposure-reconstruction/${treatyId}/results/${version}-${reference}.json`)
+          : findReconstructionResult(getBackend().results, reference);
+      },
+    }, treatyId);
+  }
   const state = worker.state(treatyId);
   if (state.status === "RED") {
     const error = new ApiError(
       409,
-      `Treaty is on governance HOLD: ${state.openFindings
-        .map((finding) => finding.message)
+      `Treaty is on governance HOLD: ${[...new Set(state.openFindings
+        .map((finding) => finding.message))]
         .join("; ")}`,
     );
     error.governance = state;
@@ -2634,6 +2649,7 @@ async function findLocalDocument(referenceId, docType) {
 async function findLocalSeedDocument(referenceId, docType) {
   const directories = [
     process.env.DATA_SEED_DIR,
+    resolve("exposure-reconstruction-data-seed"),
     resolve("technical-pricing-seed"),
     resolve("terms-drafting-seed"),
   ].filter(Boolean);
@@ -3113,8 +3129,9 @@ async function handleResolveReconstructionFinding(
         updated.correlationId ??
         `${updated.treatyId}:exposure-reconstruction`,
       type: "ExposureEscalationResolved",
-      actor: governanceActor(auditActor),
+      actor: governanceActor(actor),
       payload: {
+        authenticatedActor: auditActor,
         findingIds: resolutions.map(item => item.findingId),
         underwriterAction: confirm ? "EXPOSURE_BASIS_CONFIRMED" : input.action,
         reason: confirm ? input.reason : input.comment,
@@ -3282,11 +3299,11 @@ async function handlePricingBiAdjustment(request, response, resultId) {
   const model = await workflow.document(programme, sourceRequest.catModelResultsRef, "CatModelResults");
   const context = { result, sourceRequest, model };
   if (request.method === "GET") {
-    await assertGovernanceCanProceed(result.treatyId);
+    await assertGovernanceCanProceed(result.treatyId, request);
     sendJson(response, 200, biAdjustmentReview(context));
     return;
   }
-  await assertGovernanceCanProceed(result.treatyId);
+  await assertGovernanceCanProceed(result.treatyId, request);
   const approved = await saveBiAdjustmentRequest(
     workflow, programme, context, await readJsonBody(request), actor,
   );
@@ -3335,7 +3352,7 @@ async function handlePricingLayerDecision(
     if (!retry.unchanged) throw new ApiError(409, "Pricing decisions changed. Refresh before confirming a rate.");
     result = latest;
   }
-  await assertGovernanceCanProceed(result.treatyId);
+  await assertGovernanceCanProceed(result.treatyId, request);
 
   let updated;
   let complete;
@@ -3851,6 +3868,49 @@ async function handleGetTermsDocument(request, response, draftId) {
   response.end(body);
 }
 
+export async function contractPreviewSources(draft, results) {
+  const termsId = draft.provenance.inputRefs.treatyTerms?.id;
+  const rulesId = draft.provenance.draftingRulesId;
+  const libraryId = draft.provenance.clauseLibraryId;
+  if (process.env.DATA_PROVIDER === "cosmos") {
+    const workflow = await getCosmosWorkflow();
+    const context = await workflow.programme({ treatyId: draft.treatyId });
+    const [terms, rules, library, request] = await Promise.all([
+      termsId ? workflow.document(context, termsId, "TreatyTerms") : null,
+      workflow.source(context, rulesId, "DraftingRules"),
+      workflow.source(context, libraryId, "ClauseLibrary"),
+      workflow.document(context, draft.requestId, "TermsDraftingRequest"),
+    ]);
+    return { terms, rules, library, request };
+  }
+  const local = async (id, type) => id
+    ? await findLocalDocument(id, type) ?? await findLocalSeedDocument(id, type)
+    : null;
+  const [terms, rules, library, sourceRequest] = await Promise.all([
+    local(termsId, "TreatyTerms"),
+    local(rulesId, "DraftingRules"),
+    findClauseLibrary(results, libraryId, draft.treatyId),
+    results ? findTermsDraftingRequest(results, draft.requestId) : local(draft.requestId, "TermsDraftingRequest"),
+  ]);
+  return { terms, rules, library, request: sourceRequest };
+}
+
+async function handleGetContractPreview(request, response, referenceId) {
+  parseActor(request);
+  const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
+  const draft = await loadTermsDraft(referenceId, results);
+  if (!draft) throw new ApiError(404, "No terms draft was found.");
+  const sources = await contractPreviewSources(draft, results);
+  let preview;
+  try {
+    preview = buildContractPreview({ draft, ...sources, organization });
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new ApiError(409, error.message);
+  }
+  sendJson(response, 200, preview);
+}
+
 function governanceResponse(state, policies) {
   const enrich = (finding) => ({
     ...finding,
@@ -4345,6 +4405,11 @@ export async function handleSubmissionApi(request, response, pathname) {
       );
       return true;
     }
+    match = /^\/api\/terms-drafts\/([^/]+)\/preview$/.exec(pathname);
+    if (request.method === "GET" && match) {
+      await handleGetContractPreview(request, response, decodeURIComponent(match[1]));
+      return true;
+    }
     match = /^\/api\/terms-drafts\/([^/]+)\/document$/.exec(pathname);
     if (request.method === "GET" && match) {
       await handleGetTermsDocument(request, response, match[1]);
@@ -4417,9 +4482,9 @@ export async function handleSubmissionApi(request, response, pathname) {
     return false;
   } catch (error) {
     const status = error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
-      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError ? error.statusCode : 500;
+      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError || error instanceof DecisionAttributionError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
+      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

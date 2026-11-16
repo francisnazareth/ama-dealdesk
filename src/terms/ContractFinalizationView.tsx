@@ -3,31 +3,18 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
-  Edit3,
   FileText,
+  Printer,
   Save,
   X,
 } from "lucide-react";
 import type { DemoUser, TreatySubmission } from "../domain";
 import { exportContractWord } from "./contractExport";
+import { ContractDocument } from "./ContractDocument";
 import { termsService } from "./termsService";
 import {
-  termsEscalationKey,
-  type TermsDraft,
+  type ContractPreviewData,
 } from "./types";
-
-function money(value: number) {
-  return new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: "EUR",
-    notation: "compact",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function rate(value: number) {
-  return `${(value * 100).toFixed(2)}%`;
-}
 
 export function ContractFinalizationView({
   treaty,
@@ -38,7 +25,9 @@ export function ContractFinalizationView({
   user: DemoUser;
   onBackToTerms: () => void;
 }) {
-  const [draft, setDraft] = useState<TermsDraft | null>(null);
+  const [preview, setPreview] = useState<ContractPreviewData | null>(null);
+  const draft = preview?.draft ?? null;
+  const [mode, setMode] = useState<"document" | "edit">("document");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -53,7 +42,7 @@ export function ContractFinalizationView({
     setLoading(true);
     setError("");
     try {
-      setDraft(await termsService.getDraft(treaty.id));
+      setPreview(await termsService.getPreview(treaty.id));
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -71,15 +60,8 @@ export function ContractFinalizationView({
 
   const unresolved = useMemo(() => {
     if (!draft) return [];
-    const approved = new Set(
-      draft.approvals
-        .filter((approval) => approval.kind === "ESCALATION")
-        .map((approval) => approval.escalationKey),
-    );
-    return draft.escalations.filter(
-      (escalation) => !approved.has(termsEscalationKey(escalation)),
-    );
-  }, [draft]);
+    return preview?.reviews.filter(item => item.open) ?? [];
+  }, [draft, preview]);
 
   const beginClauseEdit = (clauseId: string) => {
     const clause = draft?.clauses.find((item) => item.clauseId === clauseId);
@@ -124,7 +106,9 @@ export function ContractFinalizationView({
         })),
         reason: reason.trim(),
       });
-      setDraft(updated);
+      const next = await termsService.getPreview(updated.id);
+      if (!next) throw new Error("The edit was saved, but the updated preview is unavailable. Refresh before editing again.");
+      setPreview(next);
       setEditing(null);
     } catch (saveError) {
       setError(
@@ -159,33 +143,32 @@ export function ContractFinalizationView({
     return <section className="panel contract-empty"><FileText /><h2>Loading final contract…</h2></section>;
   }
   if (!draft) {
-    return <section className="panel contract-empty"><AlertTriangle /><h2>No contract is available</h2><p>Complete Terms Drafting first.</p></section>;
+    return <section className="panel contract-empty"><AlertTriangle /><h2>No contract is available</h2>
+      {error ? <p role="alert">{error}</p> : <p>Complete Terms Drafting first.</p>}
+      <button className="button secondary" onClick={() => void load()}>Retry</button>
+    </section>;
   }
-  if (unresolved.length > 0) {
-    return (
-      <section className="panel contract-empty">
-        <AlertTriangle />
-        <h2>Underwriter sign-off is required</h2>
-        <p>Resolve {unresolved.length} Terms Drafting escalation before finalizing the contract.</p>
-        <button className="button primary" onClick={onBackToTerms}>Return to Terms Drafting</button>
-      </section>
-    );
-  }
-
   return (
-    <>
+    <div className={`contract-workspace contract-${mode}-mode`}>
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Contract Finalization</span>
-          <h1>Final contract</h1>
-          <p>Review and edit each HTML section. Word export always uses the latest saved version.</p>
+          <h1>Contract draft</h1>
+          <p>Prepared for {user.name} · Preview saved wording; approval and signature remain separate.</p>
         </div>
         <div className="terms-header-actions">
           <span className="contract-saved"><CheckCircle2 size={16} /> Draft v{draft.draftVersion} saved</span>
+          <div className="contract-view-toggle" role="group" aria-label="Contract view">
+            <button type="button" className="button secondary" aria-pressed={mode === "document"} onClick={() => { setEditing(null); setMode("document"); }}>Document</button>
+            <button type="button" className="button secondary" aria-pressed={mode === "edit"} disabled={draft.status === "RELEASED"} onClick={() => setMode("edit")}>Edit</button>
+          </div>
+          <button type="button" className="button secondary" onClick={() => window.print()}><Printer size={15} /> Print / Save as PDF</button>
+          <button type="button" className="button secondary" onClick={onBackToTerms}>Return to Terms Drafting</button>
           <button
             className="button primary"
             onClick={() => void exportWord()}
-            disabled={exporting}
+            disabled={exporting || unresolved.length > 0}
+            title={unresolved.length ? "Resolve outstanding approvals before exporting the final Word document." : undefined}
           >
             <Download size={15} /> {exporting ? "Generating Word…" : "Export Word"}
           </button>
@@ -197,48 +180,10 @@ export function ContractFinalizationView({
         </div>
       </div>
       {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
-      <article className="panel contract-preview" aria-label="Final contract HTML preview">
-        <header>
-          <span>HTML preview</span>
-          <h2>Contract Wording</h2>
-          <p>{draft.treatyId} · UMR {draft.umr} · Prepared for {user.name}</p>
-        </header>
-        <section>
-          <h3>Layers and premium</h3>
-          <table>
-            <thead><tr><th>Layer</th><th>Limit / attachment</th><th>Agreed ROL</th><th>Deposit premium</th></tr></thead>
-            <tbody>
-              {draft.layers.map((layer) => (
-                <tr key={layer.layer}>
-                  <td>{layer.layer}</td>
-                  <td>{money(layer.limit)} xs {money(layer.attachment)}</td>
-                  <td>{rate(layer.agreedRateOnLine)}</td>
-                  <td>{money(layer.depositPremium)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p><strong>Total deposit premium:</strong> {money(draft.premium.depositPremiumTotal)}</p>
-        </section>
-        {draft.clauses.map((clause, index) => (
-          <section className="contract-section" key={clause.clauseId}>
-            <div className="contract-section-heading">
-              <div><small>{clause.clauseId} v{clause.version}</small><h3>{index + 1}. {clause.title}</h3></div>
-              <button className="button secondary" onClick={() => beginClauseEdit(clause.clauseId)}><Edit3 size={14} /> Edit section</button>
-            </div>
-            <p>{clause.text}</p>
-          </section>
-        ))}
-        <section>
-          <h3>Subjectivities</h3>
-          {draft.subjectivities.map((subjectivity, index) => (
-            <div className="contract-subjectivity" key={subjectivity.source}>
-              <p>{index + 1}. {subjectivity.text}</p>
-              <button className="button secondary" onClick={() => beginSubjectivityEdit(subjectivity.source)}><Edit3 size={14} /> Edit</button>
-            </div>
-          ))}
-        </section>
-      </article>
+      {unresolved.length > 0 && <p className="contract-review-notice" role="status">{unresolved.length} outstanding approval items are marked in the draft and listed in Appendix A. This is not a released contract.</p>}
+      <div className="contract-document-background">
+        {preview && <ContractDocument data={preview} editable={mode === "edit"} onEditClause={beginClauseEdit} onEditSubjectivity={beginSubjectivityEdit} />}
+      </div>
       {editing && (
         <div className="modal-backdrop" role="presentation">
           <section className="modal contract-edit-modal" role="dialog" aria-modal="true" aria-labelledby="contract-edit-title">
@@ -256,6 +201,6 @@ export function ContractFinalizationView({
           </section>
         </div>
       )}
-    </>
+    </div>
   );
 }

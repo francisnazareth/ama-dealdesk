@@ -1,5 +1,5 @@
 import { SESSION_STORAGE_KEY } from "../auth";
-import type { TermsDraft } from "./types";
+import type { ContractPreviewData, TermsDraft } from "./types";
 
 function headers(): Record<string, string> {
   const session = localStorage.getItem(SESSION_STORAGE_KEY);
@@ -19,6 +19,15 @@ async function responseJson<T>(response: Response): Promise<T> {
 }
 
 export const termsService = {
+  async getPreview(referenceId: string): Promise<ContractPreviewData | null> {
+    const response = await fetch(
+      `/api/terms-drafts/${encodeURIComponent(referenceId)}/preview`,
+      { headers: headers() },
+    );
+    if (response.status === 202 || response.status === 404) return null;
+    return responseJson<ContractPreviewData>(response);
+  },
+
   async getDraft(referenceId: string): Promise<TermsDraft | null> {
     const response = await fetch(
       `/api/terms-drafts/${encodeURIComponent(referenceId)}`,

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ blobs: new Map(), writes: [], send: vi.fn(), save: vi.fn(), pricing: vi.fn() }));
+const state = vi.hoisted(() => ({ blobs: new Map(), writes: [], governanceEvents: [], send: vi.fn(), save: vi.fn(), pricing: vi.fn() }));
 vi.mock("@azure/storage-blob", () => ({
   BlobServiceClient: class {
     getContainerClient(container) {
@@ -50,7 +50,7 @@ vi.mock("./cosmos-workflow.mjs", async importOriginal => ({
 }));
 vi.mock("./governance-workflow.mjs", async importOriginal => ({
   ...await importOriginal(),
-  InProcessEventBus: class { publish = vi.fn(); },
+  InProcessEventBus: class { async publish(event) { state.governanceEvents.push(event); } },
   GovernanceWorker: class {},
   scheduleDailyPortfolioMonitoring: vi.fn(),
 }));
@@ -74,7 +74,7 @@ async function post(suffix, body, identity = true) {
   return result;
 }
 beforeEach(() => {
-  vi.clearAllMocks(); state.blobs.clear(); state.writes.length = 0;
+  vi.clearAllMocks(); state.blobs.clear(); state.writes.length = 0; state.governanceEvents.length = 0;
   for (const [name, value] of Object.entries({
     STORAGE_BLOB_ENDPOINT: "https://storage.example.test", SERVICE_BUS_NAMESPACE_FQDN: "bus.servicebus.windows.net",
     DATA_PROVIDER: "cosmos", WEBSITE_INSTANCE_ID: "test-instance",
@@ -118,6 +118,11 @@ describe("reconstruction review API", () => {
     expect(request.exposureBasis).toEqual(confirmation.body.exposureBasis);
     expect(request.exposureBasis).toMatchObject({ ...basis, actor: authenticated, baselineTiv: original.summary.brokerStatedPriorTiv });
     expect(confirmed.auditEvents.some(event => event.eventType === "ExposureBasisConfirmed")).toBe(true);
+    expect(state.governanceEvents).toHaveLength(2);
+    for (const event of state.governanceEvents) {
+      expect(event.actor).toEqual({ type: "user", userId: "uw.anna.keller" });
+      expect(event.payload.authenticatedActor).toEqual(authenticated);
+    }
     expect(state.writes.indexOf(confirmed)).toBeLessThan(state.writes.indexOf(request));
     expect(state.send).toHaveBeenCalledOnce();
     expect(state.save).toHaveBeenCalledWith(request, "technical-pricing-request");

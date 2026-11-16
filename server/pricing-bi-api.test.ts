@@ -6,10 +6,12 @@ import { CosmosWorkflow } from "./cosmos-workflow.mjs";
 import { handleSubmissionApi } from "./submission-api.mjs";
 import { validateContract } from "./contract-validator.mjs";
 import { buildTermsDraftingRequest } from "./pricing-workflow.mjs";
+import { createAuditEvent, GovernanceEngine, hashCanonicalJson } from "./governance-workflow.mjs";
 
 const cloud = vi.hoisted(() => ({
   blobs: new Map<string, unknown>(), send: vi.fn(), workflow: vi.fn(),
   events: [] as Array<{ eventId: string; type: string }>, hold: false,
+  engines: new Map<string, GovernanceEngine>(),
 }));
 
 vi.mock("@azure/storage-blob", () => ({
@@ -55,12 +57,17 @@ vi.mock("./governance-workflow.mjs", async (original) => ({
   ...await original<typeof import("./governance-workflow.mjs")>(),
   scheduleDailyPortfolioMonitoring: vi.fn(),
   InProcessEventBus: class {
-    async publish(event: { eventId: string; type: string }) { cloud.events.push(event); }
+    async publish(event: { eventId: string; type: string; treatyId: string }) {
+      cloud.events.push(event);
+      cloud.engines.get(event.treatyId)?.process(event);
+    }
   },
   GovernanceWorker: class {
     engines = new Map();
-    async load() { return { events: [], outputs: {} }; }
-    state() {
+    async load(treatyId: string) { return cloud.engines.get(treatyId) ?? { events: [], outputs: {} }; }
+    state(treatyId: string) {
+      const engine = cloud.engines.get(treatyId);
+      if (engine) return engine.state(treatyId);
       return {
         status: cloud.hold ? "RED" : "GREEN",
         openFindings: [{ message: "Test governance hold" }],
@@ -108,6 +115,7 @@ describe("BI approval HTTP and queued rerun", () => {
     cloud.blobs.clear();
     cloud.send.mockReset().mockResolvedValue(undefined);
     cloud.events.length = 0;
+    cloud.engines.clear();
     cloud.hold = false;
     const directory = join("sample-documents", "agravis", "agravis-seed-data");
     const request = JSON.parse(await readFile(join(directory, "50_technical_pricing_request.json"), "utf8"));
@@ -163,6 +171,52 @@ describe("BI approval HTTP and queued rerun", () => {
   });
 
   afterEach(() => vi.unstubAllEnvs());
+
+  it("opens BI review after verifying and correcting the signed-in reviewer's historical attribution hold", async () => {
+    const seed = join(process.cwd(), "model-governance-seed");
+    const [register, policies] = await Promise.all([
+      readFile(join(seed, "86_approved_register.json"), "utf8").then(JSON.parse),
+      readFile(join(seed, "85_governance_policies.json"), "utf8").then(JSON.parse),
+    ]);
+    const reviewer = { userId: "entra-reviewer", email: "reviewer@example.test" };
+    const reason = "Reviewed against the underlying submission records.";
+    const result = {
+      resultId: "exposure-review-v2", treatyId: source.treatyId, supersedesResultId: "exposure-v1",
+      auditEvents: [{
+        eventType: "FindingStatusChanged", findingId: "finding-1",
+        details: { actor: reviewer, reason, newStatus: "NOTED", priorResultId: "exposure-v1" },
+      }],
+    };
+    cloud.blobs.set(`exposure-reconstruction/${source.treatyId}/results/2-${result.resultId}.json`, result);
+    const engine = new GovernanceEngine(register, policies);
+    const original = createAuditEvent({
+      treatyId: source.treatyId, correlationId: "reconstruction-review", type: "ExposureEscalationResolved",
+      actor: { type: "user", userId: reviewer.userId },
+      payload: { reason, findingIds: ["finding-1"], underwriterAction: "NOTED" },
+      outputs: [{ ref: result.resultId, hash: hashCanonicalJson(result) }],
+    });
+    engine.process(original);
+    cloud.engines.set(String(source.treatyId), engine);
+    expect(engine.state(source.treatyId).status).toBe("RED");
+    const identity = Buffer.from(JSON.stringify({ claims: [
+      { typ: "oid", val: reviewer.userId }, { typ: "preferred_username", val: reviewer.email },
+    ] })).toString("base64");
+    const url = "/api/technical-pricing/blocked-result/bi-adjustment";
+    expect((await call("GET", url, undefined, session)).status).toBe(409);
+    const review = await call("GET", url, undefined, session, identity);
+    expect(review.status, JSON.stringify(review.data)).toBe(200);
+    expect(engine.state(source.treatyId).status).toBe("GREEN");
+    expect(engine.findings[0]).toMatchObject({ state: "CLEARED" });
+    expect(original.actor.userId).toBe(reviewer.userId);
+    expect(cloud.events).toHaveLength(1);
+    const approval = await call("POST", url, {
+      modelHash: review.data.modelHash, sourceRequestHash: review.data.sourceRequestHash,
+      method: "PRO_RATA_ADDITIONAL", confirmAdditional: true, comment: reason,
+    }, session, identity);
+    expect(approval.status, JSON.stringify(approval.data)).toBe(202);
+    expect(cloud.events).toContainEqual(expect.objectContaining({ type: "PricingBiAdjustmentApproved" }));
+    expect(cloud.send).toHaveBeenCalledOnce();
+  });
 
   it("builds the Home queue from the actor's saved submissions and submission-scoped pointers without dispatching work", async () => {
     const submissionId = String(source.submissionId);

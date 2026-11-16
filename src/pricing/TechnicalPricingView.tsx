@@ -8,7 +8,6 @@ import {
   Fingerprint,
   Gauge,
   RefreshCcw,
-  Sparkles,
 } from "lucide-react";
 import type { DemoUser, TreatySubmission } from "../domain";
 import { pricingService } from "./pricingService";
@@ -495,13 +494,26 @@ export function TechnicalPricingView({
             </section>
           </div>
 
-          <section className="panel pricing-narrative">
-            <Sparkles />
+          <section className="panel pricing-recommendation-panel" aria-labelledby="pricing-summary-title">
+            <Gauge aria-hidden="true" />
             <div>
-              <span className="eyebrow">AI narrative · numbers validated against deterministic output</span>
-              <h2>Underwriter explanation</h2>
-              <p>{result.narrative}</p>
-              <small>Generated from engine output v{result.engineVersion} / assumptions {result.assumptionsVersion}</small>
+              <h2 id="pricing-summary-title">Pricing summary</h2>
+              <p>These are the engine's recommendations, not your confirmed quotes. Set and confirm your quoted rates in the controls above.</p>
+              <ul>
+                {result.layers.map((layer) => (
+                  <li key={layer.layer}>
+                    <strong>{layer.layer}: </strong>
+                    {layer.recommendation === "COUNTER_OFFER"
+                      ? layer.counterOfferRateOnLine != null
+                        ? <>Consider a counter-offer at {rate(layer.counterOfferRateOnLine)}.</>
+                        : "Review a counter-offer; no suggested rate was recorded."
+                      : layer.recommendation === "ACCEPT_WITH_NOTE"
+                        ? "Accept the broker's rate with an underwriting note."
+                        : "Accept the broker's rate."}
+                    {" "}Broker's rate {rate(layer.proposedRateOnLine)}; technical rate {rate(layer.technicalRateOnLine)}.
+                  </li>
+                ))}
+              </ul>
             </div>
           </section>
 

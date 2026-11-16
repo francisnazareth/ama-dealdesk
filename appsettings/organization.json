@@ -1,5 +1,10 @@
 {
   "name": "Alpenkreuz Re",
+  "contractLetterhead": {
+    "legalName": null,
+    "addressLines": [],
+    "logoPath": null
+  },
   "emailDomain": "alpenkreuz.ch",
   "defaultIntakeOwnerId": "usr-underwriter",
   "users": [

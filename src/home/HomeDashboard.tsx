@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowRight, Boxes, FileCheck2, FileText, ShieldCheck, Upload, UserCheck } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Boxes, FileCheck2, FileText, ShieldCheck, Upload, UserCheck } from "lucide-react";
 import type { DemoUser } from "../domain";
 import { OwnerPicker } from "./OwnerPicker";
 import { useNow } from "../useNow";
@@ -7,8 +7,15 @@ import type { Clock } from "../../server/clock.mjs";
 import "./home.css";
 import {
   actionPath, dashboardStats, filterDashboard, localDate, nextAction, sortDashboard, statusLabels,
-  type DashboardFilter, type DashboardStatus, type DashboardSubmission,
+  type DashboardFilter, type DashboardSort, type DashboardStatus, type DashboardSubmission,
 } from "./dashboard";
+
+const queueColumns: Array<{ label: string; sort?: DashboardSort["column"] }> = [
+  { label: "Treaty" }, { label: "Risk" }, { label: "Gross premium", sort: "grossPremium" },
+  { label: "Confidence", sort: "confidence" }, { label: "Next action" },
+  { label: "Owner", sort: "ownerName" }, { label: "Status" },
+  { label: "Updated", sort: "updatedAt" }, { label: "Actions" },
+];
 
 export function WorkflowAssurances() {
   return (
@@ -47,12 +54,13 @@ export function HomeDashboard({
   const [filter, setFilter] = useState<DashboardFilter>("all");
   const [status, setStatus] = useState<DashboardStatus | "all">("all");
   const [viewAll, setViewAll] = useState(false);
+  const [sort, setSort] = useState<DashboardSort>({ column: "updatedAt", direction: "descending" });
   const heading = useRef<HTMLHeadingElement>(null);
   const stats = dashboardStats(submissions, user, now);
   const rows = sortDashboard(filterDashboard(submissions, filter, user, now).filter(row =>
     (status === "all" || row.status === status) &&
     `${row.id} ${row.treatyName} ${row.broker}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
-  ));
+  ), sort);
   const shown = viewAll ? rows : rows.slice(0, 10);
   const available = !loading && !error;
   const open = (event: MouseEvent<HTMLAnchorElement>, row: DashboardSubmission) => {
@@ -138,8 +146,15 @@ export function HomeDashboard({
         </div> : !error && <>
           <div className="table-scroll">
             <table className="data-table home-table">
-              <thead><tr>{["Treaty", "Risk", "Gross premium", "Confidence", "Next action", "Owner", "Status", "Updated", "Actions"].map(label =>
-                <th scope="col" key={label}>{label === "Actions" ? <span className="sr-only">Actions</span> : label}</th>)}</tr></thead>
+              <thead><tr>{queueColumns.map(({ label, sort: column }) =>
+                <th scope="col" key={label} aria-sort={column === sort.column ? sort.direction : undefined}>
+                  {column ? <button type="button" className="home-sort-button" onClick={() => setSort(current => ({
+                    column, direction: current.column === column && current.direction === "ascending" ? "descending" : "ascending",
+                  }))}>
+                    {label}{column !== sort.column ? <ArrowUpDown aria-hidden="true" />
+                      : sort.direction === "ascending" ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+                  </button> : label === "Actions" ? <span className="sr-only">Actions</span> : label}
+                </th>)}</tr></thead>
               <tbody>{shown.map(row => (
                 <tr key={row.id} data-submission-id={row.id}>
                   <td data-label="Treaty"><a className="treaty-link" href={actionPath(row)} onClick={event => open(event, row)} title={row.treatyName}>

@@ -175,6 +175,7 @@ export function TermsDraftingView({
           <p>Deterministic wording assembled only from the approved clause library. Release never sends anything to the broker.</p>
         </div>
         <div className="terms-header-actions">
+          {draft && <button className="button secondary" onClick={onReadyForContract}><FileCheck2 size={15} /> Preview contract</button>}
           <button className="button secondary" onClick={() => void load()} disabled={loading}>
             <RefreshCcw size={15} /> Refresh
           </button>

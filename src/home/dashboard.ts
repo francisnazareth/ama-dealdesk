@@ -5,6 +5,10 @@ import { calendarDate, daysUntil } from "../../server/clock.mjs";
 export type DashboardStatus = "Draft" | "InReview" | "Exceptions" | "Ready" | "Bound";
 export type DashboardFilter = "all" | "review" | "exceptions" | "renewals" | "governance";
 export type DashboardStep = "intake" | "reconstruction" | "pricing" | "terms" | "contract" | "bind";
+export interface DashboardSort {
+  column: "updatedAt" | "grossPremium" | "confidence" | "ownerName";
+  direction: "ascending" | "descending";
+}
 
 export interface DashboardSubmission extends SubmissionOrigin {
   id: string;
@@ -127,7 +131,20 @@ export function filterDashboard(rows: DashboardSubmission[], filter: DashboardFi
       (!governanceAlerts || row.governanceStatus !== "GREEN")));
 }
 
-export function sortDashboard(rows: DashboardSubmission[]) {
-  return [...rows].sort((a, b) => Number(b.status === "Exceptions") - Number(a.status === "Exceptions") ||
-    (localDate(b.updatedAt)?.getTime() ?? 0) - (localDate(a.updatedAt)?.getTime() ?? 0));
+const ownerCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+export function sortDashboard(
+  rows: DashboardSubmission[],
+  sort: DashboardSort = { column: "updatedAt", direction: "descending" },
+) {
+  const updated = (row: DashboardSubmission) => localDate(row.updatedAt)?.getTime() ?? null;
+  const value = (row: DashboardSubmission) => sort.column === "updatedAt" ? updated(row) : row[sort.column];
+  return [...rows].sort((a, b) => {
+    const left = value(a), right = value(b);
+    if (left == null || right == null) return left == null ? right == null ? 0 : 1 : -1;
+    const comparison = typeof left === "number" && typeof right === "number"
+      ? left - right : ownerCollator.compare(String(left), String(right));
+    return comparison * (sort.direction === "ascending" ? 1 : -1) ||
+      (updated(b) ?? -Infinity) - (updated(a) ?? -Infinity) || 0;
+  });
 }

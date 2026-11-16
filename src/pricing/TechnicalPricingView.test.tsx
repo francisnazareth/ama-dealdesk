@@ -126,6 +126,33 @@ describe("visible technical pricing calculation", () => {
     expect(container.textContent).not.toMatch(/NaN|Infinity|undefined/);
   });
 
+  it("explains each engine recommendation in plain language with formatted rates", async () => {
+    await render(result([
+      layer(),
+      { ...layer(), layer: "Upper layer", recommendation: "ACCEPT", proposedRateOnLine: .32, counterOfferRateOnLine: null },
+      { ...layer(), layer: "Top layer", recommendation: "ACCEPT_WITH_NOTE", proposedRateOnLine: .295, counterOfferRateOnLine: null },
+    ]));
+    const summary = container.querySelector(".pricing-recommendation-panel")!;
+    expect(summary.querySelector("h2")?.textContent).toBe("Pricing summary");
+    expect(summary.textContent).toContain("not your confirmed quotes");
+    const recommendations = [...summary.querySelectorAll("li")].map(item => item.textContent);
+    expect(recommendations).toEqual([
+      "Primary layer: Consider a counter-offer at 30.00%. Broker's rate 28.00%; technical rate 30.00%.",
+      "Upper layer: Accept the broker's rate. Broker's rate 32.00%; technical rate 30.00%.",
+      "Top layer: Accept the broker's rate with an underwriting note. Broker's rate 29.50%; technical rate 30.00%.",
+    ]);
+    expect(container.textContent).not.toMatch(/AI narrative|Underwriter explanation|Engine explanation\./);
+    expect(pricingService.quoteLayer).not.toHaveBeenCalled();
+  });
+
+  it("does not invent a counter-offer when the engine did not record one", async () => {
+    await render(result([{ ...layer(), counterOfferRateOnLine: null }]));
+    const summary = container.querySelector(".pricing-recommendation-panel")!;
+    expect(summary.textContent).toContain("Review a counter-offer; no suggested rate was recorded.");
+    expect(summary.textContent).toContain("Broker's rate 28.00%; technical rate 30.00%.");
+    expect(summary.textContent).not.toContain("counter-offer at");
+  });
+
   function button(text: string) {
     const match = [...container.querySelectorAll("button")].find(node => node.textContent === text);
     if (!match) throw new Error(`Missing button: ${text}`);
