@@ -2,6 +2,31 @@
 
 > **Status:** Validated
 
+## Change-aware workflow split - 2026-11-16
+
+- User requested splitting validation/build from deployment to shorten routine
+  Workbench changes. No infrastructure or authentication changes are included.
+- CI validates affected components in parallel and publishes a tested web archive
+  and immutable images. Frontend-only edits skip Python and container builds.
+- Deployment consumes artifacts from a successful, same-repository main CI run
+  at its exact commit, without reinstalling application dependencies or rebuilding.
+- Compare against the last successful release state, not just the preceding
+  commit, so failed releases and cancelled CI runs cannot hide undeployed changes.
+  Missing baseline state causes an explicit full validation/build.
+- Retain private reference initialization and authenticated smoke checks for
+  releases; reuse unchanged image tags. Skip stale commits and serialize releases.
+- Validate change classification, failed-release catch-up, workflow syntax,
+  artifact provenance and deployment gates before publishing through Actions.
+- Validation: 40 focused tests passed; changed-file lint, YAML parsing,
+  actionlint expression/schema checks and `git diff --check` passed.
+- Fast-path simulation for a Drive component edit: web=true, frontend-only=true,
+  no Python jobs, zero image builds, existing reference image reused.
+- The previous release exposed an execution-override defect: image-only
+  `az containerapp job start` discarded the job's environment, causing
+  `COSMOS_ENDPOINT must be a non-empty string`. The runner now preserves the
+  complete configured execution template and overrides only its image. A focused
+  regression checks identity/Cosmos variables, resources and temporary-file cleanup.
+
 ## Pipeline repair - 2026-11-16
 
 - User approved provisioning the missing reference importer and authenticating

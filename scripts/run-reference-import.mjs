@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
+import { mkdtemp, writeFile, rm, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const execute = promisify(execFile);
 const runAzure = async args => (await execute("az", args, { timeout: 30_000 })).stdout;
@@ -13,11 +16,27 @@ export async function runReferenceImport(resourceGroup, jobName, image, {
   if (!resourceGroup || !jobName || !image) {
     throw new Error("Reference import requires a resource group, job name and immutable image.");
   }
-  const executionName = (await run([
-    "containerapp", "job", "start", "--resource-group", resourceGroup,
-    "--name", jobName, "--container-name", "reference-import",
-    "--image", image, "--query", "name", "--output", "tsv",
-  ])).trim();
+  const template = JSON.parse(await run([
+    "containerapp", "job", "show", "--resource-group", resourceGroup,
+    "--name", jobName, "--query", "properties.template", "--output", "json",
+  ]));
+  const container = template.containers?.find(item => item.name === "reference-import");
+  if (!container) throw new Error("Reference import job has no reference-import container.");
+  container.image = image;
+  const directory = await mkdtemp(join(tmpdir(), "atlas-reference-"));
+  const file = join(directory, "execution.json");
+  let executionName;
+  try {
+    // Image-only CLI overrides replace the container and drop its Cosmos/identity environment.
+    await writeFile(file, JSON.stringify(template));
+    executionName = (await run([
+      "containerapp", "job", "start", "--resource-group", resourceGroup,
+      "--name", jobName, "--yaml", file, "--query", "name", "--output", "tsv",
+    ])).trim();
+  } finally {
+    await rm(file, { force: true });
+    await rmdir(directory);
+  }
   if (!executionName) throw new Error("Reference import did not return an execution name.");
   log(`Reference import started: ${executionName}`);
   const deadline = now() + timeoutMs;

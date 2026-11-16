@@ -71,8 +71,7 @@ and workers `aca-atlas-intake-ce7a58d1` and
 `aca-atlas-orchestrator-ce7a58d1`. The deployment package includes the
 create-only reference importer and all three scenario seeds because the
 package validates them offline and retains the explicit maintenance command.
-Before deploying application code or updating workers, GitHub Actions builds a
-commit-SHA-tagged `reference-data` image and runs the Bicep-provisioned
+Before deploying application code or updating workers, GitHub Actions runs the Bicep-provisioned
 `job-atlas-reference-import` Container Apps job. The job uses its own managed
 identity, restricted to ACR pulls and the Cosmos reference container, and runs
 inside the existing VNet-connected environment so the Cosmos firewall stays
@@ -91,7 +90,10 @@ For an existing environment, the standalone
 `infra/modules/reference-import.bicep` module can provision only this job and its
 roles, without redeploying the app, workers, models or mailbox workflow.
 No additional importer image is needed before Bicep provisioning: the workflow
-supplies its own image when starting each execution. Refresh changed canonical references only
+supplies its tested image when starting each execution. Unchanged reference inputs
+reuse the image from the last successful release. Execution overrides preserve
+the full job template, including its managed-identity and Cosmos environment.
+Refresh changed canonical references only
 through the reviewed maintenance procedure below, never as an automatic repair.
 Existing old-tenant resources and secrets are not deleted or changed.
 
@@ -231,6 +233,33 @@ Application deployment remains through GitHub Actions; the workflow does not
 apply Bicep or change live role assignments.
 Deploy the updated application before expecting the new endpoints and events;
 creating the index alone does not index submissions.
+
+### Change-aware CI and application releases
+
+Two workflows separate validation/build from deployment:
+
+- **Atlas CI** (`.github/workflows/ci.yml`) runs on main pushes and pull requests.
+  Workbench-only changes run frontend tests, lint, type-check/build and web
+  packaging, without Python tests or container builds. Backend Node changes run
+  the full Node test suite. Affected Python service tests/scenarios and image
+  builds run in parallel, with uv and per-image Docker layer caches.
+- **Deploy Atlas** (`.github/workflows/main_ama-dealdesk-adafc151.yml`) accepts only
+  successful same-repository main CI runs, checks out that exact commit, downloads
+  its tested web archive, and updates only changed components. It never rebuilds
+  application artifacts or reruns unit tests. PR runs cannot deploy or push images.
+- Shared contracts, package manifests, CI configuration and unknown runtime paths
+  trigger broad validation. Seed changes rebuild the consumers and importer.
+  Documentation-only changes do not deploy the application; infrastructure-only
+  changes validate without provisioning Azure.
+- Main compares changes with the last successful release's `release-state`
+  artifact, not just the previous commit. Failed/cancelled releases therefore
+  remain included in the next release. First migration, missing/expired baseline
+  state, or a manual CI dispatch deliberately validates and builds everything.
+- Every application release retains reference initialization/read-back and
+  authenticated health/contracts/data/Drive checks. A successful release records
+  its exact component image tags for reuse. Releases are serialized and superseded
+  commits are skipped. To redeploy the same tested artifacts, rerun **Deploy
+  Atlas**, rather than rerunning CI; artifacts are retained for 30 days.
 
 Deployment packaging validates actual backend imports, not just syntax, so
 missing runtime JSON/assets fail before release. The post-deployment smoke check

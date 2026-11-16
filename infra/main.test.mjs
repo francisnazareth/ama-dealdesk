@@ -48,10 +48,18 @@ describe("automated reference initialization", () => {
   it("gates application and worker deployment on the reference import job completing", () => {
     const workflow = readFileSync(new URL("../.github/workflows/main_ama-dealdesk-adafc151.yml", import.meta.url), "utf8");
     const initialize = workflow.indexOf("- name: Initialize and verify Cosmos reference data");
-    expect(initialize).toBeGreaterThan(workflow.indexOf('docker push "${REFERENCE_IMPORT_IMAGE}"'));
+    expect(initialize).toBeGreaterThan(workflow.indexOf("- name: Verify tested artifact provenance"));
+    expect(workflow).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(workflow).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
+    expect(workflow).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+    expect(workflow).toContain("run-id: ${{ github.event.workflow_run.id }}");
+    expect(workflow).not.toContain("docker build");
+    expect(workflow).not.toContain("npm ci");
     for (const step of ["Deploy to Azure Web App", "Deploy submission intake worker", "Deploy treaty orchestrator"]) {
       expect(workflow.indexOf(`- name: ${step}`)).toBeGreaterThan(initialize);
     }
+    expect(workflow.indexOf("- name: Record successful release state"))
+      .toBeGreaterThan(workflow.indexOf("- name: Smoke test deployed contracts and health"));
     expect(workflow).toContain("node scripts/run-reference-import.mjs");
     expect(workflow).toContain('--startup-file "npm start"');
   });

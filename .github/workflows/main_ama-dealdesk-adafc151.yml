@@ -1,327 +1,195 @@
-name: Build and deploy Atlas - new tenant
+name: Deploy Atlas
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+  workflow_run:
+    workflows: [Atlas CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
 
 concurrency:
   group: atlas-new-tenant-production
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     env:
-      DEMO_MODE: "true"
+      CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       RESOURCE_GROUP: rg-ama-2027
       WEB_APP_NAME: atlas-workbench-ce7a58d1
-      ACR_NAME: acratlasce7a58d1
       INTAKE_APP_NAME: aca-atlas-intake-ce7a58d1
       ORCHESTRATOR_APP_NAME: aca-atlas-orchestrator-ce7a58d1
       REFERENCE_IMPORT_JOB_NAME: job-atlas-reference-import
       COSMOS_ENDPOINT: https://cosmos-atlas-ce7a58d1.documents.azure.com:443/
-      INTAKE_IMAGE: acratlasce7a58d1.azurecr.io/submission-intake:${{ github.sha }}
-      ORCHESTRATOR_IMAGE: acratlasce7a58d1.azurecr.io/treaty-orchestrator:${{ github.sha }}
-      REFERENCE_IMPORT_IMAGE: acratlasce7a58d1.azurecr.io/reference-data:${{ github.sha }}
-
     steps:
+      - name: Skip superseded main commits
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          if [ "${latest}" = "${CI_HEAD_SHA}" ]; then
+            echo "current=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "A newer main commit exists; its CI run will release all outstanding changes."
+            echo "current=false" >> "${GITHUB_OUTPUT}"
+          fi
       - uses: actions/checkout@v5
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
+        if: steps.latest.outputs.current == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v5
+        if: steps.latest.outputs.current == 'true'
         with:
           node-version: 22
-          cache: npm
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/download-artifact@v5
+        if: steps.latest.outputs.current == 'true'
         with:
-          python-version: "3.13"
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v7
-
-      - name: Install dependencies
-        run: |
-          npm ci
-          uv sync --frozen --project services/submission-intake/src/submission_intake
-
-      - name: Validate and build
-        run: |
-          npm run contracts:check
-          npm run test:contracts
-          npm run lint
-          npm test
-          npm run build
-
-      - name: Validate submission intake worker
-        working-directory: services/submission-intake/src/submission_intake
-        env:
-          PYTHONPATH: .
-        run: |
-          uv run pytest tests
-
-      - name: Validate treaty orchestrator
-        working-directory: services/orchestrator/src/orchestrator
-        env:
-          PYTHONPATH: .
-        run: |
-          uv sync --frozen
-          uv run pytest tests
-          DATA_PROVIDER=json \
-          DATA_RUNS_DIR="${RUNNER_TEMP}/exposure-reconstruction-runs" \
-          uv run python -m exposure_reconstruction.cli \
-            err-TR-2027-RMV-001-v1 > /dev/null
-          test -f "${RUNNER_TEMP}/exposure-reconstruction-runs/reconstruction-SUB-20261105-9F1C7DCC-intake-v3.json"
-          DATA_PROVIDER=json \
-          uv run python -m technical_pricing.cli price \
-            --request tpr-TR-2027-RMV-001-v1 \
-            --seed ../../../../exposure-reconstruction-data-seed \
-            --seed ../../../../technical-pricing-seed \
-            --out "${RUNNER_TEMP}/technical-pricing-runs" > /dev/null
-          test -f "${RUNNER_TEMP}/technical-pricing-runs/pricing-result-TR-2027-RMV-001-v1.json"
-          DATA_PROVIDER=json \
-          uv run python -m terms_drafting.cli draft-terms \
-            --request tdr-TR-2027-RMV-001-v1 \
-            --seed ../../../../exposure-reconstruction-data-seed \
-            --seed ../../../../terms-drafting-seed \
-            --out "${RUNNER_TEMP}/terms-drafting-runs" > /dev/null
-          test -f "${RUNNER_TEMP}/terms-drafting-runs/td-TR-2027-RMV-001-v1.json"
-          test -f "${RUNNER_TEMP}/terms-drafting-runs/Rheinland Mutual 2027 - Draft Contract Wording.docx"
-          DATA_PROVIDER=json \
-          uv run governance-replay \
-            --events ../../../../model-governance-seed/87_event_stream.jsonl \
-            --seed ../../../../model-governance-seed \
-            --out "${RUNNER_TEMP}/model-governance-runs" > /dev/null
-          test -f "${RUNNER_TEMP}/model-governance-runs/governance_result.json"
-
-      - name: Validate Weserstein golden references
-        working-directory: sample-documents/nordmarsch-inputs/nordmarsch-seed-data
-        run: uv run --project ../../../services/orchestrator/src/orchestrator python run_golden_checks.py
-
-      - name: Create deployment package
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Verify tested artifact provenance
+        if: steps.latest.outputs.current == 'true'
+        id: plan
+        run: node scripts/ci-changes.mjs --release-plan "${RUNNER_TEMP}/release-plan/release-plan.json"
+      - uses: actions/download-artifact@v5
+        if: steps.plan.outputs.web == 'true'
+        with:
+          name: web-app
+          path: ${{ runner.temp }}/web-app
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Extract tested web application
+        if: steps.plan.outputs.web == 'true'
         run: |
           mkdir deploy
-          cp -r appsettings contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
-          cp -r exposure-reconstruction-data-seed deploy/
-          mkdir -p deploy/scripts deploy/sample-documents/agravis
-          mkdir -p deploy/src
-          cp src/underwriters.json deploy/src/
-          cp scripts/import-treaty-reference-data.mjs deploy/scripts/
-          cp -r sample-documents/agravis/agravis-seed-data deploy/sample-documents/agravis/
-          mkdir -p deploy/sample-documents/nordmarsch-inputs
-          cp -r sample-documents/nordmarsch-inputs/nordmarsch-seed-data deploy/sample-documents/nordmarsch-inputs/
-          npm ci --omit=dev --prefix deploy
-          node deploy/scripts/import-treaty-reference-data.mjs --dry-run
-          test -f deploy/server/submission-api.mjs
-          test -f deploy/src/underwriters.json
-          test -f deploy/server/submission-websocket.mjs
-          test -f deploy/contracts/versions.json
-          test -f "deploy/technical-pricing-seed/95_expected_pricing_result.json"
-          test -f "deploy/terms-drafting-seed/70_terms_drafting_request.json"
-          test -f "deploy/model-governance-seed/85_governance_policies.json"
-          node --check deploy/server.mjs
-          node --check deploy/server/submission-api.mjs
-          node --check deploy/server/submission-websocket.mjs
-          node --input-type=module -e "await import('./deploy/server/submission-api.mjs'); await import('./deploy/server/voice-relay.mjs')"
-
-      - name: Login to Azure
-        uses: azure/login@v2
+          tar -xzf "${RUNNER_TEMP}/web-app/web-app.tar.gz" -C deploy
+      - uses: azure/login@v2
+        if: steps.plan.outputs.deploy == 'true'
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
       - name: Verify Azure deployment target
+        if: steps.plan.outputs.deploy == 'true'
         run: |
           test "${AZURE_TENANT_ID}" = "33b4c8cd-cf87-4722-91c2-a7c23b67b41d"
           test "${AZURE_SUBSCRIPTION_ID}" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
           test "$(az account show --query tenantId --output tsv)" = "${AZURE_TENANT_ID}"
           test "$(az account show --query id --output tsv)" = "${AZURE_SUBSCRIPTION_ID}"
-
+      - uses: actions/setup-python@v6
+        if: steps.plan.outputs.intake == 'true'
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+        if: steps.plan.outputs.intake == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/submission-intake/src/submission_intake/uv.lock
       - name: Validate Search settings for the intake worker
+        if: steps.plan.outputs.intake == 'true'
         run: |
           az webapp config appsettings list \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${WEB_APP_NAME}" \
+            --resource-group "${RESOURCE_GROUP}" --name "${WEB_APP_NAME}" \
             --query "[?name=='AZURE_SEARCH_ENDPOINT' || name=='AZURE_SEARCH_INDEX' || name=='AZURE_OPENAI_ENDPOINT' || name=='AZURE_OPENAI_EMBEDDING_DEPLOYMENT' || name=='EMBEDDING_DIMENSIONS'].{name:name,value:value}" \
             --output json |
-            uv run --project services/submission-intake/src/submission_intake --no-sync \
+            uv run --frozen --project services/submission-intake/src/submission_intake \
               python scripts/export-search-settings.py
-
-      - name: Build immutable agent images
-        run: |
-          az acr login --name "${ACR_NAME}"
-          docker build \
-            --tag "${INTAKE_IMAGE}" \
-            --file services/submission-intake/src/submission_intake/Dockerfile \
-            .
-          docker push "${INTAKE_IMAGE}"
-          docker build \
-            --tag "${ORCHESTRATOR_IMAGE}" \
-            --file services/orchestrator/src/orchestrator/Dockerfile \
-            .
-          docker push "${ORCHESTRATOR_IMAGE}"
-          docker build \
-            --tag "${REFERENCE_IMPORT_IMAGE}" \
-            --file scripts/reference-data.Dockerfile \
-            .
-          docker push "${REFERENCE_IMPORT_IMAGE}"
-
       - name: Initialize and verify Cosmos reference data
+        if: steps.plan.outputs.deploy == 'true'
         timeout-minutes: 13
         run: |
           node scripts/run-reference-import.mjs \
-            "${RESOURCE_GROUP}" \
-            "${REFERENCE_IMPORT_JOB_NAME}" \
-            "${REFERENCE_IMPORT_IMAGE}"
-
+            "${RESOURCE_GROUP}" "${REFERENCE_IMPORT_JOB_NAME}" "${REFERENCE_IMAGE}"
       - name: Deploy to Azure Web App
-        id: deploy-to-webapp
+        if: steps.plan.outputs.web == 'true'
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ env.WEB_APP_NAME }}
           slot-name: Production
           package: deploy
-
-      - name: Configure Azure Web App startup, data provider and demo mode
+      - name: Configure Azure Web App
+        if: steps.plan.outputs.web == 'true'
         run: |
-          az webapp config set \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${WEB_APP_NAME}" \
-            --startup-file "npm start" \
+          az webapp config set --resource-group "${RESOURCE_GROUP}" --name "${WEB_APP_NAME}" \
+            --startup-file "npm start" --output none
+          az webapp config appsettings set --resource-group "${RESOURCE_GROUP}" --name "${WEB_APP_NAME}" \
+            --settings DATA_PROVIDER=cosmos DEMO_MODE=true COSMOS_ENDPOINT="${COSMOS_ENDPOINT}" \
+              COSMOS_DATABASE_NAME=atlas-dealdesk COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
             --output none
-          az webapp config appsettings set \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${WEB_APP_NAME}" \
-            --settings DATA_PROVIDER=cosmos \
-              DEMO_MODE="${DEMO_MODE}" \
-              COSMOS_ENDPOINT="${COSMOS_ENDPOINT}" \
-              COSMOS_DATABASE_NAME=atlas-dealdesk \
-              COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
-            --output none
-
       - name: Deploy submission intake worker
+        if: steps.plan.outputs.intake == 'true'
         run: |
-          az containerapp update \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${INTAKE_APP_NAME}" \
-            --image "${INTAKE_IMAGE}" \
-            --set-env-vars \
-              AZURE_SEARCH_ENDPOINT="${AZURE_SEARCH_ENDPOINT}" \
-              AZURE_SEARCH_INDEX="${AZURE_SEARCH_INDEX}" \
+          az containerapp update --resource-group "${RESOURCE_GROUP}" --name "${INTAKE_APP_NAME}" \
+            --image "${INTAKE_IMAGE}" --set-env-vars \
+              AZURE_SEARCH_ENDPOINT="${AZURE_SEARCH_ENDPOINT}" AZURE_SEARCH_INDEX="${AZURE_SEARCH_INDEX}" \
               AZURE_OPENAI_ENDPOINT="${AZURE_OPENAI_ENDPOINT}" \
               AZURE_OPENAI_EMBEDDING_DEPLOYMENT="${AZURE_OPENAI_EMBEDDING_DEPLOYMENT}" \
-              EMBEDDING_DIMENSIONS="${EMBEDDING_DIMENSIONS}" \
-            --output none
-
+              EMBEDDING_DIMENSIONS="${EMBEDDING_DIMENSIONS}" --output none
       - name: Deploy treaty orchestrator
+        if: steps.plan.outputs.orchestrator == 'true'
         run: |
-          az containerapp update \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${ORCHESTRATOR_APP_NAME}" \
-            --image "${ORCHESTRATOR_IMAGE}" \
-            --set-env-vars DATA_PROVIDER=cosmos \
-              COSMOS_ENDPOINT="${COSMOS_ENDPOINT}" \
-              COSMOS_DATABASE_NAME=atlas-dealdesk \
-              COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data \
-            --output none
-
-      - name: Verify submission intake revision
+          az containerapp update --resource-group "${RESOURCE_GROUP}" --name "${ORCHESTRATOR_APP_NAME}" \
+            --image "${ORCHESTRATOR_IMAGE}" --set-env-vars DATA_PROVIDER=cosmos \
+              COSMOS_ENDPOINT="${COSMOS_ENDPOINT}" COSMOS_DATABASE_NAME=atlas-dealdesk \
+              COSMOS_REFERENCE_CONTAINER_NAME=treaty-reference-data --output none
+      - name: Verify changed worker revisions
+        if: steps.plan.outputs.intake == 'true' || steps.plan.outputs.orchestrator == 'true'
+        env:
+          INTAKE_CHANGED: ${{ steps.plan.outputs.intake }}
+          ORCHESTRATOR_CHANGED: ${{ steps.plan.outputs.orchestrator }}
         run: |
-          deployed_image="$(az containerapp show \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${INTAKE_APP_NAME}" \
-            --query "properties.template.containers[0].image" \
-            --output tsv)"
-          if [ "${deployed_image}" != "${INTAKE_IMAGE}" ]; then
-            echo "Expected ${INTAKE_IMAGE}, but Container Apps reports ${deployed_image}."
-            exit 1
-          fi
-
-          active_revision="$(az containerapp revision list \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${INTAKE_APP_NAME}" \
-            --query "[?properties.active && properties.template.containers[0].image=='${INTAKE_IMAGE}'] | [0].name" \
-            --output tsv)"
-          if [ -z "${active_revision}" ]; then
-            echo "No active revision uses ${INTAKE_IMAGE}."
-            exit 1
-          fi
-
-          az containerapp revision list \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${INTAKE_APP_NAME}" \
-            --query "[?properties.active].{name:name,health:properties.healthState,running:properties.runningState,image:properties.template.containers[0].image}" \
-            --output table
-
-      - name: Verify treaty orchestrator revision
-        run: |
-          deployed_image="$(az containerapp show \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${ORCHESTRATOR_APP_NAME}" \
-            --query "properties.template.containers[0].image" \
-            --output tsv)"
-          if [ "${deployed_image}" != "${ORCHESTRATOR_IMAGE}" ]; then
-            echo "Expected ${ORCHESTRATOR_IMAGE}, but Container Apps reports ${deployed_image}."
-            exit 1
-          fi
-
-          active_revision="$(az containerapp revision list \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${ORCHESTRATOR_APP_NAME}" \
-            --query "[?properties.active && properties.template.containers[0].image=='${ORCHESTRATOR_IMAGE}'] | [0].name" \
-            --output tsv)"
-          if [ -z "${active_revision}" ]; then
-            echo "No active revision uses ${ORCHESTRATOR_IMAGE}."
-            exit 1
-          fi
-
-          for setting in \
-            SERVICE_BUS_NAMESPACE_FQDN \
-            SERVICE_BUS_INPUT_QUEUE_NAME \
-            STORAGE_BLOB_ENDPOINT \
-            INTAKE_RESULTS_CONTAINER_NAME \
-            DATA_PROVIDER; do
-            configured="$(az containerapp show \
-              --resource-group "${RESOURCE_GROUP}" \
-              --name "${ORCHESTRATOR_APP_NAME}" \
-              --query "properties.template.containers[0].env[?name=='${setting}'] | length(@)" \
-              --output tsv)"
-            if [ "${configured}" != "1" ]; then
-              echo "Required orchestrator setting ${setting} is missing."
+          verify_worker() {
+            app="$1"
+            image="$2"
+            deployed="$(az containerapp show --resource-group "${RESOURCE_GROUP}" --name "${app}" \
+              --query "properties.template.containers[0].image" --output tsv)"
+            test "${deployed}" = "${image}"
+            active="$(az containerapp revision list --resource-group "${RESOURCE_GROUP}" --name "${app}" \
+              --query "[?properties.active && properties.template.containers[0].image=='${image}'] | [0].name" --output tsv)"
+            if [ -z "${active}" ]; then
+              echo "No active revision of ${app} uses ${image}."
               exit 1
             fi
-          done
-
-          scale_queue="$(az containerapp show \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${ORCHESTRATOR_APP_NAME}" \
-            --query "properties.template.scale.rules[?name=='orchestration-service-bus'].custom.metadata.queueName | [0]" \
-            --output tsv)"
-          if [ "${scale_queue}" != "agent-results" ]; then
-            echo "Expected the orchestrator to scale from agent-results, got '${scale_queue}'."
-            exit 1
+          }
+          if [ "${INTAKE_CHANGED}" = "true" ]; then
+            verify_worker "${INTAKE_APP_NAME}" "${INTAKE_IMAGE}"
           fi
-
+          if [ "${ORCHESTRATOR_CHANGED}" = "true" ]; then
+            verify_worker "${ORCHESTRATOR_APP_NAME}" "${ORCHESTRATOR_IMAGE}"
+            az containerapp show --resource-group "${RESOURCE_GROUP}" --name "${ORCHESTRATOR_APP_NAME}" \
+              --query "{env:properties.template.containers[0].env[].name,queue:properties.template.scale.rules[?name=='orchestration-service-bus'].custom.metadata.queueName | [0]}" \
+              --output json | jq -e '.queue == "agent-results" and
+                (["SERVICE_BUS_NAMESPACE_FQDN","SERVICE_BUS_INPUT_QUEUE_NAME","STORAGE_BLOB_ENDPOINT","INTAKE_RESULTS_CONTAINER_NAME","DATA_PROVIDER"] - .env | length == 0)'
+          fi
       - name: Smoke test deployed contracts and health
+        if: steps.plan.outputs.deploy == 'true'
         timeout-minutes: 7
         run: |
-          hostname="$(az webapp show \
-            --resource-group "${RESOURCE_GROUP}" \
-            --name "${WEB_APP_NAME}" \
+          hostname="$(az webapp show --resource-group "${RESOURCE_GROUP}" --name "${WEB_APP_NAME}" \
             --query defaultHostName --output tsv)"
           test -n "${hostname}"
-          base_url="https://${hostname}"
           expected_registry_version="$(node -p "require('./contracts/versions.json').registryVersion")"
-          node scripts/deployment-auth.mjs \
-            "${RESOURCE_GROUP}" "${WEB_APP_NAME}" "${AZURE_CLIENT_ID}" \
-            "${base_url}" "${expected_registry_version}"
+          node scripts/deployment-auth.mjs "${RESOURCE_GROUP}" "${WEB_APP_NAME}" "${AZURE_CLIENT_ID}" \
+            "https://${hostname}" "${expected_registry_version}"
+      - name: Record successful release state
+        if: steps.latest.outputs.current == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-state
+          path: ${{ runner.temp }}/release-plan/release-plan.json
+          if-no-files-found: error
+          retention-days: 90

@@ -1,0 +1,183 @@
+name: Atlas CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: atlas-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEMO_MODE: "true"
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.plan.outputs.node }}
+      web: ${{ steps.plan.outputs.web }}
+      infra: ${{ steps.plan.outputs.infra }}
+      frontend_only: ${{ steps.plan.outputs.frontend_only }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Plan changes since the last successful release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_HEAD_SHA: ${{ github.sha }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ci-changes.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan.json
+          if-no-files-found: error
+          retention-days: 30
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate Node and frontend changes
+        env:
+          FRONTEND_ONLY: ${{ needs.changes.outputs.frontend_only }}
+        run: |
+          npm run contracts:check
+          npm run lint
+          if [ "${FRONTEND_ONLY}" = "true" ]; then
+            npm test -- src
+          else
+            npm test
+          fi
+      - name: Compile infrastructure without provisioning
+        if: needs.changes.outputs.infra == 'true'
+        run: az bicep build --file infra/main.bicep
+      - name: Build web application
+        if: needs.changes.outputs.web == 'true'
+        run: npm run build
+      - name: Package tested web application
+        if: needs.changes.outputs.web == 'true'
+        run: |
+          mkdir deploy
+          cp -r appsettings contracts dist server technical-pricing-seed terms-drafting-seed model-governance-seed server.mjs package.json package-lock.json deploy/
+          cp -r exposure-reconstruction-data-seed deploy/
+          mkdir -p deploy/scripts deploy/sample-documents/agravis deploy/src
+          cp src/underwriters.json deploy/src/
+          cp scripts/import-treaty-reference-data.mjs deploy/scripts/
+          cp -r sample-documents/agravis/agravis-seed-data deploy/sample-documents/agravis/
+          mkdir -p deploy/sample-documents/nordmarsch-inputs
+          cp -r sample-documents/nordmarsch-inputs/nordmarsch-seed-data deploy/sample-documents/nordmarsch-inputs/
+          npm ci --omit=dev --prefix deploy
+          node deploy/scripts/import-treaty-reference-data.mjs --dry-run
+          node --check deploy/server.mjs
+          node --check deploy/server/submission-api.mjs
+          node --check deploy/server/submission-websocket.mjs
+          node --input-type=module -e "await import('./deploy/server/submission-api.mjs'); await import('./deploy/server/voice-relay.mjs')"
+          tar -czf "${RUNNER_TEMP}/web-app.tar.gz" -C deploy .
+      - uses: actions/upload-artifact@v4
+        if: needs.changes.outputs.web == 'true'
+        with:
+          name: web-app
+          path: ${{ runner.temp }}/web-app.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  services:
+    needs: changes
+    if: needs.changes.outputs.build != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.build) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        if: matrix.component != 'reference'
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+        if: matrix.component != 'reference'
+        with:
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.directory }}/uv.lock
+      - name: Test Python service
+        if: matrix.component != 'reference'
+        working-directory: ${{ matrix.directory }}
+        env:
+          PYTHONPATH: .
+        run: |
+          uv sync --frozen
+          uv run pytest tests
+      - name: Validate orchestrator scenarios
+        if: matrix.component == 'orchestrator'
+        working-directory: services/orchestrator/src/orchestrator
+        env:
+          DATA_PROVIDER: json
+        run: |
+          DATA_RUNS_DIR="${RUNNER_TEMP}/exposure-reconstruction-runs" \
+            uv run python -m exposure_reconstruction.cli err-TR-2027-RMV-001-v1 > /dev/null
+          test -f "${RUNNER_TEMP}/exposure-reconstruction-runs/reconstruction-SUB-20261105-9F1C7DCC-intake-v3.json"
+          uv run python -m technical_pricing.cli price \
+            --request tpr-TR-2027-RMV-001-v1 --seed ../../../../exposure-reconstruction-data-seed \
+            --seed ../../../../technical-pricing-seed --out "${RUNNER_TEMP}/technical-pricing-runs" > /dev/null
+          test -f "${RUNNER_TEMP}/technical-pricing-runs/pricing-result-TR-2027-RMV-001-v1.json"
+          uv run python -m terms_drafting.cli draft-terms \
+            --request tdr-TR-2027-RMV-001-v1 --seed ../../../../exposure-reconstruction-data-seed \
+            --seed ../../../../terms-drafting-seed --out "${RUNNER_TEMP}/terms-drafting-runs" > /dev/null
+          test -f "${RUNNER_TEMP}/terms-drafting-runs/td-TR-2027-RMV-001-v1.json"
+          test -f "${RUNNER_TEMP}/terms-drafting-runs/Rheinland Mutual 2027 - Draft Contract Wording.docx"
+          uv run governance-replay --events ../../../../model-governance-seed/87_event_stream.jsonl \
+            --seed ../../../../model-governance-seed --out "${RUNNER_TEMP}/model-governance-runs" > /dev/null
+          test -f "${RUNNER_TEMP}/model-governance-runs/governance_result.json"
+      - name: Validate Weserstein golden references
+        if: matrix.component == 'orchestrator'
+        working-directory: sample-documents/nordmarsch-inputs/nordmarsch-seed-data
+        run: uv run --project ../../../services/orchestrator/src/orchestrator python run_golden_checks.py
+      - uses: azure/login@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Login to the image registry
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          test "$(az account show --query tenantId --output tsv)" = "33b4c8cd-cf87-4722-91c2-a7c23b67b41d"
+          test "$(az account show --query id --output tsv)" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
+          az acr login --name acratlasce7a58d1
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and cache immutable component image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          tags: ${{ matrix.image }}
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          cache-from: type=gha,scope=atlas-${{ matrix.component }}
+          cache-to: type=gha,scope=atlas-${{ matrix.component }},mode=max
