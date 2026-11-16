@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import {
-  brokerQuerySystemPrompt, callBrokerQueryModel, collectBrokerWarnings,
+  brokerQuerySystemPrompt, brokerWarningsHash, callBrokerQueryModel, collectBrokerWarnings,
   consolidateBrokerWarnings, validateBrokerIssues,
 } from "./broker-query-consolidation.mjs";
 import { brokerQueryTemplate, renderBrokerQueryBody, responseByDate } from "./broker-query-template.mjs";
@@ -23,6 +24,35 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const created = { id: "graph-draft-1", webLink: "https://outlook.office.com/mail/drafts/id/graph-draft-1" };
 
 describe("broker warning consolidation", () => {
+  it("retains nine underlying issues from 29 cross-file warnings and emails only seven factual requests", async () => {
+    const groups = JSON.parse(readFileSync(new URL("./fixtures/broker-query-warnings.json", import.meta.url), "utf8"));
+    const warnings = groups.flatMap((group, groupIndex) => group.warnings.map((text, index) =>
+      warning(`${groupIndex}-${index}`, text, `source-${index}.xlsx`)));
+    const model = vi.fn(async () => ({ issues: groups.map((group, index) =>
+      issue(group.title, group.warnings.map((_, source) => `${index}-${source}`), group.question ?? null, group.category)) }));
+    const result = await consolidateBrokerWarnings(warnings, {}, { model });
+    expect(warnings).toHaveLength(29);
+    expect(result.notice).toBe("");
+    expect(result.issues).toHaveLength(9);
+    expect(new Set(result.issues.flatMap(item => item.sourceWarningIds))).toEqual(new Set(warnings.map(item => item.id)));
+    expect(result.issues.filter(item => item.category === "ask_broker")).toHaveLength(7);
+    const body = renderBrokerQueryBody({ opening: "Dear Alex,", closing: "Regards" }, result.issues);
+    expect(body.match(/^\d+\./gm)).toHaveLength(7);
+    expect(body).toContain("hail-resistance classes");
+    expect(body).not.toContain("threshold");
+    expect(body).not.toContain("tail assumptions");
+    expect(body).not.toContain("Please clarify the following items:");
+  });
+
+  it("invalidates cached grouping when the configured analysis deployment changes", () => {
+    const warnings = [warning("a", "Missing loss history.")];
+    const enabled = { AZURE_OPENAI_ANALYSIS_ENDPOINT: "https://analysis.openai.azure.com", FOUNDRY_MODEL_DEPLOYMENT_NAME: "analysis" };
+    expect(brokerWarningsHash(warnings, {})).not.toBe(brokerWarningsHash(warnings, enabled));
+    expect(brokerWarningsHash(warnings, enabled)).not.toBe(brokerWarningsHash(warnings, {
+      ...enabled, FOUNDRY_MODEL_DEPLOYMENT_NAME: "updated-analysis",
+    }));
+  });
+
   it("merges the same gap across files and covers every warning, including info and intake reasons", () => {
     const warnings = collectBrokerWarnings([
       { fileId: "a", fileName: "slip.docx", issues: [{ severity: "warning", message: "Missing or unclear loss history." }] },
@@ -98,6 +128,18 @@ describe("broker warning consolidation", () => {
     expect(failed.issues[0].sourceWarningIds).toEqual(["a", "b"]);
     expect(failed.notice).toContain("deterministically");
     expect(JSON.stringify(log.mock.calls)).not.toContain("sensitive source text");
+  });
+
+  it("merges identical warnings across files even without the missing-or-unclear phrase", async () => {
+    const warnings = [
+      warning("a", "Accident-year loss records are absent.", "slip.docx"),
+      warning("b", "Accident-year loss records are absent.", "triangles.xlsx"),
+    ];
+    const result = await consolidateBrokerWarnings(warnings, {}, {
+      model: async () => { throw new Error("BROKER_QUERY_MODEL_HTTP_503"); }, log: vi.fn(),
+    });
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0].sourceWarningIds).toEqual(["a", "b"]);
   });
 
   it("uses the configured analysis deployment with structured output and untrusted-data instructions", async () => {

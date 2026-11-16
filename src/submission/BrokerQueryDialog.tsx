@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Copy, X } from "lucide-react";
 import {
   renderBrokerQueryBody,
   type BrokerQueryDraft,
@@ -168,7 +168,7 @@ export function BrokerQueryDialog({
           {draft.notice && <p className="broker-query-notice">{draft.notice}</p>}
           {draft.template.dateNotice && <p className="broker-query-notice">{draft.template.dateNotice}</p>}
           <div className="broker-query-columns">
-            <aside className="broker-query-issues" aria-label="Grouped intake issues">
+            <aside className="broker-query-issues" aria-label="Grouped intake issues" tabIndex={0}>
               <h3>Intake issues</h3>
               <p>Only "Ask broker" items appear in the email.</p>
               {!draft.issues.length && <p>No intake issues were reported.</p>}
@@ -186,46 +186,52 @@ export function BrokerQueryDialog({
                   })}</ul>
                 </details>
               </div>)}
+            </aside>
+            <div className="broker-query-email">
+              <div className="broker-query-fields">
+                <label>To<input value={to} onChange={event => setTo(event.target.value)} disabled={working || confirmAnother} placeholder="broker@example.com" /></label>
+                <label>Cc (optional)<input value={cc} onChange={event => setCc(event.target.value)} disabled={working || confirmAnother} /></label>
+                <label>Subject<input value={subject} onChange={event => setSubject(event.target.value)} disabled={working || confirmAnother} /></label>
+                <label className="broker-query-body">Body<textarea value={body} rows={18} disabled={working || confirmAnother}
+                  onChange={event => { setBody(event.target.value); setEdited(true); }} /></label>
+              </div>
               {pendingIds && <div className="broker-query-confirm" role="alertdialog" aria-labelledby="broker-query-replace-title" aria-modal="false">
                 <strong id="broker-query-replace-title">Replace your edited body?</strong>
                 <p>Regenerating the numbered list will replace your manual body edits. To, Cc and Subject are kept.</p>
                 <button className="button secondary" onClick={() => regenerate(pendingIds)}>Regenerate body</button>
                 <button className="button secondary" onClick={() => setPendingIds(undefined)}>Keep editing</button>
               </div>}
-            </aside>
-            <div className="broker-query-fields">
-              <label>To<input value={to} onChange={event => setTo(event.target.value)} disabled={working || confirmAnother} placeholder="broker@example.com" /></label>
-              <label>Cc (optional)<input value={cc} onChange={event => setCc(event.target.value)} disabled={working || confirmAnother} /></label>
-              <label>Subject<input value={subject} onChange={event => setSubject(event.target.value)} disabled={working || confirmAnother} /></label>
-              <label className="broker-query-body">Body<textarea value={body} rows={18} disabled={working || confirmAnother}
-                onChange={event => { setBody(event.target.value); setEdited(true); }} /></label>
+              {graphReason && <p className="broker-query-notice">{graphReason}</p>}
+              {created && <p className="broker-query-saved" role="status">
+                Draft saved in your Outlook. Changes to this preview do not update the saved draft.
+              </p>}
+              {confirmAnother && <div className="broker-query-confirm" role="alertdialog" aria-modal="false"
+                aria-labelledby="broker-query-another-title">
+                <strong id="broker-query-another-title">Create another Outlook draft?</strong>
+                <p>Your existing draft will be kept. Create a separate draft using the current fields?</p>
+                <button type="button" className="button primary" disabled={working} onClick={() => void create(true)}>Confirm create another draft</button>
+                <button type="button" className="button secondary" disabled={working} onClick={() => setConfirmAnother(false)}>Keep existing draft</button>
+              </div>}
+              {status && <p role="status">{status}</p>}
+              <div className="modal-actions">
+                {created && <a className="button primary" href={created.webLink} target="_blank" rel="noopener noreferrer">Open in Outlook</a>}
+                {draft.graph.available && !graphReason && (created
+                  ? <button type="button" className="button secondary" disabled={working || Boolean(pendingIds) || confirmAnother}
+                      onClick={() => setConfirmAnother(true)}>Create another draft</button>
+                  : <button type="button" className="button primary" disabled={working || Boolean(pendingIds)} aria-busy={working} onClick={() => void create()}>
+                    Create Outlook draft
+                  </button>
+                )}
+                <button type="button" className="button secondary" aria-label="Copy to clipboard" title="Copy to clipboard"
+                  disabled={working || Boolean(pendingIds) || confirmAnother} onClick={() => void copy()}><Copy size={16} aria-hidden="true" /></button>
+                <button type="button" className="button secondary" disabled={working} onClick={onClose}>Cancel</button>
+              </div>
             </div>
           </div>
-          {graphReason && <p className="broker-query-notice">{graphReason}</p>}
-          {created && <p className="broker-query-saved" role="status">
-            Draft saved in your Outlook. Changes to this preview do not update the saved draft.
-          </p>}
-          {confirmAnother && <div className="broker-query-confirm" role="alertdialog" aria-modal="false"
-            aria-labelledby="broker-query-another-title">
-            <strong id="broker-query-another-title">Create another Outlook draft?</strong>
-            <p>Your existing draft will be kept. Create a separate draft using the current fields?</p>
-            <button type="button" className="button primary" disabled={working} onClick={() => void create(true)}>Confirm create another draft</button>
-            <button type="button" className="button secondary" disabled={working} onClick={() => setConfirmAnother(false)}>Keep existing draft</button>
-          </div>}
         </>}
-        {status && <p role="status">{status}</p>}
-        <div className="modal-actions">
-          {created && <a className="button primary" href={created.webLink} target="_blank" rel="noopener noreferrer">Open in Outlook</a>}
-          {draft?.graph.available && !graphReason && (created
-            ? <button type="button" className="button secondary" disabled={working || Boolean(pendingIds) || confirmAnother}
-                onClick={() => setConfirmAnother(true)}>Create another draft</button>
-            : <button type="button" className="button primary" disabled={working || Boolean(pendingIds)} aria-busy={working} onClick={() => void create()}>
-              Create Outlook draft
-            </button>
-          )}
-          {draft && <button type="button" className="button secondary" disabled={working || Boolean(pendingIds) || confirmAnother} onClick={() => void copy()}>Copy to clipboard</button>}
+        {!draft && <div className="modal-actions">
           <button type="button" className="button secondary" disabled={working} onClick={onClose}>Cancel</button>
-        </div>
+        </div>}
       </section>
     </div>
   );

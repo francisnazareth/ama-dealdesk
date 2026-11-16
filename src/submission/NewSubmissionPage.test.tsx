@@ -50,6 +50,7 @@ describe("NewSubmissionPage", () => {
     document.body.append(container);
     const root = createRoot(container);
     const onSubmitted = vi.fn();
+    const onDraftBrokerQuery = vi.fn();
 
     await act(async () => {
       root.render(
@@ -57,6 +58,7 @@ describe("NewSubmissionPage", () => {
           currentUser={demoUsers[0]}
           onCancel={vi.fn()}
           onDirtyChange={vi.fn()}
+          onDraftBrokerQuery={onDraftBrokerQuery}
           onSubmitted={onSubmitted}
           service={createTestSubmissionService()}
         />,
@@ -129,6 +131,28 @@ describe("NewSubmissionPage", () => {
     expect(container.textContent).toContain(
       "Continue to Exposure Reconstruction",
     );
+    const dialogButtons = [...container.querySelectorAll<HTMLButtonElement>(
+      ".submission-issues-dialog .modal-actions button",
+    )];
+    expect(dialogButtons.map(button => button.textContent?.trim())).toEqual([
+      "Draft Email", "Go back and fix", "Continue to Exposure Reconstruction",
+    ]);
+    const activeSubmissionId = container.querySelector(".submission-draft-id")!.textContent!.replace("Draft · ", "");
+    await act(async () => dialogButtons[0].click());
+    expect(onDraftBrokerQuery).toHaveBeenCalledExactlyOnceWith(activeSubmissionId);
+    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(container.querySelector(".submission-issues-dialog")).toBeNull();
+    expect(container.querySelectorAll(".state-needs_review")).toHaveLength(3);
+
+    await act(async () => start!.click());
+    await act(async () => {
+      [...container.querySelectorAll<HTMLButtonElement>(".submission-issues-dialog button")]
+        .find(button => button.textContent?.trim() === "Go back and fix")!.click();
+    });
+    expect(container.querySelector(".submission-issues-dialog")).toBeNull();
+    expect(onSubmitted).not.toHaveBeenCalled();
+
+    await act(async () => start!.click());
     await act(async () => {
       [...container.querySelectorAll<HTMLButtonElement>("button")]
         .find((button) =>

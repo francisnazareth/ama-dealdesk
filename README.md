@@ -27,14 +27,25 @@ or React components into `tsconfig.node.json`.
 
 ### Draft broker queries
 
-On screen 1, open **Document processing issues** (the bell) and choose
-**Draft broker query**. Review grouped issues and their source warnings,
+On screen 1, choose **Draft Email** in the **Continue to Exposure Reconstruction?**
+confirmation to draft a query without starting reconstruction. It is also
+available under **Document processing issues** (the bell) as **Draft broker query**.
+The intake issue list scrolls independently of the email editor; draft actions
+remain visible directly below the email editor in the right-hand pane.
+Review grouped issues and their source warnings,
 uncheck unwanted requests, and edit To, optional Cc, Subject and the plain-text
 Body. Only **Ask broker** issues enter the numbered list. Changing the selection
 is local; replacing a manually edited body requires confirmation. Addresses
 must be plain email addresses, separated by commas or semicolons.
+The greeting uses the received email sender's first name, not the broker company.
+Browser uploads without sender metadata use a neutral greeting instead.
+Model consolidation groups differently worded warnings by the underlying issue,
+not by file. Missing broker facts remain requests even when their warnings mention
+vulnerability; loading, model-weight, development-tail and threshold decisions stay
+internal. The cache includes the analysis configuration, so enabling or changing
+the configured model does not reuse an earlier fallback result.
 
-**Copy to clipboard** works without Microsoft Graph. **Create Outlook draft**
+The **Copy to clipboard** icon works without Microsoft Graph. **Create Outlook draft**
 only saves to the signed-in user's Drafts folder; Atlas has no email-sending
 operation. The resulting **Open in Outlook** link opens the saved draft.
 After creation it replaces the primary Create button. The saved receipt is

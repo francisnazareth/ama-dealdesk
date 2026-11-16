@@ -1,0 +1,92 @@
+[
+  {
+    "title": "Missing accident-year loss history",
+    "category": "ask_broker",
+    "question": "Please provide the missing accident-year loss history and updated loss records.",
+    "warnings": [
+      "Accident year 2020 is absent from the event listing and both development triangles; totals exclude that missing history.",
+      "Accident year 2020 loss history is marked 'data to follow'; a missing year must not be treated as a nil-loss year.",
+      "The submission loss history excludes AY2020 and the development triangles omit that accident year.",
+      "Missing loss-history records for accident year 2020 remain outstanding."
+    ]
+  },
+  {
+    "title": "Missing or imprecise location coordinates",
+    "category": "ask_broker",
+    "question": "Please provide precise coordinates for the locations with missing geocodes or centroid-only positioning.",
+    "warnings": [
+      "38 new Nordmarsch locations have no geocodes.",
+      "The EUR 740m terminal in flood zone ZUERS 3 is positioned only at a postcode centroid.",
+      "Location coordinates are missing for the new Nordmarsch sites.",
+      "The terminal geocode is a postcode centroid rather than a precise site location."
+    ]
+  },
+  {
+    "title": "Completed survey not reflected in submission records",
+    "category": "ask_broker",
+    "question": "Please correct the submission records to reflect the completed survey and clarify the status of outstanding recommendations.",
+    "warnings": [
+      "The NMA-007 survey is complete, but the slip still says 'awaiting survey'.",
+      "The exposure schedule lists NMA-007 as awaiting survey despite the supplied completed report.",
+      "The supplied NMA-007 report closes the survey-delivery item; risk recommendations remain subject to underwriting review.",
+      "The slip and schedule contain stale survey records for NMA-007."
+    ]
+  },
+  {
+    "title": "Vendor model scope and totals do not reconcile",
+    "category": "ask_broker",
+    "question": "Please reconcile the model scope and totals, including business interruption and excluded locations.",
+    "warnings": [
+      "Vendor model B excludes business interruption from its scope.",
+      "Vendor model B drops 1,950 locations from the exposure set.",
+      "The vendor model B totals do not reconcile with the submitted schedule.",
+      "Model B has inconsistent location coverage, omits BI and uses unreconciled totals."
+    ]
+  },
+  {
+    "title": "Exposure values and business interruption do not reconcile",
+    "category": "ask_broker",
+    "question": "Please reconcile the exposure values with the stated total and clarify whether business interruption is included in the Other row.",
+    "warnings": [
+      "Nordmarsch values plus business interruption exceed the stated total by EUR 572m.",
+      "It is unclear whether business interruption is included in the Other row.",
+      "The Nordmarsch exposure-value components and BI do not reconcile to the reported total."
+    ]
+  },
+  {
+    "title": "Missing hail-resistance classifications",
+    "category": "ask_broker",
+    "question": "Please provide the missing hail-resistance classes for the affected greenhouses.",
+    "warnings": [
+      "Lower Saxony greenhouses increased 37%, but no hail-resistance classes are supplied; the model uses a generic glass vulnerability curve.",
+      "Hail-resistance classifications are missing for the Lower Saxony greenhouse exposure.",
+      "The generic glass vulnerability curve is used without supplied greenhouse hail-resistance classes."
+    ]
+  },
+  {
+    "title": "Exposure-growth threshold requires underwriting review",
+    "category": "underwriter_judgement",
+    "warnings": [
+      "North Rhine-Westphalia exposure increased 8.87%, above the 8% review threshold.",
+      "The regional growth threshold is exceeded and requires underwriter judgement."
+    ]
+  },
+  {
+    "title": "Late loss development and tail assumptions",
+    "category": "underwriter_judgement",
+    "warnings": [
+      "AY2021 incurred losses develop from EUR 78.4m at 12 months to EUR 112m at 60 months, an increase of 42.9%.",
+      "Selected incurred development assumes no further development after 60 months and a tail factor of 1.",
+      "Pricing actuaries should review the late loss development and tail risk assumptions."
+    ]
+  },
+  {
+    "title": "Deposit premium calculation differences",
+    "category": "ask_broker",
+    "question": "Please reconcile the deposit premium with the rate and GNPI figures, confirming whether the difference is rounding.",
+    "warnings": [
+      "Deposit premiums differ slightly from the rate multiplied by GNPI.",
+      "The stated deposit premium and the rate-times-GNPI calculation do not match; the difference may be rounding."
+    ]
+  }
+]

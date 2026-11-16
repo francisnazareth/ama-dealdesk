@@ -961,7 +961,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .submission-issues-dialog > p { margin-bottom: 18px; color: #536174; font-size: var(--font-size-body); line-height: 1.55; }
 .submission-issues-summary { display: flex; flex-direction: column; gap: 4px; margin-bottom: 20px; padding: 13px 14px; border: 1px solid #ead29f; border-radius: 8px; background: #fffaf0; color: #5f5137; font-size: var(--font-size-body-small); }
 .submission-issues-summary strong { color: #5b4314; font-size: var(--font-size-body); }
-.submission-issues-dialog .modal-actions { padding-top: 18px; }
+.submission-issues-dialog .modal-actions { flex-wrap: wrap; padding-top: 18px; }
 .leave-submission-dialog { width: min(460px, 100%); padding: 28px; }
 .leave-submission-dialog .modal-icon.warning { background: var(--amber-soft); color: var(--amber); }
 .leave-submission-dialog h2 { margin: 0 0 10px; color: #202c3f; font-size: 20px; }

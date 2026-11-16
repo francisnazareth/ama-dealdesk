@@ -25,6 +25,10 @@ vi.mock("../submission/submissionService", () => ({
 vi.mock("../submission/NewSubmissionPage", () => ({
   NewSubmissionPage: vi.fn(() => <div>Saved intake editor</div>),
 }));
+vi.mock("../submission/BrokerQueryDialog", () => ({
+  BrokerQueryDialog: ({ submissionId }: { submissionId: string }) =>
+    <div role="dialog" aria-label="Draft broker query">{submissionId}</div>,
+}));
 vi.mock("../reconstruction/ExposureReconstructionView", () => ({
   ExposureReconstructionView: () => <div>Saved reconstruction</div>,
 }));
@@ -121,6 +125,15 @@ describe("saved submission workflow navigation", () => {
     expect(container.querySelector(".deal-header")).not.toBeNull();
     return container.querySelector(".deal-header")!;
   }
+
+  it("opens the broker query from intake without starting reconstruction or leaving intake", async () => {
+    const props = await reopenIntake();
+    expect(props.onDraftBrokerQuery).toBeTypeOf("function");
+    await act(async () => props.onDraftBrokerQuery?.("SUB-NAVIGATION"));
+    expect(container.querySelector('[aria-label="Draft broker query"]')?.textContent).toBe("SUB-NAVIGATION");
+    expect(window.location.pathname).toBe("/submissions/SUB-NAVIGATION/edit");
+    expect(container.textContent).not.toContain("Saved reconstruction");
+  });
 
   it("cold-loads only the requested live submission and shows its real provenance, not sample paper", async () => {
     const pending = deferred<SubmissionDraft>();

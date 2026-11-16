@@ -39,6 +39,7 @@ export function NewSubmissionPage({
   onDirtyChange,
   onIssuesChange,
   onSubmissionIdChange,
+  onDraftBrokerQuery,
   onSubmitted,
   onStepSelect,
   service,
@@ -323,6 +324,19 @@ export function NewSubmissionPage({
               <span>You can return now to review or replace the documents.</span>
             </div>
             <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!upload.submissionId || !onDraftBrokerQuery}
+                onClick={() => {
+                  if (upload.submissionId && onDraftBrokerQuery) {
+                    setShowIssueDialog(false);
+                    onDraftBrokerQuery(upload.submissionId);
+                  }
+                }}
+              >
+                Draft Email
+              </button>
               <button
                 type="button"
                 className="button secondary"

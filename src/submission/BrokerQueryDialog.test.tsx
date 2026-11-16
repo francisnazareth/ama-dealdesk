@@ -53,7 +53,7 @@ async function mount(result = draft, overrides: Partial<BrokerQueryClient> = {})
 }
 
 function button(text: string) {
-  const result = [...container.querySelectorAll("button")].find(item => item.textContent === text);
+  const result = [...container.querySelectorAll("button")].find(item => (item.getAttribute("aria-label") ?? item.textContent) === text);
   if (!result) throw new Error(`Missing button: ${text}`);
   return result;
 }
@@ -68,6 +68,7 @@ describe("BrokerQueryDialog", () => {
     expect(container.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(3);
     expect(container.textContent).toContain("2 source warnings");
     expect(container.textContent).toContain("Original warning a");
+    expect(button("Copy to clipboard").textContent).toBe("");
     await act(async () => button("Copy to clipboard").click());
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("1. Please provide loss history."));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Subject: Treaty information requests"));

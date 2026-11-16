@@ -1438,6 +1438,7 @@ export default function App() {
               onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
               onIssuesChange={setIntakeIssues}
               onSubmissionIdChange={setIntakeSubmissionId}
+              onDraftBrokerQuery={setBrokerQuerySubmissionId}
               onSubmitted={completeSubmission}
               onStepSelect={navigateWorkflowStep}
             />

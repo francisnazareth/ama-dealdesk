@@ -243,7 +243,7 @@ export function createBrokerQueryApi(deps) {
       const identity = principal(request);
       const auditActor = identity ? { userId: identity.userId || actor.userId, email: identity.email || actor.email } : actor;
       const warnings = collectBrokerWarnings(files, intake);
-      const warningsHash = brokerWarningsHash(warnings);
+      const warningsHash = brokerWarningsHash(warnings, environment);
       const input = await deps.readJsonBody(request);
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new BrokerQueryError(400, "INVALID_INPUT", "Provide a JSON object.");
