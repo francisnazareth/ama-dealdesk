@@ -2,6 +2,40 @@
 
 > **Status:** Deployed
 
+## All-Sweden Caldova rebuild - 2026-11-16
+
+This section supersedes every earlier tenant and deployment target below.
+
+- User-directed scope: switch back to Caldova, delete only its `rg-ama-2027`,
+  recreate that group in `swedencentral` and deploy all regional resources there.
+- Target tenant `33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, subscription
+  `ce7a58d1-520e-4caa-9d50-a91a2b6d9066`. Confirm both before deletion.
+- Leave MCAPS and unrelated resource groups untouched.
+- Reuse existing bootstrap and main Bicep, original models/versions/capacities,
+  DataZoneStandard SKUs and the single-instance P0v4 plan.
+- Build the two required bootstrap worker images and provision infrastructure.
+  Update GitHub repository Azure variables and workflow targets to Caldova.
+- Application package deployment remains through GitHub Actions. No reference
+  import, model substitution, resizing or unrelated application changes.
+- CLI confirmed Caldova tenant/subscription. The exact group was already absent
+  when deletion ran (`ResourceGroupNotFound`); recreation in Sweden Central
+  succeeded. No MCAPS resource was modified.
+- Bootstrap `atlas-caldova-sweden-bootstrap-20261116`: Succeeded.
+  New GitHub deployment client ID: `41b0591d-ef55-48aa-b9cb-ab0076839fcd`.
+- Required worker image builds `dt1` (intake) and `dt2` (orchestrator):
+  Succeeded, both tagged `caldova-sweden-d6dbd0e882c3` from tracked source.
+  One orchestrator build request was retried after the newly created registry
+  briefly returned `ParentResourceNotFound`. Temporary build files were removed.
+- Main `atlas-caldova-sweden-main-20261116`: Succeeded, error null.
+  No separate quota, validation or what-if loops ran.
+- Final live inventory: 34 Sweden Central resources and 15 globally scoped
+  resources such as private DNS; no regional resources elsewhere.
+- GitHub repository Azure tenant/subscription/client variables were restored to
+  Caldova and read back successfully. Workflow target changes are local and
+  still need publishing before the next GitHub Actions release.
+- No application package release or reference-data import was performed.
+  The recreated Office 365 connection needs the user's manual authorization.
+
 ## All-Sweden MCAPS rebuild - 2026-11-16
 
 This section supersedes every earlier regional split and deployment target below.

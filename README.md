@@ -49,12 +49,12 @@ Focused presentation regressions: `npm test -- atlas-reinsurance-story.test.mjs 
 ### GitHub deployment target
 
 The main-branch GitHub Actions workflow deploys to subscription
-`58de9d50-47ba-4144-be0e-43aefbfd7a78` in tenant
-`ea466781-99de-4580-8740-4a1ee1893743`, resource group
+`ce7a58d1-520e-4caa-9d50-a91a2b6d9066` in tenant
+`33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, resource group
 `rg-ama-2027`.
 It uses OIDC with repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`
 and `AZURE_SUBSCRIPTION_ID`, not the previous tenant's App Service secrets.
-The deployment identity is `id-atlas-github-58de9d50`, federated only to
+The deployment identity is `id-atlas-github-ce7a58d1`, federated only to
 `francisnazareth/ama-dealdesk` on `main`; Bicep grants resource-scoped
 Website Contributor, Container Apps Contributor and AcrPush permissions.
 The workflow checks the logged-in tenant/subscription before Azure writes.
@@ -66,9 +66,9 @@ exact subject, issuer `https://token.actions.githubusercontent.com` and audience
 `gh api repos/francisnazareth/ama-dealdesk/actions/oidc/customization/sub`
 before changing these values; do not broaden the trust or disable immutable IDs.
 
-The web target is `atlas-workbench-58de9d50`, registry `acratlas58de9d50`,
-and workers `aca-atlas-intake-58de9d50` and
-`aca-atlas-orchestrator-58de9d50`. The deployment package includes the
+The web target is `atlas-workbench-ce7a58d1`, registry `acratlasce7a58d1`,
+and workers `aca-atlas-intake-ce7a58d1` and
+`aca-atlas-orchestrator-ce7a58d1`. The deployment package includes the
 create-only reference importer and all three scenario seeds because the
 package validates them offline and retains the explicit maintenance command.
 Normal App Service startup is `npm start`; the workflow enforces it and the
@@ -131,10 +131,10 @@ infrastructure identity. On worker startup, `EnsureIndex()` creates/updates the
 index idempotently; the standalone CLI is documented in the
 [`submission-intake README`](services/submission-intake/README.md).
 
-#### Fresh MCAPS deployment in Sweden Central
+#### Fresh Caldova deployment in Sweden Central
 
-The fresh profile targets MCAPS subscription
-`58de9d50-47ba-4144-be0e-43aefbfd7a78`, resource group
+The fresh profile targets Caldova subscription
+`ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, resource group
 `rg-ama-2027`. All regional resources are in `swedencentral`.
 
 These are preparation steps, not approval to delete or deploy resources:
@@ -393,7 +393,7 @@ moves the email to the configured `Atlas – Received` folder after HTTP success
 Polling retains the deployed `Arab Standard Time` setting.
 
 The portal workflow was refreshed on 12 November 2026. Its HTTP action now targets
-`https://atlas-workbench-58de9d50.azurewebsites.net/api/intake/submissions` and
+`https://atlas-workbench-ce7a58d1.azurewebsites.net/api/intake/submissions` and
 includes `x-atlas-intake-key`, verified to match the App Service setting without
 exporting its value. Chunked transfer is still enabled. No end-to-end email test
 was performed during this refresh.
@@ -524,7 +524,7 @@ This shortens mailbox pickup latency, not document extraction or AI processing.
 Configure just one **server-only App Service application setting**:
 
 ```text
-LOGICAPP_WORKFLOW_URL=https://portal.azure.com/#@ea466781-99de-4580-8740-4a1ee1893743/resource/subscriptions/58de9d50-47ba-4144-be0e-43aefbfd7a78/resourceGroups/rg-ama-2027/providers/Microsoft.Logic/workflows/la-email-from-broker/logicApp
+LOGICAPP_WORKFLOW_URL=https://portal.azure.com/#@33b4c8cd-cf87-4722-91c2-a7c23b67b41d/resource/subscriptions/ce7a58d1-520e-4caa-9d50-a91a2b6d9066/resourceGroups/rg-ama-2027/providers/Microsoft.Logic/workflows/la-email-from-broker/logicApp
 ```
 
 Paste the normal Logic App portal URL, as above; an ARM workflow resource URL
