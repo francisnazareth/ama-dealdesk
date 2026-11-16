@@ -275,6 +275,8 @@ still requiring healthy API/data responses, the expected contract registry and
 the demo route. Permanent HTTP errors and unexpected payloads fail explicitly.
 When Easy Auth is enabled and required, the workflow preserves its existing
 allowed-client applications and adds the GitHub deployment identity if needed.
+It reads AuthV2 through the ARM API directly, avoiding AuthV1/AuthV2 CLI-extension
+differences between local machines and GitHub runners.
 It obtains a short-lived token for the configured Entra audience using its OIDC
 login, masks the token in Actions, and authenticates all four checks over HTTPS.
 Login redirects fail rather than being mistaken for a healthy application.

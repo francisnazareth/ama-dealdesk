@@ -1,35 +1,68 @@
 // @vitest-environment node
+import { existsSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { deploymentAccessToken } from "./deployment-auth.mjs";
 
-const settings = { enabled: true, required: true, clientId: "atlas-client", audiences: ["api://atlas"], clients: ["atlas-client", "logic-app-client"] };
+const id = "/subscriptions/sub/resourceGroups/rg-atlas/providers/Microsoft.Web/sites/atlas-web";
+const clients = ["atlas-client", "logic-app-client"];
+const settings = (overrides = {}) => ({
+  properties: {
+    platform: { enabled: true },
+    globalValidation: { requireAuthentication: true },
+    login: { tokenStore: { enabled: true } },
+    identityProviders: { azureActiveDirectory: {
+      registration: { clientId: "atlas-client" },
+      validation: { allowedAudiences: ["api://atlas"], defaultAuthorizationPolicy: { allowedApplications: clients } },
+    } },
+    ...overrides,
+  },
+});
+const mockSettings = configuration => vi.fn().mockResolvedValueOnce(id).mockResolvedValueOnce(JSON.stringify(configuration));
 
-it("preserves browser and Logic App callers while allowing the deployment identity and requesting the app audience", async () => {
-  const run = vi.fn().mockResolvedValueOnce(JSON.stringify(settings)).mockResolvedValueOnce("").mockResolvedValueOnce("deployment-token\n");
+it("uses the AuthV2 ARM API without depending on the runner's auth CLI extension", async () => {
+  const run = mockSettings(settings()).mockResolvedValueOnce("").mockResolvedValueOnce("deployment-token\n");
   await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run, log: vi.fn() })).resolves.toBe("deployment-token");
-  expect(run.mock.calls[1][0]).toContain(`identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications=["atlas-client","logic-app-client","github-client"]`);
-  expect(run.mock.calls[2][0]).toEqual(["account", "get-access-token", "--resource", "api://atlas", "--query", "accessToken", "--output", "tsv"]);
+  expect(run.mock.calls[1][0]).toEqual([
+    "rest", "--method", "get", "--url", `https://management.azure.com${id}/config/authsettingsV2?api-version=2024-04-01`, "--output", "json",
+  ]);
+  expect(run.mock.calls[3][0]).toEqual(["account", "get-access-token", "--resource", "api://atlas", "--query", "accessToken", "--output", "tsv"]);
 });
 
-it.each([null, [], [...settings.clients, "github-client"]])("does not narrow or unnecessarily rewrite an existing allowed-client policy", async clients => {
-  const run = vi.fn().mockResolvedValueOnce(JSON.stringify({ ...settings, clients })).mockResolvedValueOnce("deployment-token");
+it("preserves browser/Logic App callers and all other settings when adding the deployment identity", async () => {
+  let file;
+  const run = mockSettings(settings()).mockImplementationOnce(async args => {
+    file = args[args.indexOf("--body") + 1].slice(1);
+    const updated = JSON.parse(readFileSync(file, "utf8"));
+    const expected = settings();
+    expected.properties.identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications = [...clients, "github-client"];
+    expect(updated).toEqual(expected);
+    return "";
+  }).mockResolvedValueOnce("deployment-token");
+  await deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run, log: vi.fn() });
+  expect(existsSync(file)).toBe(false);
+});
+
+it.each([null, [], [...clients, "github-client"]])("does not narrow or unnecessarily rewrite an existing allowed-client policy", async allowedApplications => {
+  const configuration = settings();
+  configuration.properties.identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications = allowedApplications;
+  const run = mockSettings(configuration).mockResolvedValueOnce("deployment-token");
   await deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run });
-  expect(run).toHaveBeenCalledTimes(2);
-  expect(run.mock.calls.some(([args]) => args.includes("update"))).toBe(false);
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(run.mock.calls.some(([args]) => args.includes("put"))).toBe(false);
 });
 
 it("does not request a token or change settings when Easy Auth is not required", async () => {
-  const run = vi.fn().mockResolvedValueOnce(JSON.stringify({ enabled: false, required: false }));
+  const run = mockSettings(settings({ platform: { enabled: false } }));
   await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run, log: vi.fn() })).resolves.toBeUndefined();
-  expect(run).toHaveBeenCalledOnce();
+  expect(run).toHaveBeenCalledTimes(2);
 });
 
 it("fails explicitly if authentication cannot be configured or a token cannot be acquired", async () => {
-  const run = vi.fn().mockResolvedValueOnce(JSON.stringify(settings)).mockRejectedValueOnce(new Error("update forbidden"));
+  const run = mockSettings(settings()).mockRejectedValueOnce(new Error("update forbidden"));
   await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run })).rejects.toThrow("update forbidden");
-  const noToken = vi.fn().mockResolvedValueOnce(JSON.stringify({ ...settings, clients: [] })).mockResolvedValueOnce("");
-  await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run: noToken })).rejects.toThrow("did not return an access token");
+  const noToken = mockSettings(settings()).mockResolvedValueOnce("").mockResolvedValueOnce("");
+  await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run: noToken, log: vi.fn() })).rejects.toThrow("did not return an access token");
   await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", {
-    run: vi.fn().mockResolvedValueOnce(JSON.stringify({ enabled: null, required: null })),
+    run: mockSettings(settings({ platform: { enabled: null } })),
   })).rejects.toThrow("incomplete Easy Auth settings");
 });

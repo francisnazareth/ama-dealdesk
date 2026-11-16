@@ -37,6 +37,13 @@
   job exposed the existing React/voice fixture generator's dependency on the
   intake Python environment. Restore those frozen dependencies with uv caching
   in the web job; do not skip integration tests or run Python service suites there.
+- Full split CI run `43845475428`: all jobs passed (about 4m 11s).
+  Release `43846137471` imported/verified reference data and deployed the web app
+  and both workers successfully, but its final check exposed that the runner's
+  core `webapp auth show` uses AuthV1 while the local extension uses AuthV2.
+  The helper now reads/writes AuthV2 directly through ARM, preserving the full
+  policy and avoiding an extension-install dependency. Regression tests cover the
+  actual ARM response, caller preservation and temporary-configuration cleanup.
 
 ## Pipeline repair - 2026-11-16
 
