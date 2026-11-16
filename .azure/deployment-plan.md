@@ -1,6 +1,6 @@
 # Azure Deployment Plan
 
-> **Status:** Validated
+> **Status:** Deployed
 
 ## Change-aware workflow split - 2026-11-16
 
@@ -44,6 +44,15 @@
   The helper now reads/writes AuthV2 directly through ARM, preserving the full
   policy and avoiding an extension-install dependency. Regression tests cover the
   actual ARM response, caller preservation and temporary-configuration cleanup.
+- Final source commit `b265148`:
+  CI `43847413317` passed in about 3m 35s; deployment `43847964016` passed in
+  about 3m 31s. All Node and Python validation, cached images, private web-package
+  publication and artifact-only deployment succeeded. The job logged reference
+  import/read-back success and authenticated checks passed for `/api/health`,
+  `/api/contracts/versions`, `/api/health/data` and `/drive`.
+- The successful release promoted its private baseline. This documentation-only
+  proof update also exercises baseline restoration and the no-application-change
+  path, without rebuilding or redeploying the app or workers.
 
 ## Pipeline repair - 2026-11-16
 
