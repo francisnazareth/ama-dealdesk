@@ -12,10 +12,10 @@ import {
 } from "lucide-react";
 import type { DemoUser, TreatySubmission } from "../domain";
 import { pricingService } from "./pricingService";
+import { QuotedPricingDecisions } from "./QuotedPricingDecisions";
 import type {
   BiAdjustmentReview,
   PricingLayer,
-  PricingLayerAction,
   PricedTechnicalPricingResult,
   TechnicalPricingResult,
 } from "./types";
@@ -137,20 +137,20 @@ export function PricingCalculationTable({
       emphasis: true,
     },
     {
-      label: "Quoted premium",
-      formula: "Proposed rate on line × layer limit",
+      label: "Broker premium",
+      formula: "Broker's rate on line × layer limit",
       value: l => detail(amount(l, l.proposedPremium), `${rate(l.proposedRateOnLine)} of limit`),
     },
     {
-      label: "Quoted vs technical",
-      formula: "(Quoted premium ÷ technical premium − 1) × 100%",
+      label: "Broker vs technical",
+      formula: "(Broker premium ÷ technical premium − 1) × 100%",
       value: l => l.technicalPremium > 0
         ? `${rate(Math.abs(l.proposedPremium / l.technicalPremium - 1))} ${l.proposedPremium < l.technicalPremium ? "below" : l.proposedPremium > l.technicalPremium ? "above" : "(at technical)"}`
         : "—",
     },
     {
-      label: "Quoted expected loss ratio",
-      formula: "Expected loss ÷ quoted premium",
+      label: "Broker expected loss ratio",
+      formula: "Expected loss ÷ broker premium",
       value: l => l.proposedPremium > 0 ? rate(l.expectedLoss / l.proposedPremium) : "—",
     },
   ];
@@ -253,10 +253,6 @@ export function TechnicalPricingView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [decisionLayer, setDecisionLayer] = useState<PricingLayer | null>(null);
-  const [action, setAction] = useState<PricingLayerAction>("ACCEPT_RECOMMENDATION");
-  const [reason, setReason] = useState("");
-  const [editedRol, setEditedRol] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [biReview, setBiReview] = useState<BiAdjustmentReview | null>(null);
   const [biComment, setBiComment] = useState("");
@@ -334,35 +330,8 @@ export function TechnicalPricingView({
     [result],
   );
 
-  const decide = async () => {
-    if (!result || result.status !== "PRICED" || !decisionLayer || !reason.trim()) return;
-    setSubmitting(true);
-    setError("");
-    try {
-      const updated = await pricingService.decideLayer(
-        result.resultId,
-        decisionLayer.layer,
-        action,
-        reason.trim(),
-        action === "EDIT" ? Number(editedRol) : undefined,
-      );
-      setResult(updated);
-      setDecisionLayer(null);
-      setReason("");
-      setEditedRol("");
-      setAction("ACCEPT_RECOMMENDATION");
-      if (updated.underwriterDecision?.status === "COMPLETE") {
-        onReadyForTerms?.();
-      }
-    } catch (decisionError) {
-      setError(decisionError instanceof Error ? decisionError.message : "Decision could not be saved.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
-    <>
+    <div className="pricing-workspace">
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Technical Pricing Agent · L2</span>
@@ -449,10 +418,13 @@ export function TechnicalPricingView({
         <>
           <div className="pricing-summary-strip">
             <div><span>Technical premium</span><strong>{money(result.programme.technicalPremium, currency)}</strong></div>
-            <div><span>Proposed premium</span><strong>{money(result.programme.proposedPremium, currency)}</strong></div>
-            <div className={`adequacy-${adequacyTone(result.programme.adequacyRatio)}`}><span>Programme adequacy</span><strong>{(result.programme.adequacyRatio * 100).toFixed(2)}%</strong></div>
+            <div><span>Broker premium</span><strong>{money(result.programme.proposedPremium, currency)}</strong></div>
+            <div className={`adequacy-${adequacyTone(result.programme.adequacyRatio)}`}><span>Broker adequacy</span><strong>{(result.programme.adequacyRatio * 100).toFixed(2)}%</strong></div>
             <div><span>Layers to counter</span><strong>{counterCount}</strong></div>
           </div>
+
+          <QuotedPricingDecisions key={result.requestId} result={result}
+            currency={currency ?? "EUR"} onUpdated={setResult} onReadyForTerms={onReadyForTerms} />
 
           <PricingCalculationTable layers={result.layers} currency={currency} assumptionsVersion={result.assumptionsVersion} />
 
@@ -463,7 +435,7 @@ export function TechnicalPricingView({
             </div>
             <div className="pricing-layer-table">
               <div className="pricing-layer-row pricing-layer-head">
-                <span>Layer</span><span>Z</span><span>Burning cost</span><span>Exposure EL</span><span>EL</span><span>Risk load</span><span>Technical ROL</span><span>Proposed</span><span>Adequacy</span><span>Recommendation</span><span />
+                <span>Layer</span><span>Z</span><span>Burning cost</span><span>Exposure EL</span><span>EL</span><span>Risk load</span><span>Technical rate (engine)</span><span>Broker's rate</span><span>Broker adequacy</span><span>Recommendation</span><span />
               </div>
               {result.layers.map((layer) => {
                 const decision = decisions.get(layer.layer);
@@ -480,7 +452,7 @@ export function TechnicalPricingView({
                       <span>{rate(layer.proposedRateOnLine)}</span>
                       <span><i className={`adequacy-chip ${adequacyTone(layer.adequacyRatio)}`}>{(layer.adequacyRatio * 100).toFixed(2)}%</i></span>
                       <span><strong className={`recommendation recommendation-${layer.recommendation.toLowerCase()}`}>{layer.recommendation.replaceAll("_", " ")}</strong></span>
-                      <span>{decision ? <span className="decision-recorded"><CheckCircle2 /> {decision.action.replaceAll("_", " ")}</span> : <button className="button secondary compact" onClick={() => setDecisionLayer(layer)}>Action</button>}</span>
+                      <span>{decision ? <span className="decision-recorded"><CheckCircle2 /> {decision.status === "ESCALATED" ? "Senior approval needed" : decision.decision?.replaceAll("_", " ") ?? decision.action.replaceAll("_", " ")}</span> : <a href="#quoted-pricing-title">Set quoted rate</a>}</span>
                     </div>
                     {expanded === layer.layer && <LayerBreakdown layer={layer} result={result} currency={currency} />}
                   </div>
@@ -544,28 +516,6 @@ export function TechnicalPricingView({
         </>
       )}
 
-      {decisionLayer && (
-        <div className="modal-backdrop" role="presentation">
-          <section className="modal pricing-decision-modal" role="dialog" aria-modal="true">
-            <span className="eyebrow">{decisionLayer.layer} · {decisionLayer.recommendation.replaceAll("_", " ")}</span>
-            <h2>Record underwriter action</h2>
-            <p>Signed in as {user.name}. This action is append-only and does not bind or communicate terms.</p>
-            <label>Action
-              <select value={action} onChange={(event) => setAction(event.target.value as PricingLayerAction)}>
-                <option value="ACCEPT_RECOMMENDATION">Accept recommendation</option>
-                <option value="EDIT">Edit ROL</option>
-                <option value="REJECT">Reject</option>
-              </select>
-            </label>
-            {action === "EDIT" && <label>Agreed ROL (decimal)<input type="number" step="0.0001" value={editedRol} onChange={(event) => setEditedRol(event.target.value)} placeholder="0.2400" /></label>}
-            <label>Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Mandatory decision rationale…" /></label>
-            <div className="button-row end">
-              <button className="button secondary" onClick={() => setDecisionLayer(null)} disabled={submitting}>Cancel</button>
-              <button className="button primary" onClick={() => void decide()} disabled={submitting || !reason.trim() || (action === "EDIT" && !(Number(editedRol) > 0))}>Record action</button>
-            </div>
-          </section>
-        </div>
-      )}
-    </>
+    </div>
   );
 }

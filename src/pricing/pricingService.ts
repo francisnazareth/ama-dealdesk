@@ -3,6 +3,7 @@ import type {
   BiAdjustmentApproval,
   BiAdjustmentReview,
   PricingLayerAction,
+  QuotedLayerInput,
   TechnicalPricingResult,
 } from "./types";
 
@@ -70,6 +71,18 @@ export const pricingService = {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ action, reason, rateOnLine }),
+      },
+    );
+    return responseJson<TechnicalPricingResult>(response);
+  },
+
+  async quoteLayer(resultId: string, layer: string, input: QuotedLayerInput): Promise<TechnicalPricingResult> {
+    const response = await fetch(
+      `/api/technical-pricing/${encodeURIComponent(resultId)}/layers/${encodeURIComponent(layer)}/decision`,
+      {
+        method: "POST",
+        headers: { ...headers(), "Content-Type": "application/json" },
+        body: JSON.stringify(input),
       },
     );
     return responseJson<TechnicalPricingResult>(response);

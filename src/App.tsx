@@ -1498,6 +1498,7 @@ export default function App() {
               )}
               {view === "pricing" && (
                 <TechnicalPricingView
+                  key={selectedTreaty.id}
                   treaty={selectedTreaty}
                   user={currentUser}
                   onReadyForTerms={() =>

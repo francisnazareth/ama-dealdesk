@@ -85,6 +85,17 @@ function draft() {
 }
 
 describe("terms drafting L3 workflow", () => {
+  it("uses the confirmed quoted premium without rounding it back to the broker premium", () => {
+    const request = JSON.parse(readFileSync(resolve("terms-drafting-seed/70_terms_drafting_request.json"), "utf8"));
+    const expected = JSON.parse(readFileSync(resolve("terms-drafting-seed/97_expected_terms_draft.json"), "utf8"));
+    request.layerDecisions[0].agreedRateOnLine = .239712345;
+    request.layerDecisions[0].quotedPremium = .239712345 * expected.layers[0].limit;
+    const quoted = materializeTermsDraft(request, expected, "sha256:quote");
+    expect(quoted.layers[0].agreedRateOnLine).toBe(.239712345);
+    expect(quoted.layers[0].depositPremium).toBe(request.layerDecisions[0].quotedPremium);
+    expect(() => validateContract("terms-draft", quoted)).not.toThrow();
+  });
+
   it("materializes the deterministic JSON demo draft from pricing decisions", () => {
     const request = JSON.parse(
       readFileSync(resolve("terms-drafting-seed/70_terms_drafting_request.json"), "utf8"),

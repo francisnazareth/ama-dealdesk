@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
+export const RATE_AUTHORITY_RATIO = 0.95;
+
 const RESOLUTION_ACTIONS = new Set(["APPROVE", "REJECT"]);
 const CATEGORY_ORDER = new Map([
   ["general", 0],
@@ -52,7 +54,7 @@ export function materializeTermsDraft(
     if (!decision || decision.agreedRateOnLine == null) {
       throw new TypeError(`Terms Drafting is missing a decision for ${template.layer}.`);
     }
-    const depositPremium = Math.round(
+    const depositPremium = decision.quotedPremium ?? Math.round(
       template.limit * decision.agreedRateOnLine,
     );
     return {
@@ -89,7 +91,7 @@ export function materializeTermsDraft(
       };
     });
   const rateEscalations = layers
-    .filter((layer) => layer.agreedToTechnicalRatio < 0.95)
+    .filter((layer) => layer.agreedRateOnLine < layer.technicalRateOnLine * RATE_AUTHORITY_RATIO)
     .map((layer) => ({
       rule: "rate_below_technical_authority",
       layer: layer.layer,
@@ -101,7 +103,7 @@ export function materializeTermsDraft(
   const rateNotifications = layers
     .filter(
       (layer) =>
-        layer.agreedToTechnicalRatio >= 0.95 &&
+        layer.agreedRateOnLine >= layer.technicalRateOnLine * RATE_AUTHORITY_RATIO &&
         layer.agreedToTechnicalRatio < 1,
     )
     .map((layer) => ({

@@ -5,6 +5,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { CosmosWorkflow } from "./cosmos-workflow.mjs";
 import { handleSubmissionApi } from "./submission-api.mjs";
 import { validateContract } from "./contract-validator.mjs";
+import { buildTermsDraftingRequest } from "./pricing-workflow.mjs";
 
 const cloud = vi.hoisted(() => ({
   blobs: new Map<string, unknown>(), send: vi.fn(), workflow: vi.fn(),
@@ -75,9 +76,10 @@ describe("BI approval HTTP and queued rerun", () => {
   let runtime: Map<string, Record<string, unknown>>;
   const session = JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" });
 
-  async function call(method: string, path: string, body?: unknown, serializedSession: string | null = session) {
+  async function call(method: string, path: string, body?: unknown, serializedSession: string | null = session, identity?: string) {
     const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
-      method, headers: serializedSession ? { "x-atlas-demo-session": serializedSession } : {},
+      method, headers: { ...(serializedSession ? { "x-atlas-demo-session": serializedSession } : {}),
+        ...(identity ? { "x-ms-client-principal": identity } : {}) },
     });
     let status = 0;
     let data: Record<string, unknown> = {};
@@ -345,5 +347,102 @@ describe("BI approval HTTP and queued rerun", () => {
     const response = await call("GET", `/api/terms-drafts/${source.submissionId}`);
     expect(response.status).toBe(404);
     expect(response.data.error).toBe("No terms draft was found.");
+  });
+
+  async function quotedPricingFixture(singleLayer = false) {
+    const priced = JSON.parse(await readFile(join("contracts", "examples", "v1.2.0", "technical-pricing-result.json"), "utf8"));
+    priced.treatyId = source.treatyId;
+    priced.requestId = source.requestId;
+    priced.partitionKey = source.partitionKey;
+    if (singleLayer) priced.layers = [priced.layers[0]];
+    const blobName = `technical-pricing/${source.treatyId}/results/1-${priced.resultId}.json`;
+    cloud.blobs.set(blobName, priced);
+    cloud.blobs.set(`technical-pricing/${source.submissionId}/latest.json`, { blobName });
+    cloud.blobs.set(`${source.submissionId}/draft.json`, { submissionId: source.submissionId,
+      createdBy: { userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" } });
+    const template = JSON.parse(await readFile(join("terms-drafting-seed", "70_terms_drafting_request.json"), "utf8"));
+    vi.spyOn(cloud.workflow(), "termsRequest").mockImplementation(async (result, submissionId) =>
+      buildTermsDraftingRequest(result, undefined, { ...template, submissionId }));
+    return priced;
+  }
+  const quotePath = (resultId: string, layer: string) =>
+    `/api/technical-pricing/${encodeURIComponent(resultId)}/layers/${encodeURIComponent(layer)}/decision`;
+
+  it("quoted pricing API validates rates and reasons, recomputes figures, and retries idempotently", async () => {
+    const priced = await quotedPricingFixture();
+    const layer = priced.layers[0];
+    const path = quotePath(priced.resultId, layer.layer);
+    for (const quotedRol of [0, -1, null]) {
+      expect((await call("POST", path, { quotedRol, decision: "COUNTER_OFFER", reason: "Invalid rate." })).status).toBe(400);
+    }
+    expect(await call("POST", path, { quotedRol: layer.technicalRateOnLine * 1.1, decision: "COUNTER_OFFER", reason: "" }))
+      .toMatchObject({ status: 400, data: { error: expect.stringContaining("reason") } });
+    const input = { quotedRol: layer.technicalRateOnLine * 1.1, decision: "COUNTER_OFFER",
+      reason: "Commercial rate selected.", quotedPremium: 1, adequacy: 1000 };
+    const first = await call("POST", path, input);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    expect(first.data).toMatchObject({ underwriterDecision: { layers: [{
+      quotedPremium: input.quotedRol * layer.limit, adequacy: input.quotedRol / layer.technicalRateOnLine, status: "CONFIRMED",
+    }] } });
+    const retry = await call("POST", path, input);
+    expect(retry.status, JSON.stringify(retry.data)).toBe(200);
+    expect(retry.data).toEqual(first.data);
+    expect(cloud.events.filter(item => item.type === "LayerDecisionRecorded")).toHaveLength(1);
+    expect((await call("POST", path, { ...input, quotedRol: input.quotedRol + .01 })).status).toBe(409);
+  });
+
+  it("quoted pricing API enforces the 0.95 escalation boundary and routes quoted rates into Terms", async () => {
+    const priced = await quotedPricingFixture(true);
+    const layer = priced.layers[0];
+    const quotedRol = layer.technicalRateOnLine * .9499;
+    const response = await call("POST", quotePath(priced.resultId, layer.layer), {
+      quotedRol, decision: "COUNTER_OFFER", reason: "Senior review of commercial concession.",
+    });
+    expect(response.status, JSON.stringify(response.data)).toBe(200);
+    expect(response.data).toMatchObject({ underwriterDecision: { status: "ESCALATED", completedAt: null, layers: [{
+      status: "ESCALATED", quotedRol, quotedPremium: quotedRol * layer.limit,
+    }] } });
+    expect(response.data.auditEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({ eventType: "PricingEscalated", details: expect.objectContaining({ requiredRole: "SeniorUnderwriter" }) }),
+    ]));
+    const request = [...cloud.blobs.values()].find((item: { docType?: string }) => item.docType === "TermsDraftingRequest");
+    expect(request).toMatchObject({ layerDecisions: [{ agreedRateOnLine: quotedRol }] });
+    const before = cloud.events.length;
+    expect((await call("POST", quotePath(priced.resultId, layer.layer), {
+      quotedRol, decision: "COUNTER_OFFER", reason: "Senior review of commercial concession.",
+    })).status).toBe(200);
+    expect(cloud.events).toHaveLength(before);
+  });
+
+  it("quoted pricing API does not escalate at exactly 0.95 and records the authenticated identity", async () => {
+    const priced = await quotedPricingFixture(true);
+    const layer = priced.layers[0];
+    vi.stubEnv("WEBSITE_INSTANCE_ID", "production-test");
+    const path = quotePath(priced.resultId, layer.layer);
+    const input = { quotedRol: layer.technicalRateOnLine * .95, decision: "COUNTER_OFFER", reason: "Within delegated authority." };
+    expect((await call("POST", path, input)).status).toBe(401);
+    const identity = Buffer.from(JSON.stringify({ claims: [
+      { typ: "oid", val: "actual-underwriter" }, { typ: "preferred_username", val: "actual@alpenkreuz.ch" },
+    ] })).toString("base64");
+    const response = await call("POST", path, input, session, identity);
+    expect(response.status, JSON.stringify(response.data)).toBe(200);
+    expect(response.data).toMatchObject({ underwriterDecision: { status: "COMPLETE", layers: [{
+      status: "CONFIRMED", decidedBy: "actual@alpenkreuz.ch",
+    }] } });
+  });
+
+  it("quoted pricing API recovers the same immutable decision after a persistence interruption", async () => {
+    const priced = await quotedPricingFixture(true);
+    const layer = priced.layers[0];
+    vi.spyOn(cloud.workflow(), "save").mockRejectedValueOnce(new Error("Temporary database outage."));
+    const path = quotePath(priced.resultId, layer.layer);
+    const input = { quotedRol: layer.technicalRateOnLine * 1.01, decision: "COUNTER_OFFER", reason: "Commercial margin reviewed." };
+    expect((await call("POST", path, input)).status).toBe(500);
+    const retry = await call("POST", path, input);
+    expect(retry.status, JSON.stringify(retry.data)).toBe(200);
+    const stored = [...cloud.blobs.values()].filter(item => typeof item === "object" && item !== null &&
+      "docType" in item && item.docType === "TechnicalPricingResult" && "underwriterDecision" in item && item.underwriterDecision);
+    expect(stored).toHaveLength(1);
+    expect(cloud.events.filter(item => item.type === "PricingDecisionRecorded")).toHaveLength(1);
   });
 });

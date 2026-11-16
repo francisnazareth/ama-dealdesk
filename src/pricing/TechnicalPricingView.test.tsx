@@ -10,7 +10,7 @@ import type { PricingLayer, PricedTechnicalPricingResult } from "./types";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 vi.mock("./pricingService", () => ({
-  pricingService: { getResult: vi.fn() },
+  pricingService: { getResult: vi.fn(), quoteLayer: vi.fn() },
 }));
 
 function layer(): PricingLayer {
@@ -105,10 +105,10 @@ describe("visible technical pricing calculation", () => {
     expect(row("Reinstatement credit divisor").textContent).toContain("÷ 1.246667");
     expect(row("Minimum premium").textContent).toContain("30.00% minimum ROL · Floor applied");
     expect(row("Technical premium").textContent).toContain("£4.50m");
-    expect(row("Quoted vs technical").textContent).toContain("6.67% below");
-    expect(row("Quoted vs technical").textContent).toContain("1.30% above");
-    expect(row("Quoted expected loss ratio").textContent).toContain("88.10%");
-    expect(row("Quoted expected loss ratio").textContent).toContain("48.21%");
+    expect(row("Broker vs technical").textContent).toContain("6.67% below");
+    expect(row("Broker vs technical").textContent).toContain("1.30% above");
+    expect(row("Broker expected loss ratio").textContent).toContain("88.10%");
+    expect(row("Broker expected loss ratio").textContent).toContain("48.21%");
     expect(container.querySelector(".pricing-breakdown")).toBeNull();
     expect(container.querySelector(".pricing-summary-strip")?.textContent).not.toContain("€");
   });
@@ -122,7 +122,72 @@ describe("visible technical pricing calculation", () => {
     expect(row("After brokerage and expenses").textContent).toContain("Not recorded");
     expect(row("Minimum premium").textContent).toContain("Not recorded");
     expect(row("Subtotal").textContent).toContain("£4.00m");
-    expect(row("Quoted expected loss ratio").querySelector("td")?.textContent).toBe("—");
+    expect(row("Broker expected loss ratio").querySelector("td")?.textContent).toBe("—");
     expect(container.textContent).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  function button(text: string) {
+    const match = [...container.querySelectorAll("button")].find(node => node.textContent === text);
+    if (!match) throw new Error(`Missing button: ${text}`);
+    return match;
+  }
+  async function setInput(selector: string, value: string) {
+    const input = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+    const prototype = input.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  it("keeps the quoted slider and numeric input in sync and updates live totals", async () => {
+    await render(result(), "EUR");
+    expect(container.textContent).toContain("Engine suggestion – not yet confirmed");
+    expect(button("Continue to terms").disabled).toBe(true);
+    await setInput('input[type="range"]', "31.25");
+    expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("31.25");
+    expect(container.querySelector(".quoted-readouts")?.textContent).toContain("£4,687,500.00");
+    await setInput('input[type="number"]', "32.50");
+    expect(container.querySelector<HTMLInputElement>('input[type="range"]')?.value).toBe("32.5");
+    expect(container.querySelector(".quoted-summary")?.textContent).toContain("£4,875,000.00");
+    expect(button("Confirm quoted rate").disabled).toBe(true);
+    await setInput("textarea", "Commercial margin reviewed.");
+    expect(button("Confirm quoted rate").disabled).toBe(false);
+    await act(async () => button("Accept broker's rate").click());
+    expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("28.00");
+    expect(container.textContent).toContain("Needs senior underwriter approval");
+  });
+
+  it("saves only on human confirmation and blocks double-submit without auto-navigation", async () => {
+    const priced = result();
+    const recorded = {
+      decisionId: "decision", layer: layer().layer, action: "ACCEPT_RECOMMENDATION" as const,
+      agreedRateOnLine: .3, quotedRol: .3, quotedPremium: 4_500_000, adequacy: 1,
+      decision: "COUNTER_OFFER" as const, status: "CONFIRMED" as const, reason: "",
+      decidedBy: "actual@alpenkreuz.ch", decidedAt: "2026-11-16T12:00:00Z",
+    };
+    vi.mocked(pricingService.quoteLayer).mockResolvedValue({
+      ...priced, underwriterDecision: { status: "COMPLETE", layers: [recorded], completedAt: recorded.decidedAt },
+      termsDraftingRequestRef: "terms-request",
+    });
+    await render(priced);
+    expect(pricingService.quoteLayer).not.toHaveBeenCalled();
+    await act(async () => { button("Confirm quoted rate").click(); button("Confirm quoted rate").click(); });
+    expect(pricingService.quoteLayer).toHaveBeenCalledTimes(1);
+    expect(pricingService.quoteLayer).toHaveBeenCalledWith("pricing-test", "Primary layer",
+      { quotedRol: .3, decision: "COUNTER_OFFER", reason: "" });
+    expect(button("Continue to terms").disabled).toBe(false);
+    expect(container.querySelector(".quoted-summary")?.textContent).toContain("0 layers unconfirmed");
+  });
+
+  it("defaults non-counter layers to broker terms and requires a reason for declining", async () => {
+    await render(result([{ ...layer(), recommendation: "ACCEPT", counterOfferRateOnLine: null, proposedRateOnLine: .32 }]));
+    expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("32.00");
+    expect(button("Use engine suggestion").disabled).toBe(true);
+    expect(button("Confirm quoted rate").disabled).toBe(false);
+    await act(async () => button("Decline layer").click());
+    expect(button("Confirm decline").disabled).toBe(true);
+    await setInput("textarea", "Risk outside appetite.");
+    expect(button("Confirm decline").disabled).toBe(false);
   });
 });

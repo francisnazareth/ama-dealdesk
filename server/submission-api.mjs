@@ -2619,6 +2619,7 @@ async function findLocalDocument(referenceId, docType) {
         candidate.resultId,
         candidate.treatyId,
         candidate.submissionId,
+        candidate.requestId,
       ].includes(referenceId)
     ) {
       continue;
@@ -2971,7 +2972,7 @@ async function reconstructionReview(result) {
 function reconstructionAuditActor(request, actor) {
   const identity = principal(request);
   if (!identity && (process.env.NODE_ENV === "production" || process.env.WEBSITE_INSTANCE_ID)) {
-    throw new ApiError(401, "An authenticated Entra identity is required for reconstruction decisions.");
+    throw new ApiError(401, "An authenticated Entra identity is required for underwriter decisions.");
   }
   if (identity && (!identity.userId || !identity.email)) {
     throw new ApiError(401, "The authenticated identity is missing its user ID or email.");
@@ -3304,11 +3305,12 @@ async function handlePricingLayerDecision(
   resultId,
   layerName,
 ) {
-  const actor = parseActor(request);
+  const sessionActor = parseActor(request);
+  const actor = reconstructionAuditActor(request, sessionActor);
   const input = await readJsonBody(request);
   const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
   const results = useBlobStorage ? getBackend().results : null;
-  const result = useBlobStorage
+  let result = useBlobStorage
     ? await findTechnicalPricingResult(results, resultId)
     : await findLocalDocument(resultId, "TechnicalPricingResult");
   if (!result) throw new ApiError(404, "The technical pricing result was not found.");
@@ -3316,23 +3318,44 @@ async function handlePricingLayerDecision(
     ? await findTechnicalPricingRequest(results, result.requestId)
     : await findLocalDocument(result.requestId, "TechnicalPricingRequest");
   const submissionId = sourcePricingRequest?.submissionId;
+  if (useBlobStorage && submissionId) {
+    const draft = await tryDownloadJson(getBackend().submissions, draftBlobName(submissionId));
+    if (!draft || !canAccessSubmission(draft, sessionActor)) throw new ApiError(404, "The technical pricing result was not found.");
+  }
+  const latest = useBlobStorage
+    ? await findTechnicalPricingResult(results, submissionId ?? result.treatyId)
+    : await findLocalDocument(result.requestId, "TechnicalPricingResult");
+  if (latest && latest.resultId !== result.resultId) {
+    let retry;
+    try { retry = recordLayerDecision({ result: latest, layerName, decision: input, actor }); }
+    catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      throw new ApiError(409, "Pricing decisions changed. Refresh before confirming a rate.");
+    }
+    if (!retry.unchanged) throw new ApiError(409, "Pricing decisions changed. Refresh before confirming a rate.");
+    result = latest;
+  }
   await assertGovernanceCanProceed(result.treatyId);
 
   let updated;
   let complete;
+  let termsReady;
+  let unchanged;
   let liveTermsHandoff;
+  let termsHandoff;
   try {
-    ({ updated, complete } = recordLayerDecision({
+    ({ updated, complete, termsReady, unchanged } = recordLayerDecision({
       result,
       layerName,
       decision: input,
       actor,
     }));
   } catch (error) {
-    throw new ApiError(409, error.message);
+    if (!(error instanceof TypeError)) throw error;
+    throw new ApiError(400, error.message);
   }
 
-  if (complete) {
+  if (termsReady) {
     const seedTermsTemplate = process.env.DATA_PROVIDER === "cosmos" ? null : await findLocalSeedDocument(
       `tdr-${updated.treatyId}-v1`,
       "TermsDraftingRequest",
@@ -3349,18 +3372,13 @@ async function handlePricingLayerDecision(
         };
     const termsRequest = process.env.DATA_PROVIDER === "cosmos"
       ? await (await getCosmosWorkflow()).termsRequest(updated, submissionId)
-      : buildTermsDraftingRequest(updated, undefined, termsTemplate ?? {});
+      : buildTermsDraftingRequest(updated, updated.underwriterDecision.layers.at(-1).decidedAt, termsTemplate ?? {});
+    termsRequest.createdAt = updated.underwriterDecision.layers.at(-1).decidedAt;
     validateContract("terms-drafting-request", termsRequest);
     const termsBlobName =
       `terms-drafting/${updated.treatyId}/${termsRequest.requestId}.json`;
-    if (useBlobStorage) {
-      await uploadJson(results, termsBlobName, termsRequest, {
-        conditions: { ifNoneMatch: "*" },
-      });
-    } else {
-      await persistLocalReconstructionDocument(termsRequest);
-    }
-    updated = {
+    termsHandoff = { termsRequest, termsBlobName };
+    if (!updated.termsDraftingRequestRef) updated = {
       ...updated,
       termsDraftingRequestRef: termsBlobName,
       auditEvents: [
@@ -3368,39 +3386,69 @@ async function handlePricingLayerDecision(
         termsDraftingAuditEvent(updated, termsRequest),
       ],
     };
-    if (process.env.DATA_PROVIDER === "json") {
-      await materializeJsonTermsRequest(termsRequest, results);
-    } else if (process.env.DATA_PROVIDER === "cosmos") {
+    if (process.env.DATA_PROVIDER === "cosmos") {
       liveTermsHandoff = { termsRequest, termsBlobName };
     }
   }
   validateContract("technical-pricing-result", updated);
-  if (process.env.DATA_PROVIDER === "cosmos") {
-    await (await getCosmosWorkflow()).save(updated, "technical-pricing-result");
-  }
   const resultBlobName =
     `technical-pricing/${updated.treatyId}/results/` +
     `${updated.resultVersion}-${updated.resultId}.json`;
+  const reuseSavedDecision = stored => {
+    let retry;
+    try { retry = recordLayerDecision({ result: stored, layerName, decision: input, actor }); }
+    catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      throw new ApiError(409, "Pricing decisions changed. Refresh before confirming a rate.");
+    }
+    if (!retry.unchanged) throw new ApiError(409, "Pricing decisions changed. Refresh before confirming a rate.");
+    updated = stored;
+    unchanged = true;
+  };
+  if (!unchanged && useBlobStorage) {
+    try {
+      await uploadJson(results, resultBlobName, updated, { conditions: { ifNoneMatch: "*" } });
+    } catch (error) {
+      if (![409, 412].includes(error.statusCode)) throw error;
+      reuseSavedDecision(await downloadJson(results, resultBlobName));
+    }
+  } else if (!unchanged) {
+    try { await persistLocalReconstructionDocument(updated); }
+    catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      reuseSavedDecision(await findLocalDocument(updated.resultId, "TechnicalPricingResult"));
+    }
+  }
+  if (process.env.DATA_PROVIDER === "cosmos") {
+    await (await getCosmosWorkflow()).save(updated, "technical-pricing-result");
+  }
   if (useBlobStorage) {
-    await uploadJson(results, resultBlobName, updated, {
-      conditions: { ifNoneMatch: "*" },
-    });
     await Promise.all([
       persistPricingPointer(results, updated.treatyId, updated, resultBlobName),
       persistPricingPointer(results, submissionId, updated, resultBlobName),
     ]);
-  } else {
-    await persistLocalReconstructionDocument(updated);
+  }
+  if (termsHandoff) {
+    termsHandoff.termsRequest.createdAt = updated.underwriterDecision.layers.at(-1).decidedAt;
+    if (useBlobStorage) {
+      await persistPricingRequestArtifact(results, termsHandoff.termsRequest, termsHandoff.termsBlobName);
+    } else if (!await findLocalDocument(termsHandoff.termsRequest.id, "TermsDraftingRequest")) {
+      await persistLocalReconstructionDocument(termsHandoff.termsRequest);
+    }
+    if (process.env.DATA_PROVIDER === "json") {
+      const existing = await loadTermsDraft(termsHandoff.termsRequest.requestId, results);
+      if (!existing) await materializeJsonTermsRequest(termsHandoff.termsRequest, results);
+    }
   }
   if (liveTermsHandoff) {
     await publishLiveStage(liveTermsHandoff.termsRequest, "terms-drafting", liveTermsHandoff.termsBlobName);
   }
   if (submissionId) {
     publishSubmissionEvent(submissionId, {
-      stage: complete ? "terms_drafting" : "technical_pricing_review",
+      stage: termsReady ? "terms_drafting" : "technical_pricing_review",
       status: "complete",
-      message: complete
-        ? "All layer decisions recorded; Terms Drafting requested"
+      message: termsReady
+        ? complete ? "All quoted rates confirmed; Terms Drafting requested" : "Quoted rates referred for senior underwriter approval"
         : `${updated.underwriterDecision.layers.length} of ${updated.layers.length} layer decisions recorded`,
       resultId: updated.resultId,
     });
@@ -3409,16 +3457,27 @@ async function handlePricingLayerDecision(
   const recordedDecision = updated.underwriterDecision.layers.find(
     (decision) => decision.layer === layerName,
   );
-  await publishGovernanceEvent(
+  const decisionEvents = updated.auditEvents.filter(event =>
+    ["PricingDecisionRecorded", "PricingEscalated"].includes(event.eventType) &&
+    event.details.layer === layerName && event.occurredAt === recordedDecision.decidedAt);
+  for (const event of decisionEvents) {
+    await ensureGovernedResult({
+      eventId: event.eventId, treatyId: updated.treatyId, correlationId: updated.correlationId,
+      type: event.eventType, actor: governanceActor(actor),
+      payload: { ...event.details, user: recordedDecision.decidedBy, timestamp: recordedDecision.decidedAt },
+      document: event, reference: event.eventId,
+    });
+  }
+  if (!unchanged) await publishGovernanceEvent(
     createAuditEvent({
       treatyId: updated.treatyId,
       correlationId: updated.correlationId,
       type: "LayerDecisionRecorded",
-      actor: governanceActor(actor),
+      actor: governanceActor(sessionActor),
       payload: {
         layer: layerName,
-        underwriterAction: input.action,
-        reason: input.reason,
+        underwriterAction: recordedDecision.action,
+        reason: recordedDecision.reason,
         agreedRateOnLine: recordedDecision?.agreedRateOnLine,
         technicalRateOnLine: decidedLayer?.technicalRateOnLine,
       },

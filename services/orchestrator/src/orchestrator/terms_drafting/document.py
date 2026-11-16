@@ -25,7 +25,7 @@ def build_terms_draft(
     gnpi = terms['gnpiEstimate']; layers = []
     for l in terms['layers']:
         d = dec[l['name']]; agreed = d['agreedRateOnLine']
-        dep = round(agreed * l['limit']); adj = round(dep / gnpi, rules['premium']['roundRatesTo'])
+        dep = d.get('quotedPremium', round(agreed * l['limit'])); adj = round(dep / gnpi, rules['premium']['roundRatesTo'])
         ratio = round(agreed / d['technicalRateOnLine'], 4)
         layers.append(dict(layer=l['name'], limit=l['limit'], attachment=l['attachment'], reinstatements=l['reinstatements'],
             slipRateOnLine=l['proposedRateOnLine'], agreedRateOnLine=agreed, technicalRateOnLine=d['technicalRateOnLine'],
@@ -34,10 +34,10 @@ def build_terms_draft(
         if agreed != l['proposedRateOnLine']:
             changes.append(dict(target=f"{l['name']} rate on line", fromValue=pct(l['proposedRateOnLine']), toValue=pct(agreed),
                 basis=f"Underwriter {d['underwriterAction']} ({d['decidedBy']}); technical ROL {pct(d['technicalRateOnLine'])}"))
-        if ratio < 0.95:
+        if agreed < d['technicalRateOnLine'] * 0.95:
             esc.append(dict(rule='rate_below_technical_authority', layer=l['name'], agreed=agreed, technical=d['technicalRateOnLine'], ratio=ratio,
                 requiredAction='Senior underwriter referral'))
-        elif ratio < 1.0:
+        elif agreed < d['technicalRateOnLine']:
             notes.append(dict(rule='rate_below_technical_within_authority', layer=l['name'], ratio=ratio))
     totdep = sum(x['depositPremium'] for x in layers)
     premium = dict(depositPremiumTotal=totdep, slipDepositPremiumTotal=terms['depositPremiumTotal100Pct'],

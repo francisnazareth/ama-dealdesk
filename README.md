@@ -1457,14 +1457,34 @@ uv run python -m technical_pricing.cli price `
 The command prints the four-layer pricing table and persists a
 `TechnicalPricingResult`. Each layer remains recommendation-only until an
 underwriter records an accept, edit, or reject action in the Pricing tab.
-Only after all layers are actioned does Atlas emit a typed
-`TermsDraftingRequest`.
+Each layer has a separate **Your quoted rate** slider and percentage input.
+An engine counter-offer is an unconfirmed suggestion; otherwise the initial
+quote is the broker's rate. Nothing is decided until the underwriter confirms.
+The existing per-layer decision POST route recomputes quote premium
+(`quotedRol * limit`) and adequacy (`quotedRol / technicalRol`), validates the
+reason, and records an immutable `PricingDecisionRecorded` audit. Repeating
+the same save does not create another decision. Reasons are mandatory for
+custom rates, quotes below technical, and declines.
+
+Quotes below 95% of technical are recorded as **ESCALATED**, never completed
+pricing, and emit `PricingEscalated`. After all layers are reviewed, Atlas
+routes these to the existing Terms senior-underwriter approval path.
+**Review senior approval** opens that referral; **Continue to terms** stays
+disabled until pricing is confirmed. A declined layer blocks the handoff and
+can be revised before Terms review starts. Normal quotes require every layer
+to be confirmed before a typed `TermsDraftingRequest` is emitted.
+Terms uses the saved quoted ROL as its `agreedRateOnLine` and preserves the
+server-computed quoted premium, including fractional EUR, rather than reverting
+to broker/technical premiums or rounding to whole EUR. Quote totals
+are stored under `underwriterDecision.programme`; engine results and L2
+recommendations remain unchanged. The v1.10.0 pricing-result contract retains
+read compatibility with earlier saved decisions.
 
 The Technical Pricing screen shows an always-visible, per-layer calculation
 table with formulas: adjusted model blend, exposure data-quality uplift,
 historical burning cost, credibility-weighted expected loss, allocated capital,
 risk load, expense gross-up, reinstatement credit, minimum premium, technical
-premium/ROL, quoted premium, quote-vs-technical difference and quoted expected
+premium/ROL, broker premium, broker-vs-technical difference and broker expected
 loss ratio. Data-quality uncertainty loads apply to the model exposure component
 before credibility weighting, not as an additional uplift to final expected loss.
 Brokerage and internal expenses are grossed up by dividing by

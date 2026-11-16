@@ -60,6 +60,20 @@ export interface PricingLayerDecision {
   reason: string;
   decidedBy: string;
   decidedAt: string;
+  brokerRol?: number;
+  technicalRol?: number;
+  engineCounterOfferRol?: number | null;
+  quotedRol?: number;
+  quotedPremium?: number;
+  adequacy?: number;
+  decision?: QuotedLayerInput["decision"];
+  status?: "CONFIRMED" | "ESCALATED";
+}
+
+export interface QuotedLayerInput {
+  quotedRol: number;
+  decision: "ACCEPT_BROKER_TERMS" | "COUNTER_OFFER" | "DECLINE";
+  reason: string;
 }
 
 export interface PricedTechnicalPricingResult {
@@ -121,9 +135,10 @@ export interface PricedTechnicalPricingResult {
   flags: Array<Record<string, unknown> & { flag: string; layer?: string }>;
   narrative: string;
   underwriterDecision: {
-    status: "IN_PROGRESS" | "COMPLETE";
+    status: "IN_PROGRESS" | "COMPLETE" | "ESCALATED";
     layers: PricingLayerDecision[];
     completedAt: string | null;
+    programme?: { totalQuotedPremium: number; totalTechnicalPremium: number; programmeAdequacy: number };
   } | null;
   auditEvents: Array<{
     eventId: string;

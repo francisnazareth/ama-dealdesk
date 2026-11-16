@@ -39,6 +39,8 @@ function result() {
         counterOfferRateOnLine: 0.24,
         proposedRateOnLine: 0.18,
         technicalRateOnLine: 0.2397,
+        limit: 50_000_000,
+        technicalPremium: 11_985_000,
       },
       {
         layer: "Layer 2",
@@ -46,6 +48,8 @@ function result() {
         counterOfferRateOnLine: null,
         proposedRateOnLine: 0.026,
         technicalRateOnLine: 0.0223,
+        limit: 100_000_000,
+        technicalPremium: 2_230_000,
       },
     ],
     underwriterDecision: null,
@@ -166,5 +170,92 @@ describe("technical pricing L2 workflow", () => {
     expect(termsDraftingAuditEvent(second, request).eventType).toBe(
       "TermsDraftingRequested",
     );
+  });
+
+  it("recomputes quote maths, records before/after, and keeps engine output unchanged", () => {
+    const original = result();
+    const first = recordLayerDecision({
+      result: original, layerName: "Layer 1",
+      decision: { decision: "COUNTER_OFFER", quotedRol: .25, quotedPremium: 1, adequacy: 100, reason: "Commercial judgement." },
+      actor: { email: "underwriter@alpenkreuz.ch" }, occurredAt: "2026-11-16T12:00:00Z",
+    });
+    expect(first.recorded).toMatchObject({
+      brokerRol: .18, technicalRol: .2397, engineCounterOfferRol: .24,
+      quotedRol: .25, quotedPremium: 12_500_000, adequacy: .25 / .2397,
+      decision: "COUNTER_OFFER", status: "CONFIRMED",
+    });
+    expect(first.updated.layers).toEqual(original.layers);
+    expect(first.updated.underwriterDecision.programme).toEqual({
+      totalQuotedPremium: 12_500_000, totalTechnicalPremium: 14_215_000,
+      programmeAdequacy: 12_500_000 / 14_215_000,
+    });
+    const revised = recordLayerDecision({
+      result: first.updated, layerName: "Layer 1",
+      decision: { decision: "COUNTER_OFFER", quotedRol: .26, reason: "Revised commercial judgement." },
+      actor: { email: "underwriter@alpenkreuz.ch" },
+    });
+    expect(revised.updated.auditEvents.at(-1)).toMatchObject({
+      eventType: "PricingDecisionRecorded",
+      details: { beforeQuotedRol: .25, afterQuotedRol: .26, brokerRol: .18, technicalRol: .2397,
+        adequacy: .26 / .2397, decision: "COUNTER_OFFER", decidedBy: "underwriter@alpenkreuz.ch" },
+    });
+    expect(revised.updated.auditEvents).toHaveLength(2);
+  });
+
+  it.each([
+    ["custom rate", "Layer 1", .25, "COUNTER_OFFER", true],
+    ["below technical broker rate", "Layer 1", .18, "ACCEPT_BROKER_TERMS", true],
+    ["engine counter at technical", "Layer 1", .24, "COUNTER_OFFER", false],
+    ["broker rate above technical", "Layer 2", .026, "ACCEPT_BROKER_TERMS", false],
+    ["decline", "Layer 2", .026, "DECLINE", true],
+  ])("enforces the reason rule for %s", (_label, layerName, quotedRol, decision, required) => {
+    const save = () => recordLayerDecision({ result: result(), layerName,
+      decision: { quotedRol, decision, reason: "  " }, actor: { email: "underwriter@alpenkreuz.ch" } });
+    if (required) expect(save).toThrow("reason");
+    else expect(save).not.toThrow();
+  });
+
+  it("is idempotent and uses quoted rates, not technical or broker rates, in Terms", () => {
+    let updated = result();
+    for (const layer of updated.layers) {
+      updated = recordLayerDecision({ result: updated, layerName: layer.layer,
+        decision: { quotedRol: layer.technicalRateOnLine * 1.1, decision: "COUNTER_OFFER", reason: "Quoted with margin." },
+        actor: { email: "underwriter@alpenkreuz.ch" },
+      }).updated;
+    }
+    const request = buildTermsDraftingRequest(updated);
+    request.layerDecisions.forEach((decision, index) =>
+      expect(decision.agreedRateOnLine).toBe(updated.layers[index].technicalRateOnLine * 1.1));
+    request.layerDecisions.forEach((decision, index) =>
+      expect(decision.quotedPremium).toBe(updated.layers[index].technicalRateOnLine * 1.1 * updated.layers[index].limit));
+    const retry = recordLayerDecision({ result: updated, layerName: "Layer 1",
+      decision: { quotedRol: .2397 * 1.1, decision: "COUNTER_OFFER", reason: "Quoted with margin." },
+      actor: { email: "underwriter@alpenkreuz.ch" } });
+    expect(retry.unchanged).toBe(true);
+    expect(retry.updated).toBe(updated);
+  });
+
+  it("records sub-authority quotes as referrals, never completed pricing", () => {
+    const base = result();
+    base.layers = [base.layers[0]];
+    const referral = recordLayerDecision({ result: base, layerName: "Layer 1",
+      decision: { quotedRol: .2397 * .9499, decision: "COUNTER_OFFER", reason: "Requires senior review." },
+      actor: { email: "underwriter@alpenkreuz.ch" },
+    });
+    expect(referral.complete).toBe(false);
+    expect(referral.termsReady).toBe(true);
+    expect(referral.updated.underwriterDecision.status).toBe("ESCALATED");
+    expect(referral.updated.auditEvents.at(-1)).toMatchObject({
+      eventType: "PricingEscalated", details: { rule: "rate_below_technical_authority", requiredRole: "SeniorUnderwriter" },
+    });
+    expect(buildTermsDraftingRequest(referral.updated).layerDecisions[0].agreedRateOnLine).toBe(.2397 * .9499);
+    const declined = recordLayerDecision({ result: base, layerName: "Layer 1",
+      decision: { quotedRol: .24, decision: "DECLINE", reason: "Outside risk appetite." },
+      actor: { email: "underwriter@alpenkreuz.ch" },
+    });
+    expect(declined.recorded.quotedPremium).toBe(.24 * base.layers[0].limit);
+    expect(declined.updated.underwriterDecision.programme.totalQuotedPremium).toBe(0);
+    expect(declined.termsReady).toBe(false);
+    expect(() => buildTermsDraftingRequest(declined.updated)).toThrow();
   });
 });

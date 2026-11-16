@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { RATE_AUTHORITY_RATIO } from "./terms-workflow.mjs";
 
 const ACTIONS = new Set([
   "ACCEPT_RECOMMENDATION",
@@ -121,6 +122,16 @@ export function materializeTechnicalPricingResult(
 }
 
 export function assertLayerDecision(value) {
+  if (value && Object.hasOwn(value, "decision")) {
+    if (!["ACCEPT_BROKER_TERMS", "COUNTER_OFFER", "DECLINE"].includes(value.decision)) {
+      throw new TypeError("Decision must be ACCEPT_BROKER_TERMS, COUNTER_OFFER, or DECLINE.");
+    }
+    if (typeof value.quotedRol !== "number" || !Number.isFinite(value.quotedRol) || value.quotedRol <= 0) {
+      throw new TypeError("Your quoted rate must be a positive finite rate-on-line.");
+    }
+    if (typeof value.reason !== "string") throw new TypeError("A decision reason must be text.");
+    return;
+  }
   if (!value || !ACTIONS.has(value.action)) {
     throw new TypeError(
       "Layer action must be ACCEPT_RECOMMENDATION, EDIT, or REJECT.",
@@ -131,14 +142,14 @@ export function assertLayerDecision(value) {
   }
   if (
     value.action === "EDIT" &&
-    (typeof value.rateOnLine !== "number" || value.rateOnLine <= 0)
+    (typeof value.rateOnLine !== "number" || !Number.isFinite(value.rateOnLine) || value.rateOnLine <= 0)
   ) {
     throw new TypeError("EDIT requires a positive rate-on-line.");
   }
 }
 
 function recommendedRate(layer) {
-  return layer.recommendation === "COUNTER_OFFER"
+  return layer.recommendation === "COUNTER_OFFER" && layer.counterOfferRateOnLine > 0
     ? layer.counterOfferRateOnLine
     : layer.proposedRateOnLine;
 }
@@ -157,33 +168,69 @@ export function recordLayerDecision({
   const layer = result.layers.find((item) => item.layer === layerName);
   if (!layer) throw new TypeError("The requested pricing layer was not found.");
   const currentDecisions = result.underwriterDecision?.layers ?? [];
-  if (currentDecisions.some((item) => item.layer === layerName)) {
-    throw new TypeError("This pricing layer already has a decision.");
+  if (![layer.limit, layer.proposedRateOnLine, layer.technicalRateOnLine].every(value =>
+    typeof value === "number" && Number.isFinite(value) && value > 0)) {
+    throw new TypeError("The pricing layer requires a positive limit, broker rate and technical rate.");
   }
-
-  const agreedRateOnLine =
+  const quotedRol = decision.decision ? decision.quotedRol :
     decision.action === "EDIT"
       ? decision.rateOnLine
-      : decision.action === "ACCEPT_RECOMMENDATION"
-        ? recommendedRate(layer)
-        : null;
+      : recommendedRate(layer);
+  if (!Number.isFinite(quotedRol) || quotedRol <= 0) throw new TypeError("The engine suggestion has no positive rate-on-line.");
+  const outcome = decision.decision ?? (decision.action === "REJECT" ? "DECLINE" :
+    quotedRol === layer.proposedRateOnLine ? "ACCEPT_BROKER_TERMS" : "COUNTER_OFFER");
+  if (outcome === "ACCEPT_BROKER_TERMS" && quotedRol !== layer.proposedRateOnLine) {
+    throw new TypeError("Accepting broker terms requires the broker's rate.");
+  }
+  const adequacy = quotedRol / layer.technicalRateOnLine;
+  const reason = decision.reason.trim();
+  if ((outcome === "DECLINE" || adequacy < 1 ||
+      (quotedRol !== layer.proposedRateOnLine && quotedRol !== layer.counterOfferRateOnLine)) && !reason) {
+    throw new TypeError("A reason is required for a custom rate, a rate below technical, or a declined layer.");
+  }
+  const previous = currentDecisions.find(item => item.layer === layerName);
+  if (previous?.quotedRol === quotedRol && previous.decision === outcome && previous.reason === reason &&
+      previous.decidedBy === actor.email) {
+    return { recorded: previous, updated: result, complete: result.underwriterDecision.status === "COMPLETE",
+      termsReady: ["COMPLETE", "ESCALATED"].includes(result.underwriterDecision.status), unchanged: true };
+  }
+  if (result.termsDraftingRequestRef) throw new TypeError("Terms review has already started; these pricing decisions are locked.");
+  const escalated = outcome !== "DECLINE" && quotedRol < layer.technicalRateOnLine * RATE_AUTHORITY_RATIO;
   const recorded = {
     decisionId: `pricing-decision-${randomUUID()}`,
     layer: layerName,
-    action: decision.action,
-    agreedRateOnLine,
-    reason: decision.reason.trim(),
+    action: outcome === "DECLINE" ? "REJECT" : quotedRol === recommendedRate(layer) ? "ACCEPT_RECOMMENDATION" : "EDIT",
+    agreedRateOnLine: outcome === "DECLINE" ? null : quotedRol,
+    brokerRol: layer.proposedRateOnLine,
+    technicalRol: layer.technicalRateOnLine,
+    engineCounterOfferRol: layer.counterOfferRateOnLine,
+    quotedRol,
+    quotedPremium: quotedRol * layer.limit,
+    adequacy,
+    decision: outcome,
+    status: escalated ? "ESCALATED" : "CONFIRMED",
+    reason,
     decidedBy: actor.email,
     decidedAt: occurredAt,
   };
-  const decisions = [...currentDecisions, recorded];
-  const complete = decisions.length === result.layers.length;
+  const decisions = [...currentDecisions.filter(item => item.layer !== layerName), recorded];
+  const allReviewed = result.layers.every(item => decisions.some(entry => entry.layer === item.layer));
+  const declined = decisions.some(item => item.decision === "DECLINE" || item.action === "REJECT");
+  const needsApproval = decisions.some(item => item.status === "ESCALATED");
+  const termsReady = allReviewed && !declined;
+  const complete = termsReady && !needsApproval;
+  const totalQuotedPremium = decisions.filter(item => item.decision !== "DECLINE" && item.action !== "REJECT").reduce((total, item) => total + (item.quotedPremium ??
+    (item.agreedRateOnLine ?? 0) * result.layers.find(layer => layer.layer === item.layer).limit), 0);
+  const totalTechnicalPremium = result.layers.reduce((total, item) => total + item.technicalPremium, 0);
+  if (!Number.isFinite(totalQuotedPremium) || !Number.isFinite(totalTechnicalPremium) || totalTechnicalPremium <= 0) {
+    throw new TypeError("The quote requires finite premiums and a positive programme technical premium.");
+  }
   const resultVersion = (result.resultVersion ?? 1) + 1;
   const resultBase = result.resultId.replace(/-decision-v\d+$/, "");
   const resultId = `${resultBase}-decision-v${resultVersion}`;
   const event = {
     eventId: `pricing-event-${randomUUID()}`,
-    eventType: "LayerDecisionRecorded",
+    eventType: "PricingDecisionRecorded",
     occurredAt,
     correlationId: result.correlationId,
     treatyId: result.treatyId,
@@ -194,10 +241,16 @@ export function recordLayerDecision({
     assumptionsVersion: result.assumptionsVersion,
     details: {
       layer: layerName,
-      action: decision.action,
-      agreedRateOnLine,
+      action: recorded.action,
+      agreedRateOnLine: recorded.agreedRateOnLine,
+      beforeQuotedRol: previous?.quotedRol ?? previous?.agreedRateOnLine ?? null,
+      afterQuotedRol: quotedRol,
+      brokerRol: recorded.brokerRol,
+      technicalRol: recorded.technicalRol,
+      adequacy,
+      decision: outcome,
       decidedBy: actor.email,
-      reason: decision.reason.trim(),
+      reason,
     },
   };
   return {
@@ -209,13 +262,22 @@ export function recordLayerDecision({
       resultVersion,
       supersedesResultId: result.resultId,
       underwriterDecision: {
-        status: complete ? "COMPLETE" : "IN_PROGRESS",
+        status: complete ? "COMPLETE" : termsReady && needsApproval ? "ESCALATED" : "IN_PROGRESS",
         layers: decisions,
         completedAt: complete ? occurredAt : null,
+        programme: {
+          totalQuotedPremium, totalTechnicalPremium,
+          programmeAdequacy: totalQuotedPremium / totalTechnicalPremium,
+        },
       },
-      auditEvents: [...(result.auditEvents ?? []), event],
+      auditEvents: [...(result.auditEvents ?? []), event, ...(escalated ? [{
+        ...event, eventId: `pricing-event-${randomUUID()}`, eventType: "PricingEscalated",
+        details: { ...event.details, rule: "rate_below_technical_authority", requiredRole: "SeniorUnderwriter" },
+      }] : [])],
     },
     complete,
+    termsReady,
+    unchanged: false,
   };
 }
 
@@ -226,14 +288,14 @@ export function buildTermsDraftingRequest(
 ) {
   const decisions = result.underwriterDecision?.layers ?? [];
   if (
-    result.underwriterDecision?.status !== "COMPLETE" ||
+    !["COMPLETE", "ESCALATED"].includes(result.underwriterDecision?.status) ||
     decisions.length !== result.layers.length
   ) {
     throw new TypeError(
       "Every pricing layer requires an underwriter decision before Terms Drafting.",
     );
   }
-  if (decisions.some((decision) => decision.agreedRateOnLine === null)) {
+  if (decisions.some((decision) => decision.decision === "DECLINE" || decision.agreedRateOnLine === null)) {
     throw new TypeError(
       "Every pricing layer requires an agreed ROL before Terms Drafting.",
     );
@@ -274,7 +336,8 @@ export function buildTermsDraftingRequest(
         recommendation: layer.recommendation,
         counterOfferRateOnLine: layer.counterOfferRateOnLine,
         underwriterAction: decision.action,
-        agreedRateOnLine: decision.agreedRateOnLine,
+        agreedRateOnLine: decision.quotedRol ?? decision.agreedRateOnLine,
+        ...(decision.quotedPremium !== undefined ? { quotedPremium: decision.quotedPremium } : {}),
         reason: decision.reason,
         decidedBy: decision.decidedBy,
         decidedAt: decision.decidedAt,

@@ -49,6 +49,33 @@ def _golden() -> dict[str, Any]:
     )
 
 
+@pytest.mark.parametrize("adequacy, escalated", [(0.94999, True), (0.95, False)])
+def test_quoted_rate_reaches_terms_and_authority_uses_unrounded_values(
+    adequacy: float, escalated: bool,
+) -> None:
+    from terms_drafting.document import build_terms_draft
+
+    def source(directory: Path, name: str) -> dict[str, Any]:
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+
+    request = source(TERMS_SEED, "70_terms_drafting_request.json")
+    terms = source(EXPOSURE_SEED, "21_current_2027_treaty_terms_from_slip.json")
+    layer = request["layerDecisions"][0]
+    quoted_rol = layer["technicalRateOnLine"] * adequacy
+    layer["agreedRateOnLine"] = quoted_rol
+    layer["quotedPremium"] = quoted_rol * terms["layers"][0]["limit"]
+    layer["reason"] = "Underwriter selected commercial quote."
+    drafted = build_terms_draft(
+        request, source(TERMS_SEED, "71_clause_library.json"),
+        source(TERMS_SEED, "72_drafting_rules.json"), terms,
+    )
+    assert drafted["layers"][0]["agreedRateOnLine"] == quoted_rol
+    assert drafted["layers"][0]["depositPremium"] == layer["quotedPremium"]
+    referrals = [item for item in drafted["escalations"]
+                 if item["rule"] == "rate_below_technical_authority" and item["layer"] == layer["layer"]]
+    assert bool(referrals) is escalated
+
+
 def test_golden_output_is_preserved_with_operational_metadata(
     drafted: dict[str, Any],
 ) -> None:

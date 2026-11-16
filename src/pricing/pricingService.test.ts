@@ -30,6 +30,18 @@ describe.each([
 });
 
 describe("BI pricing service", () => {
+  it("saves only human quote inputs, not client-calculated premium or adequacy", async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, "session");
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ resultId: "saved" })));
+    vi.stubGlobal("fetch", fetch);
+    const input = { quotedRol: .1234, decision: "COUNTER_OFFER" as const, reason: "Commercial judgement." };
+    await pricingService.quoteLayer("result", "Layer A", input);
+    expect(fetch).toHaveBeenCalledWith("/api/technical-pricing/result/layers/Layer%20A/decision", {
+      method: "POST", headers: { "X-Atlas-Demo-Session": "session", "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  });
+
   it("treats a queued rerun as pending rather than an invalid pricing result", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ status: "QUEUED", requestId: "rerun" }), { status: 202 },
