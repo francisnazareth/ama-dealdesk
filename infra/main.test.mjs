@@ -6,6 +6,51 @@ const template = JSON.parse(readFileSync(new URL("./main.json", import.meta.url)
 const { resources } = template;
 const searchId = "[resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName)]";
 
+describe("automated reference initialization", () => {
+  it("runs a bounded manual job in the existing private network, separate from application startup", () => {
+    const job = resources.referenceImportJob;
+    expect(job).toMatchObject({
+      type: "Microsoft.App/jobs",
+      properties: {
+        environmentId: "[resourceId('Microsoft.App/managedEnvironments', parameters('containerAppsEnvironmentName'))]",
+        configuration: {
+          triggerType: "Manual", replicaTimeout: 300, replicaRetryLimit: 1,
+          manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 },
+        },
+      },
+    });
+    expect(job.dependsOn).toEqual(expect.arrayContaining([
+      "referenceImportAcrPullAssignment", "referenceImportCosmosAssignment",
+      "cosmosPrivateDnsZoneGroup", "cosmosPrivateDnsVnetLink",
+    ]));
+    expect(template.parameters.initializeReferenceDataOnStartup.defaultValue).toBe(false);
+  });
+
+  it("restricts the job identity to registry pulls and the reference container, and scopes GitHub control to the job", () => {
+    expect(resources.referenceImportAcrPullAssignment.scope)
+      .toBe("[resourceId('Microsoft.ContainerRegistry/registries', parameters('containerRegistryName'))]");
+    expect(resources.referenceImportCosmosAssignment.properties.scope)
+      .toBe("[format('{0}/dbs/{1}/colls/{2}', resourceId('Microsoft.DocumentDB/databaseAccounts', parameters('cosmosAccountName')), parameters('cosmosDatabaseName'), parameters('cosmosReferenceContainerName'))]");
+    expect(resources.githubDeploymentReferenceImportAssignment.scope)
+      .toBe("[resourceId('Microsoft.App/jobs', parameters('referenceImportJobName'))]");
+    const env = resources.referenceImportJob.properties.template.containers[0].env;
+    expect(env.find(item => item.name === "AZURE_CLIENT_ID").value)
+      .toContain("referenceImportIdentity");
+    expect(env.some(item => /key|secret|password/i.test(item.name))).toBe(false);
+  });
+
+  it("gates application and worker deployment on the reference import job completing", () => {
+    const workflow = readFileSync(new URL("../.github/workflows/main_ama-dealdesk-adafc151.yml", import.meta.url), "utf8");
+    const initialize = workflow.indexOf("- name: Initialize and verify Cosmos reference data");
+    expect(initialize).toBeGreaterThan(workflow.indexOf('docker push "${REFERENCE_IMPORT_IMAGE}"'));
+    for (const step of ["Deploy to Azure Web App", "Deploy submission intake worker", "Deploy treaty orchestrator"]) {
+      expect(workflow.indexOf(`- name: ${step}`)).toBeGreaterThan(initialize);
+    }
+    expect(workflow).toContain("node scripts/run-reference-import.mjs");
+    expect(workflow).toContain('--startup-file "npm start"');
+  });
+});
+
 it("restricts the deployed analysis model to regional or DataZone processing without a global fallback", () => {
   const sku = template.parameters.foundryModelSkuName;
   expect(sku.allowedValues).toEqual(["Standard", "DataZoneStandard"]);

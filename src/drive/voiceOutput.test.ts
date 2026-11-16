@@ -1,6 +1,71 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { BrowserVoiceOutput } from "./voiceOutput";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BrowserVoiceOutput, DriveMusic } from "./voiceOutput";
 import { driveConfig } from "./driveConfig";
+
+describe("drive background music", () => {
+  let audio: HTMLAudioElement;
+  let music: DriveMusic;
+  const onError = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    onError.mockClear();
+    audio = document.createElement("audio");
+    vi.spyOn(audio, "play").mockResolvedValue();
+    vi.spyOn(audio, "pause").mockImplementation(() => {});
+    vi.spyOn(audio, "load").mockImplementation(() => {});
+    vi.stubGlobal("Audio", vi.fn(function () { return audio; }));
+    music = new DriveMusic("/assets/instrumental.mp3", onError);
+  });
+
+  afterEach(() => {
+    music.stop();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("does not load or autoplay until started, then loops quietly without restarting", () => {
+    expect(Audio).not.toHaveBeenCalled();
+    music.play();
+    music.play();
+    expect(Audio).toHaveBeenCalledExactlyOnceWith("/assets/instrumental.mp3");
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.loop).toBe(true);
+    expect(audio.volume).toBe(0.12);
+  });
+
+  it("stops and releases the track when interrupted, without scheduling a resume", () => {
+    music.play();
+    music.stop();
+    music.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.pause).toHaveBeenCalledOnce();
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.onerror).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not report an intentional stop as a playback failure", async () => {
+    let rejectPlay: ((error: Error) => void) | undefined;
+    vi.mocked(audio.play).mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectPlay = reject; }));
+    music.play();
+    music.stop();
+    rejectPlay!(new DOMException("Playback interrupted by stop", "AbortError"));
+    await Promise.resolve();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("reports blocked playback and media failures without hiding them", async () => {
+    vi.mocked(audio.play).mockRejectedValueOnce(new Error("Playback blocked"));
+    music.play();
+    await Promise.resolve();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: "Playback blocked" }));
+    audio.dispatchEvent(new Event("error"));
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("media error") }));
+  });
+});
 
 describe("offline voice output", () => {
   afterEach(() => {

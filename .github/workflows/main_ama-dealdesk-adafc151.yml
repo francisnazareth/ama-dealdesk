@@ -25,9 +25,11 @@ jobs:
       ACR_NAME: acratlasce7a58d1
       INTAKE_APP_NAME: aca-atlas-intake-ce7a58d1
       ORCHESTRATOR_APP_NAME: aca-atlas-orchestrator-ce7a58d1
+      REFERENCE_IMPORT_JOB_NAME: job-atlas-reference-import
       COSMOS_ENDPOINT: https://cosmos-atlas-ce7a58d1.documents.azure.com:443/
       INTAKE_IMAGE: acratlasce7a58d1.azurecr.io/submission-intake:${{ github.sha }}
       ORCHESTRATOR_IMAGE: acratlasce7a58d1.azurecr.io/treaty-orchestrator:${{ github.sha }}
+      REFERENCE_IMPORT_IMAGE: acratlasce7a58d1.azurecr.io/reference-data:${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v5
@@ -167,6 +169,19 @@ jobs:
             --file services/orchestrator/src/orchestrator/Dockerfile \
             .
           docker push "${ORCHESTRATOR_IMAGE}"
+          docker build \
+            --tag "${REFERENCE_IMPORT_IMAGE}" \
+            --file scripts/reference-data.Dockerfile \
+            .
+          docker push "${REFERENCE_IMPORT_IMAGE}"
+
+      - name: Initialize and verify Cosmos reference data
+        timeout-minutes: 13
+        run: |
+          node scripts/run-reference-import.mjs \
+            "${RESOURCE_GROUP}" \
+            "${REFERENCE_IMPORT_JOB_NAME}" \
+            "${REFERENCE_IMPORT_IMAGE}"
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp

@@ -175,6 +175,12 @@ param orchestratorImageRepository string = 'treaty-orchestrator'
 @description('Immutable orchestrator image tag in ACR.')
 param orchestratorImageTag string
 
+@description('Manual reference-data initialization job, executed automatically by GitHub Actions before application deployment.')
+param referenceImportJobName string = 'job-atlas-reference-import'
+
+@description('Reference importer image tag. GitHub Actions supplies its commit-SHA image when starting the job, so no additional bootstrap image is required before provisioning.')
+param referenceImportImageTag string = orchestratorImageTag
+
 @description('Foundry model deployment name and model name.')
 param foundryModelDeploymentName string
 
@@ -261,6 +267,7 @@ var cosmosDataContributorRoleDefinitionId = '00000000-0000-0000-0000-00000000000
 var acrPullRoleDefinitionId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var acrPushRoleDefinitionId = '8311e382-0749-4cb8-b61a-304f252e45ec'
 var containerAppsContributorRoleDefinitionId = '358470bc-b998-42bd-ab17-a7e34c199c0f'
+var containerAppsJobsContributorRoleDefinitionId = '4e3d2b60-56ae-4dc6-a233-09c8e5a82e68'
 var websiteContributorRoleDefinitionId = 'de139f84-1756-47ae-9be6-808fbbe84772'
 var serviceBusDataSenderRoleDefinitionId = '69a216fc-b8fb-44d8-bc22-1f3c2cd27a39'
 var serviceBusDataReceiverRoleDefinitionId = '4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0'
@@ -888,6 +895,22 @@ resource githubDeploymentIdentity 'Microsoft.ManagedIdentity/userAssignedIdentit
   name: githubDeploymentIdentityName
 }
 
+resource referenceImportIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: '${referenceImportJobName}-id'
+  location: location
+  tags: tags
+}
+
+resource referenceImportAcrPullAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(containerRegistry.id, referenceImportIdentity.id, acrPullRoleDefinitionId)
+  scope: containerRegistry
+  properties: {
+    principalId: referenceImportIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleDefinitionId)
+  }
+}
+
 resource orchestratorAcrPullAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(containerRegistry.id, orchestratorPullIdentity.id, acrPullRoleDefinitionId)
   scope: containerRegistry
@@ -1251,6 +1274,83 @@ resource githubDeploymentIntakeContributorAssignment 'Microsoft.Authorization/ro
       'Microsoft.Authorization/roleDefinitions',
       containerAppsContributorRoleDefinitionId
     )
+  }
+}
+
+resource referenceImportJob 'Microsoft.App/jobs@2025-01-01' = {
+  name: referenceImportJobName
+  location: location
+  tags: tags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${referenceImportIdentity.id}': {}
+    }
+  }
+  properties: {
+    environmentId: containerAppsEnvironment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 300
+      replicaRetryLimit: 1
+      manualTriggerConfig: {
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      registries: [
+        {
+          identity: referenceImportIdentity.id
+          server: containerRegistry.properties.loginServer
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'reference-import'
+          image: '${containerRegistry.properties.loginServer}/reference-data:${referenceImportImageTag}'
+          env: [
+            {
+              name: 'AZURE_CLIENT_ID'
+              value: referenceImportIdentity.properties.clientId
+            }
+            {
+              name: 'COSMOS_ENDPOINT'
+              value: cosmosAccount.properties.documentEndpoint
+            }
+            {
+              name: 'COSMOS_DATABASE_NAME'
+              value: cosmosDatabaseName
+            }
+            {
+              name: 'COSMOS_REFERENCE_CONTAINER_NAME'
+              value: cosmosReferenceContainerName
+            }
+          ]
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+        }
+      ]
+    }
+  }
+  dependsOn: [
+    referenceImportAcrPullAssignment
+    referenceImportCosmosAssignment
+    cosmosPrivateDnsZoneGroup
+    cosmosPrivateDnsVnetLink
+  ]
+}
+
+resource githubDeploymentReferenceImportAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(referenceImportJob.id, githubDeploymentIdentity.id, containerAppsJobsContributorRoleDefinitionId)
+  scope: referenceImportJob
+  properties: {
+    principalId: githubDeploymentIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', containerAppsJobsContributorRoleDefinitionId)
   }
 }
 
@@ -1945,6 +2045,19 @@ resource orchestratorCosmosDataContributorAssignment 'Microsoft.DocumentDB/datab
   ]
 }
 
+resource referenceImportCosmosAssignment 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  parent: cosmosAccount
+  name: guid(cosmosAccount.id, referenceImportIdentity.id, cosmosReferenceContainerName, cosmosDataContributorRoleDefinitionId)
+  properties: {
+    principalId: referenceImportIdentity.properties.principalId
+    roleDefinitionId: '${cosmosAccount.id}/sqlRoleDefinitions/${cosmosDataContributorRoleDefinitionId}'
+    scope: '${cosmosAccount.id}/dbs/${cosmosDatabaseName}/colls/${cosmosReferenceContainerName}'
+  }
+  dependsOn: [
+    cosmosReferenceData
+  ]
+}
+
 output webAppUrl string = 'https://${webApp.properties.defaultHostName}'
 output emailIntakeLogicAppId string = !empty(emailIntake.workflowName) ? (brokerEmailIntake.?outputs.workflowId ?? '') : ''
 output webAppPrincipalId string = webApp.identity.principalId
@@ -1970,6 +2083,7 @@ output humanReviewQueueId string = humanReviewQueue.id
 output submissionsContainerId string = submissionsContainer.id
 output intakeResultsContainerId string = intakeResultsContainer.id
 output containerAppsEnvironmentId string = containerAppsEnvironment.id
+output referenceImportJobId string = referenceImportJob.id
 output containerAppsPrivateDnsZoneId string = containerAppsPrivateDns.outputs.privateDnsZoneId
 output orchestratorContainerAppId string = orchestratorContainerApp.id
 output orchestratorContainerAppFqdn string = orchestratorContainerApp.properties.configuration.ingress.fqdn

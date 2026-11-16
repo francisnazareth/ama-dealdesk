@@ -35,9 +35,17 @@ const audio = vi.hoisted(() => ({
   dispose: vi.fn(),
   stopPolling: vi.fn(),
 }));
+const music = vi.hoisted(() => ({
+  play: vi.fn(), stop: vi.fn(),
+  error: undefined as ((error: Error) => void) | undefined,
+}));
 vi.mock("./voiceOutput", () => ({
   BrowserVoiceOutput: class { speak = audio.speak; cancel = audio.cancel; },
   DriveChime: class { play = audio.play; stop = audio.stop; unlock = audio.unlock; dispose = audio.dispose; },
+  DriveMusic: class {
+    constructor(_source: string, onError: (error: Error) => void) { music.error = onError; }
+    play = music.play; stop = music.stop;
+  },
 }));
 vi.mock("./driveEvents", async (original) => ({
   ...await original<typeof import("./driveEvents")>(),
@@ -54,6 +62,9 @@ describe("driving display", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    atlas.wake = undefined;
+    atlas.callbacks = undefined;
+    music.error = undefined;
     window.history.replaceState({}, "", "/drive?duration=5&hints=1");
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { frame = callback; return 1; });
@@ -86,6 +97,51 @@ describe("driving display", () => {
     await act(async () => { vi.advanceTimersByTime(milliseconds); });
   };
   const state = () => container.querySelector(".drive-stage")?.getAttribute("data-state");
+
+  it("starts music on Start and stops for mail without resuming after readout, Atlas or reset", async () => {
+    await render();
+    expect(music.play).not.toHaveBeenCalled();
+    await start();
+    expect(music.play).toHaveBeenCalledOnce();
+    await key("m");
+    expect(music.stop).toHaveBeenCalledOnce();
+    await advance(1200);
+    await act(async () => finishSpeech());
+    expect(music.play).toHaveBeenCalledOnce();
+    await key("a");
+    await act(async () => atlas.callbacks!.closed(false));
+    await advance(250);
+    await key("r");
+    expect(music.play).toHaveBeenCalledOnce();
+    const stops = music.stop.mock.calls.length;
+    await act(async () => root.unmount());
+    expect(music.stop).toHaveBeenCalledTimes(stops + 1);
+  });
+
+  it("stops music when Atlas opens directly before any mail arrives", async () => {
+    await render();
+    await start();
+    await key("a");
+    expect(music.stop).toHaveBeenCalledOnce();
+    await act(async () => atlas.callbacks!.closed(false));
+    await advance(250);
+    expect(music.play).toHaveBeenCalledOnce();
+  });
+
+  it("shows a music failure without blocking mail or the driving demo", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await render();
+      await start();
+      const error = new Error("Music file unavailable");
+      await act(async () => music.error!(error));
+      expect(container.querySelector(".drive-playing")?.textContent).toContain(driveConfig.musicError);
+      expect(log).toHaveBeenCalledWith("Drive music failed", error);
+      await key("m");
+      expect(state()).toBe("mailIncoming");
+      expect(audio.play).toHaveBeenCalledOnce();
+    } finally { log.mockRestore(); }
+  });
 
   it("starts mailbox polling only on Start and stops immediately on a new submission, reset and unmount", async () => {
     await render();

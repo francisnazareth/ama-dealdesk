@@ -3,10 +3,11 @@ import { DriveMap } from "./DriveMap";
 import { DriveGlyph, type DriveGlyphName } from "./DriveGlyph";
 import { driveConfig, localTime, mailCaption, readDriveOptions, type DriveMail } from "./driveConfig";
 import { connectDriveEvents, startDriveIntakePolling } from "./driveEvents";
-import { BrowserVoiceOutput, DriveChime } from "./voiceOutput";
+import { BrowserVoiceOutput, DriveChime, DriveMusic } from "./voiceOutput";
 import { DriveVoiceAudio } from "./voiceAudio";
 import { DriveVoiceOverlay } from "./DriveVoiceOverlay";
 import { startWakeListener } from "./wakeListener";
+import musicUrl from "../../audio/kiravale-instrumental-music-593654.mp3";
 import "./drive.css";
 
 type DriveState = "idle" | "mailIncoming" | "mailReading" | "mailDone" | "atlas";
@@ -32,6 +33,11 @@ export default function DrivePage() {
   const [held, setHeld] = useState(false);
   const [bannerVisible, setBannerVisible] = useState(false);
   const [audioError, setAudioError] = useState(false);
+  const [musicError, setMusicError] = useState(false);
+  const [music] = useState(() => new DriveMusic(musicUrl, error => {
+    console.error("Drive music failed", error);
+    setMusicError(true);
+  }));
   const [feedStatus, setFeedStatus] = useState("ready");
   const [boundary, setBoundary] = useState<{ index: number; length: number }>();
   const [voice] = useState(() => new BrowserVoiceOutput());
@@ -54,6 +60,7 @@ export default function DrivePage() {
     if (stateRef.current !== "idle") return;
     if (!startedRef.current) { pendingMail.current = incoming; return; }
     stopWake.current?.();
+    music.stop();
     setHasMail(true);
     setMail(incoming);
     setBannerVisible(true);
@@ -61,18 +68,19 @@ export default function DrivePage() {
     transition("mailIncoming");
     try { chime.play(); }
     catch (error) { console.error("Drive chime failed", error); setAudioError(true); }
-  }, [chime, transition]);
+  }, [chime, music, transition]);
 
   const openAtlas = useCallback(() => {
     if (!startedRef.current || !["idle", "mailDone"].includes(stateRef.current)) return;
     stopWake.current?.();
+    music.stop();
     autoWakePending.current = false;
     setWakeArmed(true);
     setToast(false);
     setBannerVisible(false);
     void atlasAudio.unlock().catch(error => console.warn("Atlas audio activation failed", error));
     transition("atlas");
-  }, [atlasAudio, transition]);
+  }, [atlasAudio, music, transition]);
 
   const closeAtlas = useCallback((farewell: boolean) => {
     transition(hasMail ? "mailDone" : "idle");
@@ -203,10 +211,11 @@ export default function DrivePage() {
     };
   }, [notify, openAtlas, reset]);
 
-  useEffect(() => () => { voice.cancel(); chime.dispose(); atlasAudio.dispose(); }, [atlasAudio, chime, voice]);
+  useEffect(() => () => { voice.cancel(); chime.dispose(); atlasAudio.dispose(); music.stop(); }, [atlasAudio, chime, music, voice]);
 
   const start = () => {
     if (startedRef.current) return;
+    music.play();
     stopIntakePolling.current = startDriveIntakePolling();
     void atlasAudio.unlock().catch(error => console.warn("Atlas audio activation failed", error));
     // Resume in the click handler itself, before any asynchronous state updates.
@@ -257,6 +266,7 @@ export default function DrivePage() {
                   <div className="drive-album"><DriveGlyph name="music" /></div>
                   <h3>{driveConfig.track}</h3><p>{driveConfig.station}</p>
                   <div className="drive-music-progress" role="progressbar" aria-label="Track progress" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress * 100}%` }} /></div>
+                  {musicError && <span className="drive-message" role="status">{driveConfig.musicError}</span>}
                 </div>
                 {showCaption && (
                   <div className="drive-caption" aria-live="polite">

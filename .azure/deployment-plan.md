@@ -2,6 +2,25 @@
 
 > **Status:** Deployed
 
+## Automatic reference initialization - 2026-11-16
+
+- Scope: automate fresh-environment Cosmos reference import through the existing
+  main Bicep and GitHub Actions release path; no live deployment in this change.
+- Provision a manual, bounded Container Apps job in the existing private
+  environment, with a dedicated identity restricted to ACR pulls and the Cosmos
+  reference container. GitHub receives job-scoped execution permissions.
+- Build a commit-SHA importer image, execute the existing create-only importer
+  with read-back verification, and wait for successful completion before
+  deploying application code or updating workers. Failures stop the release.
+- Preserve `npm start`, private networking, original models and application sizing.
+  Initialization does not run on normal web restarts or overwrite changed sources.
+- Validation: Bicep compilation, workflow YAML parsing, focused lint, and 34
+  infrastructure/job/importer tests passed. Offline validation found all 63
+  reference inputs compatible. Docker Desktop's Linux engine is unavailable
+  locally, so the actual image build remains enforced by GitHub Actions.
+- No live infrastructure or application deployment was performed. Apply the
+  updated main Bicep once before the next release to create the job and roles.
+
 ## All-Sweden Caldova rebuild - 2026-11-16
 
 This section supersedes every earlier tenant and deployment target below.

@@ -71,12 +71,24 @@ and workers `aca-atlas-intake-ce7a58d1` and
 `aca-atlas-orchestrator-ce7a58d1`. The deployment package includes the
 create-only reference importer and all three scenario seeds because the
 package validates them offline and retains the explicit maintenance command.
+Before deploying application code or updating workers, GitHub Actions builds a
+commit-SHA-tagged `reference-data` image and runs the Bicep-provisioned
+`job-atlas-reference-import` Container Apps job. The job uses its own managed
+identity, restricted to ACR pulls and the Cosmos reference container, and runs
+inside the existing VNet-connected environment so the Cosmos firewall stays
+closed. It runs the existing create-only importer with `--verify` for all three
+scenarios; repeat deployments verify matching records without overwriting them.
+Failed or timed-out initialization stops the release before application deployment.
 Normal App Service startup is `npm start`; the workflow enforces it and the
 new-tenant parameters leave `initializeReferenceDataOnStartup=false`.
 Do not run the importer on every web restart: changed immutable source inputs
 correctly fail import, which would otherwise prevent the server from starting
-and leave the deployment smoke check returning HTTP 503. Initialize references
-explicitly for a fresh environment; refresh changed canonical references only
+and leave the deployment smoke check returning HTTP 503. For a fresh environment,
+apply the main Bicep template and then deploy code through GitHub Actions;
+reference initialization is automatic, with no SSH/import step. Existing
+environments need the updated Bicep applied once to provision the job and its roles.
+No additional importer image is needed before Bicep provisioning: the workflow
+supplies its own image when starting each execution. Refresh changed canonical references only
 through the reviewed maintenance procedure below, never as an automatic repair.
 Existing old-tenant resources and secrets are not deleted or changed.
 
@@ -597,6 +609,14 @@ queued until audio is unlocked. Reset cancels speech, notifications and timers,
 restarts the route, and rearms the configured auto-mail delay. At the destination
 the route parks; it never loops. Reduced-motion mode advances in two-second steps.
 Atlas conversation is intentionally not implemented.
+
+Start also plays the bundled `audio/kiravale-instrumental-music-593654.mp3`
+instrumental at 12% volume on a loop. It stops as soon as mail arrives or Atlas
+opens, and does not resume after the readout, conversation, or presenter reset.
+Reload the page and click Start to play it again. Leaving the page also stops
+playback. Music failures are logged and shown
+in the Now playing card without blocking the demo. Vite includes the local MP3
+in the production assets; no streaming service or external audio URL is used.
 
 The map uses only local SVG geometry, with no external fonts or map services.
 Drive uses the authenticated mail-event feed and, on Start, the optional mailbox

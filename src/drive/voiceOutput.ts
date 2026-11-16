@@ -5,6 +5,34 @@ export interface VoiceOutput {
   cancel(): void;
 }
 
+export class DriveMusic {
+  private audio?: HTMLAudioElement;
+
+  constructor(private readonly source: string, private readonly onError: (error: Error) => void) {}
+
+  play() {
+    if (this.audio) return;
+    const audio = new Audio(this.source);
+    this.audio = audio;
+    audio.loop = true;
+    audio.volume = 0.12;
+    audio.onerror = () => this.onError(new Error(`Drive music could not be played (media error ${audio.error?.code ?? "unknown"}).`));
+    void audio.play().catch((error: unknown) => {
+      if (this.audio === audio) this.onError(error instanceof Error ? error : new Error("Drive music playback failed."));
+    });
+  }
+
+  stop() {
+    const audio = this.audio;
+    this.audio = undefined;
+    if (!audio) return;
+    audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }
+}
+
 const recordings = import.meta.glob<string>("/public/assets/voice/car-assistant-mail.mp3", {
   eager: true, query: "?url", import: "default",
 });
