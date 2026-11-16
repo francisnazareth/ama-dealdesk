@@ -21,13 +21,13 @@ jobs:
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       RESOURCE_GROUP: rg-ama-2027
-      WEB_APP_NAME: atlas-workbench-ce7a58d1
-      ACR_NAME: acratlasce7a58d1
-      INTAKE_APP_NAME: aca-atlas-intake-ce7a58d1
-      ORCHESTRATOR_APP_NAME: aca-atlas-orchestrator-ce7a58d1
-      COSMOS_ENDPOINT: https://cosmos-atlas-ce7a58d1.documents.azure.com:443/
-      INTAKE_IMAGE: acratlasce7a58d1.azurecr.io/submission-intake:${{ github.sha }}
-      ORCHESTRATOR_IMAGE: acratlasce7a58d1.azurecr.io/treaty-orchestrator:${{ github.sha }}
+      WEB_APP_NAME: atlas-workbench-58de9d50
+      ACR_NAME: acratlas58de9d50
+      INTAKE_APP_NAME: aca-atlas-intake-58de9d50
+      ORCHESTRATOR_APP_NAME: aca-atlas-orchestrator-58de9d50
+      COSMOS_ENDPOINT: https://cosmos-atlas-58de9d50.documents.azure.com:443/
+      INTAKE_IMAGE: acratlas58de9d50.azurecr.io/submission-intake:${{ github.sha }}
+      ORCHESTRATOR_IMAGE: acratlas58de9d50.azurecr.io/treaty-orchestrator:${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v5
@@ -139,8 +139,8 @@ jobs:
 
       - name: Verify Azure deployment target
         run: |
-          test "${AZURE_TENANT_ID}" = "33b4c8cd-cf87-4722-91c2-a7c23b67b41d"
-          test "${AZURE_SUBSCRIPTION_ID}" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
+          test "${AZURE_TENANT_ID}" = "ea466781-99de-4580-8740-4a1ee1893743"
+          test "${AZURE_SUBSCRIPTION_ID}" = "58de9d50-47ba-4144-be0e-43aefbfd7a78"
           test "$(az account show --query tenantId --output tsv)" = "${AZURE_TENANT_ID}"
           test "$(az account show --query id --output tsv)" = "${AZURE_SUBSCRIPTION_ID}"
 

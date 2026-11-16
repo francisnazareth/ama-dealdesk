@@ -2,8 +2,11 @@ targetScope = 'resourceGroup'
 
 import { EmailIntakeSettings } from './modules/broker-email-intake.bicep'
 
-@description('Azure region for all regional resources.')
+@description('Azure region for application, data and network resources.')
 param location string = resourceGroup().location
+
+@description('Azure region for the Foundry account, project and model deployments. Private endpoints remain in the application VNet region.')
+param foundryLocation string = location
 
 @description('Enable the standalone driving demo; the frontend must also be built with DEMO_MODE=true.')
 param demoMode bool = false
@@ -69,7 +72,7 @@ type SearchIntegrationSettings = {
   embeddingDimensions: int
 }
 
-@description('Existing Search/OpenAI resources and index settings. Empty serviceName leaves legacy environments unchanged. Adds Search private endpoint/DNS resources; the existing Search service configuration is not modified.')
+@description('Search service to create with private-only networking and managed-identity authentication, plus embedding and index settings. Empty serviceName disables Search provisioning. The embedding account may be the Foundry account created here or a separately provisioned account.')
 param searchIntegration SearchIntegrationSettings = {
   serviceName: ''
   indexName: 'atlas-submissions'
@@ -78,11 +81,42 @@ param searchIntegration SearchIntegrationSettings = {
   embeddingDimensions: 1536
 }
 
-@description('Search private endpoint name. Reuse the provisioned name when adopting an existing endpoint; its connection and custom NIC names follow this name.')
+@description('Name of the Search private endpoint to create; its connection and custom NIC names follow this name.')
 param searchPrivateEndpointName string = 'pe-${searchIntegration.serviceName}'
 
-@description('Search private DNS VNet link name. Reuse the provisioned link name to avoid linking the same VNet twice.')
+@description('Name of the Search private DNS VNet link to create.')
 param searchPrivateDnsVnetLinkName string = '${virtualNetworkName}-link'
+
+@description('Embedding model capacity in thousands of tokens per minute. Used when Search uses the Foundry account created by this template.')
+@minValue(1)
+param searchEmbeddingModelCapacity int = 120
+
+@description('Embedding deployment SKU supported by the Foundry region. Global deployments are not permitted.')
+@allowed([
+  'Standard'
+  'DataZoneStandard'
+])
+param searchEmbeddingModelSkuName string = 'Standard'
+
+type VoiceIntegrationSettings = {
+  deploymentName: string
+  modelName: string
+  modelVersion: string
+  skuName: 'Standard' | 'DataZoneStandard'
+  profile: string
+  @minValue(1)
+  capacity: int
+}
+
+@description('Optional non-global Voice Live model and matching BYOM profile. Empty deploymentName disables its deployment and application settings.')
+param voiceIntegration VoiceIntegrationSettings = {
+  deploymentName: ''
+  modelName: 'gpt-realtime-2.1'
+  modelVersion: '2026-07-07'
+  skuName: 'DataZoneStandard'
+  profile: 'byom-azure-openai-realtime'
+  capacity: 10
+}
 
 @description('Existing Log Analytics workspace name.')
 param logAnalyticsWorkspaceName string
@@ -147,8 +181,12 @@ param foundryModelDeploymentName string
 @description('Foundry model version.')
 param foundryModelVersion string
 
-@description('Foundry model deployment SKU.')
-param foundryModelSkuName string = 'GlobalStandard'
+@description('Analysis deployment SKU: regional Standard where available, otherwise DataZoneStandard. Global deployments are not permitted.')
+@allowed([
+  'Standard'
+  'DataZoneStandard'
+])
+param foundryModelSkuName string = 'DataZoneStandard'
 
 @description('Foundry model deployment capacity.')
 @minValue(1)
@@ -230,6 +268,29 @@ var searchServiceContributorRoleDefinitionId = '7ca78c08-252a-4471-8644-bb5ff32d
 var searchIndexDataContributorRoleDefinitionId = '8ebe5a00-799e-43f5-93ac-243d3dce84a7'
 var cognitiveServicesOpenAIUserRoleDefinitionId = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 var searchEnabled = !empty(searchIntegration.serviceName)
+var voiceEnabled = !empty(voiceIntegration.deploymentName)
+var voiceEnvironment = voiceEnabled ? [
+  {
+    name: 'VOICELIVE_ENDPOINT'
+    value: 'https://${foundryAccount.name}.cognitiveservices.azure.com'
+  }
+  {
+    name: 'VOICELIVE_API_VERSION'
+    value: '2026-01-01-preview'
+  }
+  {
+    name: 'VOICELIVE_MODEL'
+    value: voiceIntegration.deploymentName
+  }
+  {
+    name: 'VOICELIVE_PROFILE'
+    value: voiceIntegration.profile
+  }
+  {
+    name: 'VOICELIVE_VOICE'
+    value: 'en-GB-SoniaNeural'
+  }
+] : []
 var searchEnvironment = searchEnabled ? [
   {
     name: 'AZURE_SEARCH_ENDPOINT'
@@ -253,11 +314,27 @@ var searchEnvironment = searchEnabled ? [
   }
 ] : []
 
-resource searchService 'Microsoft.Search/searchServices@2023-11-01' existing = if (searchEnabled) {
+resource searchService 'Microsoft.Search/searchServices@2023-11-01' = if (searchEnabled) {
   name: searchIntegration.serviceName
+  location: location
+  tags: tags
+  sku: {
+    name: 'standard'
+  }
+  properties: {
+    publicNetworkAccess: 'disabled'
+    disableLocalAuth: true
+    hostingMode: 'default'
+    replicaCount: 1
+    partitionCount: 1
+    semanticSearch: 'free'
+    networkRuleSet: {
+      ipRules: []
+    }
+  }
 }
 
-resource embeddingAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' existing = if (searchEnabled) {
+resource embeddingAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' existing = if (searchEnabled && searchIntegration.embeddingAccountName != foundryAccountName) {
   name: searchIntegration.embeddingAccountName
 }
 
@@ -441,7 +518,7 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'COSMOS_REFERENCE_CONTAINER_NAME'
           value: cosmosReferenceContainerName
         }
-      ], searchEnvironment, !empty(emailIntake.workflowName) ? [
+      ], searchEnvironment, voiceEnvironment, !empty(emailIntake.workflowName) ? [
         {
           name: 'ATLAS_INTAKE_KEY'
           value: atlasIntakeKey
@@ -585,7 +662,7 @@ resource documentIntelligence 'Microsoft.CognitiveServices/accounts@2024-10-01' 
 
 resource foundryAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   name: foundryAccountName
-  location: location
+  location: foundryLocation
   kind: 'AIServices'
   tags: tags
   sku: {
@@ -610,7 +687,7 @@ resource foundryAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
 resource foundryProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   parent: foundryAccount
   name: foundryProjectName
-  location: location
+  location: foundryLocation
   tags: tags
   identity: {
     type: 'SystemAssigned'
@@ -636,6 +713,48 @@ resource foundryModelDeployment 'Microsoft.CognitiveServices/accounts/deployment
   }
   dependsOn: [
     foundryProject
+  ]
+}
+
+resource searchEmbeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = if (searchEnabled && searchIntegration.embeddingAccountName == foundryAccountName) {
+  parent: foundryAccount
+  name: searchIntegration.embeddingDeploymentName
+  sku: {
+    name: searchEmbeddingModelSkuName
+    capacity: searchEmbeddingModelCapacity
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'text-embedding-3-small'
+      version: '1'
+    }
+    versionUpgradeOption: 'NoAutoUpgrade'
+  }
+  dependsOn: [
+    foundryModelDeployment
+  ]
+}
+
+resource voiceModelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = if (voiceEnabled) {
+  parent: foundryAccount
+  name: voiceIntegration.deploymentName
+  sku: {
+    name: voiceIntegration.skuName
+    capacity: voiceIntegration.capacity
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: voiceIntegration.modelName
+      version: voiceIntegration.modelVersion
+    }
+    raiPolicyName: 'Microsoft.DefaultV2'
+    versionUpgradeOption: 'NoAutoUpgrade'
+  }
+  dependsOn: [
+    foundryModelDeployment
+    searchEmbeddingDeployment
   ]
 }
 

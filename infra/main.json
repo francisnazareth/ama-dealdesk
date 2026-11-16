@@ -6,10 +6,59 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "3082996376128647048"
+      "templateHash": "12513378718517818163"
     }
   },
   "definitions": {
+    "SearchIntegrationSettings": {
+      "type": "object",
+      "properties": {
+        "serviceName": {
+          "type": "string"
+        },
+        "indexName": {
+          "type": "string"
+        },
+        "embeddingAccountName": {
+          "type": "string"
+        },
+        "embeddingDeploymentName": {
+          "type": "string"
+        },
+        "embeddingDimensions": {
+          "type": "int",
+          "minValue": 1
+        }
+      }
+    },
+    "VoiceIntegrationSettings": {
+      "type": "object",
+      "properties": {
+        "deploymentName": {
+          "type": "string"
+        },
+        "modelName": {
+          "type": "string"
+        },
+        "modelVersion": {
+          "type": "string"
+        },
+        "skuName": {
+          "type": "string",
+          "allowedValues": [
+            "DataZoneStandard",
+            "Standard"
+          ]
+        },
+        "profile": {
+          "type": "string"
+        },
+        "capacity": {
+          "type": "int",
+          "minValue": 1
+        }
+      }
+    },
     "EmailIntakeSettings": {
       "type": "object",
       "properties": {
@@ -50,7 +99,14 @@
       "type": "string",
       "defaultValue": "[resourceGroup().location]",
       "metadata": {
-        "description": "Azure region for all regional resources."
+        "description": "Azure region for application, data and network resources."
+      }
+    },
+    "foundryLocation": {
+      "type": "string",
+      "defaultValue": "[parameters('location')]",
+      "metadata": {
+        "description": "Azure region for the Foundry account, project and model deployments. Private endpoints remain in the application VNet region."
       }
     },
     "demoMode": {
@@ -154,6 +210,66 @@
       "type": "string",
       "metadata": {
         "description": "Existing Microsoft Foundry project name."
+      }
+    },
+    "searchIntegration": {
+      "$ref": "#/definitions/SearchIntegrationSettings",
+      "defaultValue": {
+        "serviceName": "",
+        "indexName": "atlas-submissions",
+        "embeddingAccountName": "[parameters('foundryAccountName')]",
+        "embeddingDeploymentName": "text-embedding-3-small",
+        "embeddingDimensions": 1536
+      },
+      "metadata": {
+        "description": "Search service to create with private-only networking and managed-identity authentication, plus embedding and index settings. Empty serviceName disables Search provisioning. The embedding account may be the Foundry account created here or a separately provisioned account."
+      }
+    },
+    "searchPrivateEndpointName": {
+      "type": "string",
+      "defaultValue": "[format('pe-{0}', parameters('searchIntegration').serviceName)]",
+      "metadata": {
+        "description": "Name of the Search private endpoint to create; its connection and custom NIC names follow this name."
+      }
+    },
+    "searchPrivateDnsVnetLinkName": {
+      "type": "string",
+      "defaultValue": "[format('{0}-link', parameters('virtualNetworkName'))]",
+      "metadata": {
+        "description": "Name of the Search private DNS VNet link to create."
+      }
+    },
+    "searchEmbeddingModelCapacity": {
+      "type": "int",
+      "defaultValue": 120,
+      "minValue": 1,
+      "metadata": {
+        "description": "Embedding model capacity in thousands of tokens per minute. Used when Search uses the Foundry account created by this template."
+      }
+    },
+    "searchEmbeddingModelSkuName": {
+      "type": "string",
+      "defaultValue": "Standard",
+      "allowedValues": [
+        "Standard",
+        "DataZoneStandard"
+      ],
+      "metadata": {
+        "description": "Embedding deployment SKU supported by the Foundry region. Global deployments are not permitted."
+      }
+    },
+    "voiceIntegration": {
+      "$ref": "#/definitions/VoiceIntegrationSettings",
+      "defaultValue": {
+        "deploymentName": "",
+        "modelName": "gpt-realtime-2.1",
+        "modelVersion": "2026-07-07",
+        "skuName": "DataZoneStandard",
+        "profile": "byom-azure-openai-realtime",
+        "capacity": 10
+      },
+      "metadata": {
+        "description": "Optional non-global Voice Live model and matching BYOM profile. Empty deploymentName disables its deployment and application settings."
       }
     },
     "logAnalyticsWorkspaceName": {
@@ -292,9 +408,13 @@
     },
     "foundryModelSkuName": {
       "type": "string",
-      "defaultValue": "GlobalStandard",
+      "defaultValue": "DataZoneStandard",
+      "allowedValues": [
+        "Standard",
+        "DataZoneStandard"
+      ],
       "metadata": {
-        "description": "Foundry model deployment SKU."
+        "description": "Analysis deployment SKU: regional Standard where available, otherwise DataZoneStandard. Global deployments are not permitted."
       }
     },
     "foundryModelCapacity": {
@@ -436,9 +556,45 @@
     "containerAppsContributorRoleDefinitionId": "358470bc-b998-42bd-ab17-a7e34c199c0f",
     "websiteContributorRoleDefinitionId": "de139f84-1756-47ae-9be6-808fbbe84772",
     "serviceBusDataSenderRoleDefinitionId": "69a216fc-b8fb-44d8-bc22-1f3c2cd27a39",
-    "serviceBusDataReceiverRoleDefinitionId": "4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0"
+    "serviceBusDataReceiverRoleDefinitionId": "4f6d3b9b-027b-4f4c-9142-0e5a2a2247e0",
+    "searchServiceContributorRoleDefinitionId": "7ca78c08-252a-4471-8644-bb5ff32d4ba0",
+    "searchIndexDataContributorRoleDefinitionId": "8ebe5a00-799e-43f5-93ac-243d3dce84a7",
+    "cognitiveServicesOpenAIUserRoleDefinitionId": "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd",
+    "searchEnabled": "[not(empty(parameters('searchIntegration').serviceName))]",
+    "voiceEnabled": "[not(empty(parameters('voiceIntegration').deploymentName))]",
+    "voiceEnvironment": "[if(variables('voiceEnabled'), createArray(createObject('name', 'VOICELIVE_ENDPOINT', 'value', format('https://{0}.cognitiveservices.azure.com', parameters('foundryAccountName'))), createObject('name', 'VOICELIVE_API_VERSION', 'value', '2026-01-01-preview'), createObject('name', 'VOICELIVE_MODEL', 'value', parameters('voiceIntegration').deploymentName), createObject('name', 'VOICELIVE_PROFILE', 'value', parameters('voiceIntegration').profile), createObject('name', 'VOICELIVE_VOICE', 'value', 'en-GB-SoniaNeural')), createArray())]",
+    "searchEnvironment": "[if(variables('searchEnabled'), createArray(createObject('name', 'AZURE_SEARCH_ENDPOINT', 'value', format('https://{0}.search.windows.net', parameters('searchIntegration').serviceName)), createObject('name', 'AZURE_SEARCH_INDEX', 'value', parameters('searchIntegration').indexName), createObject('name', 'AZURE_OPENAI_ENDPOINT', 'value', format('https://{0}.openai.azure.com', parameters('searchIntegration').embeddingAccountName)), createObject('name', 'AZURE_OPENAI_EMBEDDING_DEPLOYMENT', 'value', parameters('searchIntegration').embeddingDeploymentName), createObject('name', 'EMBEDDING_DIMENSIONS', 'value', string(parameters('searchIntegration').embeddingDimensions))), createArray())]"
   },
   "resources": {
+    "searchService": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Search/searchServices",
+      "apiVersion": "2023-11-01",
+      "name": "[parameters('searchIntegration').serviceName]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "sku": {
+        "name": "standard"
+      },
+      "properties": {
+        "publicNetworkAccess": "disabled",
+        "disableLocalAuth": true,
+        "hostingMode": "default",
+        "replicaCount": 1,
+        "partitionCount": 1,
+        "semanticSearch": "free",
+        "networkRuleSet": {
+          "ipRules": []
+        }
+      }
+    },
+    "embeddingAccount": {
+      "condition": "[and(variables('searchEnabled'), not(equals(parameters('searchIntegration').embeddingAccountName, parameters('foundryAccountName'))))]",
+      "existing": true,
+      "type": "Microsoft.CognitiveServices/accounts",
+      "apiVersion": "2024-10-01",
+      "name": "[parameters('searchIntegration').embeddingAccountName]"
+    },
     "privateEndpointNetworkSecurityGroup": {
       "type": "Microsoft.Network/networkSecurityGroups",
       "apiVersion": "2024-05-01",
@@ -598,7 +754,7 @@
         "publicNetworkAccess": "Enabled",
         "virtualNetworkSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('appServiceSubnetName'))]",
         "siteConfig": {
-          "appSettings": "[concat(createArray(createObject('name', 'DEMO_MODE', 'value', if(parameters('demoMode'), 'true', 'false')), createObject('name', 'STORAGE_BLOB_ENDPOINT', 'value', reference('storageAccount').primaryEndpoints.blob), createObject('name', 'SUBMISSIONS_CONTAINER_NAME', 'value', parameters('submissionsContainerName')), createObject('name', 'INTAKE_RESULTS_CONTAINER_NAME', 'value', parameters('intakeResultsContainerName')), createObject('name', 'SERVICE_BUS_NAMESPACE_FQDN', 'value', format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))), createObject('name', 'SERVICE_BUS_INPUT_QUEUE_NAME', 'value', parameters('submissionIntakeQueueName')), createObject('name', 'SERVICE_BUS_ORCHESTRATION_QUEUE_NAME', 'value', parameters('agentResultsQueueName')), createObject('name', 'DATA_PROVIDER', 'value', 'cosmos'), createObject('name', 'COSMOS_ENDPOINT', 'value', reference('cosmosAccount').documentEndpoint), createObject('name', 'COSMOS_DATABASE_NAME', 'value', parameters('cosmosDatabaseName')), createObject('name', 'COSMOS_REFERENCE_CONTAINER_NAME', 'value', parameters('cosmosReferenceContainerName'))), if(not(empty(parameters('emailIntake').workflowName)), createArray(createObject('name', 'ATLAS_INTAKE_KEY', 'value', parameters('atlasIntakeKey'))), createArray()))]",
+          "appSettings": "[concat(createArray(createObject('name', 'DEMO_MODE', 'value', if(parameters('demoMode'), 'true', 'false')), createObject('name', 'STORAGE_BLOB_ENDPOINT', 'value', reference('storageAccount').primaryEndpoints.blob), createObject('name', 'SUBMISSIONS_CONTAINER_NAME', 'value', parameters('submissionsContainerName')), createObject('name', 'INTAKE_RESULTS_CONTAINER_NAME', 'value', parameters('intakeResultsContainerName')), createObject('name', 'SERVICE_BUS_NAMESPACE_FQDN', 'value', format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))), createObject('name', 'SERVICE_BUS_INPUT_QUEUE_NAME', 'value', parameters('submissionIntakeQueueName')), createObject('name', 'SERVICE_BUS_ORCHESTRATION_QUEUE_NAME', 'value', parameters('agentResultsQueueName')), createObject('name', 'DATA_PROVIDER', 'value', 'cosmos'), createObject('name', 'COSMOS_ENDPOINT', 'value', reference('cosmosAccount').documentEndpoint), createObject('name', 'COSMOS_DATABASE_NAME', 'value', parameters('cosmosDatabaseName')), createObject('name', 'COSMOS_REFERENCE_CONTAINER_NAME', 'value', parameters('cosmosReferenceContainerName'))), variables('searchEnvironment'), variables('voiceEnvironment'), if(not(empty(parameters('emailIntake').workflowName)), createArray(createObject('name', 'ATLAS_INTAKE_KEY', 'value', parameters('atlasIntakeKey')), createObject('name', 'LOGICAPP_WORKFLOW_URL', 'value', format('https://management.azure.com{0}', resourceId('Microsoft.Logic/workflows', parameters('emailIntake').workflowName)))), createArray()))]",
           "alwaysOn": true,
           "appCommandLine": "[if(parameters('initializeReferenceDataOnStartup'), 'node scripts/import-treaty-reference-data.mjs --verify && npm start', 'npm start')]",
           "ftpsState": "Disabled",
@@ -613,6 +769,8 @@
         "agentResultsQueue",
         "appServicePlan",
         "cosmosAccount",
+        "foundryAccount",
+        "searchPrivateDnsZoneGroup",
         "serviceBusNamespace",
         "storageAccount",
         "submissionIntakeQueue",
@@ -728,7 +886,7 @@
       "type": "Microsoft.CognitiveServices/accounts",
       "apiVersion": "2025-06-01",
       "name": "[parameters('foundryAccountName')]",
-      "location": "[parameters('location')]",
+      "location": "[parameters('foundryLocation')]",
       "kind": "AIServices",
       "tags": "[parameters('tags')]",
       "sku": {
@@ -753,7 +911,7 @@
       "type": "Microsoft.CognitiveServices/accounts/projects",
       "apiVersion": "2025-06-01",
       "name": "[format('{0}/{1}', parameters('foundryAccountName'), parameters('foundryProjectName'))]",
-      "location": "[parameters('location')]",
+      "location": "[parameters('foundryLocation')]",
       "tags": "[parameters('tags')]",
       "identity": {
         "type": "SystemAssigned"
@@ -783,6 +941,52 @@
       "dependsOn": [
         "foundryAccount",
         "foundryProject"
+      ]
+    },
+    "searchEmbeddingDeployment": {
+      "condition": "[and(variables('searchEnabled'), equals(parameters('searchIntegration').embeddingAccountName, parameters('foundryAccountName')))]",
+      "type": "Microsoft.CognitiveServices/accounts/deployments",
+      "apiVersion": "2024-10-01",
+      "name": "[format('{0}/{1}', parameters('foundryAccountName'), parameters('searchIntegration').embeddingDeploymentName)]",
+      "sku": {
+        "name": "[parameters('searchEmbeddingModelSkuName')]",
+        "capacity": "[parameters('searchEmbeddingModelCapacity')]"
+      },
+      "properties": {
+        "model": {
+          "format": "OpenAI",
+          "name": "text-embedding-3-small",
+          "version": "1"
+        },
+        "versionUpgradeOption": "NoAutoUpgrade"
+      },
+      "dependsOn": [
+        "foundryAccount",
+        "foundryModelDeployment"
+      ]
+    },
+    "voiceModelDeployment": {
+      "condition": "[variables('voiceEnabled')]",
+      "type": "Microsoft.CognitiveServices/accounts/deployments",
+      "apiVersion": "2024-10-01",
+      "name": "[format('{0}/{1}', parameters('foundryAccountName'), parameters('voiceIntegration').deploymentName)]",
+      "sku": {
+        "name": "[parameters('voiceIntegration').skuName]",
+        "capacity": "[parameters('voiceIntegration').capacity]"
+      },
+      "properties": {
+        "model": {
+          "format": "OpenAI",
+          "name": "[parameters('voiceIntegration').modelName]",
+          "version": "[parameters('voiceIntegration').modelVersion]"
+        },
+        "raiPolicyName": "Microsoft.DefaultV2",
+        "versionUpgradeOption": "NoAutoUpgrade"
+      },
+      "dependsOn": [
+        "foundryAccount",
+        "foundryModelDeployment",
+        "searchEmbeddingDeployment"
       ]
     },
     "logAnalyticsWorkspace": {
@@ -1200,64 +1404,7 @@
             {
               "name": "submission-intake",
               "image": "[format('{0}/{1}:{2}', reference('containerRegistry').loginServer, parameters('submissionIntakeImageRepository'), parameters('submissionIntakeImageTag'))]",
-              "env": [
-                {
-                  "name": "FOUNDRY_PROJECT_ENDPOINT",
-                  "value": "[format('https://{0}.services.ai.azure.com/api/projects/{1}', parameters('foundryAccountName'), parameters('foundryProjectName'))]"
-                },
-                {
-                  "name": "FOUNDRY_MODEL_DEPLOYMENT_NAME",
-                  "value": "[parameters('foundryModelDeploymentName')]"
-                },
-                {
-                  "name": "SERVICE_BUS_NAMESPACE_FQDN",
-                  "value": "[format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))]"
-                },
-                {
-                  "name": "SERVICE_BUS_INPUT_QUEUE_NAME",
-                  "value": "[parameters('submissionIntakeQueueName')]"
-                },
-                {
-                  "name": "SERVICE_BUS_OUTPUT_QUEUE_NAME",
-                  "value": "[parameters('agentResultsQueueName')]"
-                },
-                {
-                  "name": "STORAGE_BLOB_ENDPOINT",
-                  "value": "[reference('storageAccount').primaryEndpoints.blob]"
-                },
-                {
-                  "name": "INTAKE_OUTPUT_CONTAINER_NAME",
-                  "value": "[parameters('intakeResultsContainerName')]"
-                },
-                {
-                  "name": "DOCUMENT_INTELLIGENCE_ENDPOINT",
-                  "value": "[reference('documentIntelligence').endpoint]"
-                },
-                {
-                  "name": "INTAKE_MAX_COMPRESSED_MB",
-                  "value": "100"
-                },
-                {
-                  "name": "INTAKE_MAX_EXPANDED_MB",
-                  "value": "200"
-                },
-                {
-                  "name": "INTAKE_MAX_FILES",
-                  "value": "10"
-                },
-                {
-                  "name": "INTAKE_MODEL_MAX_CHARACTERS",
-                  "value": "150000"
-                },
-                {
-                  "name": "PORT",
-                  "value": "8089"
-                },
-                {
-                  "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
-                  "secretRef": "application-insights-connection-string"
-                }
-              ],
+              "env": "[concat(createArray(createObject('name', 'FOUNDRY_PROJECT_ENDPOINT', 'value', format('https://{0}.services.ai.azure.com/api/projects/{1}', parameters('foundryAccountName'), parameters('foundryProjectName'))), createObject('name', 'FOUNDRY_MODEL_DEPLOYMENT_NAME', 'value', parameters('foundryModelDeploymentName')), createObject('name', 'SERVICE_BUS_NAMESPACE_FQDN', 'value', format('{0}.servicebus.windows.net', parameters('serviceBusNamespaceName'))), createObject('name', 'SERVICE_BUS_INPUT_QUEUE_NAME', 'value', parameters('submissionIntakeQueueName')), createObject('name', 'SERVICE_BUS_OUTPUT_QUEUE_NAME', 'value', parameters('agentResultsQueueName')), createObject('name', 'STORAGE_BLOB_ENDPOINT', 'value', reference('storageAccount').primaryEndpoints.blob), createObject('name', 'INTAKE_OUTPUT_CONTAINER_NAME', 'value', parameters('intakeResultsContainerName')), createObject('name', 'DOCUMENT_INTELLIGENCE_ENDPOINT', 'value', reference('documentIntelligence').endpoint), createObject('name', 'INTAKE_MAX_COMPRESSED_MB', 'value', '100'), createObject('name', 'INTAKE_MAX_EXPANDED_MB', 'value', '200'), createObject('name', 'INTAKE_MAX_FILES', 'value', '10'), createObject('name', 'INTAKE_MODEL_MAX_CHARACTERS', 'value', '150000'), createObject('name', 'PORT', 'value', '8089'), createObject('name', 'APPLICATIONINSIGHTS_CONNECTION_STRING', 'secretRef', 'application-insights-connection-string')), variables('searchEnvironment'))]",
               "resources": {
                 "cpu": "[json('1.0')]",
                 "memory": "2Gi"
@@ -1308,6 +1455,7 @@
         "containerRegistry",
         "documentIntelligence",
         "foundryModelDeployment",
+        "searchPrivateDnsZoneGroup",
         "serviceBusNamespace",
         "storageAccount",
         "submissionIntakeAcrPullAssignment",
@@ -1484,6 +1632,14 @@
       "location": "global",
       "tags": "[parameters('tags')]"
     },
+    "searchPrivateDnsZone": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Network/privateDnsZones",
+      "apiVersion": "2020-06-01",
+      "name": "privatelink.search.windows.net",
+      "location": "global",
+      "tags": "[parameters('tags')]"
+    },
     "blobPrivateDnsVnetLink": {
       "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
       "apiVersion": "2020-06-01",
@@ -1567,6 +1723,74 @@
       "dependsOn": [
         "foundryServicesPrivateDnsZone",
         "virtualNetwork"
+      ]
+    },
+    "searchPrivateDnsVnetLink": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+      "apiVersion": "2020-06-01",
+      "name": "[format('{0}/{1}', 'privatelink.search.windows.net', parameters('searchPrivateDnsVnetLinkName'))]",
+      "location": "global",
+      "tags": "[parameters('tags')]",
+      "properties": {
+        "registrationEnabled": false,
+        "virtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', parameters('virtualNetworkName'))]"
+        }
+      },
+      "dependsOn": [
+        "searchPrivateDnsZone",
+        "virtualNetwork"
+      ]
+    },
+    "searchPrivateEndpoint": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Network/privateEndpoints",
+      "apiVersion": "2024-05-01",
+      "name": "[parameters('searchPrivateEndpointName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "properties": {
+        "customNetworkInterfaceName": "[format('{0}-nic', parameters('searchPrivateEndpointName'))]",
+        "subnet": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', parameters('virtualNetworkName'), parameters('privateEndpointSubnetName'))]"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "[parameters('searchPrivateEndpointName')]",
+            "properties": {
+              "privateLinkServiceId": "[resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName)]",
+              "groupIds": [
+                "searchService"
+              ]
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "searchService",
+        "virtualNetwork"
+      ]
+    },
+    "searchPrivateDnsZoneGroup": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', parameters('searchPrivateEndpointName'), 'default')]",
+      "properties": {
+        "privateDnsZoneConfigs": [
+          {
+            "name": "privatelink-search-windows-net",
+            "properties": {
+              "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.search.windows.net')]"
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "searchPrivateDnsVnetLink",
+        "searchPrivateDnsZone",
+        "searchPrivateEndpoint"
       ]
     },
     "storagePrivateEndpoint": {
@@ -2007,6 +2231,85 @@
         "submissionIntakeContainerApp"
       ]
     },
+    "intakeSearchServiceContributor": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName)]",
+      "name": "[guid(resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('searchServiceContributorRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('searchServiceContributorRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "searchService",
+        "submissionIntakeContainerApp"
+      ]
+    },
+    "intakeSearchIndexDataContributor": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName)]",
+      "name": "[guid(resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('searchIndexDataContributorRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('searchIndexDataContributorRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "searchService",
+        "submissionIntakeContainerApp"
+      ]
+    },
+    "webAppSearchIndexDataContributor": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName)]",
+      "name": "[guid(resourceId('Microsoft.Search/searchServices', parameters('searchIntegration').serviceName), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('searchIndexDataContributorRoleDefinitionId'))]",
+      "properties": {
+        "description": "Atlas Workbench email ingestion and hybrid submission search.",
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('searchIndexDataContributorRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "searchService",
+        "webApp"
+      ]
+    },
+    "intakeEmbeddingUser": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('searchIntegration').embeddingAccountName)]",
+      "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('searchIntegration').embeddingAccountName), resourceId('Microsoft.App/containerApps', parameters('submissionIntakeContainerAppName')), variables('cognitiveServicesOpenAIUserRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference('submissionIntakeContainerApp', '2025-01-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('cognitiveServicesOpenAIUserRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "submissionIntakeContainerApp"
+      ]
+    },
+    "webAppEmbeddingUser": {
+      "condition": "[variables('searchEnabled')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('searchIntegration').embeddingAccountName)]",
+      "name": "[guid(resourceId('Microsoft.CognitiveServices/accounts', parameters('searchIntegration').embeddingAccountName), resourceId('Microsoft.Web/sites', parameters('webAppName')), variables('cognitiveServicesOpenAIUserRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference('webApp', '2024-04-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('cognitiveServicesOpenAIUserRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "webApp"
+      ]
+    },
     "cosmosDataContributorAssignment": {
       "type": "Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments",
       "apiVersion": "2024-05-15",
@@ -2061,6 +2364,9 @@
           },
           "atlasIntakeKey": {
             "value": "[parameters('atlasIntakeKey')]"
+          },
+          "webAppPrincipalId": {
+            "value": "[reference('webApp', '2024-04-01', 'full').identity.principalId]"
           }
         },
         "template": {
@@ -2071,7 +2377,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.48.1.52935",
-              "templateHash": "2877492550534011141"
+              "templateHash": "9062756533361235752"
             }
           },
           "definitions": {
@@ -2130,6 +2436,13 @@
               "minLength": 1,
               "metadata": {
                 "description": "The same server-only key configured on the Atlas web app."
+              }
+            },
+            "webAppPrincipalId": {
+              "type": "string",
+              "minLength": 1,
+              "metadata": {
+                "description": "App Service system-assigned principal allowed to discover and run this workflow trigger."
               }
             }
           },
@@ -2276,7 +2589,8 @@
               "connectionId": "[resourceId('Microsoft.Web/connections', parameters('settings').office365ConnectionName)]",
               "connectionName": "[parameters('settings').office365ConnectionName]",
               "connectionProperties": {}
-            }
+            },
+            "triggerPollerRoleId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', guid(resourceGroup().id, 'atlas-intake-trigger-poller'))]"
           },
           "resources": {
             "office365Connection": {
@@ -2335,6 +2649,45 @@
               },
               "dependsOn": [
                 "office365Connection"
+              ]
+            },
+            "triggerPollerRole": {
+              "type": "Microsoft.Authorization/roleDefinitions",
+              "apiVersion": "2022-04-01",
+              "name": "[guid(resourceGroup().id, 'atlas-intake-trigger-poller')]",
+              "properties": {
+                "roleName": "[format('Atlas Intake Trigger Poller ({0})', resourceGroup().name)]",
+                "description": "Discover and run the broker-mailbox trigger, without changing the workflow or accessing connector credentials.",
+                "type": "CustomRole",
+                "assignableScopes": [
+                  "[resourceGroup().id]"
+                ],
+                "permissions": [
+                  {
+                    "actions": [
+                      "Microsoft.Logic/workflows/triggers/read",
+                      "Microsoft.Logic/workflows/triggers/run/action"
+                    ],
+                    "notActions": [],
+                    "dataActions": [],
+                    "notDataActions": []
+                  }
+                ]
+              }
+            },
+            "webAppTriggerPoller": {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Logic/workflows', parameters('settings').workflowName)]",
+              "name": "[guid(resourceId('Microsoft.Logic/workflows', parameters('settings').workflowName), parameters('webAppPrincipalId'), variables('triggerPollerRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[variables('triggerPollerRoleId')]",
+                "principalId": "[parameters('webAppPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "triggerPollerRole",
+                "workflow"
               ]
             }
           },
@@ -2609,6 +2962,18 @@
     "foundryProjectEndpoint": {
       "type": "string",
       "value": "[format('https://{0}.services.ai.azure.com/api/projects/{1}', parameters('foundryAccountName'), parameters('foundryProjectName'))]"
+    },
+    "azureSearchEndpoint": {
+      "type": "string",
+      "value": "[if(variables('searchEnabled'), format('https://{0}.search.windows.net', parameters('searchIntegration').serviceName), '')]"
+    },
+    "azureSearchIndex": {
+      "type": "string",
+      "value": "[if(variables('searchEnabled'), parameters('searchIntegration').indexName, '')]"
+    },
+    "azureOpenAIEndpoint": {
+      "type": "string",
+      "value": "[if(variables('searchEnabled'), format('https://{0}.openai.azure.com', parameters('searchIntegration').embeddingAccountName), '')]"
     },
     "logAnalyticsWorkspaceId": {
       "type": "string",

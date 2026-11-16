@@ -1,6 +1,264 @@
 # Azure Deployment Plan
 
-> **Status:** Ready for Validation
+> **Status:** Deployed
+
+## All-Sweden MCAPS rebuild - 2026-11-16
+
+This section supersedes every earlier regional split and deployment target below.
+
+- Exact user instruction: delete the current group, create `rg-ama-2027` in
+  Sweden Central, and provision every resource there without repeated validation
+  loops. The user explicitly authorizes this destructive rebuild.
+- Confirmed active MCAPS tenant `ea466781-99de-4580-8740-4a1ee1893743`,
+  subscription `58de9d50-47ba-4144-be0e-43aefbfd7a78`.
+- The exact current group `rg-atlas-dealdesk-ama-2027` is being deleted.
+  The target `rg-ama-2027` did not appear in the fresh group listing.
+  No other group is in the deletion scope. The additional confirmation prompt
+  returned user unavailable; proceed under the explicit destructive instruction.
+- Create `rg-ama-2027` with Sweden Central metadata. Bootstrap and main profiles
+  now both use `swedencentral`, including App Service, its integration subnet,
+  all data/workers/private endpoints and Foundry.
+- Preserve original model names, versions, DataZone Standard SKUs and capacities,
+  and preserve the original single-instance P0v4 application sizing.
+- Execute the existing bootstrap and main Bicep deployments directly, relying
+  on their actual ARM preflight rather than repeating separate what-if loops.
+- Publish the two required bootstrap worker images from tracked source.
+  Application code releases remain through GitHub Actions; no unrelated work,
+  alternative model, quota request or scale change is included.
+- Office 365 authorization remains a manual Caldova-account step after deployment.
+- Old group deletion completed and new `rg-ama-2027` creation succeeded with
+  Sweden Central metadata.
+- Actual bootstrap `atlas-sweden-bootstrap-20261116`: Succeeded. New deployment
+  client ID: `00f705af-f192-406f-9f5a-f18cdd6c974e`.
+- Required ACR builds succeeded: `dt1` orchestrator and `dt2` intake, both tagged
+  `sweden-bootstrap-be343e20f093` from unchanged tracked commit
+  `be343e20f0932e6b6cf49004186329152eb4ee8a`.
+- Focused infrastructure regression: seven tests passed.
+- Actual main deployment `atlas-main-sweden-20261116`: Succeeded, error null.
+  No separate what-if/quota loops ran.
+- Final live inventory: 34 Sweden Central resources and 15 global resources
+  such as private DNS; no regional resources outside Sweden Central.
+- All three original model deployments succeeded with DataZoneStandard:
+  `gpt-6.1-sol`/`2026-09-29` capacity 125,
+  `text-embedding-3-small`/`1` capacity 120 and
+  `gpt-realtime-2.1`/`2026-07-07` capacity 10.
+- App Service plan is Sweden Central P0v4 with one instance. The web app is
+  Running and uses the new group's Swedish outbound integration subnet.
+- Both Container Apps are Succeeded/Running on the exact immutable bootstrap
+  image tag. Search has public networking Disabled and local auth disabled;
+  its three expected client role grants were checked live.
+- All five private endpoints are Approved and Succeeded.
+- Office 365 connector exists in Sweden Central and reports Unauthenticated,
+  as expected before the user's manual OAuth consent. Live email intake is
+  not verified. Application package release and reference-data import were
+  not performed; those remain GitHub Actions/explicit maintenance steps.
+- At the user's request, GitHub repository variables `AZURE_TENANT_ID`,
+  `AZURE_SUBSCRIPTION_ID` and `AZURE_CLIENT_ID` were updated to MCAPS and the new
+  Swedish deployment identity, then read back and verified.
+- Workflow target changes remain local. Push the updated workflow and empty-test
+  removal before deployment; the published workflow still has the old target.
+  No commit, push or application deployment was triggered.
+
+## MCAPS deployment - 2026-11-16
+
+This section supersedes the earlier subscription/resource-group target below.
+
+- Latest regional change: App Service plan in Sweden Central; Foundry and the
+  original models remain in Sweden Central; other workloads/data in Switzerland
+  North. Verify required App Service app/VNet co-location before implementing
+  this change; do not silently enable public access to private data services.
+- User-approved target tenant: `ea466781-99de-4580-8740-4a1ee1893743`.
+- Resource group: `rg-atlas-dealdesk-ama-2027`; group metadata, application,
+  data and networking in `switzerlandnorth`.
+- Foundry account, project and the same analysis, embedding and realtime voice
+  model versions in `swedencentral`, using regional or DataZone Standard only.
+- Preserve existing application sizing; no model substitutions or global SKUs.
+- Verify the active subscription belongs to MCAPS before provisioning.
+- Use fresh resource names where global uniqueness requires them. Deploy the
+  registry/identity bootstrap, publish worker images, then deploy main Bicep.
+- Leave the former `rg-ama-2027` group untouched. Authorize the new Office 365
+  connection manually using the Caldova mailbox account after provisioning.
+- Application releases remain through GitHub Actions.
+- Verified CLI and Azure extension context both select MCAPS subscription
+  `58de9d50-47ba-4144-be0e-43aefbfd7a78` (`FNazaret-1-hybrid-1`).
+  Read-only management calls succeeded and effective permissions include `*`.
+- Fresh names use suffix `58de9d50`, avoiding the other tenant's live registry.
+- Sweden Central DataZone quotas: analysis 0/333, embeddings 0/2000 and
+  realtime voice 0/10 used; requested capacities remain 125, 120 and 10.
+- Current stage: bootstrap deployed; main infrastructure blocked by
+  Switzerland North App Service quota enforcement in MCAPS.
+
+### All validation checks pass (MCAPS bootstrap)
+
+- [x] Shared Bicep compiler, actual provider validation and what-if pass.
+- [x] Build verification: compile parameter profiles and run infrastructure tests.
+- [x] Static roles: bootstrap recreates the existing narrowly scoped AcrPull
+  grants and main-branch-only GitHub OIDC trust; no role expansion.
+- [x] Azure access: MCAPS tenant/subscription and full management permissions
+  verified; existing groups will not be modified.
+
+### 7. Validation Proof (MCAPS)
+
+- `az account show`, Azure extension auth context and subscription-scoped
+  management calls: correct MCAPS tenant/subscription; successful reads.
+- `az cognitiveservices usage list --location swedencentral`: sufficient
+  quota for all three unchanged model identities and configured capacities.
+- `az group create`: requested MCAPS group created in Switzerland North.
+- Bootstrap shared validation: OVERALL PASS; actual provider validation passed,
+  what-if reports 8 Create, 0 Modify, 0 Delete.
+- Both parameter profiles compile; `npx vitest run infra/main.test.mjs
+  --maxWorkers=2`: seven passed.
+- Bootstrap deployment `atlas-mcaps-bootstrap-20261116`: Succeeded. Registry
+  and all three identities are in Switzerland North; the two AcrPull grants
+  and immutable main-branch GitHub federation were verified live.
+- Main shared validation: compiler passes, but both provider validation and
+  what-if reject the original one-instance P0v4 App Service plan with
+  `InternalSubscriptionIsOverQuotaForSku`, reported limit 0, required 1.
+  Validation tracking ID: `154e70eb-8a96-4a1c-bbb8-d673288edab5`.
+- Direct `az appservice plan create` for the same name, Swiss region, P0v4
+  SKU and one Linux worker also failed with the same quota error. No alternate
+  sizing or region was deployed.
+- MCAPS quota API reports P0v4 limit 60/usage 0 and total-regional limit 10/usage 0.
+  A one-unit increment request (60 to 61; no application scaling) failed with
+  `QuotaNotAvailableForResource`; no increase was granted.
+- Full main infrastructure, Foundry/model deployments and Office 365 connector
+  remain unprovisioned. Worker builds were not started after this blocker.
+  Azure must resolve App Service quota/access for this subscription/region
+  before the full template can deploy.
+- GitHub Actions target and fresh Bicep profiles are updated locally for MCAPS.
+  Repository variables were not switched while the remote workflow still
+  targets the old tenant; no commit, push or application release was performed.
+
+### All validation checks pass (MCAPS main infrastructure)
+
+- [ ] Shared Bicep compiler, actual provider validation and what-if pass for
+  the new MCAPS resource names, Swiss resources and Swedish model account.
+- [x] Build verification: both parameter profiles compile and seven focused
+  infrastructure regressions pass.
+- [x] Static roles and original model versions/SKUs preserved.
+- [ ] Bootstrap deployed and both tagged worker images available before main apply.
+
+## Clean Switzerland North rebuild - 2026-11-16
+
+This section supersedes all historical deployment scopes below.
+
+- Recipe: direct resource-group Bicep, staged bootstrap and main deployment;
+  application releases remain through GitHub Actions, not direct ZIP deployment.
+- Target: subscription `ce7a58d1-520e-4caa-9d50-a91a2b6d9066`,
+  tenant `33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, resource group
+  `rg-ama-2027`, application/data/network region `switzerlandnorth`.
+  Per the user's correction, Foundry, its project and the unchanged model
+  identities are in `swedencentral`; Swiss private endpoints connect to it.
+- User requests deletion of all existing resources, including the VNet, followed
+  by a clean rebuild. Before deletion, confirm irreversible data loss and the
+  exact target through the approval prompt; no current data preservation is
+  assumed. The user will authorize the new Office 365 connection manually.
+- Recreate the same resource-group name in Switzerland North so its metadata
+  location also matches the new regional resources, subject to permissions.
+- Recreate identities, ACR, image-pull grants and GitHub federation first.
+  Publish both worker images before creating Container Apps. Refresh GitHub's
+  deployment client ID after the identity is recreated.
+- Provision the full main template, including private-only Search, new private
+  endpoints/DNS, scoped identity roles, and the newly created Office 365
+  connection. Do not retain or adopt the old VNet or private endpoints.
+- Analysis: `gpt-6.1-sol` version `2026-09-29`, `DataZoneStandard`, capacity 125.
+  Embeddings: `text-embedding-3-small` version `1`, `DataZoneStandard`,
+  capacity 120. No global SKU fallback. DataZone processing is not Swiss-only.
+- Drive voice: retain `gpt-realtime-2.1` version `2026-07-07`, capacity 10,
+  `DataZoneStandard`, original BYOM realtime profile and existing Azure voice.
+  Remove the proposed GPT-4.1 substitution. Speech has a separate scope.
+- Before deletion, verify regional service availability, quotas, permissions,
+  soft-delete/name reuse constraints, Bicep validation/what-if and an actionable
+  application deployment path. Resolve any blocking CI failure first.
+- After provisioning, verify regional locations, private networking, actual
+  model SKUs, scoped RBAC, application health and reference inputs. Connector
+  OAuth consent is an explicit manual handoff, not a successful live email test.
+
+### Current rebuild approval and validation proof
+
+- Read-only inventory confirms the exact target group exists, has East US
+  metadata and Sweden Central regional resources, including the old VNet.
+- No resource locks were reported by the group-scoped lock query.
+- Destructive approval: confirmed. Deletion and deployment: pending.
+- The user explicitly confirmed: "i am not bothered about data loss. Lets
+  delete everything including resource group". Delete and recreate the exact
+  group name; no data backup is requested.
+- Local lint passes. Full suite passes with bounded concurrency: 827 tests
+  across 65 files; production build passes. Default-concurrency run exposed
+  one five-second contract-generation timeout, not a generated-schema mismatch.
+- The latest GitHub failure is the already-removed empty presentation-test
+  stub; publish this required CI deletion without unrelated deck changes.
+- Subscription permissions include unrestricted management actions. P0v4 Linux
+  App Service and Container Apps managed environments list Switzerland North.
+  The effective-scope policy query reports no assignments blocking this move.
+- Use fresh `-se-` Foundry and `-ch-` Document Intelligence/Log Analytics names
+  to avoid restoring old-region soft-deleted resources or purging their retention.
+- Provider-level validation is staged: regional resources cannot be relocated
+  in place. Validate bootstrap after the approved group recreation, then
+  validate main after bootstrap identities and images exist. Do not equate
+  local compilation with provider validation or mark the main deployment
+  `Validated` before that actual preflight.
+
+### Main infrastructure validation (blocked)
+
+- [ ] Core validation: shared Bicep validation script for main with real tagged
+  images, existing bootstrap identities, Swiss application/network and Swedish
+  Foundry locations; actual provider validation and what-if before main apply.
+- [x] Local build verification: ESLint, full application suite and Vite build.
+  Final infrastructure suite: six tests passed after regional voice wiring.
+- [x] Static roles: bootstrap gives pull identities only AcrPull; main scopes
+  app/worker roles to their target resources. Realtime voice keeps the existing
+  app Foundry User grant; the proposed chat-model self-grant was removed.
+- [x] Azure policy/permissions: no effective policy assignments returned by the
+  scoped query; current subscription permissions include full management.
+### Next stage
+
+- Deploy main only after its current-stage validation passes, then release the
+  application through GitHub Actions and run one-off reference initialization.
+
+### 7. Validation Proof (current rebuild)
+
+- `az account show`, exact group-ID verification, group/resource inventory and
+  lock listing: confirmed approved subscription/group, 50 resources, no locks.
+- Regional checks: Switzerland North Linux P0v4 and Container Apps supported.
+  Final Sweden Central catalogue lists the original analysis, embedding and
+  realtime voice versions with DataZone Standard. Analysis quota 333,
+  embeddings 2000, voice 10; requested 125, 120 and 10 respectively.
+- `npm run lint`: passed. `npx vitest run --maxWorkers=2`: 827 passed across
+  65 files. `npm run build`: passed.
+- `az bicep build --file infra/main.bicep`: passed (one existing URL warning).
+  Final targeted infrastructure/voice regression run: 24 tests passed.
+- Fresh worker context: tracked-only allowlist archive, 876097 bytes; no local
+  settings, user documents or session files included.
+- Azure confirms the old group was removed; recreation of the same name in
+  Switzerland North succeeded. The exact old soft-deleted Foundry account was
+  purged under the full-reset authorization; voice quota is now 0/10 used.
+- Bootstrap shared validation script: OVERALL PASS, including actual ARM
+  provider validation and what-if (8 Create, 0 Modify, 0 Delete), at
+  2026-11-16 before bootstrap deployment. No resources provisioned by preview.
+- Bootstrap deployment `atlas-swiss-bootstrap-20261116`: Succeeded. Registry and
+  all three user identities are in Switzerland North. Both pull grants and the
+  exact GitHub main-branch federated subject were checked live.
+- GitHub `AZURE_CLIENT_ID` updated to the recreated identity's client ID.
+- ACR tasks `dh1` (orchestrator) and `dh2` (intake): Succeeded. Both images have
+  immutable tag `swiss-bootstrap-be343e20f093` and their digests were read back.
+  The intake CLI initially saw a transient ParentResourceNotFound while waiting;
+  its original task completed successfully, so no duplicate build was started.
+- Intake Python suite: 98 passed. Orchestrator Python suite: 129 passed.
+- The duplicate managed/existing Foundry declaration is fixed by making the
+  external embedding reference mutually exclusive.
+- At the user's explicit request, executed `az deployment group create` as
+  `atlas-split-region-20261116` using the original P0v4/PremiumV4 single instance,
+  unchanged models, Swiss application region and Swedish Foundry region.
+  Azure rejected the actual deployment with `InternalSubscriptionIsOverQuotaForSku`:
+  reported P0v4 limit 0, usage 0, required 1. Tracking ID:
+  `ab819d87-1f1f-44f7-90d9-d7b11db5cf62`.
+- The quota API separately reports a P0v4 limit of 60; provider validation and
+  the actual deployment nevertheless reject the one instance. Isolated
+  P0v3/S1 preflights also failed; no alternate sizing was deployed and no
+  quota increase was requested. Original sizing is restored in the fresh profile.
+- Main infrastructure and application deployment remain blocked. Bootstrap is
+  deployed; Office 365 authorization remains a future manual handoff.
 
 ## Search bootstrap and reproducible deployment wiring - 2026-11-14
 

@@ -25,14 +25,36 @@ For CI build diagnosis, use `npx tsc -b --force` to bypass local incremental
 results. The Node/Vite declarations must not import browser-only source types
 or React components into `tsconfig.node.json`.
 
+### Standalone presentation
+
+Open [the HTML deck](docs/atlas-reinsurance-story.html) directly in a browser.
+It is not served by the web app or included in its build. Use arrow keys for
+slide/build navigation and `F` for fullscreen. The main counter excludes the
+recorded-demo backup, which is reachable by the right arrow after Questions.
+
+Append `?placeholders=1` to the HTML file URL to open the development-only
+placeholder inventory, grouped by slide. Amber TBC labels deliberately mark
+unverified claims; diagram notes are included in the inventory.
+
+The evaluation slide reports five exact comparison groups for one Weserstein
+reference treaty, not measured production performance. Reproduce them with:
+
+```powershell
+Set-Location sample-documents\nordmarsch-inputs\nordmarsch-seed-data
+uv run --project ..\..\..\services\orchestrator\src\orchestrator python run_golden_checks.py
+```
+
+Focused presentation regressions: `npm test -- atlas-reinsurance-story.test.mjs --maxWorkers=1`.
+
 ### GitHub deployment target
 
 The main-branch GitHub Actions workflow deploys to subscription
-`ce7a58d1-520e-4caa-9d50-a91a2b6d9066` in tenant
-`33b4c8cd-cf87-4722-91c2-a7c23b67b41d`, resource group `rg-ama-2027`.
+`58de9d50-47ba-4144-be0e-43aefbfd7a78` in tenant
+`ea466781-99de-4580-8740-4a1ee1893743`, resource group
+`rg-ama-2027`.
 It uses OIDC with repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`
 and `AZURE_SUBSCRIPTION_ID`, not the previous tenant's App Service secrets.
-The deployment identity is `id-atlas-github-ce7a58d1`, federated only to
+The deployment identity is `id-atlas-github-58de9d50`, federated only to
 `francisnazareth/ama-dealdesk` on `main`; Bicep grants resource-scoped
 Website Contributor, Container Apps Contributor and AcrPush permissions.
 The workflow checks the logged-in tenant/subscription before Azure writes.
@@ -44,9 +66,9 @@ exact subject, issuer `https://token.actions.githubusercontent.com` and audience
 `gh api repos/francisnazareth/ama-dealdesk/actions/oidc/customization/sub`
 before changing these values; do not broaden the trust or disable immutable IDs.
 
-The web target is `atlas-workbench-ce7a58d1`, registry `acratlasce7a58d1`,
-and workers `aca-atlas-intake-ce7a58d1` and
-`aca-atlas-orchestrator-ce7a58d1`. The deployment package includes the
+The web target is `atlas-workbench-58de9d50`, registry `acratlas58de9d50`,
+and workers `aca-atlas-intake-58de9d50` and
+`aca-atlas-orchestrator-58de9d50`. The deployment package includes the
 create-only reference importer and all three scenario seeds because the
 package validates them offline and retains the explicit maintenance command.
 Normal App Service startup is `npm start`; the workflow enforces it and the
@@ -67,11 +89,14 @@ before application deployment; optional index/dimension settings default to
 the deployment package because the backend imports it at runtime.
 
 For a new environment, set `searchIntegration` in the Bicep parameters to the
-existing Search service, embedding account/deployment, index and dimensions.
+Search service name to create, embedding account/deployment, index and dimensions.
 [`infra/main.new-tenant.bicepparam`](infra/main.new-tenant.bicepparam) contains
-the current target values. [`infra/main.bicep`](infra/main.bicep) automatically
+the fresh **Switzerland North** target values. [`infra/main.bicep`](infra/main.bicep) automatically
 sets the five settings on **both App Service and the intake worker** and creates:
 
+- A **Standard** Search service with one replica and one partition, free-tier
+  semantic search, **public network access disabled**, and **local/API-key
+  authentication disabled**.
 - Worker: **Search Service Contributor**, **Search Index Data Contributor**,
   and **Cognitive Services OpenAI User**.
 - App Service: **Search Index Data Contributor** (read/search plus the later
@@ -81,20 +106,19 @@ sets the five settings on **both App Service and the intake worker** and creates
   App Service and the intake worker wait for this DNS setup before provisioning.
 
 All grants are scoped to the respective Search or embedding resource; there are
-no subscription-wide roles or API keys. The existing Search service itself is not
-redeclared: its public-access setting, authentication, SKU and capacity are not
-modified. The current service has **public network access disabled**; configure
-that setting on the existing Search service before using a new private-only
-environment. Provision/select the Search and embedding resources before applying
-this integration. Empty `searchIntegration.serviceName` leaves the legacy template
-unchanged.
+no subscription-wide Search grants or Search API keys. When the embedding
+account is the Foundry account created by this template, Bicep also creates the
+`text-embedding-3-small` version `1` deployment with the configured deployment
+name, `searchEmbeddingModelSkuName` (regional `Standard` by default) and
+`searchEmbeddingModelCapacity` (default 120).
+A separate embedding account/deployment, if selected, must be provisioned first.
+Empty `searchIntegration.serviceName` leaves the legacy template's Search
+integration disabled. The legacy `main.bicepparam` remains Sweden Central.
 
-The current parameters reuse `pe-aisearch-ama-vectordb` (including its connection
-and custom `-nic` name) and DNS VNet link `4xbf42xkdjliq`. When adopting an existing
-deployment, set `searchPrivateEndpointName` and `searchPrivateDnsVnetLinkName` to
-its actual names; Azure does not allow duplicate links from the same private DNS
-zone to one VNet. New deployments default to `pe-<search-service>` and
-`<vnet>-link`. Keep `AZURE_SEARCH_ENDPOINT` on the normal
+Fresh deployments create `pe-<search-service>` (including its connection and
+custom `-nic` name), the Search private DNS zone and `<vnet>-link`; the fresh
+parameter file does not reference previously provisioned endpoints or DNS links.
+Keep `AZURE_SEARCH_ENDPOINT` on the normal
 `https://<search-service>.search.windows.net` hostname; private DNS selects the
 endpoint IP. Validate DNS and authenticated Search access from both runtimes.
 Local maintenance and Search Explorer also need private-network connectivity
@@ -106,6 +130,76 @@ created when Bicep is deployed to a new environment by an appropriately authoriz
 infrastructure identity. On worker startup, `EnsureIndex()` creates/updates the
 index idempotently; the standalone CLI is documented in the
 [`submission-intake README`](services/submission-intake/README.md).
+
+#### Fresh MCAPS deployment in Sweden Central
+
+The fresh profile targets MCAPS subscription
+`58de9d50-47ba-4144-be0e-43aefbfd7a78`, resource group
+`rg-ama-2027`. All regional resources are in `swedencentral`.
+
+These are preparation steps, not approval to delete or deploy resources:
+
+1. Back up uploaded documents, Cosmos records, reference data and required
+   configuration before deleting a resource group. Deletion is irreversible for
+   some resources; some globally unique names may remain reserved or
+   soft-deleted. Confirm name availability before recreating them.
+2. Create the target resource group in `swedencentral`. Apply
+   [`fresh-environment-bootstrap.bicep`](infra/fresh-environment-bootstrap.bicep)
+   with its matching parameter file first. It creates the registry, GitHub OIDC
+   identity/federation, pull identities and their registry grants.
+3. Build and push both real worker images to the new registry through the
+   approved image-publishing process. Set `ATLAS_IMAGE_TAG` to their common,
+   immutable tag before compiling/deploying `main.new-tenant.bicepparam`; old
+   bootstrap tags will not exist after deleting the registry. A bootstrap
+   operator needs registry push access; the main template adds the normal
+   GitHub deployment grants. Update the GitHub OIDC client ID after the identity
+   is recreated. Do not start the normal app-deployment workflow before its
+   target services and Search settings exist.
+4. Supply `ATLAS_INTAKE_KEY` securely and apply
+   [`main.bicep`](infra/main.bicep) with
+   [`main.new-tenant.bicepparam`](infra/main.new-tenant.bicepparam). This creates
+   Search, private endpoints/DNS, app/worker identities and scoped Search RBAC,
+   as well as the other resources declared by the template. The bootstrap
+   GitHub identity is intentionally referenced rather than created twice.
+5. Authorize the newly created Office 365 connector interactively, deploy the
+   application through GitHub Actions, and explicitly import/verify reference
+   data from a network that can reach the private services. Verify private DNS
+   and managed-identity Search queries/index writes from both runtimes.
+
+The fresh profile puts all regional resources in **Sweden Central**, including
+App Service, its VNet/subnet, application workers, data services, Search, private
+endpoints, Foundry and its project/model deployments. The original model
+identities and versions are unchanged. `foundryLocation` defaults to `location`
+for other profiles.
+
+| Purpose | Model / version | Deployment SKU |
+| --- | --- | --- |
+| Analysis | `gpt-6.1-sol` / `2026-09-29` | `DataZoneStandard` |
+| Search embeddings | `text-embedding-3-small` / `1` | `DataZoneStandard` |
+| Drive voice | `gpt-realtime-2.1` / `2026-07-07` | `DataZoneStandard` |
+
+The fresh profile supplies `voiceIntegration` with the original realtime model
+and `byom-azure-openai-realtime` profile; it does not substitute GPT-4.1.
+The selected Swedish model versions list DataZone Standard rather than regional
+Standard, so all three use that non-global SKU.
+An empty `voiceIntegration.deploymentName` leaves legacy voice settings
+unmanaged. Speech recognition/synthesis processing has its own scope; a
+regional language model alone does not establish Swiss-only audio processing.
+
+Prefer regional `Standard` when the selected model/region supports it, otherwise
+use `DataZoneStandard`; do not change the model just to move its account. Re-check
+quota and platform capacity before deployment. Soft-deleted Foundry accounts
+can continue to consume model quota; do not assume resource-group deletion
+immediately releases it.
+
+Bicep accepts only `Standard` or `DataZoneStandard` for the analysis deployment:
+there is no global fallback. Both parameter profiles select `DataZoneStandard`
+for analysis; the legacy profile still targets Sweden Central. Regional Standard
+keeps processing within the selected Azure geography; DataZone Standard allows
+processing across Microsoft's specified data zone, **not Switzerland only**.
+See Microsoft's [deployment types and processing locations](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types).
+Office 365 consent, worker images, application code and data restoration are not
+recreated by a Bicep resource declaration.
 
 ### Logic App email intake
 
@@ -285,9 +379,11 @@ package includes this non-secret configuration.
 [`infra/main.bicep`](infra/main.bicep) includes the optional
 [`broker-email-intake` module](infra/modules/broker-email-intake.bicep) and its
 [workflow definition](infra/modules/broker-email-intake.workflow.json).
-[`infra/main.new-tenant.bicepparam`](infra/main.new-tenant.bicepparam) adopts the
-existing Consumption Logic App `la-email-from-broker` in `rg-ama-2027`, Sweden
-Central, with its system-assigned identity and existing `office365` API connection.
+[`infra/main.new-tenant.bicepparam`](infra/main.new-tenant.bicepparam) creates the
+Consumption Logic App `la-email-from-broker` in Switzerland North with its
+system-assigned identity and a new `office365` API connection. The connector
+requires fresh interactive OAuth consent; this profile is for a clean rebuild,
+not an in-place move of the existing Sweden Central resources.
 
 The captured workflow polls the shared mailbox
 `treaty-submissions@caldova27253403.onmicrosoft.com` every minute, filtering for
@@ -297,7 +393,7 @@ moves the email to the configured `Atlas – Received` folder after HTTP success
 Polling retains the deployed `Arab Standard Time` setting.
 
 The portal workflow was refreshed on 12 November 2026. Its HTTP action now targets
-`https://atlas-workbench-ce7a58d1.azurewebsites.net/api/intake/submissions` and
+`https://atlas-workbench-58de9d50.azurewebsites.net/api/intake/submissions` and
 includes `x-atlas-intake-key`, verified to match the App Service setting without
 exporting its value. Chunked transfer is still enabled. No end-to-end email test
 was performed during this refresh.
@@ -428,7 +524,7 @@ This shortens mailbox pickup latency, not document extraction or AI processing.
 Configure just one **server-only App Service application setting**:
 
 ```text
-LOGICAPP_WORKFLOW_URL=https://portal.azure.com/#@caldova27253403.onmicrosoft.com/resource/subscriptions/ce7a58d1-520e-4caa-9d50-a91a2b6d9066/resourceGroups/rg-ama-2027/providers/Microsoft.Logic/workflows/la-email-from-broker/logicApp
+LOGICAPP_WORKFLOW_URL=https://portal.azure.com/#@ea466781-99de-4580-8740-4a1ee1893743/resource/subscriptions/58de9d50-47ba-4144-be0e-43aefbfd7a78/resourceGroups/rg-ama-2027/providers/Microsoft.Logic/workflows/la-email-from-broker/logicApp
 ```
 
 Paste the normal Logic App portal URL, as above; an ARM workflow resource URL
