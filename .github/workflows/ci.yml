@@ -70,6 +70,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/submission-intake/src/submission_intake/uv.lock
+      - name: Restore dependencies for offline native-document test fixtures
+        run: uv sync --frozen --project services/submission-intake/src/submission_intake
       - run: npm ci
       - name: Validate Node and frontend changes
         env:

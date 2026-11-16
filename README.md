@@ -243,6 +243,9 @@ Two workflows separate validation/build from deployment:
   packaging, without Python tests or container builds. Backend Node changes run
   the full Node test suite. Affected Python service tests/scenarios and image
   builds run in parallel, with uv and per-image Docker layer caches.
+  The web job restores cached intake Python dependencies because two existing
+  React/voice integration tests generate offline fixtures from native documents;
+  this does not run the Python service test suites or build their images.
 - **Deploy Atlas** (`.github/workflows/main_ama-dealdesk-adafc151.yml`) accepts only
   successful same-repository main CI runs, checks out that exact commit, downloads
   its tested web archive from the existing private ACR, and updates only changed components. It never rebuilds

@@ -33,6 +33,10 @@
   Azure resources provisioned or registry permissions broadened. Docker's optional
   build-record artifact uploads are disabled. The corrected full-template import
   execution `job-atlas-reference-import-pjl809x` succeeded.
+- The first full split run confirmed all three service builds pass. Its web test
+  job exposed the existing React/voice fixture generator's dependency on the
+  intake Python environment. Restore those frozen dependencies with uv caching
+  in the web job; do not skip integration tests or run Python service suites there.
 
 ## Pipeline repair - 2026-11-16
 
