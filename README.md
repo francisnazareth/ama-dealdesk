@@ -245,21 +245,25 @@ Two workflows separate validation/build from deployment:
   builds run in parallel, with uv and per-image Docker layer caches.
 - **Deploy Atlas** (`.github/workflows/main_ama-dealdesk-adafc151.yml`) accepts only
   successful same-repository main CI runs, checks out that exact commit, downloads
-  its tested web archive, and updates only changed components. It never rebuilds
+  its tested web archive from the existing private ACR, and updates only changed components. It never rebuilds
   application artifacts or reruns unit tests. PR runs cannot deploy or push images.
 - Shared contracts, package manifests, CI configuration and unknown runtime paths
   trigger broad validation. Seed changes rebuild the consumers and importer.
   Documentation-only changes do not deploy the application; infrastructure-only
   changes validate without provisioning Azure.
-- Main compares changes with the last successful release's `release-state`
-  artifact, not just the previous commit. Failed/cancelled releases therefore
-  remain included in the next release. First migration, missing/expired baseline
+- Main compares changes with the last successful release's `release-state:main`
+  metadata image in ACR, not just the previous commit. Failed/cancelled releases therefore
+  remain included in the next release. First migration, missing baseline
   state, or a manual CI dispatch deliberately validates and builds everything.
 - Every application release retains reference initialization/read-back and
   authenticated health/contracts/data/Drive checks. A successful release records
   its exact component image tags for reuse. Releases are serialized and superseded
   commits are skipped. To redeploy the same tested artifacts, rerun **Deploy
-  Atlas**, rather than rerunning CI; artifacts are retained for 30 days.
+  Atlas**, rather than rerunning CI. Tested archives and CI plans use commit-SHA
+  tags in ACR (`web-package` and `ci-plan`); no GitHub artifact-storage allowance
+  is required. Docker build-record uploads are disabled for the same reason.
+  Preserve `release-state:main` and its referenced component images during registry
+  maintenance. Pull requests cannot read or write private registry artifacts.
 
 Deployment packaging validates actual backend imports, not just syntax, so
 missing runtime JSON/assets fail before release. The post-deployment smoke check

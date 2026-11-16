@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
   id-token: write
 
 concurrency:
@@ -54,42 +53,35 @@ jobs:
         if: steps.latest.outputs.current == 'true'
         with:
           node-version: 22
-      - uses: actions/download-artifact@v5
-        if: steps.latest.outputs.current == 'true'
-        with:
-          name: release-plan
-          path: ${{ runner.temp }}/release-plan
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-      - name: Verify tested artifact provenance
-        if: steps.latest.outputs.current == 'true'
-        id: plan
-        run: node scripts/ci-changes.mjs --release-plan "${RUNNER_TEMP}/release-plan/release-plan.json"
-      - uses: actions/download-artifact@v5
-        if: steps.plan.outputs.web == 'true'
-        with:
-          name: web-app
-          path: ${{ runner.temp }}/web-app
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-      - name: Extract tested web application
-        if: steps.plan.outputs.web == 'true'
-        run: |
-          mkdir deploy
-          tar -xzf "${RUNNER_TEMP}/web-app/web-app.tar.gz" -C deploy
       - uses: azure/login@v2
-        if: steps.plan.outputs.deploy == 'true'
+        if: steps.latest.outputs.current == 'true'
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Verify Azure deployment target
-        if: steps.plan.outputs.deploy == 'true'
+        if: steps.latest.outputs.current == 'true'
         run: |
           test "${AZURE_TENANT_ID}" = "33b4c8cd-cf87-4722-91c2-a7c23b67b41d"
           test "${AZURE_SUBSCRIPTION_ID}" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
           test "$(az account show --query tenantId --output tsv)" = "${AZURE_TENANT_ID}"
           test "$(az account show --query id --output tsv)" = "${AZURE_SUBSCRIPTION_ID}"
+          az acr login --name acratlasce7a58d1
+      - name: Retrieve successful CI plan from the private registry
+        if: steps.latest.outputs.current == 'true'
+        run: node scripts/ci-artifacts.mjs pull ci-plan "${CI_HEAD_SHA}" "${RUNNER_TEMP}/release-plan.json"
+      - name: Verify tested artifact provenance
+        if: steps.latest.outputs.current == 'true'
+        id: plan
+        run: node scripts/ci-changes.mjs --release-plan "${RUNNER_TEMP}/release-plan.json"
+      - name: Retrieve tested web application
+        if: steps.plan.outputs.web == 'true'
+        run: node scripts/ci-artifacts.mjs pull web-package "${CI_HEAD_SHA}" "${RUNNER_TEMP}/web-app.tar.gz"
+      - name: Extract tested web application
+        if: steps.plan.outputs.web == 'true'
+        run: |
+          mkdir deploy
+          tar -xzf "${RUNNER_TEMP}/web-app.tar.gz" -C deploy
       - uses: actions/setup-python@v6
         if: steps.plan.outputs.intake == 'true'
         with:
@@ -187,9 +179,7 @@ jobs:
             "https://${hostname}" "${expected_registry_version}"
       - name: Record successful release state
         if: steps.latest.outputs.current == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-state
-          path: ${{ runner.temp }}/release-plan/release-plan.json
-          if-no-files-found: error
-          retention-days: 90
+        run: |
+          docker tag "acratlasce7a58d1.azurecr.io/ci-plan:${CI_HEAD_SHA}" \
+            acratlasce7a58d1.azurecr.io/release-state:main
+          docker push acratlasce7a58d1.azurecr.io/release-state:main

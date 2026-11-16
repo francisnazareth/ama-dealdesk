@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: atlas-ci-${{ github.event.pull_request.number || github.ref }}
@@ -17,16 +16,21 @@ concurrency:
 
 env:
   DEMO_MODE: "true"
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       node: ${{ steps.plan.outputs.node }}
       web: ${{ steps.plan.outputs.web }}
       infra: ${{ steps.plan.outputs.infra }}
       frontend_only: ${{ steps.plan.outputs.frontend_only }}
       build: ${{ steps.plan.outputs.build }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,24 +38,32 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: azure/login@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Login to the private artifact registry
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          test "$(az account show --query tenantId --output tsv)" = "33b4c8cd-cf87-4722-91c2-a7c23b67b41d"
+          test "$(az account show --query id --output tsv)" = "ce7a58d1-520e-4caa-9d50-a91a2b6d9066"
+          az acr login --name acratlasce7a58d1
       - name: Plan changes since the last successful release
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
           CI_HEAD_SHA: ${{ github.sha }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/ci-changes.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-plan
-          path: ${{ runner.temp }}/release-plan.json
-          if-no-files-found: error
-          retention-days: 30
 
   web:
     needs: changes
     if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -95,14 +107,17 @@ jobs:
           node --check deploy/server/submission-websocket.mjs
           node --input-type=module -e "await import('./deploy/server/submission-api.mjs'); await import('./deploy/server/voice-relay.mjs')"
           tar -czf "${RUNNER_TEMP}/web-app.tar.gz" -C deploy .
-      - uses: actions/upload-artifact@v4
-        if: needs.changes.outputs.web == 'true'
+      - uses: azure/login@v2
+        if: needs.changes.outputs.web == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
-          name: web-app
-          path: ${{ runner.temp }}/web-app.tar.gz
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Store tested web archive in the private registry
+        if: needs.changes.outputs.web == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          az acr login --name acratlasce7a58d1
+          node scripts/ci-artifacts.mjs push web-package "${GITHUB_SHA}" "${RUNNER_TEMP}/web-app.tar.gz"
 
   services:
     needs: changes
@@ -181,3 +196,33 @@ jobs:
           push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
           cache-from: type=gha,scope=atlas-${{ matrix.component }}
           cache-to: type=gha,scope=atlas-${{ matrix.component }},mode=max
+
+  publish:
+    needs: [changes, web, services]
+    if: >-
+      always() && !cancelled() &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.changes.result == 'success' &&
+      (needs.web.result == 'success' || needs.web.result == 'skipped') &&
+      (needs.services.result == 'success' || needs.services.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Publish successful CI plan
+        env:
+          CI_PLAN_JSON: ${{ needs.changes.outputs.plan }}
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; import path from 'node:path'; fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'release-plan.json'),process.env.CI_PLAN_JSON)"
+          az acr login --name acratlasce7a58d1
+          node scripts/ci-artifacts.mjs push ci-plan "${GITHUB_SHA}" "${RUNNER_TEMP}/release-plan.json"

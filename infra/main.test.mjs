@@ -52,7 +52,8 @@ describe("automated reference initialization", () => {
     expect(workflow).toContain("github.event.workflow_run.conclusion == 'success'");
     expect(workflow).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
     expect(workflow).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
-    expect(workflow).toContain("run-id: ${{ github.event.workflow_run.id }}");
+    expect(workflow).toContain('pull ci-plan "${CI_HEAD_SHA}"');
+    expect(workflow).toContain('pull web-package "${CI_HEAD_SHA}"');
     expect(workflow).not.toContain("docker build");
     expect(workflow).not.toContain("npm ci");
     for (const step of ["Deploy to Azure Web App", "Deploy submission intake worker", "Deploy treaty orchestrator"]) {

@@ -26,6 +26,13 @@
   `COSMOS_ENDPOINT must be a non-empty string`. The runner now preserves the
   complete configured execution template and overrides only its image. A focused
   regression checks identity/Cosmos variables, resources and temporary-file cleanup.
+- The first split CI run hit the repository's existing GitHub artifact-storage
+  quota. Tested archives and CI plans now use small scratch-image wrappers in the
+  existing private ACR, with commit-SHA tags; successful release state is promoted
+  to `release-state:main`. No old artifacts were deleted, public releases created,
+  Azure resources provisioned or registry permissions broadened. Docker's optional
+  build-record artifact uploads are disabled. The corrected full-template import
+  execution `job-atlas-reference-import-pjl809x` succeeded.
 
 ## Pipeline repair - 2026-11-16
 

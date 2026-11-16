@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { transferArtifact } from "./ci-artifacts.mjs";
 
 const components = {
   intake: { repository: "submission-intake", directory: "services/submission-intake/src/submission_intake" },
@@ -23,7 +23,7 @@ export function releasePlan(files, sha, baseline) {
   if (files === null) all();
   for (const path of files ?? []) {
     if (isDocumentation(path)) continue;
-    if (/^(\.github\/workflows\/|scripts\/ci-changes|contracts\/)/.test(path)
+    if (/^(\.github\/workflows\/|scripts\/ci-(changes|artifacts)|contracts\/)/.test(path)
       || /^(package(-lock)?\.json|\.dockerignore)$/.test(path)) {
       all();
     } else if (path.startsWith("services/submission-intake/")) {
@@ -74,29 +74,15 @@ export function validateReleasePlan(plan, sha) {
 const run = (command, args) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 function lastRelease() {
-  const repository = process.env.GITHUB_REPOSITORY;
-  const runs = JSON.parse(run("gh", ["run", "list", "--repo", repository, "--workflow", "main_ama-dealdesk-adafc151.yml",
-    "--branch", "main", "--status", "success", "--limit", "1", "--json", "databaseId"]));
-  if (!runs.length) {
+  const repositories = JSON.parse(run("az", ["acr", "repository", "list", "--name", "acratlasce7a58d1", "--output", "json"]));
+  if (!repositories.includes("release-state")) {
     console.log("No successful release baseline; validating and building all components.");
     return undefined;
   }
-  const { artifacts } = JSON.parse(run("gh", ["api", `repos/${repository}/actions/runs/${runs[0].databaseId}/artifacts`]));
-  if (!artifacts.some(artifact => artifact.name === "release-state" && !artifact.expired)) {
-    console.log("No compatible release-state artifact; validating and building all components.");
-    return undefined;
-  }
-  const directory = mkdtempSync(join(tmpdir(), "atlas-release-"));
-  const file = join(directory, "release-plan.json");
-  try {
-    run("gh", ["run", "download", String(runs[0].databaseId), "--repo", repository, "--name", "release-state", "--dir", directory]);
-    const baseline = JSON.parse(readFileSync(file, "utf8"));
-    return validateReleasePlan(baseline, baseline.sha);
-  } finally {
-    // The artifact contains exactly this one file; never recursively remove an unknown download.
-    if (existsSync(file)) unlinkSync(file);
-    rmdirSync(directory);
-  }
+  const file = join(process.env.RUNNER_TEMP, "previous-release-plan.json");
+  transferArtifact("pull", "release-state", "main", file);
+  const baseline = JSON.parse(readFileSync(file, "utf8"));
+  return validateReleasePlan(baseline, baseline.sha);
 }
 
 function outputs(plan) {
@@ -104,7 +90,7 @@ function outputs(plan) {
     component, image: plan.images[component], directory: settings.directory ?? "",
     dockerfile: settings.dockerfile ?? `${settings.directory}/Dockerfile`,
   }));
-  const values = { ...Object.fromEntries(flags.map(flag => [flag, plan[flag]])), build: JSON.stringify(build) };
+  const values = { ...Object.fromEntries(flags.map(flag => [flag, plan[flag]])), build: JSON.stringify(build), plan: JSON.stringify(plan) };
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(values).map(([key, value]) => `${key}=${value}\n`).join(""));
   if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV,
     Object.entries(plan.images).map(([component, image]) => `${component.toUpperCase()}_IMAGE=${image}\n`).join(""));
@@ -118,7 +104,8 @@ function main() {
     return;
   }
   const baseline = process.env.GITHUB_EVENT_NAME === "pull_request"
-    ? { sha: process.env.CI_BASE_SHA } : lastRelease();
+    ? { sha: process.env.CI_BASE_SHA }
+    : process.env.GITHUB_REF === "refs/heads/main" ? lastRelease() : undefined;
   let files = null;
   if (baseline && process.env.GITHUB_EVENT_NAME !== "workflow_dispatch") {
     const ancestor = execFileSync("git", ["merge-base", sha, baseline.sha], { encoding: "utf8" }).trim();
