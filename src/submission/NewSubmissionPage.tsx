@@ -38,6 +38,7 @@ export function NewSubmissionPage({
   onSaved,
   onDirtyChange,
   onIssuesChange,
+  onSubmissionIdChange,
   onSubmitted,
   onStepSelect,
   service,
@@ -127,6 +128,11 @@ export function NewSubmissionPage({
   useEffect(() => {
     onIssuesChange?.(issueNotifications);
   }, [issueNotifications, onIssuesChange]);
+
+  useEffect(() => {
+    onSubmissionIdChange?.(upload.submissionId);
+    return () => onSubmissionIdChange?.(undefined);
+  }, [upload.submissionId, onSubmissionIdChange]);
 
   const cancel = () => {
     onCancel();

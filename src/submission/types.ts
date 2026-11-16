@@ -253,6 +253,7 @@ export interface NewSubmissionPageProps {
   onSaved?: () => void;
   onDirtyChange: (dirty: boolean) => void;
   onIssuesChange?: (issues: SubmissionIssueNotification[]) => void;
+  onSubmissionIdChange?: (id: string | undefined) => void;
   onSubmitted: (result: SubmissionResult) => void;
   onStepSelect?: (step: UnderwritingWizardStep) => void;
 }

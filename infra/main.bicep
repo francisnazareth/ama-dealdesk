@@ -184,6 +184,9 @@ param referenceImportImageTag string = orchestratorImageTag
 @description('Foundry model deployment name and model name.')
 param foundryModelDeploymentName string
 
+@description('Company name used in broker-query email draft sign-offs.')
+param atlasCompanyName string = 'Alpenkreuz Re'
+
 @description('Foundry model version.')
 param foundryModelVersion string
 
@@ -495,6 +498,22 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'INTAKE_RESULTS_CONTAINER_NAME'
           value: intakeResultsContainerName
+        }
+        {
+          name: 'AZURE_OPENAI_ANALYSIS_ENDPOINT'
+          value: 'https://${foundryAccountName}.openai.azure.com'
+        }
+        {
+          name: 'FOUNDRY_MODEL_DEPLOYMENT_NAME'
+          value: foundryModelDeployment.name
+        }
+        {
+          name: 'ATLAS_COMPANY_NAME'
+          value: atlasCompanyName
+        }
+        {
+          name: 'ATLAS_GRAPH_DRAFTS'
+          value: 'true'
         }
         {
           name: 'SERVICE_BUS_NAMESPACE_FQDN'

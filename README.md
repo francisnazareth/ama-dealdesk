@@ -25,6 +25,96 @@ For CI build diagnosis, use `npx tsc -b --force` to bypass local incremental
 results. The Node/Vite declarations must not import browser-only source types
 or React components into `tsconfig.node.json`.
 
+### Draft broker queries
+
+On screen 1, open **Document processing issues** (the bell) and choose
+**Draft broker query**. Review grouped issues and their source warnings,
+uncheck unwanted requests, and edit To, optional Cc, Subject and the plain-text
+Body. Only **Ask broker** issues enter the numbered list. Changing the selection
+is local; replacing a manually edited body requires confirmation. Addresses
+must be plain email addresses, separated by commas or semicolons.
+
+**Copy to clipboard** works without Microsoft Graph. **Create Outlook draft**
+only saves to the signed-in user's Drafts folder; Atlas has no email-sending
+operation. The resulting **Open in Outlook** link opens the saved draft.
+After creation it replaces the primary Create button. The saved receipt is
+remembered per submission and signed-in Entra user, including after closing
+and reopening the modal. **Create another draft** requires confirmation and
+keeps the existing draft. Editing the preview never updates a saved Outlook
+draft. Creation is disabled in flight; conditional storage writes also prevent
+concurrent or repeated requests from creating unintended duplicates.
+If Graph's outcome is uncertain, further creation is blocked rather than
+silently retrying; check Outlook Drafts and resolve the pending receipt before
+retrying.
+Copy and draft creation record actor, submission, UMR, selected issue IDs,
+recipients and timestamps; creation also records the Graph message ID.
+Email bodies and access tokens are not included in audit or telemetry.
+
+Server settings:
+
+| Setting | Purpose |
+| --- | --- |
+| `AZURE_OPENAI_ANALYSIS_ENDPOINT` | HTTPS endpoint of the existing analysis Foundry account, not an embeddings-only account. |
+| `FOUNDRY_MODEL_DEPLOYMENT_NAME` | Existing analysis model deployment, shared with the intake workers. |
+| `ATLAS_COMPANY_NAME` | Sign-off company; defaults to the existing organization configuration. Bicep exposes `atlasCompanyName`. |
+| `ATLAS_GRAPH_DRAFTS` | Defaults to enabled in production; `false` hides Outlook creation while retaining Copy. |
+| `ATLAS_DEV_USER` | Optional local display-name fallback. Outlook drafts are always disabled outside production. |
+
+Bicep supplies the analysis endpoint/deployment and draft settings to App
+Service, using its existing Foundry identity/role. Code-only GitHub releases do
+not apply infrastructure: configure these app settings separately for an
+already-provisioned app. Missing/failed model access produces an explicitly
+labelled deterministic grouping. Consolidations are cached in submission
+storage by submission and warnings hash; selections, dates and user sign-offs
+are not cached. Source text remains untrusted data. Response-by dates use the
+browser's IANA time zone and the real clock: two business days before quote
+deadline, clamped to at least the next business day (weekends, not public
+holidays). Missing or already-passed deadlines are called out for review.
+
+#### Entra and Easy Auth configuration for Outlook
+
+Configure the **existing App Service web app registration**, not the worker
+managed identity:
+
+1. Add Microsoft Graph **delegated `Mail.ReadWrite`** and grant tenant admin
+   consent under your tenant's consent policy. No email-sending permission is
+   needed or requested.
+2. Keep the Web redirect URI
+   `https://<app-host>/.auth/login/aad/callback`. Create a confidential-client
+   secret, store its **value** in a protected App Service setting or Key Vault
+   reference, and set AuthV2
+   `identityProviders.azureActiveDirectory.registration.clientSecretSettingName`
+   to that setting's name. Do not commit the secret.
+3. Enable AuthV2 `login.tokenStore.enabled`. Preserve the existing registration,
+   issuer, allowed token audiences, and allowed applications (browser app,
+   Logic App and GitHub deployment identity).
+4. Merge the following scope parameter into
+   `identityProviders.azureActiveDirectory.login.loginParameters`, preserving
+   unrelated login parameters:
+
+   ```json
+   ["scope=openid profile email offline_access https://graph.microsoft.com/Mail.ReadWrite"]
+   ```
+
+5. Sign out and sign in again after consent/scope changes. Easy Auth must inject
+   `X-MS-CLIENT-PRINCIPAL` and the delegated Graph
+   `X-MS-TOKEN-AAD-ACCESS-TOKEN`; only the server reads that token. An expired
+   token triggers one browser `GET /.auth/refresh` and one retry. Missing tokens,
+   failed refresh or denied Graph access hide Outlook creation with a reason;
+   Copy remains available. The user must have an Exchange Online mailbox.
+
+API: `POST /api/submissions/:id/broker-query/draft` takes `{timeZone}`.
+`POST .../outlook-draft` takes edited `{to,cc,subject,body,warningsHash,issueIds}`.
+Only a confirmed additional draft includes `previousDraftId` matching the
+latest saved receipt; otherwise the existing receipt is returned.
+`POST .../copied` records `{to,cc,warningsHash,issueIds}` after a successful
+clipboard write. If intake warnings change during review, reopen the query.
+These routes retain the application's submission-access checks.
+
+Focused checks: `npx vitest run server/broker-query.test.mjs
+server/broker-query.integration.test.mjs src/submission/BrokerQueryDialog.test.tsx
+src/submission/brokerQueryService.test.ts`.
+
 ### Standalone presentation
 
 Open [the HTML deck](docs/atlas-reinsurance-story.html) directly in a browser.

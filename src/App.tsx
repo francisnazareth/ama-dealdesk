@@ -70,6 +70,7 @@ import { ContractFinalizationView } from "./terms/ContractFinalizationView";
 import { GovernanceBadge } from "./governance/GovernanceBadge";
 import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
+import { BrokerQueryDialog } from "./submission/BrokerQueryDialog";
 import { savedSubmissionCard, submissionCard } from "./submission/submissionCard";
 import { UnsavedChangesDialog } from "./submission/UnsavedChangesDialog";
 import { submissionService } from "./submission/submissionService";
@@ -898,6 +899,8 @@ export default function App() {
   const [bindOpen, setBindOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [intakeSubmissionId, setIntakeSubmissionId] = useState<string>();
+  const [brokerQuerySubmissionId, setBrokerQuerySubmissionId] = useState<string>();
   const [pendingNavigation, setPendingNavigation] =
     useState<PendingNavigation>();
   const [intakeIssues, setIntakeIssues] = useState<
@@ -1335,6 +1338,12 @@ export default function App() {
                   <div>
                     <strong>Document processing issues</strong>
                     <small>{intakeIssues.length} critical/warning {intakeIssues.length === 1 ? "issue" : "issues"}</small>
+                    {isSubmissionEditor && intakeSubmissionId && (
+                      <button type="button" className="button secondary" onClick={() => {
+                        setBrokerQuerySubmissionId(intakeSubmissionId);
+                        setNotificationsOpen(false);
+                      }}>Draft broker query</button>
+                    )}
                   </div>
                   <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close document processing issues"><X /></button>
                 </header>
@@ -1428,6 +1437,7 @@ export default function App() {
               }}
               onDirtyChange={(dirty) => { submissionDirtyRef.current = dirty; }}
               onIssuesChange={setIntakeIssues}
+              onSubmissionIdChange={setIntakeSubmissionId}
               onSubmitted={completeSubmission}
               onStepSelect={navigateWorkflowStep}
             />
@@ -1549,6 +1559,11 @@ export default function App() {
       </main>
       {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")} />}
       {workflowReady && bindOpen && <BindModal treaty={selectedTreaty} user={currentUser} onClose={() => setBindOpen(false)} />}
+      {brokerQuerySubmissionId && <BrokerQueryDialog
+        key={brokerQuerySubmissionId}
+        submissionId={brokerQuerySubmissionId}
+        onClose={() => setBrokerQuerySubmissionId(undefined)}
+      />}
       {pendingNavigation && (
         <UnsavedChangesDialog
           onStay={() => setPendingNavigation(undefined)}

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
 import { createEmailIntake, EmailIntakeError, roleForFile, authorizeIntake } from "./email-intake.mjs";
 import { createIntakePoll } from "./intake-poll.mjs";
+import { createBrokerQueryApi } from "./broker-query.mjs";
 import { getSearchService, validateSearchInput, SearchError } from "./search-service.mjs";
 import { createSearchWorkflow } from "./search-workflow.mjs";
 import {
@@ -603,7 +604,7 @@ export function createSubmissionId() {
 
 async function uploadJson(container, name, value, options = {}) {
   const body = JSON.stringify(value);
-  await container.getBlockBlobClient(name).upload(body, Buffer.byteLength(body), {
+  return container.getBlockBlobClient(name).upload(body, Buffer.byteLength(body), {
     blobHTTPHeaders: { blobContentType: "application/json; charset=utf-8" },
     conditions: options.conditions,
     abortSignal: options.abortSignal,
@@ -3981,6 +3982,61 @@ export async function endVoiceSession(submissionId, actor, details, transcript) 
     { ...details, transcriptRef: results.getBlockBlobClient(blobName).url });
 }
 
+function outlookDraftStateBlobName(submissionId, actor) {
+  const user = createHash("sha256").update(actor.userId).digest("hex");
+  return `${submissionId}/broker-query/outlook/${user}.json`;
+}
+
+const handleBrokerQuery = createBrokerQueryApi({
+  parseActor, readJsonBody, sendJson,
+  appendAuditEvent: (submissionId, actor, type, details) =>
+    appendAuditEvent(getBackend().results, submissionId, type, actor, details),
+  companyName: organization.name,
+  developmentName: actor => underwriters.find(user => user.id === actor.userId)?.name,
+  async loadContext(submissionId, actor) {
+    const { submissions, results } = getBackend();
+    const draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
+    if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
+    const [files, intake, job, brief] = await Promise.all([
+      listSubmissionFiles(submissions, submissionId),
+      readLatestIntakeResult(results, submissionId),
+      tryDownloadJson(submissions, `.intake/jobs/${submissionId}.json`),
+      loadSubmissionBrief(submissionId),
+    ]);
+    return { draft, files, intake, email: job?.bundle, brief };
+  },
+  readCache(submissionId, hash) {
+    return tryDownloadJson(getBackend().submissions, `${submissionId}/broker-query/${hash}.json`);
+  },
+  async readOutlookState(submissionId, actor) {
+    try {
+      const result = await getBackend().submissions.getBlobClient(outlookDraftStateBlobName(submissionId, actor)).download();
+      return { ...JSON.parse(await streamToText(result.readableStreamBody)), etag: result.etag };
+    } catch (error) {
+      if (error.statusCode === 404) return { pending: false };
+      throw error;
+    }
+  },
+  async writeOutlookState(submissionId, actor, value, etag) {
+    const result = await uploadJson(getBackend().submissions,
+      outlookDraftStateBlobName(submissionId, actor), value, {
+        conditions: etag ? { ifMatch: etag } : { ifNoneMatch: "*" },
+      });
+    return result.etag;
+  },
+  async writeCache(submissionId, hash, value) {
+    const submissions = getBackend().submissions;
+    const name = `${submissionId}/broker-query/${hash}.json`;
+    try {
+      await uploadJson(submissions, name, value, { conditions: { ifNoneMatch: "*" } });
+      return value;
+    } catch (error) {
+      if (![409, 412].includes(error.statusCode)) throw error;
+      return downloadJson(submissions, name);
+    }
+  },
+});
+
 export async function handleSubmissionApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health/data") {
     try {
@@ -3999,6 +4055,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleBrokerQuery(request, response, pathname)) return true;
     if (await handleIntakePoll(request, response, pathname)) return true;
     if (await emailIntake.handle(request, response, pathname)) return true;
     const briefMatch = /^\/api\/submissions\/([^/]+)\/brief$/.exec(pathname);

@@ -287,7 +287,7 @@ export function createTestSubmissionService(): SubmissionService {
   };
 }
 
-function requestHeaders(): HeadersInit {
+export function requestHeaders(): HeadersInit {
   const session = localStorage.getItem(SESSION_STORAGE_KEY);
   return session ? { "X-Atlas-Demo-Session": session } : {};
 }

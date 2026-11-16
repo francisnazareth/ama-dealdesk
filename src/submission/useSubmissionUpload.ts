@@ -73,7 +73,7 @@ function restoreFile(saved: SavedSubmissionFile): SubmissionFile {
     provenance: saved.provenance,
     activity:
       saved.state === "processing"
-        ? `Resuming processing for ${saved.fileName}`
+        ? `Processing ${saved.fileName}`
         : undefined,
   };
 }
