@@ -59,6 +59,31 @@ function button(text: string) {
 }
 
 describe("BrokerQueryDialog", () => {
+  it("puts the first-ten wording only in the email and excludes remaining warnings", async () => {
+    const issues = Array.from({ length: 10 }, (_, index) => ({
+      id: `issue-${index}`, title: `Intake warning ${index + 1}`,
+      category: "ask_broker" as const, question: `Please clarify warning ${index + 1}.`,
+      sourceWarningIds: [`warning-${index}`],
+    }));
+    const partialTemplate = { ...template, partialList: true };
+    const client = await mount({
+      ...draft, issues, template: partialTemplate, body: renderBrokerQueryBody(partialTemplate, issues),
+      warnings: Array.from({ length: 29 }, (_, index) => ({
+        id: `warning-${index}`, text: `Intake warning ${index + 1}`, fileName: `source-${index}.xlsx`, severity: "warning",
+      })),
+    });
+    const checkboxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(10);
+    expect([...container.querySelectorAll(".broker-query-notice")].some(notice => notice.textContent?.includes("first 10"))).toBe(false);
+    expect(container.querySelector("textarea")!.value).toContain("These are the first 10 items that I would like to be addressed.");
+    expect(container.querySelector("textarea")!.value).toContain("10. Please clarify warning 10.");
+    expect(container.querySelector("textarea")!.value).not.toContain("warning 11.");
+    await act(async () => checkboxes[9].click());
+    expect(container.querySelector("textarea")!.value).not.toContain("warning 10.");
+    expect(container.querySelector("textarea")!.value).toContain("These are the first 9 items that I would like to be addressed.");
+    expect(client.draft).toHaveBeenCalledTimes(1);
+  });
+
   it("copies without Graph and audits the included broker issues, never the body", async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });

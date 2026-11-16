@@ -17,6 +17,7 @@ export interface BrokerQueryTemplate {
   subject: string;
   opening: string;
   closing: string;
+  partialList?: boolean;
   responseBy: string;
   dateNotice: string;
 }
@@ -43,7 +44,7 @@ export interface BrokerQueryEditedMessage {
 export interface BrokerQueryOutlookDraft { id: string; webLink: string }
 export function responseByDate(quoteDeadline: string | null | undefined, now?: Date, timeZone?: string): string;
 export function renderBrokerQueryBody(
-  template: Pick<BrokerQueryTemplate, "opening" | "closing">,
+  template: Pick<BrokerQueryTemplate, "opening" | "closing" | "partialList">,
   issues: BrokerQueryIssue[],
   selectedIds?: string[],
 ): string;
@@ -55,5 +56,5 @@ export function brokerQueryTemplate(
     treatyName: string;
     umr?: string;
   },
-  options: { displayName: string; companyName: string; now?: Date; timeZone?: string },
+  options: { displayName: string; companyName: string; now?: Date; timeZone?: string; partialList?: boolean },
 ): BrokerQueryTemplate;

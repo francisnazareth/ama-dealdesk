@@ -7,10 +7,10 @@ export type ReconstructionStatus =
 
 export type ReconstructionFindingStatus =
   | "OPEN"
-  | "ACCEPTED"
-  | "QUERY_BROKER"
-  | "OVERRIDDEN"
-  | "INFORMATIONAL";
+  | "NOTED"
+  | "LOAD_IN_PRICING"
+  | "ASK_BROKER"
+  | "SUBJECTIVITY";
 
 export interface ReconstructionFinding {
   findingId: string;
@@ -18,6 +18,11 @@ export interface ReconstructionFinding {
   category: string;
   level: string;
   dimension?: string | null;
+  region?: string | null;
+  regionCode?: string | null;
+  lineOfBusiness?: string | null;
+  accountName?: string | null;
+  metric?: string | null;
   severity: "critical" | "warning" | "info";
   title: string;
   detail?: string | null;
@@ -79,9 +84,31 @@ export interface ExposureReconstructionResult {
   actions: ReconstructionAction[];
   auditEvents: ReconstructionAuditEvent[];
   pricingHandoffRef?: string | null;
+  reviewConfig?: {
+    bulkNoteMaxGrowthPct: number;
+    modelWeights: { modelA: number; modelB: number };
+    pricingUsesConfirmedBasis?: boolean;
+  };
+  exposureBasis?: ExposureBasis;
 }
 
-export type EscalationResolutionAction =
-  | "ACCEPTED"
-  | "QUERY_BROKER"
-  | "OVERRIDDEN";
+export type EscalationResolutionAction = ReconstructionFindingStatus;
+
+export interface ExposureBasisInput {
+  baseline: "BOUND_RECORDS" | "BROKER_STATED_EXPIRING";
+  modelWeights: { modelA: number; modelB: number };
+  loadings: Array<{ findingId: string; percentage: number | null }>;
+  reason: string;
+}
+
+export interface ExposureBasis extends ExposureBasisInput {
+  baselineTiv: number;
+  currentTiv: number;
+  actor: { userId: string; email: string; displayName?: string };
+  confirmedAt: string;
+}
+
+export interface ReconstructionBulkReview {
+  result: ExposureReconstructionResult;
+  heldBack: Array<{ findingId: string; reason: string }>;
+}

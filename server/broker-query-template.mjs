@@ -19,10 +19,14 @@ export function renderBrokerQueryBody(template, issues, selectedIds = issues.map
   const selected = new Set(selectedIds);
   const questions = issues.filter(issue => issue.category === "ask_broker" && selected.has(issue.id))
     .map((issue, index) => `${index + 1}. ${issue.question || issue.title}`);
-  return [template.opening, questions.join("\n\n"), template.closing].filter(Boolean).join("\n\n");
+  const introduction = template.partialList && questions.length
+    ? questions.length === 1 ? "This is the first item that I would like to be addressed."
+      : `These are the first ${questions.length} items that I would like to be addressed.`
+    : "";
+  return [template.opening, introduction, questions.join("\n\n"), template.closing].filter(Boolean).join("\n\n");
 }
 
-export function brokerQueryTemplate(metadata, { displayName, companyName, now = getNow(), timeZone }) {
+export function brokerQueryTemplate(metadata, { displayName, companyName, now = getNow(), timeZone, partialList = false }) {
   const responseBy = responseByDate(metadata.quoteDeadline, now, timeZone);
   const date = value => formatDate(value, { weekday: "long", month: "long", year: undefined });
   const firstName = metadata.brokerName?.trim().split(/\s+/)[0];
@@ -40,6 +44,7 @@ export function brokerQueryTemplate(metadata, { displayName, companyName, now = 
       "Anything not received in time will appear as a subjectivity on our quote.",
       ["Kind regards,", displayName, companyName].filter(Boolean).join("\n"),
     ].join("\n\n"),
+    partialList,
     responseBy,
     dateNotice: !deadline ? "Quote due date is unavailable; the response-by date is the next business day."
       : responseBy > deadline ? "The response-by date is after the quote deadline; review both dates before using this draft." : "",

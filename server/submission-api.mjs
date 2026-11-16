@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
 import { createEmailIntake, EmailIntakeError, roleForFile, authorizeIntake } from "./email-intake.mjs";
 import { createIntakePoll } from "./intake-poll.mjs";
-import { createBrokerQueryApi } from "./broker-query.mjs";
+import { createBrokerQueryApi, principal, BrokerQueryError } from "./broker-query.mjs";
 import { getSearchService, validateSearchInput, SearchError } from "./search-service.mjs";
 import { createSearchWorkflow } from "./search-workflow.mjs";
 import {
@@ -37,8 +37,9 @@ import {
   validateContract,
 } from "./contract-validator.mjs";
 import {
-  applyEscalationResolution,
-  assertResolutionInput,
+  normalizeReconstructionResult,
+  reviewReconstructionFindings,
+  confirmExposureBasis,
   buildTechnicalPricingRequest,
 } from "./reconstruction-workflow.mjs";
 import {
@@ -354,7 +355,7 @@ async function publishLiveStage(stageRequest, nextAgent, blobName) {
   }
 }
 
-export async function assertNoBlockedWorkflow(results, submissionId, messageId) {
+export async function assertNoBlockedWorkflow(results, submissionId, messageId, { checkFailed = false } = {}) {
   const prefix = `orchestration/${submissionId}/`;
   const paths = messageId ? [`${prefix}${messageId}.json`] : [];
   if (!messageId) {
@@ -366,6 +367,9 @@ export async function assertNoBlockedWorkflow(results, submissionId, messageId) 
     const state = await tryDownloadJson(results, path);
     if (state?.state === "blocked") {
       throw new WorkflowReferenceError(state.reason ?? "The workflow is blocked pending source data review.");
+    }
+    if (checkFailed && state?.state === "failed") {
+      throw new ApiError(503, state.reason ?? "The workflow worker failed. Refresh to retry the saved request.");
     }
   }
 }
@@ -2881,15 +2885,29 @@ async function persistReconstructionPointer(results, referenceId, result, blobNa
   );
 }
 
+async function sendPendingStage(response, referenceId, actor, stage) {
+  if (!process.env.STORAGE_BLOB_ENDPOINT) return false;
+  const { submissions, results } = getBackend();
+  const draft = await tryDownloadJson(submissions, draftBlobName(referenceId));
+  if (!draft || !canAccessSubmission(draft, actor)) return false;
+  await assertNoBlockedWorkflow(results, referenceId, undefined, { checkFailed: true });
+  sendJson(response, 202, { status: "PENDING", submissionId: referenceId, stage });
+  return true;
+}
+
 async function handleGetReconstructionResult(request, response, referenceId) {
-  parseActor(request);
+  const actor = parseActor(request);
   const result = process.env.STORAGE_BLOB_ENDPOINT
     ? await findReconstructionResult(getBackend().results, referenceId)
     : await findLocalReconstructionResult(referenceId);
   if (!result && process.env.DATA_PROVIDER === "cosmos" && process.env.STORAGE_BLOB_ENDPOINT) {
     await assertNoBlockedWorkflow(getBackend().results, referenceId);
   }
-  if (!result) throw new ApiError(404, "No exposure reconstruction result was found.");
+  if (!result) {
+    if (await sendPendingStage(response, referenceId, actor, "exposure-reconstruction")) return;
+    throw new ApiError(404, "No exposure reconstruction result was found.");
+  }
+  await assertReconstructionAccess(result, actor);
   validateContract("exposure-reconstruction-result", result);
   await ensureGovernedResult({
     treatyId: result.treatyId,
@@ -2918,7 +2936,79 @@ async function handleGetReconstructionResult(request, response, referenceId) {
     document: result,
     reference: result.resultId,
   });
-  sendJson(response, 200, result);
+  sendJson(response, 200, await reconstructionReview(result));
+}
+
+async function assertReconstructionAccess(result, actor) {
+  if (!result.submissionId || !process.env.STORAGE_BLOB_ENDPOINT) return;
+  const draft = await tryDownloadJson(getBackend().submissions, draftBlobName(result.submissionId));
+  if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "The reconstruction result was not found.");
+}
+
+async function reconstructionReview(result) {
+  const sources = process.env.DATA_PROVIDER === "cosmos"
+    ? await (await getCosmosWorkflow()).reconstructionReviewSources(result)
+    : {
+      assumptions: await findLocalSeedDocument("pricing-assumptions-propcat-eu-v2027.1", "PricingAssumptions"),
+      currentTerms: await findLocalDocument(result.inputRefs.current_terms, "TreatyTerms") ??
+        await findLocalSeedDocument(result.inputRefs.current_terms, "TreatyTerms"),
+      priorTerms: await findLocalSeedDocument(result.inputRefs.prior_terms, "BoundTreatyTerms"),
+    };
+  const modelA = sources.assumptions?.exposure?.blendWeightVendorA;
+  const maximum = Number(process.env.BULK_NOTE_MAX_GROWTH_PCT ?? 30);
+  if (!Number.isFinite(modelA) || modelA < 0 || modelA > 1 || !Number.isFinite(maximum) || maximum < 0) {
+    throw new ApiError(503, "Valid model weights and bulk-note threshold configuration are required.");
+  }
+  return {
+    ...normalizeReconstructionResult(result, sources),
+    reviewConfig: {
+      bulkNoteMaxGrowthPct: maximum, modelWeights: { modelA: modelA * 100, modelB: (1 - modelA) * 100 },
+      pricingUsesConfirmedBasis: process.env.DATA_PROVIDER === "cosmos",
+    },
+  };
+}
+
+function reconstructionAuditActor(request, actor) {
+  const identity = principal(request);
+  if (!identity && (process.env.NODE_ENV === "production" || process.env.WEBSITE_INSTANCE_ID)) {
+    throw new ApiError(401, "An authenticated Entra identity is required for reconstruction decisions.");
+  }
+  if (identity && (!identity.userId || !identity.email)) {
+    throw new ApiError(401, "The authenticated identity is missing its user ID or email.");
+  }
+  return identity ? { userId: identity.userId, email: identity.email, displayName: identity.displayName } : actor;
+}
+
+async function saveReconstructionReview(updated, resolutions, results) {
+  validateContract("exposure-reconstruction-result", updated);
+  for (const resolution of resolutions) validateContract("escalation-resolution", resolution);
+  const resultBlobName = `exposure-reconstruction/${updated.treatyId}/results/${updated.resultVersion}-${updated.resultId}.json`;
+  if (results) {
+    try {
+      await uploadJson(results, resultBlobName, updated, { conditions: { ifNoneMatch: "*" } });
+    } catch (error) {
+      if ([409, 412].includes(error.statusCode)) throw new ApiError(409, "The findings changed. Refresh before recording a decision.");
+      throw error;
+    }
+    for (const resolution of resolutions) {
+      await uploadJson(results, `exposure-reconstruction/${updated.treatyId}/resolutions/${resolution.resolutionId}.json`,
+        resolution, { conditions: { ifNoneMatch: "*" } });
+    }
+    if (process.env.DATA_PROVIDER === "cosmos") {
+      await (await getCosmosWorkflow()).save(updated, "exposure-reconstruction-result");
+    }
+    await Promise.all([
+      persistReconstructionPointer(results, updated.treatyId, updated, resultBlobName),
+      persistReconstructionPointer(results, updated.submissionId, updated, resultBlobName),
+    ]);
+  } else {
+    await persistLocalReconstructionDocument(updated);
+    for (const resolution of resolutions) {
+      await persistLocalReconstructionDocument({
+        ...resolution, id: resolution.resolutionId, docType: "EscalationResolution", partitionKey: updated.treatyId,
+      });
+    }
+  }
 }
 
 async function handleResolveReconstructionFinding(
@@ -2926,51 +3016,45 @@ async function handleResolveReconstructionFinding(
   response,
   resultId,
   findingId,
+  confirm = false,
 ) {
   const actor = parseActor(request);
+  const auditActor = reconstructionAuditActor(request, actor);
   const input = await readJsonBody(request);
-  try {
-    assertResolutionInput(input);
-  } catch (error) {
-    throw new ApiError(400, error.message);
-  }
   const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
   const results = useBlobStorage ? getBackend().results : null;
   const result = useBlobStorage
     ? await findReconstructionResult(results, resultId)
     : await findLocalReconstructionResult(resultId);
   if (!result) throw new ApiError(404, "The exposure reconstruction result was not found.");
-
-  let resolution;
+  await assertReconstructionAccess(result, actor);
+  const latest = useBlobStorage ? await findReconstructionResult(results, result.submissionId ?? result.treatyId)
+    : await findLocalReconstructionResult(result.submissionId ?? result.treatyId);
+  if (latest?.resultId !== result.resultId) throw new ApiError(409, "The findings changed. Refresh before recording a decision.");
+  const { reviewConfig, ...reviewed } = await reconstructionReview(result);
+  let resolutions = [];
+  let heldBack = [];
   let updated;
   let livePricingHandoff;
   try {
-    ({ resolution, updated } = applyEscalationResolution({
-      result,
-      findingId,
-      action: input.action,
-      comment: input.comment,
-      actor,
+    if (confirm) updated = confirmExposureBasis({ result: reviewed, input, actor: auditActor });
+    else ({ resolutions, updated, heldBack } = reviewReconstructionFindings({
+      result: reviewed, findingIds: findingId ? [findingId] : input.findingIds,
+      action: input.action, comment: input.comment, actor: auditActor, bulk: !findingId,
+      maximumGrowthPct: reviewConfig.bulkNoteMaxGrowthPct,
     }));
   } catch (error) {
-    throw new ApiError(409, error.message);
+    if (!(error instanceof TypeError)) throw error;
+    throw new ApiError(400, error.message);
   }
-  validateContract("escalation-resolution", resolution);
 
-  if (updated.summary.openEscalationCount === 0) {
+  if (confirm) {
     const pricingRequest = process.env.DATA_PROVIDER === "cosmos"
       ? await (await getCosmosWorkflow()).pricingRequest(updated)
       : buildTechnicalPricingRequest(updated);
     validateContract("technical-pricing-request", pricingRequest);
     const pricingBlobName =
       `technical-pricing/${updated.treatyId}/${pricingRequest.requestId}.json`;
-    if (useBlobStorage) {
-      await uploadJson(results, pricingBlobName, pricingRequest, {
-        conditions: { ifNoneMatch: "*" },
-      });
-    } else {
-      await persistLocalReconstructionDocument(pricingRequest);
-    }
     const pricingEvent = {
       eventId: `event-${randomUUID()}`,
       eventType: "pricing_handoff_published",
@@ -2994,49 +3078,18 @@ async function handleResolveReconstructionFinding(
       pricingHandoffRef: pricingBlobName,
       auditEvents: [...updated.auditEvents, pricingEvent],
     };
-    if (process.env.DATA_PROVIDER === "json") {
-      await materializeJsonPricingRequest(
-        pricingRequest,
-        results,
-        useBlobStorage,
-      );
-    } else if (process.env.DATA_PROVIDER === "cosmos") {
-      livePricingHandoff = { pricingRequest, pricingBlobName };
-    }
+    livePricingHandoff = { pricingRequest, pricingBlobName };
   }
-  validateContract("exposure-reconstruction-result", updated);
-  if (process.env.DATA_PROVIDER === "cosmos") {
-    await (await getCosmosWorkflow()).save(updated, "exposure-reconstruction-result");
-  }
-
-  const resultBlobName =
-    `exposure-reconstruction/${updated.treatyId}/results/` +
-    `${updated.resultVersion}-${updated.resultId}.json`;
-  const resolutionBlobName =
-    `exposure-reconstruction/${updated.treatyId}/resolutions/` +
-    `${resolution.resolutionId}.json`;
-  if (useBlobStorage) {
-    await uploadJson(results, resultBlobName, updated, {
-      conditions: { ifNoneMatch: "*" },
-    });
-    await uploadJson(results, resolutionBlobName, resolution, {
-      conditions: { ifNoneMatch: "*" },
-    });
-    await Promise.all([
-      persistReconstructionPointer(results, updated.treatyId, updated, resultBlobName),
-      persistReconstructionPointer(results, updated.submissionId, updated, resultBlobName),
-    ]);
-  } else {
-    await persistLocalReconstructionDocument(updated);
-    await persistLocalReconstructionDocument({
-      ...resolution,
-      id: resolution.resolutionId,
-      docType: "EscalationResolution",
-      partitionKey: updated.treatyId,
-    });
-  }
+  if (updated.resultId !== result.resultId) await saveReconstructionReview(updated, resolutions, results);
   if (livePricingHandoff) {
-    await publishLiveStage(livePricingHandoff.pricingRequest, "technical-pricing", livePricingHandoff.pricingBlobName);
+    const { pricingRequest, pricingBlobName } = livePricingHandoff;
+    if (results) await persistPricingRequestArtifact(results, pricingRequest, pricingBlobName);
+    else await persistLocalReconstructionDocument(pricingRequest);
+    if (process.env.DATA_PROVIDER === "json") {
+      await materializeJsonPricingRequest(pricingRequest, results, useBlobStorage);
+    } else {
+      await publishLiveStage(pricingRequest, "technical-pricing", pricingBlobName);
+    }
   }
   if (updated.submissionId) {
     publishSubmissionEvent(updated.submissionId, {
@@ -3052,19 +3105,18 @@ async function handleResolveReconstructionFinding(
       resultId: updated.resultId,
     });
   }
-  await publishGovernanceEvent(
+  if (confirm || resolutions.length) await publishGovernanceEvent(
     createAuditEvent({
       treatyId: updated.treatyId,
       correlationId:
         updated.correlationId ??
         `${updated.treatyId}:exposure-reconstruction`,
       type: "ExposureEscalationResolved",
-      actor: governanceActor(actor),
+      actor: governanceActor(auditActor),
       payload: {
-        rule: result.findings.find((finding) => finding.findingId === findingId)
-          ?.rule,
-        underwriterAction: input.action,
-        reason: input.comment,
+        findingIds: resolutions.map(item => item.findingId),
+        underwriterAction: confirm ? "EXPOSURE_BASIS_CONFIRMED" : input.action,
+        reason: confirm ? input.reason : input.comment,
       },
       inputs: [
         { ref: result.resultId, hash: hashCanonicalJson(result) },
@@ -3074,11 +3126,12 @@ async function handleResolveReconstructionFinding(
       ],
     }),
   );
-  sendJson(response, 200, updated);
+  const responseResult = { ...updated, reviewConfig };
+  sendJson(response, 200, !findingId && !confirm ? { result: responseResult, heldBack } : responseResult);
 }
 
 async function handleGetTechnicalPricingResult(request, response, referenceId) {
-  parseActor(request);
+  const actor = parseActor(request);
   const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
   const results = useBlobStorage ? getBackend().results : null;
   let result = useBlobStorage
@@ -3099,7 +3152,10 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
   if (!result && process.env.DATA_PROVIDER === "cosmos" && results) {
     result = await resumePendingPricingResult(results, referenceId);
   }
-  if (!result) throw new ApiError(404, "No technical pricing result was found.");
+  if (!result) {
+    if (await sendPendingStage(response, referenceId, actor, "technical-pricing")) return;
+    throw new ApiError(404, "No technical pricing result was found.");
+  }
   if (result.status === "BLOCKED_PRECONDITION" &&
       process.env.DATA_PROVIDER === "cosmos" && results) {
     const workflow = await getCosmosWorkflow();
@@ -3148,8 +3204,14 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
 }
 
 export async function resumePendingPricingResult(results, referenceId, publish = publishLiveStage) {
-  const pricingRequest = await findTechnicalPricingRequest(results, referenceId);
-  if (!pricingRequest) return null;
+  let pricingRequest = await findTechnicalPricingRequest(results, referenceId);
+  if (!pricingRequest) {
+    const confirmed = await findReconstructionResult(results, referenceId);
+    if (!confirmed?.exposureBasis || confirmed.status !== "READY_FOR_PRICING") return null;
+    pricingRequest = await (await getCosmosWorkflow()).pricingRequest(confirmed);
+    await persistPricingRequestArtifact(results, pricingRequest,
+      `technical-pricing/${confirmed.treatyId}/${pricingRequest.requestId}.json`);
+  }
   let blocked;
   try {
     await publish(pricingRequest, "technical-pricing",
@@ -3164,9 +3226,7 @@ export async function resumePendingPricingResult(results, referenceId, publish =
   return result;
 }
 
-async function dispatchBiPricingRequest(results, pricingRequest) {
-  await assertGovernanceCanProceed(pricingRequest.treatyId);
-  const blobName = `technical-pricing/${pricingRequest.treatyId}/${pricingRequest.requestId}.json`;
+async function persistPricingRequestArtifact(results, pricingRequest, blobName) {
   try {
     await uploadJson(results, blobName, pricingRequest, { conditions: { ifNoneMatch: "*" } });
   } catch (error) {
@@ -3176,6 +3236,12 @@ async function dispatchBiPricingRequest(results, pricingRequest) {
       throw new ApiError(409, "The immutable approved pricing request differs from its stored artifact.");
     }
   }
+}
+
+async function dispatchBiPricingRequest(results, pricingRequest) {
+  await assertGovernanceCanProceed(pricingRequest.treatyId);
+  const blobName = `technical-pricing/${pricingRequest.treatyId}/${pricingRequest.requestId}.json`;
+  await persistPricingRequestArtifact(results, pricingRequest, blobName);
   const approval = pricingRequest.escalationResolutions.at(-1);
   await ensureGovernedResult({
     treatyId: pricingRequest.treatyId,
@@ -3437,7 +3503,7 @@ async function materializeJsonTermsRequest(termsRequest, results) {
 }
 
 async function handleGetTermsDraft(request, response, referenceId) {
-  parseActor(request);
+  const actor = parseActor(request);
   const results = process.env.STORAGE_BLOB_ENDPOINT
     ? getBackend().results
     : null;
@@ -3457,7 +3523,10 @@ async function handleGetTermsDraft(request, response, referenceId) {
         `terms-drafting/${termsRequest.treatyId}/${termsRequest.requestId}.json`);
     }
   }
-  if (!draft) throw new ApiError(404, "No terms draft was found.");
+  if (!draft) {
+    if (await sendPendingStage(response, referenceId, actor, "terms-drafting")) return;
+    throw new ApiError(404, "No terms draft was found.");
+  }
   validateContract("terms-draft", draft);
   await ensureGovernedResult({
     treatyId: draft.treatyId,
@@ -3997,13 +4066,14 @@ const handleBrokerQuery = createBrokerQueryApi({
     const { submissions, results } = getBackend();
     const draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
     if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
-    const [files, intake, job, brief] = await Promise.all([
+    const [files, intake, job, brief, reconstruction] = await Promise.all([
       listSubmissionFiles(submissions, submissionId),
       readLatestIntakeResult(results, submissionId),
       tryDownloadJson(submissions, `.intake/jobs/${submissionId}.json`),
       loadSubmissionBrief(submissionId),
+      findReconstructionResult(results, submissionId),
     ]);
-    return { draft, files, intake, email: job?.bundle, brief };
+    return { draft, files, intake, email: job?.bundle, brief, reconstruction };
   },
   readCache(submissionId, hash) {
     return tryDownloadJson(getBackend().submissions, `${submissionId}/broker-query/${hash}.json`);
@@ -4175,6 +4245,12 @@ export async function handleSubmissionApi(request, response, pathname) {
       return true;
     }
     match =
+      /^\/api\/exposure-reconstruction\/([^/]+)\/(findings\/review|confirm-basis)$/.exec(pathname);
+    if (request.method === "POST" && match) {
+      await handleResolveReconstructionFinding(request, response, match[1], undefined, match[2] === "confirm-basis");
+      return true;
+    }
+    match =
       /^\/api\/exposure-reconstruction\/([^/]+)\/findings\/([^/]+)\/resolve$/.exec(
         pathname,
       );
@@ -4281,10 +4357,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     return false;
   } catch (error) {
-    const status = error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError ? error.status
+    const status = error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
       : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
+      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

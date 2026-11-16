@@ -24,7 +24,7 @@ export const termsService = {
       `/api/terms-drafts/${encodeURIComponent(referenceId)}`,
       { headers: headers() },
     );
-    if (response.status === 404) return null;
+    if (response.status === 202 || response.status === 404) return null;
     return responseJson<TermsDraft>(response);
   },
 

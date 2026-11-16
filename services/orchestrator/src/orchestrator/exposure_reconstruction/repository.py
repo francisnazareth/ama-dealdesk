@@ -111,6 +111,7 @@ class JsonFileTreatyDataRepository:
             or os.getenv("EXPOSURE_RECONSTRUCTION_SCHEMA_DIR")
             or _project_root() / "contracts" / "schemas" / "v1.1.0"
         )
+        self._use_registered_result_schema = schema_dir is None and not os.getenv("EXPOSURE_RECONSTRUCTION_SCHEMA_DIR")
         self._validator = validator or self._build_schema_validator()
         self._by_id: dict[str, Document] = {}
         self._by_partition_doc_type: dict[tuple[str, str], list[str]] = {}
@@ -129,6 +130,14 @@ class JsonFileTreatyDataRepository:
                 f"No JSON Schemas found in {self.schema_dir}"
             )
         try:
+            if self._use_registered_result_schema:
+                contracts = _project_root() / "contracts"
+                versions = json.loads((contracts / "versions.json").read_text(encoding="utf-8"))
+                result_schema = contracts / versions["contracts"]["exposure-reconstruction-result"]["schema"]
+                schema_paths = [
+                    result_schema if path.name == "exposure-reconstruction-result.schema.json" else path
+                    for path in schema_paths
+                ]
             schemas = [
                 json.loads(path.read_text(encoding="utf-8"))
                 for path in schema_paths

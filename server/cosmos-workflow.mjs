@@ -104,6 +104,17 @@ export class CosmosWorkflow {
     return document;
   }
 
+  async reconstructionReviewSources(result) {
+    const context = await this.programme({ treatyId: result.treatyId });
+    const template = await this.template(context, "TechnicalPricingRequest");
+    const [assumptions, currentTerms, priorTerms] = await Promise.all([
+      this.source(context, template.pricingAssumptionsRef, "PricingAssumptions"),
+      this.document(context, result.inputRefs.current_terms, "TreatyTerms"),
+      this.source(context, result.inputRefs.prior_terms, "BoundTreatyTerms"),
+    ]);
+    return { assumptions, currentTerms, priorTerms };
+  }
+
   async pricingRequest(result) {
     const context = await this.programme({ treatyId: result.treatyId });
     const template = await this.template(context, "TechnicalPricingRequest");

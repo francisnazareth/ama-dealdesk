@@ -42,14 +42,22 @@ describe("persisted Home summary", () => {
       ...pricing, underwriterDecision: { status: "COMPLETE", layers: pricing.layers.map(layer => ({ layer: layer.layer })) },
     } })).toMatchObject({ pricingEscalations: 0, pricingComplete: true, status: "InReview" });
   });
-  it("counts only unresolved exposure findings and keeps broker queries open", () => {
+  it("counts open warnings, including non-escalated rows, but treats broker queries as decided", () => {
     expect(homeSubmission({ ...input, pricing: null, exposure: {
       findings: [
         { escalate: true, status: "ACCEPTED" }, { escalate: true, status: "OVERRIDDEN" },
         { escalate: true, status: "OPEN" }, { escalate: true, status: "QUERY_BROKER" },
-        { escalate: false, status: "INFORMATIONAL" },
+        { severity: "warning", escalate: false, status: "OPEN" },
+        { severity: "warning", escalate: true, status: "ASK_BROKER" },
+        { severity: "info", escalate: false, status: "OPEN" },
       ],
     } })).toMatchObject({ exposureEscalations: 2, status: "Exceptions", grossPremium: null });
+  });
+  it("requires exposure-basis confirmation for the pricing handoff while preserving historical priced work", () => {
+    expect(homeSubmission({ ...input, pricing: null })).toMatchObject({ exposureReady: false, pricingStarted: false });
+    expect(homeSubmission({ ...input, pricing: null, exposure: { ...input.exposure, exposureBasis: { confirmedAt: draft.updatedAt } } }))
+      .toMatchObject({ exposureReady: true });
+    expect(homeSubmission(input)).toMatchObject({ pricingStarted: true });
   });
   it("derives terms premium and release gates from saved terms and governance", () => {
     expect(homeSubmission({ ...input, pricing: null, terms, governance: { status: "RED" } }))

@@ -81,6 +81,42 @@ def test_peril_label_case_does_not_change_agravis_pricing():
     assert next(row for row in actual["adjustmentFactors"] if row["id"] == "ADJ-FLOOD-B")["factor"] == 1
 
 
+def test_confirmed_exposure_weights_and_finding_loadings_reach_pricing():
+    directory = ROOT / "sample-documents" / "agravis" / "agravis-seed-data"
+    def read(name):
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+    request = read("50_technical_pricing_request.json")
+    assumptions = read("51_pricing_assumptions.json")
+    model = read("22_current_2027_cat_model_results_from_intake.json")
+    terms = read("21_current_2027_treaty_terms_from_slip.json")
+    loss = read("23_current_2027_loss_history_from_intake.json")
+    baseline = calculate_price(request, terms, model, loss, assumptions)
+    request["exposureBasis"] = {
+        "baseline": "BOUND_RECORDS", "baselineTiv": request["exposureSummary"]["tivPriorBound"],
+        "modelWeights": {"modelA": 75, "modelB": 25},
+        "loadings": [{"findingId": "growth", "percentage": 3}, {"findingId": "other", "percentage": None}],
+    }
+    for resolution in request["escalationResolutions"]:
+        if resolution["rule"] == "model_version_change":
+            resolution["underwriterAction"] = "NOTED"
+    validate_preconditions(request, assumptions, model)
+    legacy = {key: value for key, value in request.items() if key != "exposureBasis"}
+    with pytest.raises(PricingPreconditionError, match="Model versions"):
+        validate_preconditions(legacy, assumptions, model)
+    actual = calculate_price(request, terms, model, loss, assumptions)
+    for before, after in zip(baseline["layers"], actual["layers"], strict=True):
+        assert after["calculation"]["blendWeightVendorA"] == .75
+        expected_load = before["exposure"]["dataQualityLoadPct"] + .03
+        assert after["exposure"]["dataQualityLoadPct"] == pytest.approx(expected_load)
+        expected_loss = (.75 * after["exposure"]["elVendorA"] + .25 * after["exposure"]["elVendorB"]) * (1 + expected_load)
+        assert after["exposure"]["elBlendedAdjusted"] == pytest.approx(expected_loss, abs=1)
+    sensitivity = calculate_price(request, terms, model, loss, assumptions, {"exposure.blendWeightVendorA": 1})
+    assert sensitivity["layers"][0]["calculation"]["blendWeightVendorA"] == 1
+    request["exposureBasis"]["modelWeights"]["modelB"] = 50
+    with pytest.raises(ValueError, match="sum to 100"):
+        calculate_price(request, terms, model, loss, assumptions)
+
+
 @pytest.mark.parametrize("failure", ["missing_flood", "duplicate_peril", "zero_total"])
 def test_flood_replacement_invalid_aal_is_an_explicit_precondition(failure):
     directory = ROOT / "sample-documents" / "agravis" / "agravis-seed-data"

@@ -1,0 +1,610 @@
+{
+  "title": "TechnicalPricingRequest",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "docType": {
+      "const": "TechnicalPricingRequest"
+    },
+    "partitionKey": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion"
+  ],
+  "unevaluatedProperties": false,
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TechnicalPricingDocumentRequest"
+    },
+    {
+      "$ref": "#/$defs/TechnicalPricingHandoffRequest"
+    }
+  ],
+  "$defs": {
+    "TechnicalPricingDocumentRequestEscalationResolutionsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "underwriterAction": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "resolvedBy": {
+          "type": "string"
+        },
+        "resolvedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "scope",
+        "underwriterAction",
+        "note",
+        "resolvedBy",
+        "resolvedAt"
+      ]
+    },
+    "TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionVendorBFloodReplacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "apply": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "apply",
+        "reason"
+      ]
+    },
+    "TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionVendorBTivGrossUp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "apply": {
+          "type": "boolean"
+        },
+        "modelledTiv": {
+          "type": "integer"
+        },
+        "scheduleTiv": {
+          "type": "integer"
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "apply",
+        "modelledTiv",
+        "scheduleTiv"
+      ]
+    },
+    "TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionLossHistoryBackfillsItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accidentYear": {
+          "type": "integer"
+        },
+        "restatedIndexed": {
+          "type": "integer"
+        },
+        "imputed": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "accidentYear",
+        "restatedIndexed",
+        "imputed",
+        "source"
+      ]
+    },
+    "TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionVendorBBiGrossUp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "apply": {
+          "type": "boolean"
+        },
+        "modelledTiv": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "biTivExcluded": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "apply",
+        "modelledTiv",
+        "biTivExcluded"
+      ]
+    },
+    "TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendorBFloodReplacement": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionVendorBFloodReplacement"
+        },
+        "vendorBTivGrossUp": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionVendorBTivGrossUp"
+        },
+        "lossHistoryBackfills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionLossHistoryBackfillsItem"
+          }
+        },
+        "openIssues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "vendorBBiGrossUp": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstructionVendorBBiGrossUp"
+        }
+      },
+      "required": [
+        "vendorBFloodReplacement",
+        "vendorBTivGrossUp",
+        "lossHistoryBackfills",
+        "openIssues"
+      ]
+    },
+    "TechnicalPricingDocumentRequestExposureSummaryKeyAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tivTotal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shareOfTiv": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "name",
+        "tivTotal",
+        "shareOfTiv"
+      ]
+    },
+    "TechnicalPricingDocumentRequestExposureSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tivTotal": {
+          "type": "integer"
+        },
+        "tivPriorBound": {
+          "type": "integer"
+        },
+        "tivDeltaPct": {
+          "type": "number"
+        },
+        "keyAccount": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestExposureSummaryKeyAccount"
+        }
+      },
+      "required": [
+        "tivTotal",
+        "tivPriorBound",
+        "tivDeltaPct"
+      ]
+    },
+    "TechnicalPricingDocumentRequestProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentName": {
+          "type": "string"
+        },
+        "agentVersion": {
+          "type": "string"
+        },
+        "rulesetVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentName",
+        "agentVersion",
+        "rulesetVersion"
+      ]
+    },
+    "TechnicalPricingDocumentRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "TechnicalPricingRequest"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "treatyLineageId": {
+          "type": "string"
+        },
+        "treatyId": {
+          "type": "string"
+        },
+        "underwritingYear": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.3.0",
+            "1.4.0",
+            "1.5.0"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "submissionId": {
+          "type": "string"
+        },
+        "exposureReconstructionResultId": {
+          "type": "string"
+        },
+        "exposureReconstructionResultVersion": {
+          "type": "integer"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "treatyTermsRef": {
+          "type": "string"
+        },
+        "catModelResultsRef": {
+          "type": "string"
+        },
+        "lossHistoryRef": {
+          "type": "string"
+        },
+        "priorTreatyTermsRef": {
+          "type": "string"
+        },
+        "priorCatModelResultsRef": {
+          "type": "string"
+        },
+        "pricingAssumptionsRef": {
+          "type": "string"
+        },
+        "escalationResolutions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TechnicalPricingDocumentRequestEscalationResolutionsItem"
+          }
+        },
+        "adjustmentsFromExposureReconstruction": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestAdjustmentsFromExposureReconstruction"
+        },
+        "blockingIssues": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exposureSummary": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestExposureSummary"
+        },
+        "provenance": {
+          "$ref": "#/$defs/TechnicalPricingDocumentRequestProvenance"
+        },
+        "exposureBasis": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "baseline": {
+              "enum": [
+                "BOUND_RECORDS",
+                "BROKER_STATED_EXPIRING"
+              ]
+            },
+            "baselineTiv": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "currentTiv": {
+              "type": "number",
+              "minimum": 0
+            },
+            "modelWeights": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "modelA": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "modelB": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "modelA",
+                "modelB"
+              ]
+            },
+            "loadings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "findingId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "percentage": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "findingId",
+                  "percentage"
+                ]
+              }
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 10
+            },
+            "actor": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "email": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "displayName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "email"
+              ]
+            },
+            "confirmedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "baseline",
+            "baselineTiv",
+            "currentTiv",
+            "modelWeights",
+            "loadings",
+            "reason",
+            "actor",
+            "confirmedAt"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "treatyLineageId",
+        "treatyId",
+        "underwritingYear",
+        "schemaVersion",
+        "requestId",
+        "submissionId",
+        "exposureReconstructionResultId",
+        "exposureReconstructionResultVersion",
+        "correlationId",
+        "createdAt",
+        "treatyTermsRef",
+        "catModelResultsRef",
+        "lossHistoryRef",
+        "priorTreatyTermsRef",
+        "priorCatModelResultsRef",
+        "pricingAssumptionsRef",
+        "escalationResolutions",
+        "adjustmentsFromExposureReconstruction",
+        "blockingIssues",
+        "exposureSummary",
+        "provenance"
+      ]
+    },
+    "TechnicalPricingHandoffRequestContextRateOnLineContextItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proposedRateOnLine": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "priorRateOnLine": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rateChangePct": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "layer",
+        "proposedRateOnLine",
+        "priorRateOnLine",
+        "rateChangePct"
+      ]
+    },
+    "TechnicalPricingHandoffRequestContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currentTiv",
+        "priorBoundTiv",
+        "exposureDeltaPct",
+        "layerChanges",
+        "rateOnLineContext"
+      ],
+      "properties": {
+        "currentTiv": {
+          "type": "number"
+        },
+        "priorBoundTiv": {
+          "type": "number"
+        },
+        "exposureDeltaPct": {
+          "type": "number"
+        },
+        "layerChanges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rateOnLineContext": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TechnicalPricingHandoffRequestContextRateOnLineContextItem"
+          }
+        }
+      }
+    },
+    "TechnicalPricingHandoffRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "docType",
+        "partitionKey",
+        "schemaVersion",
+        "requestId",
+        "treatyId",
+        "exposureReconstructionResultRef",
+        "createdAt",
+        "status",
+        "context"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "docType": {
+          "const": "TechnicalPricingRequest"
+        },
+        "partitionKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "treatyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exposureReconstructionResultRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "const": "PENDING_IMPLEMENTATION"
+        },
+        "context": {
+          "$ref": "#/$defs/TechnicalPricingHandoffRequestContext"
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.9.0/technical-pricing-request.schema.json",
+  "description": "Atlas TechnicalPricingRequest v1.5.0; additive AGRAVIS metadata and strict domain validation."
+}

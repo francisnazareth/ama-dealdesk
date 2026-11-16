@@ -5,307 +5,168 @@ import { treaties } from "../data";
 import { demoUsers } from "../auth";
 import { ExposureReconstructionView } from "./ExposureReconstructionView";
 import { reconstructionService } from "./reconstructionService";
-import type {
-  EscalationResolutionAction,
-  ExposureReconstructionResult,
-  ReconstructionFinding,
-} from "./types";
+import type { ExposureReconstructionResult, ReconstructionFinding } from "./types";
 
 vi.mock("./reconstructionService", () => ({
-  reconstructionService: { getResult: vi.fn(), resolveFinding: vi.fn() },
+  reconstructionService: { getResult: vi.fn(), resolveFinding: vi.fn(), reviewFindings: vi.fn(), confirmBasis: vi.fn() },
 }));
-
-const r1Title = "Broker-stated expiring exposure differs from bound records";
-
-function finding(
-  findingId: string,
-  changes: Partial<ReconstructionFinding> = {},
-): ReconstructionFinding {
+function finding(id: string, changes: Partial<ReconstructionFinding> = {}): ReconstructionFinding {
   return {
-    findingId, rule: "R1", category: "exposure", level: "programme",
-    dimension: findingId, severity: "warning", title: r1Title,
-    escalate: true, status: "OPEN", sourceRefs: [],
+    findingId: id, rule: "R2", category: "exposure", level: "region", region: "Region",
+    lineOfBusiness: "property", severity: "warning", title: "Exposure changed",
+    baseline: 100, current: 110, deltaPct: .1, escalate: true, status: "OPEN", sourceRefs: [],
     ...changes,
   };
 }
-
-function initialResult(): ExposureReconstructionResult {
+function fixture(): ExposureReconstructionResult {
   return {
     id: "result-1", resultId: "result-1", resultVersion: 1, requestId: "request",
-    treatyId: treaties[0].id, underwritingYear: 2027,
-    status: "AWAITING_UNDERWRITER_REVIEW", createdAt: "2026-11-09T19:00:00Z",
-    summary: {
-      currency: "EUR", currentTiv: 110, priorBoundTiv: 100, deltaPct: 0.1,
-      findingCount: 5, escalationCount: 4, openEscalationCount: 3,
-    },
+    treatyId: treaties[0].id, underwritingYear: 2027, status: "AWAITING_UNDERWRITER_REVIEW",
+    createdAt: "2026-11-16T15:00:00Z",
+    summary: { currency: "EUR", currentTiv: 110, priorBoundTiv: 100, brokerStatedPriorTiv: 105,
+      deltaPct: .1, findingCount: 5, escalationCount: 4, openEscalationCount: 4 },
     findings: [
-      finding("r1-open-1"),
-      finding("r1-open-2", { severity: "critical" }),
-      finding("r1-reviewed", { status: "ACCEPTED" }),
-      finding("r1-info", { status: "INFORMATIONAL", escalate: false }),
-      finding("r2-open", { rule: "R2", title: "Current exposure differs from prior bound exposure" }),
+      finding("normal", { rule: "R1", bound: 100, brokerStated: 105 }),
+      finding("growth", { deltaPct: .3712, region: "Lower Saxony", lineOfBusiness: "greenhouses" }),
+      finding("loss", { rule: "R4", metric: "1-in-100 OEP", detail: "Modelled loss growth outpaces TIV growth" }),
+      finding("layer", { rule: "R6", baseline: null, current: null }),
+      finding("info", { severity: "info", escalate: false }),
     ],
+    reviewConfig: { bulkNoteMaxGrowthPct: 30, modelWeights: { modelA: 50, modelB: 50 } },
     actions: [], auditEvents: [],
   };
 }
-
-function resolvedResult(
-  current: ExposureReconstructionResult,
-  findingId: string,
-  action: EscalationResolutionAction,
-): ExposureReconstructionResult {
-  const findings = current.findings.map((item) =>
-    item.findingId === findingId ? { ...item, status: action } : item,
-  );
-  const openCount = findings.filter((item) =>
-    item.escalate && (item.status === "OPEN" || item.status === "QUERY_BROKER"),
-  ).length;
-  const version = current.resultVersion + 1;
-  return {
-    ...current, id: `result-${version}`, resultId: `result-${version}`,
-    resultVersion: version,
-    status: openCount ? "AWAITING_UNDERWRITER_REVIEW" : "READY_FOR_PRICING",
-    summary: { ...current.summary, openEscalationCount: openCount },
-    findings,
-  };
-}
-
-describe("reconstruction checkbox review", () => {
+describe("reconstruction finding decisions and exposure basis", () => {
   let container: HTMLDivElement;
   let root: Root;
   let current: ExposureReconstructionResult;
   const ready = vi.fn();
-
-  function button(text: string, scope: ParentNode = container) {
-    const match = [...scope.querySelectorAll("button")]
-      .find((item) => item.textContent?.includes(text));
-    if (!match) throw new Error(`Button not found: ${text}`);
-    return match;
+  function button(text: string) {
+    const value = [...container.querySelectorAll("button")].find(button => button.textContent?.includes(text));
+    if (!value) throw new Error(`Missing button ${text}`);
+    return value;
   }
-
-  function selectAll() {
-    const input = container.querySelector<HTMLInputElement>(
-      'input[aria-label="Select all open findings"]',
-    );
-    if (!input) throw new Error("Select all checkbox is missing.");
-    return input;
+  function input(label: string) {
+    const value = container.querySelector<HTMLInputElement | HTMLSelectElement>(`[aria-label="${label}"]`);
+    if (!value) throw new Error(`Missing field ${label}`);
+    return value;
   }
-
-  async function checkFinding(findingId: string) {
-    const input = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-      .find((item) => item.getAttribute("aria-label")?.endsWith(` · ${findingId}`));
-    if (!input) throw new Error(`Finding checkbox is missing: ${findingId}`);
-    await act(async () => input.click());
-  }
-
-  async function enterComment(value: string) {
-    const textarea = container.querySelector("textarea");
-    if (!textarea) throw new Error("Review comment is missing.");
+  async function change(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-      if (!setter) throw new Error("Textarea value setter is missing.");
-      setter.call(textarea, value);
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype
+        : element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
+      element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
     });
   }
-
   beforeEach(async () => {
     vi.resetAllMocks();
-    current = initialResult();
-    vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
-    vi.mocked(reconstructionService.resolveFinding).mockImplementation(async (_id, findingId, action) => {
-      current = resolvedResult(current, findingId, action);
+    current = fixture();
+    vi.mocked(reconstructionService.getResult).mockImplementation(async () => current);
+    vi.mocked(reconstructionService.resolveFinding).mockImplementation(async (_id, id, status) => {
+      current = { ...current, findings: current.findings.map(finding => finding.findingId === id ? { ...finding, status } : finding) };
       return current;
     });
+    vi.mocked(reconstructionService.reviewFindings).mockImplementation(async () => {
+      current = { ...current, findings: current.findings.map(finding =>
+        ["growth", "loss"].includes(finding.findingId) ? finding : { ...finding, status: "NOTED" }) };
+      return { result: current, heldBack: [
+        { findingId: "loss", reason: "Loss growth outpaces TIV growth; an individual decision is required." },
+        { findingId: "growth", reason: "Exposure growth exceeds the 30% bulk-note limit; an individual decision is required." },
+      ] };
+    });
     container = document.createElement("div");
-    document.body.appendChild(container);
+    document.body.append(container);
     root = createRoot(container);
-    await act(async () => root.render(
-      <ExposureReconstructionView
-        treaty={treaties[0]} user={demoUsers[0]}
-        onOpenTimeline={vi.fn()} onReadyForPricing={ready}
-      />,
-    ));
+    await act(async () => root.render(<ExposureReconstructionView treaty={treaties[0]} user={demoUsers[0]}
+      onOpenTimeline={vi.fn()} onReadyForPricing={ready} />));
   });
-
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
   });
 
-  it("selects only open escalations, supports partial selection, select all and deselect all", async () => {
-    expect(button("Continue to Technical Pricing").disabled).toBe(true);
-    expect(container.querySelectorAll('.finding-row input[type="checkbox"]')).toHaveLength(3);
-    expect(button("Review selected").disabled).toBe(true);
-    expect(selectAll().checked).toBe(false);
-    expect(selectAll().indeterminate).toBe(false);
-    await checkFinding("r1-open-1");
-    expect(selectAll().indeterminate).toBe(true);
-    expect(container.textContent).toContain("1 of 3 selected");
-    await act(async () => selectAll().click());
-    expect(selectAll().checked).toBe(true);
-    expect(selectAll().indeterminate).toBe(false);
-    expect(container.textContent).toContain("3 of 3 selected");
-    await act(async () => selectAll().click());
-    expect(container.textContent).toContain("0 of 3 selected");
-    expect(button("Review selected").disabled).toBe(true);
-    await checkFinding("r1-open-1");
-    await checkFinding("r1-open-1");
-    expect(container.textContent).toContain("0 of 3 selected");
+  it("shows segments, R4 metrics, missing-value explanations and a disabled confirmation for open warnings", () => {
+    expect(container.textContent).toContain("Lower Saxony · greenhouses");
+    expect(container.textContent).toContain("1-in-100 OEP");
+    expect(container.querySelector('[data-finding-id="layer"] [title*="before value"]')?.textContent).toBe("n/a");
+    expect(container.querySelector('[data-finding-id="normal"] .finding-comparison')?.textContent).not.toContain("n/a");
+    expect(container.textContent).not.toContain("— → —");
+    expect(button("Confirm and continue").disabled).toBe(true);
+    expect(button("Confirm and continue").parentElement?.title).toContain("4 warning or critical");
+    expect(container.textContent).not.toContain("Step 2 complete");
   });
 
-  it("offers an explicit next step when a completed review is reopened without recording another decision", async () => {
-    for (const id of ["r1-open-1", "r1-open-2", "r2-open"]) {
-      current = resolvedResult(current, id, "ACCEPTED");
-    }
-    vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
-    await act(async () => root.render(
-      <ExposureReconstructionView
-        key="reopened" treaty={treaties[0]} user={demoUsers[0]}
-        onOpenTimeline={vi.fn()} onReadyForPricing={ready}
-      />,
-    ));
-    expect(container.textContent).toContain("Step 2 complete");
-    const next = button("Continue to Technical Pricing");
-    expect(next.disabled).toBe(false);
+  it("selects all, requires a bulk reason, highlights and pins exactly two skipped rows with a toast", async () => {
+    await act(async () => input("Select all findings").click());
+    expect(container.querySelectorAll('.finding-row input[type="checkbox"]:checked')).toHaveLength(5);
+    expect(button("Apply to selected").disabled).toBe(true);
+    await change(input("Bulk decision reason"), "Documents reviewed against the bound records.");
+    await act(async () => button("Apply to selected").click());
+    expect(reconstructionService.reviewFindings).toHaveBeenCalledWith(
+      "result-1", ["normal", "growth", "loss", "layer", "info"], "NOTED", "Documents reviewed against the bound records.",
+    );
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("2 findings need an individual decision");
+    expect(container.querySelectorAll(".finding-held")).toHaveLength(2);
+    const rows = [...container.querySelectorAll(".finding-row:not(.finding-head)")];
+    expect(rows.slice(0, 2).map(row => row.getAttribute("data-finding-id"))).toEqual(["loss", "growth"]);
+    expect(rows[0].textContent).toContain("individual decision");
     expect(ready).not.toHaveBeenCalled();
-    expect(reconstructionService.resolveFinding).not.toHaveBeenCalled();
-    await act(async () => next.click());
-    expect(ready).toHaveBeenCalledOnce();
-    expect(reconstructionService.resolveFinding).not.toHaveBeenCalled();
   });
 
-  it("does not allow a ready status to bypass an outstanding broker query", async () => {
-    current = {
-      ...current, status: "READY_FOR_PRICING",
-      summary: { ...current.summary, openEscalationCount: 0 },
-      findings: [finding("query", { status: "QUERY_BROKER" })],
-    };
-    vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
+  it("saves an individual status only with a valid reason, using Enter", async () => {
+    await change(input("Status for loss"), "LOAD_IN_PRICING");
+    expect(button("Save").disabled).toBe(true);
+    await change(input("Reason for loss"), "Use a cautious pricing allowance.");
+    await act(async () => input("Reason for loss").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(reconstructionService.resolveFinding).toHaveBeenCalledWith("result-1", "loss", "LOAD_IN_PRICING", "Use a cautious pricing allowance.");
+    expect(container.querySelector('[aria-label="Loading for loss"]')).not.toBeNull();
+    expect(ready).not.toHaveBeenCalled();
+  });
+
+  it("allows Noted on Info without a reason", async () => {
+    await change(input("Status for info"), "NOTED");
+    expect(button("Save").disabled).toBe(false);
+    await act(async () => button("Save").click());
+    expect(reconstructionService.resolveFinding).toHaveBeenCalledWith("result-1", "info", "NOTED", "");
+  });
+
+  it("keeps severity and Open/Decided filters working", async () => {
+    current.findings[0].status = "NOTED";
     await act(async () => button("Refresh").click());
-    expect(button("Continue to Technical Pricing").disabled).toBe(true);
-    expect(container.textContent).toContain("1 open finding needs review before Step 3.");
-    expect(ready).not.toHaveBeenCalled();
+    await change(input("Filter findings by status"), "decided");
+    expect(container.querySelectorAll(".finding-row:not(.finding-head)")).toHaveLength(1);
+    await change(input("Filter findings by status"), "open");
+    await act(async () => button("info").click());
+    expect(container.querySelectorAll(".finding-row:not(.finding-head)")).toHaveLength(1);
+    expect(container.querySelector('[data-finding-id="info"]')).not.toBeNull();
   });
 
-  it.each(["BLOCKED", "BLOCKED_MISSING_PRIOR_DATA"] as const)(
-    "keeps continuation disabled for %s even with no open findings",
-    async (status) => {
-      current = {
-        ...current, status, findings: [],
-        summary: { ...current.summary, openEscalationCount: 0 },
-        blockedReason: "Prior bound records are missing.",
-      };
-      vi.mocked(reconstructionService.getResult).mockResolvedValue(current);
-      await act(async () => button("Refresh").click());
-      expect(button("Continue to Technical Pricing").disabled).toBe(true);
-      expect(container.textContent).toContain("Prior bound records are missing.");
-      expect(ready).not.toHaveBeenCalled();
-    },
-  );
-
-  it("includes all severities in select all and discloses hidden selections", async () => {
-    await act(async () => button("critical").click());
-    await act(async () => selectAll().click());
-    expect(container.textContent).toContain("3 of 3 selected · 2 hidden by severity filter");
-    await act(async () => button("Review selected").click());
-    const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog?.parentElement?.classList.contains("finding-review-backdrop")).toBe(true);
-    expect(dialog?.querySelectorAll(".resolution-group-list > div")).toHaveLength(3);
-    expect(dialog?.textContent).toContain("r1-open-1");
-    expect(dialog?.textContent).toContain("r1-open-2");
-    expect(dialog?.textContent).toContain("r2-open");
-    expect(dialog?.textContent).not.toContain("r1-reviewed");
-    expect(dialog?.textContent).not.toContain("r1-info");
-    expect(button("Approve selected").disabled).toBe(true);
-    await enterComment("   ");
-    expect(button("Approve selected").disabled).toBe(true);
-  });
-
-  it("applies one comment to checked findings across rules and leaves unchecked findings alone", async () => {
-    await checkFinding("r1-open-1");
-    await checkFinding("r2-open");
-    await act(async () => button("Review selected").click());
-    await enterComment("  Bound records verified against the broker schedule.  ");
-    await act(async () => button("Approve selected").click());
-    expect(reconstructionService.resolveFinding).toHaveBeenNthCalledWith(
-      1, "result-1", "r1-open-1", "ACCEPTED", "Bound records verified against the broker schedule.",
-    );
-    expect(reconstructionService.resolveFinding).toHaveBeenNthCalledWith(
-      2, "result-2", "r2-open", "ACCEPTED", "Bound records verified against the broker schedule.",
-    );
-    expect(reconstructionService.resolveFinding).toHaveBeenCalledTimes(2);
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(current.findings.find((item) => item.findingId === "r1-open-2")?.status).toBe("OPEN");
-    expect(container.textContent).toContain("0 of 1 selected");
-    expect(ready).not.toHaveBeenCalled();
-    await checkFinding("r1-open-2");
-    await act(async () => button("Review selected").click());
-    expect(container.querySelector("textarea")?.value).toBe("");
-    await enterComment("Remaining comparison accepted.");
-    await act(async () => button("Approve finding").click());
-    expect(ready).toHaveBeenCalledTimes(1);
-    expect(container.querySelector(".finding-selection-actions")).toBeNull();
-  });
-
-  it("retains only failed and unattempted findings for retry after a partial failure", async () => {
-    vi.mocked(reconstructionService.resolveFinding)
-      .mockImplementationOnce(async (_id, findingId, action) => {
-        current = resolvedResult(current, findingId, action);
-        return current;
-      })
-      .mockRejectedValueOnce(new Error("Resolution service unavailable."));
-    await act(async () => selectAll().click());
-    await act(async () => button("Review selected").click());
-    await enterComment("Evidence reviewed.");
-    await act(async () => button("Approve selected").click());
-    const dialog = container.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain("1 of 3 findings were updated.");
-    expect(dialog?.textContent).toContain("Resolution service unavailable.");
-    expect(dialog?.querySelectorAll(".resolution-group-list > div")).toHaveLength(2);
-    expect(container.textContent).toContain("2 of 2 selected");
-    expect(container.querySelector("textarea")?.value).toBe("Evidence reviewed.");
-    expect(ready).not.toHaveBeenCalled();
-    await act(async () => button("Approve selected").click());
-    expect(reconstructionService.resolveFinding).toHaveBeenNthCalledWith(
-      3, "result-2", "r1-open-2", "ACCEPTED", "Evidence reviewed.",
-    );
-    expect(reconstructionService.resolveFinding).toHaveBeenCalledTimes(4);
-    expect(ready).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it("keeps queried findings open and clears cancelled comments before an individual review", async () => {
-    await checkFinding("r1-open-1");
-    await checkFinding("r1-open-2");
-    await act(async () => button("Review selected").click());
-    await enterComment("Please confirm these discrepancies.");
-    await act(async () => button("Query broker").click());
-    expect(reconstructionService.resolveFinding).toHaveBeenCalledTimes(2);
-    expect(current.findings.filter((item) => item.status === "QUERY_BROKER")).toHaveLength(2);
-    expect(container.textContent).toContain("0 of 3 selected");
-    expect(ready).not.toHaveBeenCalled();
-    await act(async () => selectAll().click());
-    await act(async () => button("Review selected").click());
-    await enterComment("Unsubmitted comment.");
-    await act(async () => button("Cancel", container.querySelector('[role="dialog"]')!).click());
-    const row = container.querySelector(".finding-row:not(.finding-head)");
-    await act(async () => button("Review", row!).click());
-    expect(container.querySelector("textarea")?.value).toBe("");
-    expect(container.querySelector(".resolution-group-list")).toBeNull();
-  });
-
-  it("allows overriding selected findings using the same mandatory comment", async () => {
-    await checkFinding("r1-open-1");
-    await checkFinding("r2-open");
-    await act(async () => button("Review selected").click());
-    await enterComment("Override supported by verified evidence.");
-    await act(async () => button("Override selected").click());
-    expect(reconstructionService.resolveFinding).toHaveBeenNthCalledWith(
-      1, "result-1", "r1-open-1", "OVERRIDDEN", "Override supported by verified evidence.",
-    );
-    expect(reconstructionService.resolveFinding).toHaveBeenNthCalledWith(
-      2, "result-2", "r2-open", "OVERRIDDEN", "Override supported by verified evidence.",
-    );
+  it("requires explicit basis confirmation, sending weights and loadings before marking Step 2 complete", async () => {
+    current = { ...current, findings: current.findings.map(finding => ({
+      ...finding, status: finding.findingId === "loss" ? "LOAD_IN_PRICING" : "NOTED",
+    })), summary: { ...current.summary, openEscalationCount: 0 } };
+    vi.mocked(reconstructionService.confirmBasis).mockImplementation(async (_id, basis) => {
+      current = { ...current, status: "READY_FOR_PRICING", exposureBasis: {
+        ...basis, baselineTiv: 100, currentTiv: 110,
+        actor: { userId: "authenticated", email: "reviewer@alpenkreuz.ch" }, confirmedAt: "2026-11-16T15:00:00Z",
+      } };
+      return current;
+    });
+    await act(async () => button("Refresh").click());
+    expect(container.textContent).not.toContain("Step 2 complete");
+    const numberInputs = container.querySelectorAll<HTMLInputElement>('fieldset:not(.exposure-finding-loadings) input');
+    await change(numberInputs[0], "75");
+    await change(numberInputs[1], "25");
+    await change(input("Loading for loss"), "3");
+    await change(container.querySelector<HTMLTextAreaElement>(".exposure-basis-reason textarea")!, "Use bound records and the reviewed model view.");
+    expect(button("Confirm and continue").disabled).toBe(false);
+    await act(async () => button("Confirm and continue").click());
+    expect(reconstructionService.confirmBasis).toHaveBeenCalledWith("result-1", {
+      baseline: "BOUND_RECORDS", modelWeights: { modelA: 75, modelB: 25 },
+      loadings: [{ findingId: "loss", percentage: 3 }], reason: "Use bound records and the reviewed model view.",
+    });
+    expect(container.textContent).toContain("Step 2 complete");
+    expect(ready).toHaveBeenCalledOnce();
   });
 });

@@ -51,7 +51,7 @@ describe("v1.5.0 registry-selected, unchanged seed inputs", () => {
   it("covers exactly 21 AGRAVIS and 21 property reference inputs, not golden outputs or streams", () => {
     expect(inputs.filter((entry) => entry.group === 0)).toHaveLength(21);
     expect(inputs.filter((entry) => entry.group !== 0)).toHaveLength(21);
-    expect(registry.registryVersion).toBe("1.8.0");
+    expect(registry.registryVersion).toBe("1.9.0");
   });
 
   it.each(inputs)("accepts $label without source normalization", ({ payload }) => {

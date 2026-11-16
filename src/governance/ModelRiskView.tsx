@@ -58,10 +58,10 @@ export function ModelRiskView({
             </div>
           </section>
           <div className="governance-page-grid">
-            <section className="panel">
+            <section className="panel findings-surface">
               <div className="panel-heading"><div><span className="eyebrow">Treaty controls</span><h2>Findings</h2></div></div>
               {state.findings.map((finding) => (
-                <div className="governance-page-finding" key={finding.findingId}>
+                <div className={`governance-page-finding readable-finding-row severity-${finding.severity === "RED" ? "critical" : finding.severity === "AMBER" ? "warning" : "info"}`} key={finding.findingId}>
                   <span className={`pill pill-${finding.severity === "RED" ? "danger" : finding.severity === "AMBER" ? "warning" : "neutral"}`}>{finding.severity}</span>
                   <div><strong>{finding.policyId} · {finding.policyTitle}</strong><p>{finding.message}</p><small>{finding.state} · {finding.eventId}</small></div>
                 </div>

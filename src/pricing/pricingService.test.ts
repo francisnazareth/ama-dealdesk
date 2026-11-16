@@ -1,10 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SESSION_STORAGE_KEY } from "../auth";
 import { pricingService } from "./pricingService";
+import { reconstructionService } from "../reconstruction/reconstructionService";
+import { termsService } from "../terms/termsService";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+describe.each([
+  ["reconstruction", reconstructionService.getResult],
+  ["pricing", pricingService.getResult],
+  ["terms", termsService.getDraft],
+] as const)("%s pending-result service", (_stage, read) => {
+  it("treats an explicit pending response as not ready, not a result object", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ status: "PENDING", submissionId: "SUB-1" }), { status: 202 },
+    )));
+    await expect(read("SUB-1")).resolves.toBeNull();
+  });
+
+  it("keeps surfacing actual worker failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: "The workflow worker failed." }), { status: 503 },
+    )));
+    await expect(read("SUB-1")).rejects.toThrow("The workflow worker failed.");
+  });
 });
 
 describe("BI pricing service", () => {

@@ -246,7 +246,7 @@ class ExposureReconstructionEngine:
             "id": result_id,
             "docType": "ExposureReconstructionResult",
             "partitionKey": request["partitionKey"],
-            "schemaVersion": "1.0.0",
+            "schemaVersion": "1.9.0",
             "resultId": result_id,
             "resultVersion": result_version,
             "requestId": request["id"],
@@ -344,7 +344,7 @@ class ExposureReconstructionEngine:
             "id": result_id,
             "docType": "ExposureReconstructionResult",
             "partitionKey": request["partitionKey"],
-            "schemaVersion": "1.0.0",
+            "schemaVersion": "1.9.0",
             "resultId": result_id,
             "resultVersion": 1,
             "requestId": request["id"],
@@ -535,6 +535,12 @@ def _contract_findings(
         if rule == "R5":
             baseline = finding["prior"]
             current = finding["current"]
+        if rule == "R1":
+            baseline = finding["bound"]
+            current = finding["brokerStated"]
+        if rule == "R6":
+            baseline = finding["priorLimit"]
+            current = finding["currentLimit"]
         converted.append(
             {
                 "findingId": f"F-{index:03d}",
@@ -542,6 +548,10 @@ def _contract_findings(
                 "category": category,
                 "level": level,
                 "dimension": dimension,
+                "regionCode": finding.get("regionCode"),
+                "lineOfBusiness": finding.get("lineOfBusiness"),
+                "metric": finding.get("metric"),
+                "accountName": finding.get("account"),
                 "severity": "warning" if finding["escalate"] else "info",
                 "title": _TITLES[rule],
                 "detail": finding.get("note", finding.get("action")),
@@ -556,12 +566,10 @@ def _contract_findings(
                     else None
                 ),
                 "currency": currency
-                if rule in {"R1", "R2", "R3", "R4", "R7", "R8"}
+                if rule in {"R1", "R2", "R3", "R4", "R6", "R7", "R8"}
                 else None,
                 "escalate": finding["escalate"],
-                "status": "OPEN"
-                if finding["escalate"]
-                else "INFORMATIONAL",
+                "status": "OPEN",
                 "sourceRefs": [],
             }
         )

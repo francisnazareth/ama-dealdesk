@@ -2,6 +2,8 @@ import { SESSION_STORAGE_KEY } from "../auth";
 import type {
   EscalationResolutionAction,
   ExposureReconstructionResult,
+  ExposureBasisInput,
+  ReconstructionBulkReview,
 } from "./types";
 
 function sessionHeaders(): Record<string, string> {
@@ -27,7 +29,7 @@ export const reconstructionService = {
       `/api/exposure-reconstruction/${encodeURIComponent(referenceId)}`,
       { headers: sessionHeaders() },
     );
-    if (response.status === 404) return null;
+    if (response.status === 202 || response.status === 404) return null;
     return responseJson<ExposureReconstructionResult>(response);
   },
 
@@ -48,6 +50,24 @@ export const reconstructionService = {
         body: JSON.stringify({ action, comment }),
       },
     );
+    return responseJson<ExposureReconstructionResult>(response);
+  },
+
+  async reviewFindings(resultId: string, findingIds: string[], action: EscalationResolutionAction, comment: string): Promise<ReconstructionBulkReview> {
+    const response = await fetch(`/api/exposure-reconstruction/${encodeURIComponent(resultId)}/findings/review`, {
+      method: "POST",
+      headers: { ...sessionHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ findingIds, action, comment }),
+    });
+    return responseJson<ReconstructionBulkReview>(response);
+  },
+
+  async confirmBasis(resultId: string, basis: ExposureBasisInput): Promise<ExposureReconstructionResult> {
+    const response = await fetch(`/api/exposure-reconstruction/${encodeURIComponent(resultId)}/confirm-basis`, {
+      method: "POST",
+      headers: { ...sessionHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify(basis),
+    });
     return responseJson<ExposureReconstructionResult>(response);
   },
 };

@@ -285,13 +285,13 @@ export function TermsDraftingView({
             </section>
 
             <aside className="terms-side-stack">
-              <section className="panel">
+              <section className="panel findings-surface">
                 <div className="panel-heading"><div><span className="eyebrow">Human gate</span><h2>Escalations</h2></div><Scale size={18} /></div>
                 {unresolved.length === 0 && <div className="terms-resolved"><CheckCircle2 /><p>All escalations are resolved.</p></div>}
                 {unresolved.map((escalation) => {
                   const seniorRequired = escalation.rule === "rate_below_technical_authority";
                   return (
-                    <article className="terms-escalation-card" key={termsEscalationKey(escalation)}>
+                    <article className="terms-escalation-card readable-finding-row severity-warning" key={termsEscalationKey(escalation)}>
                       <strong>{escalation.layer ?? escalation.clauseId ?? escalation.rule}</strong>
                       <p>{escalation.requiredAction}</p>
                       {seniorRequired && !isSenior && <small>Approval requires the Underwriting Manager acting as SeniorUnderwriter.</small>}

@@ -39,7 +39,8 @@ def validate_preconditions(
         failures.append("TechnicalPricingRequest.blockingIssues must be empty")
     resolutions = request.get("escalationResolutions", [])
     if not resolutions or any(
-        not resolution.get("underwriterAction") for resolution in resolutions
+        not resolution.get("underwriterAction") or resolution.get("underwriterAction") == "OPEN"
+        for resolution in resolutions
     ):
         failures.append("Every escalation requires an underwriter action")
     created = date.fromisoformat(str(request["createdAt"])[:10])
@@ -55,8 +56,11 @@ def validate_preconditions(
         for resolution in resolutions
         if resolution.get("rule") == "model_version_change"
     ]
+    model_actions = {"ACCEPT", "OVERRIDE"}
+    if request.get("exposureBasis"):
+        model_actions |= {"NOTED", "LOAD_IN_PRICING", "ASK_BROKER", "SUBJECTIVITY"}
     if not model_resolution or not all(
-        resolution.get("underwriterAction") in {"ACCEPT", "OVERRIDE"}
+        resolution.get("underwriterAction") in model_actions
         for resolution in model_resolution
     ):
         failures.append("Model versions are not approved")

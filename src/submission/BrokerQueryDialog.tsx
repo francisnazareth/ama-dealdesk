@@ -162,13 +162,13 @@ export function BrokerQueryDialog({
           </div>
           <button type="button" className="icon-button" disabled={working} onClick={onClose} aria-label="Close broker query"><X /></button>
         </header>
-        {!draft && !error && <p role="status">Consolidating intake warnings...</p>}
+        {!draft && !error && <p role="status">Preparing broker query...</p>}
         {error && <p className="broker-query-error" role="alert">{error}</p>}
         {draft && <>
           {draft.notice && <p className="broker-query-notice">{draft.notice}</p>}
           {draft.template.dateNotice && <p className="broker-query-notice">{draft.template.dateNotice}</p>}
           <div className="broker-query-columns">
-            <aside className="broker-query-issues" aria-label="Grouped intake issues" tabIndex={0}>
+            <aside className="broker-query-issues" aria-label="Intake issues" tabIndex={0}>
               <h3>Intake issues</h3>
               <p>Only "Ask broker" items appear in the email.</p>
               {!draft.issues.length && <p>No intake issues were reported.</p>}

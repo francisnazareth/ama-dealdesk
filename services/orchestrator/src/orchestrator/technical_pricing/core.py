@@ -47,6 +47,17 @@ def calculate_price(
     overrides: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     basis = copy.deepcopy(dict(assumptions))
+    confirmed_basis = request.get("exposureBasis")
+    if confirmed_basis:
+        weights = confirmed_basis["modelWeights"]
+        if (
+            not all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and math.isfinite(value) and 0 <= value <= 100
+                    for value in (weights["modelA"], weights["modelB"]))
+            or not math.isclose(weights["modelA"] + weights["modelB"], 100, abs_tol=1e-6)
+        ):
+            raise ValueError("Confirmed model weights must sum to 100 percent")
+        basis["exposure"]["blendWeightVendorA"] = weights["modelA"] / 100
     for path, value in (overrides or {}).items():
         current = basis
         keys = path.split(".")
@@ -163,6 +174,13 @@ def calculate_price(
         for load in basis["exposure"]["dataQualityLoads"]
         if load["appliesWhen"] in adjustments["openIssues"]
     )
+    if confirmed_basis:
+        for loading in confirmed_basis["loadings"]:
+            value = loading["percentage"]
+            if value is not None:
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 100:
+                    raise ValueError("Finding loadings must be blank or percentages between 0 and 100")
+                data_quality_load += value / 100
     weight_a = basis["exposure"]["blendWeightVendorA"]
     layer_terms = {layer["name"]: layer for layer in terms["layers"]}
     loadings = basis["loadings"]

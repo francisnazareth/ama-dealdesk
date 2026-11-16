@@ -32,18 +32,22 @@ confirmation to draft a query without starting reconstruction. It is also
 available under **Document processing issues** (the bell) as **Draft broker query**.
 The intake issue list scrolls independently of the email editor; draft actions
 remain visible directly below the email editor in the right-hand pane.
-Review grouped issues and their source warnings,
+Review the first ten intake issues and their source warnings,
 uncheck unwanted requests, and edit To, optional Cc, Subject and the plain-text
 Body. Only **Ask broker** issues enter the numbered list. Changing the selection
 is local; replacing a manually edited body requires confirmation. Addresses
 must be plain email addresses, separated by commas or semicolons.
 The greeting uses the received email sender's first name, not the broker company.
 Browser uploads without sender metadata use a neutral greeting instead.
-Model consolidation groups differently worded warnings by the underlying issue,
-not by file. Missing broker facts remain requests even when their warnings mention
-vulnerability; loading, model-weight, development-tail and threshold decisions stay
-internal. The cache includes the analysis configuration, so enabling or changing
-the configured model does not reuse an earlier fallback result.
+Draft preparation does not call an AI model. Each source warning remains a
+separate item, including repeated warnings across files. The issue list and email
+are limited to the first ten items in the existing request-category order. When
+more items exist, the email says these are the first items to be addressed,
+without a separate limit notice. Omitted items do not enter the email.
+Existing deterministic rules keep underwriting
+judgements and informational notes out of the email. Missing broker facts remain
+requests even when their warnings mention vulnerability. Questions use the
+source text rather than an AI summary.
 
 The **Copy to clipboard** icon works without Microsoft Graph. **Create Outlook draft**
 only saves to the signed-in user's Drafts folder; Atlas has no email-sending
@@ -65,19 +69,17 @@ Server settings:
 
 | Setting | Purpose |
 | --- | --- |
-| `AZURE_OPENAI_ANALYSIS_ENDPOINT` | HTTPS endpoint of the existing analysis Foundry account, not an embeddings-only account. |
-| `FOUNDRY_MODEL_DEPLOYMENT_NAME` | Existing analysis model deployment, shared with the intake workers. |
 | `ATLAS_COMPANY_NAME` | Sign-off company; defaults to the existing organization configuration. Bicep exposes `atlasCompanyName`. |
 | `ATLAS_GRAPH_DRAFTS` | Defaults to enabled in production; `false` hides Outlook creation while retaining Copy. |
 | `ATLAS_DEV_USER` | Optional local display-name fallback. Outlook drafts are always disabled outside production. |
 
-Bicep supplies the analysis endpoint/deployment and draft settings to App
-Service, using its existing Foundry identity/role. Code-only GitHub releases do
+Bicep supplies the draft settings to App Service. Code-only GitHub releases do
 not apply infrastructure: configure these app settings separately for an
-already-provisioned app. Missing/failed model access produces an explicitly
-labelled deterministic grouping. Consolidations are cached in submission
-storage by submission and warnings hash; selections, dates and user sign-offs
-are not cached. Source text remains untrusted data. Response-by dates use the
+already-provisioned app. Broker-query drafting needs no model configuration;
+analysis settings used by other workflows remain unchanged. Prepared issues
+are cached in submission storage by submission and warnings hash, using a new
+cache version so previous AI summaries are not reused. Selections, dates and
+user sign-offs are not cached. Source text remains untrusted data. Response-by dates use the
 browser's IANA time zone and the real clock: two business days before quote
 deadline, clamped to at least the next business day (weekends, not public
 holidays). Missing or already-passed deadlines are called out for review.
@@ -1202,7 +1204,11 @@ Terms and final-contract screens wait for their own submission's drafting reques
 they never show another submission's treaty-wide draft while that request is pending.
 
 Pending screens refresh automatically; blocked data/schema prerequisites are
-shown as errors. Governance loads approved references from Cosmos and does not
+shown as errors. Result reads for an accessible saved submission return HTTP
+**202** `{status:"PENDING",submissionId,stage}` until that stage has an output,
+rather than repeated 404 errors. Unknown or inaccessible references remain 404;
+blocked and failed workers remain explicit errors.
+Governance loads approved references from Cosmos and does not
 replay the demo event stream. `GET /api/health/data` checks Cosmos connectivity
 and governance configuration and reports the active provider.
 
@@ -1224,9 +1230,35 @@ Start by uploading a ZIP containing only these four readable documents:
 Do not upload `agravis-seed-data.zip`: it is a separate reference/test pack,
 not a submission. No supporting-file upload or preliminary review is required.
 Confirm the extracted treaty details, then start the normal underwriting flow.
-After reviewing Step 2, the fixed footer provides **Continue to Technical Pricing**,
-including when reopening an already-reviewed submission from Home. It stays
-disabled while findings remain open or reconstruction is blocked.
+In Step 2, findings start **OPEN** and human reviewers choose **NOTED**,
+**LOAD_IN_PRICING**, **ASK_BROKER**, or **SUBJECTIVITY**. Every change records
+the authenticated actor, timestamp, old/new status and a reason of at least
+10 characters (optional only for **NOTED** on **INFO**). Legacy **ACCEPTED**
+findings read as **NOTED** without changing their historical audit events;
+the next human revision persists the migrated statuses.
+
+Select-all/bulk **NOTED** leaves protected open findings for individual decisions:
+loss growth outpacing TIV growth, and R2 growth above the
+`BULK_NOTE_MAX_GROWTH_PCT` environment setting (default `30`). The agricultural
+seed holds back exactly the flagged R4 and the R2 greenhouse-growth finding.
+**ASK_BROKER** findings join the existing Draft broker query issue list.
+
+Below the table, **Confirm exposure basis for pricing** records the chosen
+bound/broker-expiring baseline, model weights, optional finding loadings and
+reason. Weight defaults come from the approved pricing assumptions.
+**Confirm and continue to Technical Pricing** remains disabled while any warning
+or critical finding is **OPEN**, or reconstruction is blocked. Confirmation
+appends **ExposureBasisConfirmed**, persists an immutable revision and hands the
+same basis to pricing; only then does the footer say **Step 2 complete**.
+The live Python pricing engine uses the confirmed A/B weights and adds entered
+finding percentages to the existing exposure loss-cost uplift. The baseline
+records the selected source TIV; it does not invent an additional pricing
+multiplier. Existing approved adjustments and sensitivities remain in place.
+The Node JSON fixture preview uses fixed seed pricing and explicitly labels
+weights/loadings as audit-only; it is not the live Cosmos pricing engine.
+Canonical v1.9 results retain segment/metric metadata and R1/R6 comparison
+values. Both Cosmos and the default file repository select the registered
+result schema; an explicit file-schema override remains explicit.
 Current financial inputs come from the four uploaded documents, not seed
 current-year fixtures. Normalized v1.6 artifacts retain agricultural exposure,
 broker/slip terms, loss-indexing basis, development and model metadata.

@@ -17,10 +17,23 @@ import { reconstructionService } from "./reconstructionService";
 import type {
   EscalationResolutionAction,
   ExposureReconstructionResult,
+  ExposureBasisInput,
   ReconstructionFinding,
 } from "./types";
 
 const severityOrder = { critical: 0, warning: 1, info: 2 };
+const findingStatuses: EscalationResolutionAction[] = ["OPEN", "NOTED", "LOAD_IN_PRICING", "ASK_BROKER", "SUBJECTIVITY"];
+const findingStatusLabels = { OPEN: "Open", NOTED: "Noted", LOAD_IN_PRICING: "Load in pricing", ASK_BROKER: "Ask broker", SUBJECTIVITY: "Subjectivity" };
+
+function outpacesExposure(finding: ReconstructionFinding) {
+  return /loss growth outpaces tiv growth/i.test(`${finding.title} ${finding.detail ?? ""}`);
+}
+
+function segment(finding: ReconstructionFinding) {
+  return finding.accountName || [finding.region ?? finding.regionCode, finding.lineOfBusiness].filter(Boolean).join(" · ") ||
+    (finding.rule === "R4" ? finding.level : "") ||
+    finding.dimension?.replaceAll(" / ", " · ") || finding.level;
+}
 
 function formatCurrency(value: number, currency?: string | null) {
   if (!currency) return "Pending";
@@ -127,8 +140,21 @@ export function ExposureReconstructionView({
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
   const [checkedFindingIds, setCheckedFindingIds] = useState<Set<string>>(new Set());
-  const [selectedFindings, setSelectedFindings] = useState<ReconstructionFinding[]>([]);
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "decided">("all");
+  const [bulkStatus, setBulkStatus] = useState<EscalationResolutionAction>("NOTED");
   const [comment, setComment] = useState("");
+  const [inline, setInline] = useState<{ findingId: string; status: EscalationResolutionAction; reason: string }>();
+  const [heldBack, setHeldBack] = useState<Record<string, string>>({});
+  const [toast, setToast] = useState("");
+  const [baseline, setBaseline] = useState<ExposureBasisInput["baseline"]>("BOUND_RECORDS");
+  const [modelA, setModelA] = useState("");
+  const [modelB, setModelB] = useState("");
+  const [loadings, setLoadings] = useState<Record<string, string>>({});
+  const [basisReason, setBasisReason] = useState("");
+  const basisInitialized = useRef("");
+  const decisionInFlight = useRef(false);
+  const footerRef = useRef<HTMLElement>(null);
+  const [footerHeight, setFooterHeight] = useState(72);
   const [submitting, setSubmitting] = useState(false);
   const requestInFlight = useRef(false);
   const resultUpdatedRef = useRef(onResultUpdated);
@@ -158,6 +184,33 @@ export function ExposureReconstructionView({
   }, [load]);
 
   useEffect(() => {
+    const basisKey = `${treaty.id}:${result?.exposureBasis?.confirmedAt ?? "draft"}`;
+    if (!result || basisInitialized.current === basisKey) return;
+    const weights = result.exposureBasis?.modelWeights ?? result.reviewConfig?.modelWeights;
+    if (!weights) return;
+    basisInitialized.current = basisKey;
+    setModelA(String(weights.modelA));
+    setModelB(String(weights.modelB));
+    setBaseline(result.exposureBasis?.baseline ?? "BOUND_RECORDS");
+    setBasisReason(result.exposureBasis?.reason ?? "");
+    setLoadings(Object.fromEntries((result.exposureBasis?.loadings ?? []).map(item => [item.findingId, item.percentage === null ? "" : String(item.percentage)])));
+  }, [result, treaty.id]);
+
+  useEffect(() => {
+    const footer = footerRef.current;
+    if (!footer) return;
+    const measure = () => {
+      const height = Math.ceil(footer.getBoundingClientRect().height);
+      if (height) setFooterHeight(height);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, [result?.resultId]);
+
+  useEffect(() => {
     if (loading || result) return;
     const timer = window.setInterval(() => {
       void load(true);
@@ -169,32 +222,43 @@ export function ExposureReconstructionView({
     () =>
       [...(result?.findings ?? [])]
         .filter((finding) => filter === "all" || finding.severity === filter)
+        .filter(finding => statusFilter === "all" || (statusFilter === "open" ? finding.status === "OPEN" : finding.status !== "OPEN"))
         .sort(
           (left, right) =>
+            Number(outpacesExposure(right)) - Number(outpacesExposure(left)) ||
+            Number(Boolean(heldBack[right.findingId])) - Number(Boolean(heldBack[left.findingId])) ||
+            Number(right.status === "OPEN") - Number(left.status === "OPEN") ||
             severityOrder[left.severity] - severityOrder[right.severity] ||
-            Number(right.escalate) - Number(left.escalate) ||
-            left.rule.localeCompare(right.rule),
+            Math.abs(right.deltaPct ?? 0) - Math.abs(left.deltaPct ?? 0),
         ),
-    [filter, result],
+    [filter, statusFilter, result, heldBack],
   );
   const brokerComparisons = result?.findings.filter((finding) => finding.rule === "R1") ?? [];
   const openEscalations =
     result?.findings.filter(
       (finding) =>
-        finding.escalate &&
-        (finding.status === "OPEN" || finding.status === "QUERY_BROKER"),
+        finding.severity !== "info" && finding.status === "OPEN",
     ) ?? [];
-  const checkedFindings = openEscalations.filter((finding) =>
+  const checkedFindings = (result?.findings ?? []).filter((finding) =>
     checkedFindingIds.has(finding.findingId),
   );
-  const allChecked = openEscalations.length > 0 &&
-    checkedFindings.length === openEscalations.length;
+  const allChecked = Boolean(result?.findings.length) &&
+    checkedFindings.length === result?.findings.length;
   const hiddenCheckedCount = checkedFindings.filter(
-    (finding) => filter !== "all" && finding.severity !== filter,
+    finding => !findings.some(visible => visible.findingId === finding.findingId),
   ).length;
   const currency = result?.summary.currency ?? treaty.currency;
-  const readyForPricing = result?.status === "READY_FOR_PRICING" &&
-    result.summary.openEscalationCount === 0 && openEscalations.length === 0;
+  const readyForPricing = Boolean(result?.exposureBasis) && result?.status === "READY_FOR_PRICING";
+  const loadingFindings = result?.findings.filter(finding => finding.status === "LOAD_IN_PRICING") ?? [];
+  const weightsValid = modelA.trim() !== "" && modelB.trim() !== "" &&
+    [Number(modelA), Number(modelB)].every(value => Number.isFinite(value) && value >= 0 && value <= 100) &&
+    Math.abs(Number(modelA) + Number(modelB) - 100) < 0.000001;
+  const loadingValuesValid = loadingFindings.every(finding => !loadings[finding.findingId]?.trim() ||
+    (Number.isFinite(Number(loadings[finding.findingId])) && Number(loadings[finding.findingId]) >= 0 && Number(loadings[finding.findingId]) <= 100));
+  const canConfirm = result && !result.status.startsWith("BLOCKED") && !readyForPricing && !openEscalations.length &&
+    weightsValid && loadingValuesValid && basisReason.trim().length >= 10;
+  const validReason = (selection: ReconstructionFinding[], action: EscalationResolutionAction, reason: string) =>
+    reason.trim().length >= 10 || (action === "NOTED" && selection.every(finding => finding.severity === "info"));
 
   const toggleFinding = (findingId: string) => {
     setCheckedFindingIds((current) => {
@@ -205,57 +269,59 @@ export function ExposureReconstructionView({
     });
   };
 
-  const openReview = (selection: ReconstructionFinding[]) => {
-    setSelectedFindings(selection);
-    setComment("");
-    setError("");
+  const acceptResult = (updated: ExposureReconstructionResult) => {
+    setResult(updated);
+    resultUpdatedRef.current?.(updated);
   };
 
-  const resolve = async (action: EscalationResolutionAction) => {
-    if (!result || selectedFindings.length === 0 || !comment.trim()) return;
+  const resolve = async (individual = false) => {
+    const selection = individual ? result?.findings.filter(finding => finding.findingId === inline?.findingId) ?? [] : checkedFindings;
+    const action = individual ? inline?.status : bulkStatus;
+    const reason = individual ? inline?.reason ?? "" : comment;
+    if (!result || !action || !selection.length || !validReason(selection, action, reason) || decisionInFlight.current) return;
+    decisionInFlight.current = true;
     setSubmitting(true);
     setError("");
-    let updated = result;
-    let resolvedCount = 0;
+    setToast("");
     try {
-      for (const finding of selectedFindings) {
-        updated = await reconstructionService.resolveFinding(
-          updated.resultId,
-          finding.findingId,
-          action,
-          comment.trim(),
-        );
-        resolvedCount += 1;
-        setCheckedFindingIds((current) => {
-          const next = new Set(current);
-          next.delete(finding.findingId);
-          return next;
-        });
-        setResult(updated);
-        resultUpdatedRef.current?.(updated);
-      }
-      setSelectedFindings([]);
-      setComment("");
-      if (updated.status === "READY_FOR_PRICING") {
-        onReadyForPricing?.();
+      if (individual) {
+        acceptResult(await reconstructionService.resolveFinding(result.resultId, selection[0].findingId, action, reason.trim()));
+        setHeldBack(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== selection[0].findingId)));
+        setInline(undefined);
+      } else {
+        const review = await reconstructionService.reviewFindings(result.resultId, selection.map(finding => finding.findingId), action, reason.trim());
+        acceptResult(review.result);
+        setHeldBack(Object.fromEntries(review.heldBack.map(item => [item.findingId, item.reason])));
+        setToast(review.heldBack.length ? `${review.heldBack.length} findings need an individual decision` : "Finding decisions saved.");
+        setCheckedFindingIds(new Set());
+        setComment("");
       }
     } catch (resolutionError) {
-      setSelectedFindings((current) => current.slice(resolvedCount));
-      setError(
-        [
-          resolvedCount > 0
-            ? `${resolvedCount} of ${selectedFindings.length} findings were updated.`
-            : "",
-          resolutionError instanceof Error
-            ? resolutionError.message
-            : "The escalation could not be updated.",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      );
+      setError(resolutionError instanceof Error ? resolutionError.message : "The findings could not be updated.");
     } finally {
+      decisionInFlight.current = false;
       setSubmitting(false);
     }
+  };
+
+  const confirmBasis = async () => {
+    if (!result || !canConfirm || decisionInFlight.current) return;
+    decisionInFlight.current = true;
+    setSubmitting(true); setError("");
+    try {
+      const updated = await reconstructionService.confirmBasis(result.resultId, {
+        baseline, modelWeights: { modelA: Number(modelA), modelB: Number(modelB) },
+        loadings: loadingFindings.map(finding => ({
+          findingId: finding.findingId,
+          percentage: loadings[finding.findingId]?.trim() ? Number(loadings[finding.findingId]) : null,
+        })),
+        reason: basisReason.trim(),
+      });
+      acceptResult(updated);
+      onReadyForPricing?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The exposure basis could not be confirmed.");
+    } finally { decisionInFlight.current = false; setSubmitting(false); }
   };
 
   const exportResult = () => {
@@ -273,7 +339,7 @@ export function ExposureReconstructionView({
   };
 
   return (
-    <>
+    <div className="reconstruction-page" style={{ paddingBottom: footerHeight + 16 }}>
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Exposure Reconstruction Agent · L3</span>
@@ -324,20 +390,16 @@ export function ExposureReconstructionView({
                 <div>
                   <h2 id="review-gate-title">Review required before Step 3</h2>
                   <p>
-                    {result.summary.escalationCount - openEscalations.length} of{" "}
-                    {result.summary.escalationCount} escalations reviewed. Resolve the{" "}
-                    {openEscalations.length} remaining{" "}
-                    {openEscalations.length === 1 ? "finding" : "findings"} marked OPEN
-                    to unlock Technical Pricing. Check the findings you want to
-                    review, then apply one comment and decision to all selected items.
-                    Query broker keeps a finding open.
+                    Decide the {openEscalations.length} open warning or critical findings,
+                    then confirm the exposure basis before continuing to Technical Pricing.
+                    Finding statuses are human decisions, not agent approvals.
                   </p>
                 </div>
               </div>
             </section>
           )}
 
-          <section className="panel reconstruction-findings">
+          <section className="panel reconstruction-findings findings-surface">
             <div className="panel-heading">
               <div><span className="eyebrow">{result.summary.findingCount} checks</span><h2>Findings & escalations</h2></div>
               <div className="finding-filters">
@@ -346,67 +408,140 @@ export function ExposureReconstructionView({
                     {value}
                   </button>
                 ))}
+                <select aria-label="Filter findings by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)}>
+                  <option value="all">All statuses</option><option value="open">Open</option><option value="decided">Decided</option>
+                </select>
               </div>
             </div>
-            {openEscalations.length > 0 && (
+            {!readyForPricing && (
               <div className="finding-selection-actions" aria-label="Review selected findings">
                 <label className="finding-select">
                   <input
                     type="checkbox"
-                    aria-label="Select all open findings"
+                    aria-label="Select all findings"
                     checked={allChecked}
                     ref={(input) => {
                       if (input) input.indeterminate = checkedFindings.length > 0 && !allChecked;
                     }}
                     onChange={() => setCheckedFindingIds(
-                      allChecked ? new Set() : new Set(openEscalations.map((finding) => finding.findingId)),
+                      allChecked ? new Set() : new Set(result.findings.map((finding) => finding.findingId)),
                     )}
                     disabled={submitting}
                   />
-                  Select all open findings
+                  Select all
                 </label>
                 <span aria-live="polite">
-                  {checkedFindings.length} of {openEscalations.length} selected
-                  {hiddenCheckedCount > 0 && ` · ${hiddenCheckedCount} hidden by severity filter`}
+                  {checkedFindings.length} selected
+                  {hiddenCheckedCount > 0 && ` · ${hiddenCheckedCount} hidden by filters`}
                 </span>
+                <select aria-label="Bulk finding status" value={bulkStatus} disabled={submitting}
+                  onChange={event => setBulkStatus(event.target.value as EscalationResolutionAction)}>
+                  {findingStatuses.map(status => <option value={status} key={status}>{findingStatusLabels[status]}</option>)}
+                </select>
+                <input aria-label="Bulk decision reason" placeholder="Reason (at least 10 characters)" value={comment}
+                  onChange={event => setComment(event.target.value)} disabled={submitting} />
                 <button
                   type="button"
                   className="button primary compact"
-                  disabled={checkedFindings.length === 0 || submitting}
-                  onClick={() => openReview(checkedFindings)}
+                  disabled={checkedFindings.length === 0 || submitting || !validReason(checkedFindings, bulkStatus, comment)}
+                  onClick={() => void resolve()}
                 >
-                  Review selected ({checkedFindings.length}) <ArrowRight size={15} />
+                  Apply to selected
                 </button>
               </div>
             )}
-            <div className="findings-table">
-              <div className="finding-row finding-head"><span>Select</span><span>Severity</span><span>Rule / finding</span><span>Comparison</span><span>Delta</span><span>Status</span><span /></div>
-              {findings.map((finding) => (
-                <div className={`finding-row severity-${finding.severity}`} key={finding.findingId}>
+            {toast && <p className="finding-toast" role="status">{toast}</p>}
+            <div className="findings-table" role="table" aria-label="Findings and escalations">
+              <div className="finding-row finding-head" role="row">{["Select", "Severity", "Finding", "Segment", "Comparison", "Delta", "Status", "Audit"].map(label => <span role="columnheader" key={label}>{label}</span>)}</div>
+              {findings.map((finding) => {
+                const before = finding.baseline ?? (finding.rule === "R1" ? finding.bound : undefined);
+                const after = finding.current ?? (finding.rule === "R1" ? finding.brokerStated : undefined);
+                const inlineActive = inline?.findingId === finding.findingId;
+                return (
+                <div className={`finding-row readable-finding-row severity-${finding.severity}${heldBack[finding.findingId] && finding.status === "OPEN" ? " finding-held" : ""}`}
+                  role="row" data-finding-id={finding.findingId} key={finding.findingId}>
                   <span className="finding-select">
-                    {finding.escalate && (finding.status === "OPEN" || finding.status === "QUERY_BROKER") && (
                       <input
                         type="checkbox"
                         aria-label={`Select ${finding.rule} · ${finding.title} · ${finding.dimension ?? finding.level}`}
                         checked={checkedFindingIds.has(finding.findingId)}
                         onChange={() => toggleFinding(finding.findingId)}
-                        disabled={submitting}
+                        disabled={submitting || readyForPricing}
                       />
-                    )}
                   </span>
-                  <span><i className={`severity-dot ${finding.severity}`} /> {finding.severity}</span>
-                  <span><strong>{finding.rule} · {finding.title}</strong><small>{finding.detail}</small></span>
-                  <span>{findingValue(finding.baseline, finding.currency)} → {findingValue(finding.current, finding.currency)}</span>
-                  <span>{formatDelta(finding.deltaPct)}</span>
-                  <span className={`finding-status status-${finding.status.toLowerCase()}`}>{finding.status.replaceAll("_", " ")}</span>
+                  <span><span className={`finding-severity severity-badge-${finding.severity}`}>{finding.severity}</span></span>
+                  <span className="finding-description"><strong>{finding.rule} · {finding.title}{finding.rule === "R4" && ` · ${finding.metric ?? finding.dimension ?? "Metric unavailable"}`}</strong>
+                    <small>{finding.detail}</small>
+                    {heldBack[finding.findingId] && finding.status === "OPEN" && <small className="finding-held-hint" title={heldBack[finding.findingId]}>{heldBack[finding.findingId]}</small>}
+                  </span>
+                  <span className="finding-segment">{segment(finding)}</span>
+                  <span className="finding-comparison">
+                    {before === null || before === undefined ? <span title="The source finding and reference records do not supply a before value.">n/a</span> : findingValue(before, finding.currency)}
+                    <span aria-label="to"> → </span>
+                    {after === null || after === undefined ? <span title="The source finding and reference records do not supply an after value.">n/a</span> : findingValue(after, finding.currency)}
+                  </span>
+                  <span className="finding-delta">{finding.deltaPct === null || finding.deltaPct === undefined
+                    ? <span title="A numerical percentage change is not supplied for this finding.">n/a</span> : formatDelta(finding.deltaPct)}</span>
                   <span>
-                    <button className="source-button" onClick={onOpenTimeline}><History size={14} /> Audit</button>
-                    {finding.escalate && (finding.status === "OPEN" || finding.status === "QUERY_BROKER") && (
-                      <button className="button secondary compact" onClick={() => openReview([finding])}>Review</button>
-                    )}
+                    <select className={`finding-status status-${finding.status.toLowerCase()}`}
+                      aria-label={`Status for ${finding.findingId}`} value={inlineActive ? inline.status : finding.status}
+                      disabled={submitting || readyForPricing}
+                      onChange={event => setInline({ findingId: finding.findingId, status: event.target.value as EscalationResolutionAction, reason: "" })}>
+                      {findingStatuses.map(status => <option key={status} value={status}>{findingStatusLabels[status]}</option>)}
+                    </select>
                   </span>
+                  <span>
+                    <button className="source-button" aria-label={`Audit for ${finding.findingId}`} title="Open audit trail" onClick={onOpenTimeline}><History size={16} /></button>
+                  </span>
+                  {inlineActive && <div className="finding-inline-reason">
+                    <label>Decision reason<input value={inline.reason} aria-label={`Reason for ${finding.findingId}`} placeholder="At least 10 characters; optional for Noted on Info"
+                      disabled={submitting} onChange={event => setInline({ ...inline, reason: event.target.value })}
+                      onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void resolve(true); } }} /></label>
+                    <button className="button secondary" disabled={submitting} onClick={() => setInline(undefined)}>Cancel</button>
+                    <button className="button primary" disabled={submitting || !validReason([finding], inline.status, inline.reason)} onClick={() => void resolve(true)}>Save</button>
+                  </div>}
                 </div>
-              ))}
+              );})}
+              {!findings.length && <p className="empty-copy">No findings match these filters.</p>}
+            </div>
+          </section>
+
+          <section className="panel exposure-basis-panel" aria-labelledby="exposure-basis-title">
+            <div className="panel-heading"><div><span className="eyebrow">Human pricing decision</span><h2 id="exposure-basis-title">Confirm exposure basis for pricing</h2></div></div>
+            <div className="exposure-basis-fields">
+              <label>Baseline<select aria-label="Exposure baseline" value={baseline} disabled={submitting || readyForPricing}
+                onChange={event => setBaseline(event.target.value as ExposureBasisInput["baseline"])}>
+                <option value="BOUND_RECORDS">Alpenkreuz bound records</option>
+                <option value="BROKER_STATED_EXPIRING" disabled={result.summary.brokerStatedPriorTiv == null}>Broker-stated expiring</option>
+              </select></label>
+              <fieldset disabled={submitting || readyForPricing}>
+                <legend>Model view (weights sum to 100%)</legend>
+                <label>Model A (%)<input type="number" min={0} max={100} step="any" value={modelA} onChange={event => setModelA(event.target.value)} /></label>
+                <label>Model B (%)<input type="number" min={0} max={100} step="any" value={modelB} onChange={event => setModelB(event.target.value)} /></label>
+                {!weightsValid && <small>Enter weights between 0 and 100 summing to 100.</small>}
+              </fieldset>
+              {loadingFindings.length > 0 && <fieldset className="exposure-finding-loadings" disabled={submitting || readyForPricing}>
+                <legend>Finding loadings (%) · optional; added to the exposure loss-cost uplift</legend>
+                {loadingFindings.map(finding => <label key={finding.findingId}>{finding.rule} · {segment(finding)} · {finding.title}
+                  <input aria-label={`Loading for ${finding.findingId}`} type="number" min={0} max={100} step="any"
+                    value={loadings[finding.findingId] ?? ""} placeholder="Optional"
+                    onChange={event => setLoadings(current => ({ ...current, [finding.findingId]: event.target.value }))} />
+                </label>)}
+              </fieldset>}
+              <label className="exposure-basis-reason">Reason (required)<textarea value={basisReason} disabled={submitting || readyForPricing}
+                placeholder={`Record ${user.name}'s rationale (at least 10 characters)`} onChange={event => setBasisReason(event.target.value)} /></label>
+              <div className="exposure-basis-actions">
+                <span title={openEscalations.length ? `${openEscalations.length} warning or critical findings are still open.` : undefined}>
+                  <button className="button primary" disabled={!canConfirm || loading || submitting || !onReadyForPricing}
+                    onClick={() => void confirmBasis()}>Confirm and continue to Technical Pricing <ArrowRight size={15} /></button>
+                </span>
+                <small>{readyForPricing ? "The confirmed basis and finding decisions are saved in the audit trail."
+                  : openEscalations.length ? `${openEscalations.length} open warning or critical findings must be decided first.`
+                    : result.reviewConfig?.pricingUsesConfirmedBasis === false
+                      ? "Fixture preview: pricing results are fixed; weights and loadings are recorded for audit."
+                      : "Model weights and any entered finding loadings will be used by Technical Pricing."}</small>
+                {readyForPricing && onReadyForPricing && <button className="button secondary" onClick={onReadyForPricing}>Open Technical Pricing <ArrowRight size={15} /></button>}
+              </div>
             </div>
           </section>
 
@@ -446,80 +581,21 @@ export function ExposureReconstructionView({
               ))}
             </div>
           </section>
-          <div className="reconstruction-footer-spacer" aria-hidden="true" />
-          <footer className="submission-footer reconstruction-footer" aria-label="Reconstruction next step">
+          <footer ref={footerRef} className="submission-footer reconstruction-footer" aria-label="Reconstruction next step">
             <div>
               <strong>{readyForPricing ? "Step 2 complete" : "Step 2 review"}</strong>
               <span>
                 {readyForPricing
-                  ? "Your reviews are saved. Continue to Step 3 to review technical pricing."
+                  ? "Exposure basis confirmed for Technical Pricing."
                   : openEscalations.length > 0
                     ? `${openEscalations.length} open ${openEscalations.length === 1 ? "finding needs" : "findings need"} review before Step 3.`
-                    : result.blockedReason ?? "Technical pricing is not ready. Check the reconstruction status above."}
+                    : result.blockedReason ?? "Confirm the exposure basis to continue."}
               </span>
-            </div>
-            <div>
-              <button
-                className="button primary"
-                disabled={!readyForPricing || loading || submitting || !onReadyForPricing}
-                onClick={onReadyForPricing}
-              >
-                Continue to Technical Pricing <ArrowRight aria-hidden="true" />
-              </button>
             </div>
           </footer>
         </>
       )}
 
-      {selectedFindings.length > 0 && (
-        <div className="modal-backdrop finding-review-backdrop" role="presentation">
-          <section className="modal resolution-modal" role="dialog" aria-modal="true" aria-labelledby="resolution-title">
-            <span className="eyebrow">
-              {selectedFindings.length === 1
-                ? `${selectedFindings[0].rule} · ${selectedFindings[0].severity}`
-                : `${selectedFindings.length} selected open findings`}
-            </span>
-            <h2 id="resolution-title">
-              {selectedFindings.length === 1
-                ? selectedFindings[0].title
-                : `Review ${selectedFindings.length} selected findings`}
-            </h2>
-            {selectedFindings.length === 1 ? (
-              <p>{selectedFindings[0].detail}</p>
-            ) : (
-              <div className="resolution-group-list">
-                {selectedFindings.map((finding) => (
-                  <div key={finding.findingId}>
-                    <strong>{finding.title}</strong>
-                    <span>{finding.dimension ?? finding.level} · {formatDelta(finding.deltaPct)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <label>
-              Review comment
-              <textarea value={comment} onChange={(event) => setComment(event.target.value)} disabled={submitting} placeholder={`Record ${user.name}'s evidence and rationale…`} />
-            </label>
-            <p className="resolution-note">
-              A comment is mandatory. {selectedFindings.length > 1
-                ? "The same decision and comment will be recorded separately against every selected finding. "
-                : ""}
-              The original findings and source evidence remain immutable in the audit trail.
-            </p>
-            {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
-            <div className="button-row resolution-actions">
-              <button className="button secondary" onClick={() => setSelectedFindings([])} disabled={submitting}>Cancel</button>
-              <button className="button secondary" onClick={() => void resolve("QUERY_BROKER")} disabled={!comment.trim() || submitting}>Query broker</button>
-              <button className="button secondary" onClick={() => void resolve("OVERRIDDEN")} disabled={!comment.trim() || submitting}>
-                {selectedFindings.length > 1 ? "Override selected" : "Override"}
-              </button>
-              <button className="button primary" onClick={() => void resolve("ACCEPTED")} disabled={!comment.trim() || submitting}>
-                {selectedFindings.length > 1 ? "Approve selected" : "Approve finding"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-    </>
+    </div>
   );
 }

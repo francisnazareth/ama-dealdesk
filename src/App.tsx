@@ -528,8 +528,8 @@ function InboxView({
         (result?.findings ?? [])
           .filter(
             (finding) =>
-              finding.escalate &&
-              (finding.status === "OPEN" || finding.status === "QUERY_BROKER"),
+              finding.severity !== "info" &&
+              (finding.status === "OPEN" || finding.status === "ASK_BROKER"),
           )
           .map<InboxItem>((finding) => ({
             id: finding.findingId,
@@ -539,7 +539,7 @@ function InboxView({
             severity: finding.severity,
             owner: submission.owner,
             due: "Before pricing",
-            status: finding.status === "QUERY_BROKER" ? "In review" : "Open",
+            status: finding.status === "ASK_BROKER" ? "In review" : "Open",
             findingId: finding.findingId,
             resultId: result?.resultId,
             generated: true,
@@ -649,12 +649,12 @@ function AuditView({ treaty, events, intakeTimeline = [] }: {
         (result?.auditEvents ?? []).map((event) => ({
           id: event.eventId,
           treatyId: event.treatyId,
-          actor: event.agent.name,
+          actor: typeof event.details.resolvedBy === "string" ? event.details.resolvedBy : event.agent.name,
           actorType:
             event.agent.name === "Atlas Workbench" ? "Human" : "Agent",
           action: event.eventType.replaceAll("_", " "),
           detail: Object.entries(event.details)
-            .map(([key, value]) => `${key}: ${String(value)}`)
+            .map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`)
             .join(" · ") || "Deterministic reconstruction audit event.",
           timestamp: new Date(event.occurredAt).toLocaleString("en-GB", {
             day: "2-digit",
@@ -1482,6 +1482,7 @@ export default function App() {
               {view === "deal" && <WorkspaceView key={selectedTreaty.id} treaty={selectedTreaty} onOpenIntake={() => navigateWorkflowStep("intake")} />}
               {view === "reconciliation" && (
                 <ExposureReconstructionView
+                  key={selectedTreaty.id}
                   treaty={selectedTreaty}
                   user={currentUser}
                   onOpenTimeline={() => navigate("/", "audit")}

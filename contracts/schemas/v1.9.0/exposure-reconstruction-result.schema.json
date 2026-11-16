@@ -1,0 +1,614 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.9.0/exposure-reconstruction-result.schema.json",
+  "title": "ExposureReconstructionResult",
+  "description": "Immutable result emitted by the Exposure Reconstruction Agent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "docType",
+    "partitionKey",
+    "schemaVersion",
+    "resultId",
+    "resultVersion",
+    "requestId",
+    "treatyId",
+    "underwritingYear",
+    "status",
+    "createdAt",
+    "inputRefs",
+    "summary",
+    "findings",
+    "actions",
+    "auditEvents"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "docType": {
+      "const": "ExposureReconstructionResult"
+    },
+    "partitionKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "enum": [
+        "1.0.0",
+        "1.9.0"
+      ]
+    },
+    "resultId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resultVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "treatyId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "underwritingYear": {
+      "type": "integer",
+      "minimum": 2000
+    },
+    "submissionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "intakeResultId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "intakeResultVersion": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "supersedesResultId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "AWAITING_UNDERWRITER_REVIEW",
+        "COMPLETED_NO_ESCALATIONS",
+        "BLOCKED_MISSING_PRIOR_DATA",
+        "BLOCKED",
+        "READY_FOR_PRICING"
+      ]
+    },
+    "blockedReason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "inputRefs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currentTiv",
+        "priorBoundTiv",
+        "deltaPct",
+        "findingCount",
+        "escalationCount",
+        "openEscalationCount"
+      ],
+      "properties": {
+        "currency": {
+          "type": "string"
+        },
+        "currentTiv": {
+          "type": "number"
+        },
+        "priorBoundTiv": {
+          "type": "number"
+        },
+        "brokerStatedPriorTiv": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "deltaPct": {
+          "type": "number"
+        },
+        "findingCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "escalationCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "openEscalationCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "findingId",
+          "rule",
+          "category",
+          "level",
+          "severity",
+          "title",
+          "escalate",
+          "status"
+        ],
+        "properties": {
+          "findingId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rule": {
+            "enum": [
+              "R1",
+              "R2",
+              "R3",
+              "R4",
+              "R5",
+              "R6",
+              "R7",
+              "R8",
+              "R9"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "level": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dimension": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "warning",
+              "info"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "brokerStated": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bound": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "deltaPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "thresholdPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "escalate": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "ACCEPTED",
+              "QUERY_BROKER",
+              "OVERRIDDEN",
+              "INFORMATIONAL",
+              "NOTED",
+              "LOAD_IN_PRICING",
+              "ASK_BROKER",
+              "SUBJECTIVITY"
+            ]
+          },
+          "sourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "regionCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lineOfBusiness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metric": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actionId",
+          "rule",
+          "actionType",
+          "description"
+        ],
+        "properties": {
+          "actionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rule": {
+            "type": "string",
+            "pattern": "^R[1-9]$"
+          },
+          "actionType": {
+            "enum": [
+              "RESTATED",
+              "IMPUTED",
+              "RECONCILED",
+              "COMPUTED"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outputRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "auditEvents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "eventType",
+          "occurredAt",
+          "treatyId",
+          "requestId",
+          "agent"
+        ],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "eventType": {
+            "enum": [
+              "er_request_received",
+              "prior_resolved",
+              "rule_evaluated",
+              "action_taken",
+              "escalation_created",
+              "escalation_resolved",
+              "result_saved",
+              "pricing_handoff_published",
+              "FindingStatusChanged",
+              "ExposureBasisConfirmed"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "treatyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "findingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "pricingHandoffRef": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exposureBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "enum": [
+            "BOUND_RECORDS",
+            "BROKER_STATED_EXPIRING"
+          ]
+        },
+        "baselineTiv": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "currentTiv": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelWeights": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "modelA": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "modelB": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "modelA",
+            "modelB"
+          ]
+        },
+        "loadings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "findingId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "percentage": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "findingId",
+              "percentage"
+            ]
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 10
+        },
+        "actor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "email": {
+              "type": "string",
+              "minLength": 1
+            },
+            "displayName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "userId",
+            "email"
+          ]
+        },
+        "confirmedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "baseline",
+        "baselineTiv",
+        "currentTiv",
+        "modelWeights",
+        "loadings",
+        "reason",
+        "actor",
+        "confirmedAt"
+      ]
+    },
+    "reviewConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bulkNoteMaxGrowthPct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelWeights": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "modelA": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "modelB": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "modelA",
+            "modelB"
+          ]
+        },
+        "pricingUsesConfirmedBasis": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "bulkNoteMaxGrowthPct",
+        "modelWeights"
+      ]
+    }
+  }
+}

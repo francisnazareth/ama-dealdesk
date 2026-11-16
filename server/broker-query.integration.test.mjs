@@ -106,6 +106,25 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("registered broker-query API with submission storage", () => {
+  it("limits 29 warnings to ten issues without network calls even when an analysis model is configured", async () => {
+    vi.stubEnv("AZURE_OPENAI_ANALYSIS_ENDPOINT", "https://analysis.openai.azure.com");
+    vi.stubEnv("FOUNDRY_MODEL_DEPLOYMENT_NAME", "existing-analysis");
+    const fetcher = vi.fn(async () => { throw new Error("Unexpected network call during draft preparation"); });
+    vi.stubGlobal("fetch", fetcher);
+    state.blobs.get("submissions/SUB-real-api/files/file-1.json").issues = Array.from({ length: 29 }, (_, index) => ({
+      severity: "warning", message: `Missing or unclear location ${String(index + 1).padStart(2, "0")}.`,
+    }));
+    const loaded = await call("draft", { timeZone: "Europe/Zurich" });
+    expect(loaded.status).toBe(200);
+    expect(loaded.body.warnings).toHaveLength(29);
+    expect(loaded.body.issues).toHaveLength(10);
+    expect(loaded.body.notice).toBe("");
+    expect(loaded.body.body).toContain("These are the first 10 items that I would like to be addressed.");
+    expect(loaded.body.body).toContain("10. Please clarify: Missing or unclear location 10.");
+    expect(loaded.body.body).not.toContain("location 11.");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("persists draft and clipboard audit events with actual Entra identity and timestamps, never the email body", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({
       id: "graph-actual", webLink: "https://outlook.office.com/mail/drafts/id/graph-actual",

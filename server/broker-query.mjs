@@ -1,6 +1,6 @@
 import { getNow } from "./clock.mjs";
 import {
-  brokerWarningsHash, collectBrokerWarnings, consolidateBrokerWarnings,
+  brokerWarningsHash, collectBrokerWarnings, prepareBrokerIssues,
 } from "./broker-query-consolidation.mjs";
 import { brokerQueryTemplate, renderBrokerQueryBody } from "./broker-query-template.mjs";
 
@@ -16,13 +16,13 @@ export class BrokerQueryError extends Error {
 const production = environment => environment.NODE_ENV === "production" || Boolean(environment.WEBSITE_INSTANCE_ID);
 const header = (request, name) => typeof request.headers[name] === "string" ? request.headers[name] : "";
 
-function principal(request) {
+export function principal(request) {
   const encoded = header(request, "x-ms-client-principal");
   if (!encoded) return null;
   let value;
   try { value = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")); }
   catch { throw new BrokerQueryError(401, "INVALID_PRINCIPAL", "The Entra sign-in information is invalid. Sign in again."); }
-  if (!Array.isArray(value.claims) || value.claims.some(claim =>
+  if (!value || !Array.isArray(value.claims) || value.claims.some(claim =>
     typeof claim?.typ !== "string" || typeof claim.val !== "string")) {
     throw new BrokerQueryError(401, "INVALID_PRINCIPAL", "The Entra sign-in information is invalid. Sign in again.");
   }
@@ -157,13 +157,13 @@ export function createBrokerQueryApi(deps) {
   const environment = deps.environment ?? process.env;
   const now = deps.now ?? getNow;
 
-  async function consolidation(submissionId, warnings, metadata, warningsHash) {
+  async function prepareIssues(submissionId, warnings, warningsHash) {
     const key = `${submissionId}/${warningsHash}`;
     if (inFlight.has(key)) return inFlight.get(key);
     const work = (async () => {
       const cached = await deps.readCache(submissionId, warningsHash);
       if (cached) return cached;
-      const result = await consolidateBrokerWarnings(warnings, metadata, { model: deps.model, log: deps.log });
+      const result = prepareBrokerIssues(warnings);
       return deps.writeCache(submissionId, warningsHash, result);
     })();
     inFlight.set(key, work);
@@ -226,7 +226,7 @@ export function createBrokerQueryApi(deps) {
       if (request.method !== "POST") throw new BrokerQueryError(405, "METHOD_NOT_ALLOWED", "Use POST for broker query actions.");
       const actor = deps.parseActor(request);
       const submissionId = match[1];
-      const { draft, files, intake, email, brief } = await deps.loadContext(submissionId, actor);
+      const { draft, files, intake, email, brief, reconstruction } = await deps.loadContext(submissionId, actor);
       const details = draft.treatyDetails ?? {};
       const sender = email?.sender ?? (draft.source === "email" ? draft.sender : undefined);
       const name = [details.cedentShortName ?? details.cedent ?? brief?.parties?.cedent,
@@ -242,8 +242,8 @@ export function createBrokerQueryApi(deps) {
       };
       const identity = principal(request);
       const auditActor = identity ? { userId: identity.userId || actor.userId, email: identity.email || actor.email } : actor;
-      const warnings = collectBrokerWarnings(files, intake);
-      const warningsHash = brokerWarningsHash(warnings, environment);
+      const warnings = collectBrokerWarnings(files, intake, reconstruction);
+      const warningsHash = brokerWarningsHash(warnings);
       const input = await deps.readJsonBody(request);
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new BrokerQueryError(400, "INVALID_INPUT", "Provide a JSON object.");
@@ -256,17 +256,17 @@ export function createBrokerQueryApi(deps) {
           throw new BrokerQueryError(400, "INVALID_TIME_ZONE", "Provide your IANA time zone.");
         }
         const [result, outlook] = await Promise.all([
-          consolidation(submissionId, warnings, metadata, warningsHash),
+          prepareIssues(submissionId, warnings, warningsHash),
           deps.readOutlookState(submissionId, auditActor),
         ]);
         const template = brokerQueryTemplate(metadata, {
           displayName: identity?.displayName || (!production(environment) ? environment.ATLAS_DEV_USER || deps.developmentName?.(actor) : ""),
           companyName: environment.ATLAS_COMPANY_NAME || deps.companyName,
           timeZone: input.timeZone, now: now(),
+          partialList: warnings.length > result.issues.length,
         });
-        const notice = [result.notice,
-          !identity?.displayName && production(environment) ? "Your Entra display name is unavailable; complete the sign-off before copying." : ""]
-          .filter(Boolean).join(" ");
+        const notice = !identity?.displayName && production(environment)
+          ? "Your Entra display name is unavailable; complete the sign-off before copying." : "";
         deps.sendJson(response, 200, {
           warningsHash, warnings, issues: result.issues, template,
           body: renderBrokerQueryBody(template, result.issues),

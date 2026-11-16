@@ -7,7 +7,8 @@ const amount = value => typeof value === "number" && Number.isFinite(value) && v
 export function homeSubmission({ draft, files, intake, exposure, pricing, terms, governance, updatedAt = [] }) {
   const details = draft.treatyDetails ?? {};
   const exposureEscalations = (exposure?.findings ?? []).filter(finding =>
-    finding.escalate && ["OPEN", "QUERY_BROKER"].includes(finding.status),
+    (finding.severity === "warning" || finding.severity === "critical" || finding.escalate) &&
+      finding.status === "OPEN",
   ).length;
   const decidedLayers = new Set((pricing?.underwriterDecision?.layers ?? []).map(item => item.layer));
   const pricingEscalations = pricing?.status === "BLOCKED_PRECONDITION"
@@ -55,7 +56,7 @@ export function homeSubmission({ draft, files, intake, exposure, pricing, terms,
     status, updatedAt: timestamps.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? draft.createdAt,
     inceptionDate: details.inceptionDate || null, quoteDeadline: details.quoteDeadline || null,
     missingDocuments, intakeConfirmed: Boolean(draft.treatyDetailsConfirmed && intake?.treatyDetailsConfirmed),
-    exposureStarted, exposureReady: ["READY_FOR_PRICING", "COMPLETED_NO_ESCALATIONS"].includes(exposure?.status),
+    exposureStarted, exposureReady: Boolean(exposure?.exposureBasis) && exposure?.status === "READY_FOR_PRICING",
     pricingStarted: Boolean(pricing || exposure?.pricingHandoffRef),
     pricingComplete: pricing?.underwriterDecision?.status === "COMPLETE",
     termsDrafted, termsReleased, exposureEscalations, pricingEscalations, termsEscalations,

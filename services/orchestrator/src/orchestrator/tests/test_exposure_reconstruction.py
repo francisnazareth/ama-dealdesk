@@ -65,7 +65,7 @@ def test_result_waits_for_review_and_audit_matches_contracts(
     result: ReconstructionResult,
 ) -> None:
     document = result.document
-    assert document["schemaVersion"] == "1.0.0"
+    assert document["schemaVersion"] == "1.9.0"
     assert document["status"] == "AWAITING_UNDERWRITER_REVIEW"
     assert document["resultId"] == document["id"]
     assert document["summary"] == {
@@ -108,6 +108,21 @@ def test_result_waits_for_review_and_audit_matches_contracts(
     pricing = result.pricing_request
     assert pricing is None
     assert document["pricingHandoffRef"] is None
+
+
+def test_findings_keep_source_comparisons_and_segment_metadata(result: ReconstructionResult) -> None:
+    for raw, finding in zip(result.raw_findings, result.document["findings"], strict=True):
+        assert finding["status"] == "OPEN"
+        assert finding["regionCode"] == raw.get("regionCode")
+        assert finding["lineOfBusiness"] == raw.get("lineOfBusiness")
+        assert finding["metric"] == raw.get("metric")
+        if finding["rule"] == "R1":
+            assert finding["baseline"] == raw["bound"]
+            assert finding["current"] == raw["brokerStated"]
+        elif finding["rule"] == "R6":
+            assert finding["baseline"] == raw["priorLimit"]
+            assert finding["current"] == raw["currentLimit"]
+            assert finding["currency"] == result.document["summary"]["currency"]
 
 
 def test_exact_escalated_set_and_count(
