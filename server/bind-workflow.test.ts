@@ -56,12 +56,19 @@ describe("trusted four-eyes bind controls", () => {
     expect(getUserRoles(request)).toEqual(["SeniorUnderwriter"]);
   });
 
-  it("maps the configured supervisor claim only from Easy Auth, without granting authority from client profiles", () => {
-    expect(getUserRoles(principalRequest(["UnderWriter.Approve", "SeniorUnderwriter"]))).toEqual(["SeniorUnderwriter"]);
-    expect(authenticatedBindUser(principalRequest(["UnderWriter.Approve"])))
+  it.each(["UnderWriter.Approve", "Underwriter.Approve"])("maps supervisor claim %s only from Easy Auth, without granting authority from client profiles", claim => {
+    expect(getUserRoles(principalRequest([claim, "SeniorUnderwriter"]))).toEqual(["SeniorUnderwriter"]);
+    expect(authenticatedBindUser(principalRequest([claim])))
       .toEqual({ ...requester, roles: ["SeniorUnderwriter"] });
-    expect(getUserRoles({ headers: { "x-atlas-demo-session": '{"roles":["UnderWriter.Approve"]}' } })).toEqual([]);
+    expect(getUserRoles({ headers: { "x-atlas-demo-session": JSON.stringify({ roles: [claim] }) } })).toEqual([]);
     expect(getUserRoles(principalRequest(["Unknown.Approve"]))).toEqual(["Unknown.Approve"]);
+  });
+
+  it("maps the configured underwriting write claim without elevating read-only or client-supplied roles", () => {
+    expect(getUserRoles(principalRequest(["Underwriter.Write", "Underwriter"]))).toEqual(["Underwriter"]);
+    expect(authenticatedBindUser(principalRequest(["Underwriter.Write"]))).toEqual(requester);
+    expect(getUserRoles(principalRequest(["Underwriter.Read"]))).toEqual(["Underwriter.Read"]);
+    expect(getUserRoles({ headers: { "x-atlas-demo-session": '{"roles":["Underwriter.Write"]}' } })).toEqual([]);
   });
 
   it("computes line exposure and premium share from confirmed quotes", () => {

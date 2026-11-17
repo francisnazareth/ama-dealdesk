@@ -18,6 +18,8 @@ const underwriter = { userId: "actual-underwriter-object", upn: authorityMatrix.
 const senior = { userId: "actual-senior-object", upn: authorityMatrix.approvers[0].upn,
   displayName: "Actual Senior Name", roles: ["SeniorUnderwriter"] };
 const supervisor = { ...senior, roles: ["UnderWriter.Approve"] };
+const entraSupervisor = { ...senior, roles: ["Underwriter.Approve"] };
+const entraUnderwriter = { ...underwriter, roles: ["Underwriter.Write"] };
 
 describe("four-eyes HTTP workflow", () => {
   it("enforces Legal separation, trusted roles, independent decisions, hashes, governance and durable idempotency", async () => {
@@ -80,10 +82,39 @@ describe("four-eyes HTTP workflow", () => {
       return { draft, pricing, request };
     }
     try {
+      const pricingRequest = await read("technical-pricing-seed", "50_technical_pricing_request.json");
+      pricingRequest.requestId = pricingRequest.id = "tpr-bind-http-pricing-authority";
+      pricingRequest.submissionId = "SUB-bind-pricing-authority";
+      const pricing = materializeTechnicalPricingResult(pricingRequest,
+        await read("technical-pricing-seed", "95_expected_pricing_result.json"));
+      await save(pricingRequest);
+      await save(pricing);
+      const participationInput = { ourLinePct: .31, placementRole: "Lead" };
+      const participationUrl = `/api/technical-pricing/${pricing.resultId}/participation`;
+      const layer = pricing.layers[0];
+      const decisionUrl = (resultId: string) => `/api/technical-pricing/${resultId}/layers/${encodeURIComponent(layer.layer)}/decision`;
+      const quote = { quotedRol: layer.technicalRateOnLine, decision: "COUNTER_OFFER", reason: "Human reviewed quote." };
+      for (const unauthorized of [supervisor, entraSupervisor, { ...underwriter, roles: ["Underwriter.Read"] },
+        { ...underwriter, roles: [] }]) {
+        expect((await call("PUT", participationUrl, unauthorized, participationInput)).status).toBe(403);
+        expect((await call("POST", decisionUrl(pricing.resultId), unauthorized, quote)).status).toBe(403);
+      }
+      const participation = await call("PUT", participationUrl, entraUnderwriter, participationInput);
+      expect(participation.status, JSON.stringify(participation.data)).toBe(200);
+      expect(participation.data.programmeParticipation).toMatchObject({ ...participationInput, decidedBy: underwriter });
+      const reviewed = await call("GET", `/api/technical-pricing/${participation.data.resultId}`, entraUnderwriter);
+      expect(reviewed.status, JSON.stringify(reviewed.data)).toBe(200);
+      const quoted = await call("POST", decisionUrl(participation.data.resultId), entraUnderwriter, quote);
+      expect(quoted.status, JSON.stringify(quoted.data)).toBe(200);
+      expect(quoted.data.underwriterDecision.layers).toEqual([expect.objectContaining({
+        layer: layer.layer, quotedRol: quote.quotedRol, decidedBy: underwriter.upn,
+      })]);
+      expect((await call("GET", "/api/auth/principal", entraUnderwriter)).data).toMatchObject(underwriter);
       const { draft } = await fixture("pending");
       const principal = await call("GET", "/api/auth/principal");
       expect(principal.data).toMatchObject(underwriter);
       expect((await call("GET", "/api/auth/principal", supervisor)).data).toMatchObject(senior);
+      expect((await call("GET", "/api/auth/principal", entraSupervisor)).data).toMatchObject(senior);
       expect((await call("POST", `/api/terms-drafts/${draft.id}/bind`, underwriter, {}, false)).status).toBe(401);
       const context = await call("GET", `/api/terms-drafts/${draft.id}/bind`);
       expect(context.status, JSON.stringify(context.data)).toBe(200);
@@ -111,6 +142,7 @@ describe("four-eyes HTTP workflow", () => {
       expect(clean.data.breaches.map(item => item.type)).toEqual(expect.arrayContaining(["LINE_EXPOSURE", "PRICING_ADEQUACY"]));
       const pending = await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash });
       expect((await call("GET", "/api/bind-approvals", supervisor)).status).toBe(200);
+      expect((await call("GET", "/api/bind-approvals", entraSupervisor)).status).toBe(200);
       expect(pending.status, JSON.stringify(pending.data)).toBe(200);
       expect(pending.data.state.status).toBe("PENDING_FOUR_EYES");
       expect(pending.data.approval.assignedApprover.upn).toBe(authorityMatrix.approvers[0].upn);
@@ -119,11 +151,12 @@ describe("four-eyes HTTP workflow", () => {
       expect((await call("GET", "/api/bind-approvals", underwriter)).status).toBe(403);
       expect((await call("GET", "/api/bind-approvals", senior)).data.approvals.map(item => item.id)).toContain(approval.id);
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, underwriter, decision)).status).toBe(403);
+      expect((await call("POST", `/api/bind-approvals/${approval.id}`, entraUnderwriter, decision)).status).toBe(403);
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, { ...underwriter, roles: ["SeniorUnderwriter"] }, decision)).status).toBe(403);
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, senior, { ...decision, comment: " " })).status).toBe(400);
       const repeated = await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash });
       expect(repeated.data.approval.id).toBe(approval.id);
-      const approved = await call("POST", `/api/bind-approvals/${approval.id}`, senior, decision);
+      const approved = await call("POST", `/api/bind-approvals/${approval.id}`, entraSupervisor, decision);
       expect(approved.status, JSON.stringify(approved.data)).toBe(200);
       expect(approved.data.state.status).toBe("BOUND");
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, senior, decision)).status).toBe(200);

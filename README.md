@@ -52,12 +52,14 @@ The old manual co-approver modal and separate release action are retired.
 The configured authority is EUR-only; other contract currencies block binding
 rather than comparing unconverted amounts with an EUR limit.
 
-**Required Entra setup:** keep the existing supervisor app role
-`UnderWriter.Approve` assigned to Kian. The server maps this trusted Easy Auth
-claim to the canonical `SeniorUnderwriter` authority through
+**Required Entra setup:** the existing `Underwriter.Write` app role maps to
+canonical `Underwriter` authority, and `Underwriter.Approve` maps to
+`SeniorUnderwriter`. The server normalizes these trusted Easy Auth claims through
 `appsettings/entra-role-mappings.v2026.11.json`; no additional Entra role or
-assignment change is required. The canonical `SeniorUnderwriter` claim is also
-supported. Charlotte's account uses `Underwriter`. Sign out and in after changing
+assignment change is required. The earlier `UnderWriter.Approve` spelling and
+canonical `Underwriter` / `SeniorUnderwriter` claims remain supported.
+Supervisor-only accounts cannot edit pricing or terms, and read-only or absent
+role claims do not grant underwriting authority. Sign out and in after changing
 Entra role assignments to refresh the role claims.
 Easy Auth must authenticate the request and supply `X-MS-CLIENT-PRINCIPAL`.
 Names, UPNs and acting roles come from that principal, not the demo profile

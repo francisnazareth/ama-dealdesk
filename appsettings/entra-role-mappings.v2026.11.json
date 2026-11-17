@@ -1,6 +1,8 @@
 {
   "version": "2026.11",
   "roles": {
+    "Underwriter.Write": "Underwriter",
+    "Underwriter.Approve": "SeniorUnderwriter",
     "UnderWriter.Approve": "SeniorUnderwriter"
   }
 }
