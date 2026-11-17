@@ -1417,6 +1417,11 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
 .contract-exported { flex-basis: 100%; color: var(--green); font-size: 12px; text-align: right; }
 .contract-workspace { min-width: 0; color: #1e293b; }
 .contract-workspace > .section-header { align-items: flex-start; }
+.contract-workspace > .section-header > div:first-child { flex: 1; min-width: 0; }
+.contract-workspace .terms-header-actions { flex-shrink: 0; max-width: 100%; }
+.contract-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.contract-heading .contract-saved { white-space: nowrap; }
+.contract-export-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .contract-workspace > .section-header p, .contract-workspace .button, .contract-review-notice { font-size: 14px; }
 .contract-view-toggle { display: flex; gap: 4px; }
 .contract-view-toggle [aria-pressed="true"] { border-color: #1e3a5f; background: #e8eff8; color: #1e3a5f; }

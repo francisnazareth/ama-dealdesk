@@ -84,6 +84,8 @@ export function ContractDocument({
   const seniorKeys = draft.escalations.filter(item => item.rule === "rate_below_technical_authority")
     .map(item => [item.rule, item.layer ?? "", item.clauseId ?? "", item.parameter ?? ""].join(":"));
   const releaseApproval = draft.approvals.find(item => item.kind === "RELEASE" && item.action === "APPROVE");
+  const lifecycle = data.binding;
+  const quoted = ["QUOTE_RELEASED", "FIRM_ORDER_RECEIVED"].includes(lifecycle?.status ?? "");
 
   return (
     <>
@@ -94,9 +96,9 @@ export function ContractDocument({
           white-space: pre-wrap; font: 12px Georgia, serif; color: #334155;
         }
       }`}</style>
-      <article className="contract-preview" aria-label={data.binding?.status === "BOUND" ? "Bound reinsurance contract" : "Draft reinsurance contract"}>
-        {(!data.approved || data.binding?.status === "BOUND") && <div className="contract-watermark" aria-hidden="true">
-          {data.binding?.status === "BOUND" ? "BOUND" : "DRAFT \u2013 NOT BINDING UNTIL SIGNED"}</div>}
+      <article className="contract-preview" aria-label={lifecycle?.status === "BOUND" ? "Bound reinsurance contract" : quoted ? "Quoted reinsurance contract" : "Draft reinsurance contract"}>
+        <div className="contract-watermark" aria-hidden="true">
+          {lifecycle?.status === "BOUND" ? "BOUND" : quoted ? "QUOTED" : "DRAFT \u2013 NOT BINDING UNTIL SIGNED"}</div>
         <header className="contract-letterhead">
           <div className="contract-letterhead-brand">
             {letterhead.logoPath && failedLogo !== letterhead.logoPath
@@ -250,16 +252,24 @@ export function ContractDocument({
           <h3>Approval</h3>
           <dl className="contract-schedule-fields">
             <div><dt>Prepared by (agent)</dt><dd>{data.preparedBy}</dd></div>
-            <div><dt>Underwriter</dt><dd>{data.binding?.requestedBy
+            <div><dt>Quote sent for approval</dt><dd>{data.binding?.currentApprovalId && data.binding.requestedBy
               ? `${data.binding.requestedBy.displayName} · ${data.binding.requestedBy.upn} · ${new Date(data.binding.requestedAt!).toLocaleString()}`
-              : approvedBy(/underwriter/i, "RELEASE") || <Gap>underwriter approval</Gap>}
+              : lifecycle?.approvedTermsHash ? "Not required: quote within delegated authority."
+                : approvedBy(/underwriter/i, "RELEASE") || "Not requested."}
               {data.underwriters.length > 0 && <p>Pricing decisions recorded by {data.underwriters.join(", ")}.</p>}</dd></div>
             <div><dt>Four-eyes approval</dt><dd>{data.fourEyesApproved && data.binding?.decision
               ? `${data.binding.decision.decidedBy.displayName} (Senior Underwriter) · ${data.binding.decision.decidedBy.upn} · ${new Date(data.binding.decision.decidedAt).toLocaleString()} · ${data.binding.decision.comment}`
               : data.binding?.status === "PENDING_FOUR_EYES" ? "Pending four-eyes approval."
-                : data.binding?.status === "BOUND" ? "Not required: bound within delegated authority."
+                : lifecycle?.approvedTermsHash ? "Not required: quote within delegated authority."
                   : seniorKeys.length ? approvedBy(/^SeniorUnderwriter$/, "ESCALATION", seniorKeys) || <Gap>senior underwriter approval</Gap>
                     : "No senior referral recorded."}</dd></div>
+            <div><dt>Quote released</dt><dd>{lifecycle?.quoteRelease
+              ? `${lifecycle.quoteRelease.releasedBy.displayName} · ${new Date(lifecycle.quoteRelease.releasedAt).toLocaleString()}`
+              : "Not released."}</dd></div>
+            <div><dt>Firm order</dt><dd>{lifecycle?.firmOrder
+              ? `${lifecycle.firmOrder.date} · ${lifecycle.firmOrder.brokerReference}` : "Not recorded."}</dd></div>
+            <div><dt>Bound by</dt><dd>{lifecycle?.boundBy
+              ? `${lifecycle.boundBy.displayName} · ${lifecycle.boundBy.upn} · ${new Date(lifecycle.boundAt!).toLocaleString()}` : "Not bound."}</dd></div>
             <div><dt>Legal sign-off</dt><dd>{approvedBy(/legal/i, "ESCALATION") ||
               (data.reviews.some(item => item.needsLegal) ? <Gap>Legal sign-off not recorded</Gap> : "No open Legal referral.")}</dd></div>
             <div><dt>Date</dt><dd>{date(data.binding?.decision?.decidedAt ?? releaseApproval?.decidedAt ?? null) ?? <Gap>approval date</Gap>}</dd></div>

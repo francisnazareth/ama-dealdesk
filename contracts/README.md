@@ -28,6 +28,13 @@ pending approval rather than changing the approved snapshot.
 Breaking changes require a new schema directory and contract version. Do not
 silently change the meaning of an existing version.
 
+The v1.13.0 `TreatyBindState` and `BindApproval` separate quote approval from
+release, firm order and underwriter binding. Approved and firm-order snapshots,
+hashes, Outlook reservations and distinct human identities are persisted in the
+same conditional journal/batch. Regenerate with `npm run contracts:generate:quote`.
+The repository migrates v1.12.0 state atomically on access, preserves historical
+approval documents, and records the legacy-demo bind correction in the audit outbox.
+
 The v1.11.0 `TermsDraft` adds optional, allowlisted `contractFields` for audited
 manual document details, plus field-change audit entries. Pricing, signatures
 and approval records are not editable contract fields. Existing source document

@@ -25,7 +25,7 @@ For CI build diagnosis, use `npx tsc -b --force` to bypass local incremental
 results. The Node/Vite declarations must not import browser-only source types
 or React components into `tsconfig.node.json`.
 
-### Four-eyes bind control
+### Quote approval, release and binding
 
 On Pricing, confirm **Our line %** and **Lead / Follow** with the quoted rates.
 Defaults come from the treaty request and the versioned
@@ -33,8 +33,14 @@ Defaults come from the treaty request and the versioned
 an existing treaty line. Exposure is the sum of layer limits times our line;
 premium share uses the confirmed quoted premiums, not technical premiums.
 
-On the contract screen, **Approve to bind** is the underwriter's wording sign-off
-and bind request. Open Legal referrals block it. Delegated-authority checks and
+The lifecycle is `DRAFT` → `PENDING_FOUR_EYES` → `QUOTE_APPROVED` →
+`QUOTE_RELEASED` → `FIRM_ORDER_RECEIVED` → `BOUND`. Within authority, a quote
+goes directly from draft to approved; rejection returns it to draft with the
+reviewer's comment. Approval never binds a treaty.
+
+On the contract screen, **Send quote for approval** records the underwriter's
+wording sign-off and asks the configured Senior Underwriter to review the saved
+terms snapshot. Open Legal referrals block it. Delegated-authority checks and
 authority-breach displays wait until every Legal referral is clear.
 **Replace with house standard**
 uses the clause-library mapping, preserves the approved wording, records the slip
@@ -50,16 +56,37 @@ that stale pointer recover when reopened, without a reset or resubmission.
 Participation and quoted-rate saves update request-, submission- and treaty-scoped
 pricing pointers together.
 
-The server checks GOV-002's approved Terms prompt and GOV-011's GREEN release gate
-before binding. A programme line above EUR 50m or quoted/technical below 0.95
+The server recomputes authority, hashes, Legal clearance and the GOV-002/GOV-011
+release rules on each lifecycle action. A programme line above EUR 50m or quoted/technical below 0.95
 creates a hashed, pending four-eyes request for the configured Senior Underwriter.
-Within authority it binds directly. Agents cannot bind. The approver lands on
-**Awaiting my approval** (`/approvals`), sees the saved read-only contract and must
+Agents and service identities cannot quote or bind. The approver lands on
+**Quote awaiting approval** (`/approvals`), sees the saved read-only contract and must
 provide an approval or rejection comment. Self-approval and client-supplied roles
 are rejected. Changed terms void a pending approval and require a new request.
-The old manual co-approver modal and separate release action are retired.
+The Senior Underwriter cannot edit pricing/terms or bind, even with both human roles.
 The configured authority is EUR-only; other contract currencies block binding
 rather than comparing unconverted amounts with an EUR limit.
+
+**Send quote to broker** opens an editable message generated from the approved
+snapshot, including layer terms, line, deviations, subjectivities and quote dates.
+Default validity/firm-order windows are configured in `appsettings/quote-policy.json`
+and pinned to the snapshot. The broker recipient comes from the source submission;
+missing addresses must be entered rather than invented. **Create Outlook draft**
+reuses Easy Auth's delegated token and Graph `POST /me/messages` with
+`Mail.ReadWrite`, never `Mail.Send`. It records the Outlook ID/link and
+`QuoteReleased`, then displays the saved draft link; the human sends it in Outlook.
+A PDF may be selected for attachment; files above 3 MB are skipped with a note.
+Clipboard fallback is explicitly audited with channel `clipboard`.
+Conditional durable reservations prevent duplicate drafts, including concurrent
+requests. An unconfirmed Graph outcome remains locked: check Outlook before retrying.
+
+**Record firm order** captures the date, broker reference, final line and layer
+rates separately from the approved snapshot. Only the underwriter can then
+**Bind (write line)**. An unchanged order binds without further approval;
+changed terms within authority may bind, but changed terms above authority return
+409 and offer **Send for re-approval**. Every decision retains user UPN, role,
+timestamp and terms hash. The contract/PDF/Word shows DRAFT, QUOTED or BOUND and
+the separate request, approval, release, firm-order and binding identities.
 
 **Required Entra setup:** the existing `Underwriter.Write` app role maps to
 canonical `Underwriter` authority, and `Underwriter.Approve` maps to
@@ -79,19 +106,22 @@ Kian uses `/images/kian-photo.jpg`. Configured names and photos never grant role
 and the header continues to use the signed-in principal's display name.
 
 With `DEMO_MODE=true`, the configured reset administrator can choose **Reset demo
-treaty** on configured demo treaties. Reset returns the bind state to
-`UNDERWRITING`, voids pending requests and records an audit event; it does not add
+treaty** on configured demo treaties. Reset returns the lifecycle to
+`DRAFT`, restores replaced non-standard clauses and their Legal referrals, voids
+pending requests and records an audit event; it does not add
 an administrator app role or remove the approval history. Bind state, snapshots
 and audit-outbox events use Cosmos transactional batches in Cosmos mode, Blob
 ETag journals in Blob-only mode, or atomic local journals for the JSON provider.
 Governance seed ownership belongs to Charlotte; Kian is the Senior reviewer.
 The deliberately unauthorized review remains an Underwriter negative golden case.
+Legacy v1.12.0 records migrate atomically to v1.13.0 on access. Legacy demo binds
+become quote approvals, not underwriter binds; non-demo bound records remain bound.
+Historical events are preserved, with a corrective `QuoteLifecycleMigrated` event.
 
 Focused checks:
 ```powershell
-npx vitest run server\bind-workflow.test.ts server\bind-api.test.ts server\pricing-workflow.test.ts server\governance-workflow.test.ts src\bind\ApprovalsView.test.tsx src\terms\ContractFinalizationView.test.tsx src\pricing\TechnicalPricingView.test.tsx src\workflow\App.workflow.test.tsx
+npx vitest run server\bind-workflow.test.ts server\bind-api.test.ts src\bind\ApprovalsView.test.tsx src\terms\ContractFinalizationView.test.tsx src\terms\contractExport.test.ts --maxWorkers 1
 npm run contracts:check
-npm run test:contracts
 npx tsc -b --force
 ```
 

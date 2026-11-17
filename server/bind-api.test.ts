@@ -28,12 +28,19 @@ describe("four-eyes HTTP workflow", () => {
     vi.stubEnv("DATA_RUNS_DIR", directory);
     vi.stubEnv("STORAGE_BLOB_ENDPOINT", "");
     vi.stubEnv("DEMO_MODE", "true");
+    vi.stubEnv("WEBSITE_INSTANCE_ID", "quote-lifecycle-test");
+    vi.stubEnv("ATLAS_GRAPH_DRAFTS", "true");
+    const graph = vi.fn(async () => new Response(JSON.stringify({
+      id: "quote-message-1", webLink: "https://outlook.office.com/mail/drafts/id/quote-message-1",
+    }), { status: 201, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", graph);
     const authorityCheck = vi.spyOn(bindAuthority, "delegatedAuthority");
     const read = async (directory: string, name: string) => JSON.parse(await readFile(join(directory, name), "utf8"));
     const save = async document => writeFile(join(directory, `${document.id}.json`), JSON.stringify(document));
     async function call(method: string, url: string, user = underwriter, body?: unknown, authenticated = true) {
       const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
         method, url, headers: {
+          "x-ms-token-aad-access-token": "delegated-test-token",
           "x-atlas-demo-session": '{"userId":"usr-manager","email":"fake@alpenkreuz.ch","roles":["SeniorUnderwriter"]}',
           ...(authenticated ? { "x-ms-client-principal": Buffer.from(JSON.stringify({ claims: [
             { typ: "oid", val: user.userId }, { typ: "preferred_username", val: user.upn },
@@ -138,7 +145,10 @@ describe("four-eyes HTTP workflow", () => {
       expect(clean.data.referrals).toEqual([]);
       expect(authorityCheck).toHaveBeenCalledOnce();
       expect(clean.data.breaches.map(item => item.type)).toEqual(expect.arrayContaining(["LINE_EXPOSURE", "PRICING_ADEQUACY"]));
-      const pending = await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash });
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-release`, underwriter,
+        { termsHash: clean.data.termsHash, to: "broker@example.test", subject: "Not approved", body: "Cannot release yet." })).status).toBe(409);
+      expect(graph).not.toHaveBeenCalled();
+      const pending = await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-approval`, underwriter, { termsHash: clean.data.termsHash });
       expect((await call("GET", "/api/bind-approvals", supervisor)).status).toBe(200);
       expect((await call("GET", "/api/bind-approvals", entraSupervisor)).status).toBe(200);
       expect(pending.status, JSON.stringify(pending.data)).toBe(200);
@@ -152,18 +162,69 @@ describe("four-eyes HTTP workflow", () => {
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, entraUnderwriter, decision)).status).toBe(403);
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, { ...underwriter, roles: ["SeniorUnderwriter"] }, decision)).status).toBe(403);
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, senior, { ...decision, comment: " " })).status).toBe(400);
-      const repeated = await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash });
+      const repeated = await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-approval`, underwriter, { termsHash: clean.data.termsHash });
       expect(repeated.data.approval.id).toBe(approval.id);
       const approved = await call("POST", `/api/bind-approvals/${approval.id}`, entraSupervisor, decision);
       expect(approved.status, JSON.stringify(approved.data)).toBe(200);
-      expect(approved.data.state.status).toBe("BOUND");
+      expect(approved.data.state.status).toBe("QUOTE_APPROVED");
       expect((await call("POST", `/api/bind-approvals/${approval.id}`, senior, decision)).status).toBe(200);
       const repository = new BindRepository({ directory });
+      const beforeRelease = (await repository.readState(bindStateId(draft.requestId), draft.partitionKey)).document;
+      expect(beforeRelease.boundBy).toBeNull();
+      expect(beforeRelease.auditEvents.filter(item => item.type === "TreatyBound")).toHaveLength(0);
+      const quotePreview = await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-preview`, underwriter,
+        { termsHash: clean.data.termsHash });
+      expect(quotePreview.status, JSON.stringify(quotePreview.data)).toBe(200);
+      expect(quotePreview.data.body).toContain("CL-EXC-021 replaced by CL-EXC-020");
+      expect(quotePreview.data.body).toContain("Quote valid until:");
+      expect(quotePreview.data.body).toContain("Firm order required by:");
+      const quoteInput = { to: "broker@example.test", cc: "", subject: quotePreview.data.subject,
+        body: quotePreview.data.body, termsHash: clean.data.termsHash };
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-release`, senior, quoteInput)).status).toBe(403);
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-release`, underwriter,
+        { ...quoteInput, termsHash: "sha256:stale" })).status).toBe(409);
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, senior, { termsHash: clean.data.termsHash })).status).toBe(403);
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, { ...underwriter,
+        roles: ["Underwriter", "SeniorUnderwriter"] }, { termsHash: clean.data.termsHash })).status).toBe(403);
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash })).status).toBe(409);
+      const drafts = await Promise.all([1, 2].map(() => call("POST",
+        `/api/terms-drafts/${replacement.data.id}/quote-release`, underwriter, quoteInput)));
+      expect(drafts.map(item => item.status)).toContain(201);
+      expect(drafts.every(item => [200, 201, 409].includes(item.status))).toBe(true);
+      expect(graph).toHaveBeenCalledOnce();
+      const graphCall = graph.mock.calls[0];
+      expect(graphCall[0]).toBe("https://graph.microsoft.com/v1.0/me/messages");
+      expect(graphCall[1].method).toBe("POST");
+      expect(graphCall[1].headers.Authorization).toBe("Bearer delegated-test-token");
+      const released = await call("POST", `/api/terms-drafts/${replacement.data.id}/quote-release`, underwriter, quoteInput);
+      expect(released.data.state.status).toBe("QUOTE_RELEASED");
+      expect(released.data.draft.id).toBe("quote-message-1");
+      expect(graph).toHaveBeenCalledOnce();
+      const firmInput = { termsHash: clean.data.termsHash, date: "2026-11-17", brokerReference: "BROKER-42",
+        ourLinePct: beforeRelease.approvedSnapshot.metrics.ourLinePct,
+        layers: beforeRelease.approvedSnapshot.metrics.layers.map(item => ({ layer: item.layer, quotedRol: item.quotedRol })) };
+      const firm = await call("POST", `/api/terms-drafts/${replacement.data.id}/firm-order`, underwriter, firmInput);
+      expect(firm.status, JSON.stringify(firm.data)).toBe(200);
+      expect(firm.data.state).toMatchObject({ status: "FIRM_ORDER_RECEIVED", firmOrder: { termsHash: clean.data.termsHash } });
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: "sha256:stale" })).status).toBe(409);
+      const written = await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash });
+      expect(written.status, JSON.stringify(written.data)).toBe(200);
+      expect(written.data.state).toMatchObject({ status: "BOUND", boundBy: underwriter });
       const bound = (await repository.readState(bindStateId(draft.requestId), draft.partitionKey)).document;
       expect(bound.auditEvents.filter(item => item.type === "TreatyBound")).toHaveLength(1);
       for (const type of ["FourEyesApproved", "TreatyBound"]) {
         expect(bound.auditEvents.find(item => item.type === type).payload).toMatchObject({ requestedBy: underwriter, approver: senior });
       }
+      for (const type of ["FourEyesRequested", "FourEyesApproved", "QuoteReleased", "FirmOrderRecorded", "TreatyBound"]) {
+        expect(bound.auditEvents.find(item => item.type === type)).toMatchObject({
+          payload: { userUpn: type === "FourEyesApproved" ? senior.upn : underwriter.upn,
+            role: type === "FourEyesApproved" ? "SeniorUnderwriter" : "Underwriter",
+            time: expect.any(String), termsHash: clean.data.termsHash },
+        });
+      }
+      expect(bound.auditEvents.find(item => item.type === "QuoteReleased").payload).toMatchObject({
+        channel: "outlook-draft", messageId: "quote-message-1",
+      });
       expect(bound.auditEvents.map(item => item.type)).toEqual(expect.arrayContaining(["ClauseReplacedWithStandard", "ReferralResolved"]));
       const preview = await call("GET", `/api/terms-drafts/${draft.id}/preview`);
       expect(preview.data).toMatchObject({ approved: true, fourEyesApproved: true, binding: { status: "BOUND" } });
@@ -172,9 +233,14 @@ describe("four-eyes HTTP workflow", () => {
         contractFields: { programmeName: "Changed after request" }, reason: "Refresh terms." };
       expect((await call("PUT", `/api/terms-drafts/${replacement.data.id}/content`, underwriter, edit)).status).toBe(403);
       expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/reset-demo`, senior, {})).status).toBe(403);
-      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/reset-demo`, underwriter, {})).data.state.status).toBe("UNDERWRITING");
+      expect((await call("POST", `/api/terms-drafts/${replacement.data.id}/reset-demo`, underwriter, {})).data.state.status).toBe("DRAFT");
       const resetContext = await call("GET", `/api/terms-drafts/${draft.id}/bind`);
-      const again = await call("POST", `/api/terms-drafts/${draft.id}/bind`, underwriter, { termsHash: resetContext.data.termsHash });
+      expect(resetContext.data.referrals).toEqual(expect.arrayContaining([expect.objectContaining({ clauseId: "CL-EXC-021" })]));
+      const resetDraft = (await repository.readState(bindStateId(draft.requestId), draft.partitionKey)).document.currentDraft;
+      const restored = await call("POST", `/api/terms-drafts/${resetDraft.id}/replace-house-standard`, underwriter, { clauseId: "CL-EXC-021" });
+      expect(restored.status, JSON.stringify(restored.data)).toBe(200);
+      const restoredContext = await call("GET", `/api/terms-drafts/${draft.id}/bind`);
+      const again = await call("POST", `/api/terms-drafts/${draft.id}/quote-approval`, underwriter, { termsHash: restoredContext.data.termsHash });
       const current = (await repository.readState(bindStateId(draft.requestId), draft.partitionKey)).document.currentDraft;
       expect((await call("PUT", `/api/terms-drafts/${current.id}/content`, senior, edit)).status).toBe(403);
       const changed = await call("PUT", `/api/terms-drafts/${current.id}/content`, underwriter, { ...edit, clauses: current.clauses, subjectivities: current.subjectivities });
@@ -183,22 +249,76 @@ describe("four-eyes HTTP workflow", () => {
       expect(stale.status, JSON.stringify(stale.data)).toBe(409);
       expect((await repository.readApproval(again.data.approval.id, draft.partitionKey)).status).toBe("VOID");
       const updatedContext = await call("GET", `/api/terms-drafts/${draft.id}/bind`);
-      const finalRequest = await call("POST", `/api/terms-drafts/${changed.data.id}/bind`, underwriter, { termsHash: updatedContext.data.termsHash });
+      const finalRequest = await call("POST", `/api/terms-drafts/${changed.data.id}/quote-approval`, underwriter, { termsHash: updatedContext.data.termsHash });
       const rejected = await call("POST", `/api/bind-approvals/${finalRequest.data.approval.id}`, senior, { ...decision, action: "REJECT", comment: "Revise the price." });
       expect(rejected.status, JSON.stringify(rejected.data)).toBe(200);
-      expect(rejected.data.state).toMatchObject({ status: "UNDERWRITING", decision: { comment: "Revise the price.", decidedBy: senior } });
+      expect(rejected.data.state).toMatchObject({ status: "DRAFT", decision: { comment: "Revise the price.", decidedBy: senior } });
       const historical = await call("GET", `/api/bind-approvals/${approval.id}?partitionKey=${encodeURIComponent(approval.partitionKey)}`, senior);
       expect(historical.data.preview.binding.decision.comment).toBe(decision.comment);
-      expect(historical.data.preview.binding.status).toBe("UNDERWRITING");
+      expect(historical.data.preview.binding.status).toBe("DRAFT");
       const within = await fixture("within", 0.05, true);
       const standard = await call("POST", `/api/terms-drafts/${within.draft.id}/replace-house-standard`, underwriter, { clauseId: "CL-EXC-021" });
       const withinContext = await call("GET", `/api/terms-drafts/${within.draft.id}/bind`);
       expect(withinContext.data.breaches).toEqual([]);
-      const direct = await call("POST", `/api/terms-drafts/${standard.data.id}/bind`, underwriter, { termsHash: withinContext.data.termsHash });
+      const direct = await call("POST", `/api/terms-drafts/${standard.data.id}/quote-preview`, underwriter, { termsHash: withinContext.data.termsHash });
       expect(direct.status, JSON.stringify(direct.data)).toBe(200);
-      expect(direct.data.state.status).toBe("BOUND");
-      expect(direct.data.approval).toBeNull();
+      expect(direct.data.state.status).toBe("QUOTE_APPROVED");
+      expect(direct.data.state.currentApprovalId).toBeNull();
+      const withinRelease = await call("POST", `/api/terms-drafts/${standard.data.id}/quote-release`, underwriter, {
+        to: "broker@example.test", cc: "", termsHash: direct.data.termsHash, subject: direct.data.subject, body: direct.data.body,
+      });
+      expect(withinRelease.status, JSON.stringify(withinRelease.data)).toBe(201);
+      expect(withinRelease.data.state.status).toBe("QUOTE_RELEASED");
       expect(() => validateContract("treaty-bind-state", bound)).not.toThrow();
+      const amended = await fixture("amended", .4, true);
+      const amendedStandard = await call("POST", `/api/terms-drafts/${amended.draft.id}/replace-house-standard`,
+        underwriter, { clauseId: "CL-EXC-021" });
+      const amendedId = amendedStandard.data.id;
+      const amendedContext = await call("GET", `/api/terms-drafts/${amendedId}/bind`);
+      const amendedRequest = await call("POST", `/api/terms-drafts/${amendedId}/quote-approval`,
+        underwriter, { termsHash: amendedContext.data.termsHash });
+      expect(amendedRequest.status, JSON.stringify(amendedRequest.data)).toBe(200);
+      const amendedApproval = amendedRequest.data.approval;
+      expect((await call("POST", `/api/bind-approvals/${amendedApproval.id}`, senior,
+        { partitionKey: amendedApproval.partitionKey, action: "APPROVE", comment: "Approve original quote." })).status).toBe(200);
+      expect((await call("POST", `/api/terms-drafts/${amendedId}/quote-copy`, underwriter,
+        { ...quoteInput, termsHash: amendedContext.data.termsHash })).data.state.status).toBe("QUOTE_RELEASED");
+      const amendedOrder = await call("POST", `/api/terms-drafts/${amendedId}/firm-order`, underwriter, {
+        ...firmInput, termsHash: amendedContext.data.termsHash, ourLinePct: .41,
+        layers: amended.pricing.underwriterDecision.layers.map(item => ({ layer: item.layer, quotedRol: item.quotedRol })),
+      });
+      expect(amendedOrder.status, JSON.stringify(amendedOrder.data)).toBe(200);
+      const amendedHash = amendedOrder.data.state.firmOrder.termsHash;
+      const needsApproval = await call("POST", `/api/terms-drafts/${amendedId}/bind`, underwriter, { termsHash: amendedHash });
+      expect(needsApproval.status, JSON.stringify(needsApproval.data)).toBe(409);
+      expect(needsApproval.data.error).toBe("Terms changed since approval \u2013 re-approval required");
+      const reapprovalContext = await call("GET", `/api/terms-drafts/${amendedId}/bind`);
+      expect(reapprovalContext.data.precheck).toMatchObject({ action: "approval", label: "Send for re-approval" });
+      const amendedState = (await repository.readState(bindStateId(amended.draft.requestId), amended.draft.partitionKey)).document;
+      expect(amendedState.auditEvents.find(item => item.type === "ReapprovalRequired").payload).toMatchObject({
+        termsHash: amendedHash, userUpn: underwriter.upn, role: "Underwriter",
+      });
+      const reapproval = await call("POST", `/api/terms-drafts/${amendedId}/quote-approval`, underwriter, { termsHash: amendedHash });
+      expect(reapproval.status, JSON.stringify(reapproval.data)).toBe(200);
+      expect(reapproval.data.state.status).toBe("PENDING_FOUR_EYES");
+      const reapproved = await call("POST", `/api/bind-approvals/${reapproval.data.approval.id}`, senior,
+        { partitionKey: amended.draft.partitionKey, action: "APPROVE", comment: "Approve the final 41% line." });
+      expect(reapproved.status, JSON.stringify(reapproved.data)).toBe(200);
+      expect(reapproved.data.state.status).toBe("FIRM_ORDER_RECEIVED");
+      expect((await call("POST", `/api/terms-drafts/${amendedId}/bind`, underwriter,
+        { termsHash: amendedHash })).data.state).toMatchObject({ status: "BOUND", boundBy: underwriter });
+      const resetPending = await call("POST", `/api/terms-drafts/${amendedId}/reset-demo`, underwriter, {});
+      expect(resetPending.data.state.status).toBe("DRAFT");
+      const pendingResetDraft = (await repository.readState(bindStateId(amended.draft.requestId), amended.draft.partitionKey)).document.currentDraft;
+      const pendingResetStandard = await call("POST", `/api/terms-drafts/${pendingResetDraft.id}/replace-house-standard`,
+        underwriter, { clauseId: "CL-EXC-021" });
+      const pendingResetContext = await call("GET", `/api/terms-drafts/${pendingResetStandard.data.id}/bind`);
+      const toVoid = await call("POST", `/api/terms-drafts/${pendingResetStandard.data.id}/quote-approval`, underwriter,
+        { termsHash: pendingResetContext.data.termsHash });
+      expect(toVoid.data.state.status).toBe("PENDING_FOUR_EYES");
+      expect((await call("POST", `/api/terms-drafts/${pendingResetStandard.data.id}/reset-demo`, underwriter, {})).data.state.status).toBe("DRAFT");
+      expect(await repository.readApproval(toVoid.data.approval.id, amended.draft.partitionKey))
+        .toMatchObject({ status: "VOID", voidReason: "DEMO_RESET" });
       const legacy = await fixture("legacy", .35, true);
       delete legacy.pricing.programmeParticipation;
       for (const event of legacy.pricing.auditEvents) delete event.details.programmeParticipation;
@@ -258,7 +378,7 @@ describe("four-eyes HTTP workflow", () => {
       expect(blockedBind.status).toBe(409);
       expect(blockedBind.data.error).toBe(pricingError);
       const incompleteState = (await repository.readState(bindStateId(incomplete.draft.requestId), incomplete.draft.partitionKey)).document;
-      expect(incompleteState.status).toBe("UNDERWRITING");
+      expect(incompleteState.status).toBe("DRAFT");
       expect(incompleteState.auditEvents.map(item => item.type)).toEqual(["ClauseReplacedWithStandard", "ReferralResolved"]);
       const mismatched = await fixture("mismatched-pricing");
       mismatched.draft.ourProposedWrittenLinePct = .2;
@@ -283,6 +403,6 @@ describe("four-eyes HTTP workflow", () => {
       expect(currencyContext.data.metrics).toBeNull();
       expect(currencyContext.data.termsHash).toBeNull();
       expect((await call("POST", `/api/terms-drafts/${currency.draft.id}/bind`, underwriter, {})).status).toBe(409);
-    } finally { authorityCheck.mockRestore(); vi.unstubAllEnvs(); await rm(directory, { recursive: true, force: true }); }
-  }, 15_000);
+    } finally { authorityCheck.mockRestore(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); await rm(directory, { recursive: true, force: true }); }
+  }, 60_000);
 });

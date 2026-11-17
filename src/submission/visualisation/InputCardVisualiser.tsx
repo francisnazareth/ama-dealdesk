@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, X } from "lucide-react";
+import { BarChart3, Maximize2, X } from "lucide-react";
 import { DocumentCard, type DocumentCardProps } from "../DocumentCard";
 import type { SubmissionService } from "../submissionService";
 import { DOCUMENT_LABELS } from "../types";
@@ -75,7 +75,8 @@ function InputCardContent<T>({
       onClick={() => open()}><Maximize2 aria-hidden="true" /></button>}
     renderFiles={summary => file && <div className="triangle-card-content">
       <VisualiserTabs id={id} panelId={`${id}-panel`} label={`${label} card`} value={selectedTab} onChange={setTab}
-        options={data !== undefined ? [{ value: "file", label: "File" }, { value: "visualise", label: "Visualise" }] : [{ value: "file", label: "File" }]} />
+        options={data !== undefined ? [{ value: "file", label: "File" },
+          { value: "visualise", label: "Visualise", icon: <BarChart3 size={14} aria-hidden="true" /> }] : [{ value: "file", label: "File" }]} />
       <div role="tabpanel" className="triangle-card-panel" id={`${id}-panel`} aria-labelledby={`${id}-${selectedTab}`}>
         {selectedTab === "file" ? <>{summary}
           {preview.loading && (!waitForExtraction || ready) && <div className="triangle-loading" role="status">Preparing preview...</div>}

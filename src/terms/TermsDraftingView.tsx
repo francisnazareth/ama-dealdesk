@@ -209,10 +209,10 @@ export function TermsDraftingView({
                       <strong>{escalation.layer ?? escalation.clauseId ?? escalation.parameter ?? escalation.rule}</strong>
                       <p>{escalation.requiredAction}</p>
                       <small>{seniorRequired
-                        ? "Four-eyes authority is checked when the underwriter requests a bind on the contract screen."
+                        ? "Four-eyes authority is checked when the underwriter requests quote approval on the contract screen."
                         : /legal/i.test(escalation.requiredAction) || escalation.rule === "non_standard_clause"
                           ? "Legal referral. An approved house-standard replacement can clear the referral; a Senior Underwriter cannot approve Legal."
-                          : "The underwriter signs off these details with Approve to bind on the contract screen."}</small>
+                          : "The underwriter signs off these details when approving or releasing the quote on the contract screen."}</small>
                       <button className="button secondary full" onClick={onReadyForContract}>Open contract review</button>
                     </article>
                   );

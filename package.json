@@ -17,6 +17,7 @@
     "contracts:generate:terms": "node contracts/scripts/generate-terms-schemas.mjs && node contracts/scripts/generate.mjs",
     "contracts:generate:contract-details": "node contracts/scripts/generate-contract-details-schema.mjs && node contracts/scripts/generate.mjs",
     "contracts:generate:bind": "node contracts/scripts/generate-bind-schemas.mjs && node contracts/scripts/generate.mjs",
+    "contracts:generate:quote": "node contracts/scripts/generate-quote-schemas.mjs && node contracts/scripts/generate.mjs",
     "contracts:generate:governance": "node contracts/scripts/generate-governance-schemas.mjs && node contracts/scripts/generate.mjs",
     "contracts:check": "node contracts/scripts/generate.mjs --check",
     "test:contracts": "vitest run contracts/tests",

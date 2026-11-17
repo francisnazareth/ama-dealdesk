@@ -43,7 +43,8 @@ export async function buildContractDocument(data: ContractPreviewData, logo?: Wo
     styles: { default: { document: { run: { font: "Georgia", size: 24 } } } },
     sections: [{
       properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1020, bottom: 1420, left: 1020, right: 1020 } } },
-      headers: { default: new Header({ children: data.binding?.status === "BOUND" ? [p("BOUND")] : data.approved ? [] : [
+      headers: { default: new Header({ children: data.binding?.status === "BOUND" ? [p("BOUND")] :
+        ["QUOTE_RELEASED", "FIRM_ORDER_RECEIVED"].includes(data.binding?.status ?? "") ? [p("QUOTED")] : [
         p("DRAFT - NOT BINDING UNTIL SIGNED"),
       ] }) },
       footers: { default: new Footer({ children: [
@@ -110,8 +111,11 @@ export async function buildContractDocument(data: ContractPreviewData, logo?: Wo
           data.deviations.map(item => [item.item, item.type, item.detail, item.status]))] : [p("No deviations recorded.")]),
         heading("Approval", true),
         p(`Prepared by (agent): ${data.preparedBy}`),
-        ...(data.binding?.requestedBy ? [p(`Underwriter: ${data.binding.requestedBy.displayName} · ${data.binding.requestedBy.upn} · ${data.binding.requestedAt}`)] : []),
+        ...(data.binding?.currentApprovalId && data.binding.requestedBy ? [p(`Quote sent for approval: ${data.binding.requestedBy.displayName} · ${data.binding.requestedBy.upn} · ${data.binding.requestedAt}`)] : []),
         ...(data.fourEyesApproved && data.binding?.decision ? [p(`Four-eyes approval: ${data.binding.decision.decidedBy.displayName} (Senior Underwriter) · ${data.binding.decision.decidedBy.upn} · ${data.binding.decision.decidedAt} · ${data.binding.decision.comment}`)] : []),
+        ...(data.binding?.quoteRelease ? [p(`Quote released: ${data.binding.quoteRelease.releasedBy.displayName} · ${data.binding.quoteRelease.releasedAt}`)] : []),
+        ...(data.binding?.firmOrder ? [p(`Firm order: ${data.binding.firmOrder.date} · ${data.binding.firmOrder.brokerReference}`)] : []),
+        ...(data.binding?.boundBy ? [p(`Bound by: ${data.binding.boundBy.displayName} · ${data.binding.boundBy.upn} · ${data.binding.boundAt}`)] : []),
         ...draft.approvals.map(item => p(`${item.actorRole}: ${item.decidedBy}; ${item.kind}; ${item.action}; ${item.decidedAt}`)),
         ...(!draft.approvals.some(item => /legal/i.test(item.actorRole) && item.action === "APPROVE") && data.reviews.some(item => item.needsLegal)
           ? [p("[TBC - Legal sign-off not recorded]")] : []),

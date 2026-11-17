@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { handleDriveApi, publishDriveMail } from "./drive-events.mjs";
 import { createEmailIntake, EmailIntakeError, roleForFile, authorizeIntake } from "./email-intake.mjs";
 import { createIntakePoll } from "./intake-poll.mjs";
-import { createBrokerQueryApi, principal, BrokerQueryError } from "./broker-query.mjs";
+import { createBrokerQueryApi, createOutlookBrokerDraft, graphDraftAvailability, principal, BrokerQueryError } from "./broker-query.mjs";
 import { getSearchService, validateSearchInput, SearchError } from "./search-service.mjs";
 import { createSearchWorkflow } from "./search-workflow.mjs";
 import {
@@ -93,9 +93,13 @@ import {
 } from "./bind-authority.mjs";
 import {
   authorityBreaches, bindSnapshot, bindStateId, decideBind, initialBindState,
-  legalReferrals, participationMetrics, requestBind, termsSnapshotHash,
+  legalReferrals, participationMetrics, requestBind, termsSnapshotHash, firmOrderSnapshot,
+  quoteAction, recordFirmOrder, writeLine,
+  hasFourEyesApproval,
 } from "./bind-workflow.mjs";
 import { BindRepository } from "./bind-repository.mjs";
+import { quoteDates, quoteMessage } from "./quote-template.mjs";
+import { getNow } from "./clock.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -696,12 +700,12 @@ async function updatePipelineDraft(submissionId, update) {
   }
 }
 
-async function readJsonBody(request) {
+async function readJsonBody(request, maximum = MAX_JSON_BYTES) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of request) {
     bytes += chunk.length;
-    if (bytes > MAX_JSON_BYTES) throw new ApiError(413, "Request body is too large.");
+    if (bytes > maximum) throw new ApiError(413, "Request body is too large.");
     chunks.push(chunk);
   }
   if (chunks.length === 0) return {};
@@ -3629,13 +3633,15 @@ async function bindRepository(results) {
 }
 
 function bindAudit(state, type, user, payload = {}) {
+  const timestamp = new Date().toISOString();
   return createAuditEvent({
     eventId: `${state.id}-r${state.revision}-${type}`,
     treatyId: state.treatyId, correlationId: state.currentDraft.correlationId,
-    type, actor: { type: "user", userId: user.userId },
+    type, actor: { type: "user", userId: user.userId }, timestamp,
     payload: { requestedBy: state.requestedBy, requestedAt: state.requestedAt,
       approvedBy: state.decision?.action === "APPROVE" ? state.decision.decidedBy : null,
-      ...payload },
+      ...payload, userUpn: user.upn, role: user.roles.includes("SeniorUnderwriter") ? "SeniorUnderwriter" : "Underwriter",
+      time: timestamp, termsHash: payload.termsHash ?? state.firmOrder?.termsHash ?? state.approvedTermsHash ?? hashCanonicalJson(state.currentDraft) },
   });
 }
 
@@ -3653,6 +3659,7 @@ async function termsMutation(draft, results, user, events = []) {
   const repository = await bindRepository(results);
   const saved = await repository.readState(bindStateId(draft.requestId), draft.partitionKey);
   if (saved?.document.status === "BOUND") throw new BindError(403, "Bound pricing and terms are read-only. An administrator must reset this demo treaty first.");
+  if (saved?.document.outlookDraft?.pending) throw new BindError(409, "An Outlook draft is being created or its outcome is unconfirmed. Check Outlook before changing terms.");
   if (saved && saved.document.currentDraft.id !== draft.id) throw new BindError(409, "The contract changed. Refresh before editing.");
   return { repository, saved, state: saved?.document ?? initialBindState(draft), user, events };
 }
@@ -3660,14 +3667,16 @@ async function termsMutation(draft, results, user, events = []) {
 async function commitTermsMutation(draft, mutation) {
   const { repository, saved, state, user, events } = mutation;
   const next = { ...state, revision: state.revision + 1, currentDraft: draft,
-    status: "UNDERWRITING", requestedBy: null, requestedAt: null, boundSnapshot: null };
+    status: "DRAFT", requestedBy: null, requestedAt: null, boundSnapshot: null, approvedSnapshot: null,
+    approvedTermsHash: null, quoteRelease: null, firmOrder: null, outlookDraft: null,
+    currentApprovalId: null, decision: null, reapprovalRequired: false };
   let approval = null;
   if (state.status === "PENDING_FOUR_EYES" && state.currentApprovalId) {
     const previous = await repository.readApproval(state.currentApprovalId, draft.partitionKey);
     if (!previous || previous.status !== "PENDING") throw new BindError(409, "The pending approval changed. Refresh before editing.");
     approval = { ...previous, status: "VOID", voidReason: "TERMS_CHANGED" };
     next.auditEvents = [...next.auditEvents, bindAudit(next, "FourEyesVoided", user, {
-      approvalId: approval.id, reason: "Terms changed after the bind request.", requestedBy: previous.requestedBy,
+      approvalId: approval.id, reason: "Terms changed after the quote approval request.", requestedBy: previous.requestedBy,
     })];
   }
   next.auditEvents = [...next.auditEvents, ...events.map(event => bindAudit(next, event.type, user, event.payload))];
@@ -3967,7 +3976,7 @@ async function handleSaveContractLetterhead(request, response, draftId) {
 
 async function handleReleaseTermsDraft(request, response, draftId) {
   requireBindRole(request, "Underwriter");
-  throw new BindError(409, `Use Approve to bind on contract ${draftId}; the separate release action has been retired.`);
+  throw new BindError(409, `Use Send quote to broker on contract ${draftId}; binding requires a recorded firm order.`);
 }
 
 async function handleGetTermsDocument(request, response, draftId) {
@@ -4047,17 +4056,24 @@ export async function contractPreviewSources(draft, results) {
 function bindStateSummary(state) {
   return state ? { id: state.id, partitionKey: state.partitionKey, status: state.status, revision: state.revision,
     currentApprovalId: state.currentApprovalId, requestedBy: state.requestedBy, requestedAt: state.requestedAt,
-    decision: state.decision } : null;
+    decision: state.decision, approvedTermsHash: state.approvedTermsHash, quoteRelease: state.quoteRelease,
+    firmOrder: state.firmOrder ? { date: state.firmOrder.date, brokerReference: state.firmOrder.brokerReference,
+      recordedBy: state.firmOrder.recordedBy, recordedAt: state.firmOrder.recordedAt,
+      termsHash: state.firmOrder.termsHash } : null,
+    boundBy: state.boundBy, boundAt: state.boundAt, reapprovalRequired: state.reapprovalRequired } : null;
 }
 
 function bindPreview(preview, state, approval, referrals = []) {
-  const reviews = preview.reviews.map(item => state?.requestedBy &&
+  if (state?.boundSnapshot) preview = state.boundSnapshot.preview;
+  else if (state?.firmOrder) preview = state.firmOrder.snapshot.preview;
+  const quoteApproved = ["QUOTE_APPROVED", "QUOTE_RELEASED", "FIRM_ORDER_RECEIVED", "BOUND"].includes(state?.status);
+  const reviews = preview.reviews.map(item => state?.requestedBy && state.status !== "DRAFT" &&
     !referrals.some(referral => referral.key === item.key) &&
-    (item.rule !== "rate_below_technical_authority" || state.status === "BOUND")
+    (item.rule !== "rate_below_technical_authority" || quoteApproved)
     ? { ...item, open: false, status: "Approved" } : item);
   return {
-    ...preview, approved: state?.status === "BOUND", binding: bindStateSummary(state),
-    fourEyesApproved: approval?.status === "APPROVED",
+    ...preview, approved: quoteApproved, binding: bindStateSummary(state),
+    fourEyesApproved: approval?.status === "APPROVED" && state?.decision?.action === "APPROVE",
     reviews,
     deviations: preview.deviations.map(item => {
       const review = reviews.find(referral => item.type === `Escalation: ${referral.rule.replaceAll("_", " ")}` &&
@@ -4067,7 +4083,7 @@ function bindPreview(preview, state, approval, referrals = []) {
   };
 }
 
-async function bindInputs(draft, results, { allowBlocked = false } = {}) {
+async function bindInputs(draft, results, { allowBlocked = false, state = null, approval = null } = {}) {
   const sources = await contractPreviewSources(draft, results);
   if (!sources.library) {
     throw new BindError(409, "The pinned clause library is required for contract review.");
@@ -4097,8 +4113,13 @@ async function bindInputs(draft, results, { allowBlocked = false } = {}) {
       throw new BindError(409, "Delegated authority is configured in EUR. Binding requires an EUR contract; no currency conversion is configured.");
     }
     const document = { ...preview, ...(participation ? { participation } : {}) };
-    return { ...sources, pricing, preview: document, metrics, referrals, participation, readinessError: null,
-      snapshot: participation ? bindSnapshot({ draft, pricing, preview: document, library: sources.library }) : null };
+    const snapshot = participation ? bindSnapshot({ draft, pricing, preview: document, library: sources.library }) : null;
+    if (snapshot) {
+      const pinned = state?.approvedSnapshot ?? approval?.snapshot;
+      if (pinned?.quoteTerms) snapshot.quoteTerms = pinned.quoteTerms;
+      else if (!pinned) snapshot.quoteTerms = quoteDates(getNow());
+    }
+    return { ...sources, pricing, preview: document, metrics, referrals, participation, readinessError: null, snapshot };
   } catch (error) {
     if (!allowBlocked || !(error instanceof BindError) || ![400, 409].includes(error.status)) throw error;
     return { ...sources, pricing, preview, metrics: null, referrals,
@@ -4123,7 +4144,7 @@ async function bindReleaseGate(draft, user) {
   const event = await publishGovernanceEvent(createAuditEvent({
     treatyId: draft.treatyId, correlationId: draft.correlationId, type: "TermsReleaseRequested",
     actor: { type: "user", userId: user.userId }, inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
-    payload: { draftId: draft.id, authenticatedActor: user, purpose: "ApproveToBind",
+    payload: { draftId: draft.id, authenticatedActor: user, purpose: "QuoteLifecycle",
       promptVersion: prompt, authorityVersion: authorityMatrix.version },
   }));
   const governance = worker.state(draft.treatyId);
@@ -4170,7 +4191,8 @@ async function handleBindApi(request, response, pathname) {
     if (request.method === "GET") {
       const snapshotState = { ...saved.document, currentApprovalId: approval.id,
         requestedBy: approval.requestedBy, requestedAt: approval.requestedAt, decision: approval.decision,
-        status: saved.document.currentApprovalId === approval.id ? saved.document.status : "UNDERWRITING" };
+        status: saved.document.currentApprovalId === approval.id ? saved.document.status : "DRAFT",
+        boundSnapshot: null, firmOrder: null };
       sendJson(response, 200, { approval, state: bindStateSummary(saved.document),
         preview: bindPreview(approval.snapshot.preview, snapshotState, approval) });
       return true;
@@ -4183,28 +4205,32 @@ async function handleBindApi(request, response, pathname) {
       sendJson(response, 200, { approval, state: bindStateSummary(saved.document) });
       return true;
     }
-    const current = await bindInputs(saved.document.currentDraft, results);
-    if (!current.snapshot || termsSnapshotHash(current.snapshot) !== approval.termsHash) {
+    const current = await bindInputs(saved.document.currentDraft, results, { state: saved.document, approval });
+    const decisionSnapshot = current.snapshot && saved.document.firmOrder
+      ? firmOrderSnapshot(current.snapshot, { ourLinePct: saved.document.firmOrder.snapshot.metrics.ourLinePct,
+        layers: saved.document.firmOrder.snapshot.metrics.layers }) : current.snapshot;
+    if (!decisionSnapshot || termsSnapshotHash(decisionSnapshot) !== approval.termsHash ||
+      (saved.document.firmOrder && termsSnapshotHash(current.snapshot) !== saved.document.firmOrder.baseTermsHash)) {
       const voided = { ...approval, status: "VOID", voidReason: "TERMS_CHANGED" };
-      const next = { ...saved.document, revision: saved.document.revision + 1, status: "UNDERWRITING" };
+      const next = { ...saved.document, revision: saved.document.revision + 1, status: "DRAFT",
+        approvedSnapshot: null, approvedTermsHash: null, firmOrder: null, quoteRelease: null, outlookDraft: null };
       next.auditEvents = [...next.auditEvents, bindAudit(next, "FourEyesVoided", user, { approvalId: approval.id, reason: "Terms changed." })];
       await repository.commit(next, saved.etag, voided);
       await flushBindAudit(next);
       throw new BindError(409, "The terms changed. The approval is void and must be requested again.");
     }
-    const decided = decideBind({ state: saved.document, approval, snapshot: current.snapshot, user, action: input.action, comment: input.comment });
+    const decided = decideBind({ state: saved.document, approval, snapshot: decisionSnapshot, user, action: input.action, comment: input.comment });
     if (input.action === "APPROVE") await bindReleaseGate(saved.document.currentDraft, user);
     const payload = { approvalId: approval.id, termsHash: approval.termsHash, requestedBy: approval.requestedBy,
       approver: user, comment: input.comment.trim(), breaches: approval.breaches };
     decided.state.auditEvents = [...decided.state.auditEvents,
-      bindAudit(decided.state, input.action === "APPROVE" ? "FourEyesApproved" : "FourEyesRejected", user, payload),
-      ...(input.action === "APPROVE" ? [bindAudit(decided.state, "TreatyBound", user, payload)] : [])];
+      bindAudit(decided.state, input.action === "APPROVE" ? "FourEyesApproved" : "FourEyesRejected", user, payload)];
     await repository.commit(decided.state, saved.etag, decided.approval);
     await flushBindAudit(decided.state);
     sendJson(response, 200, { approval: decided.approval, state: bindStateSummary(decided.state) });
     return true;
   }
-  const match = /^\/api\/terms-drafts\/([^/]+)\/(bind|replace-house-standard|reset-demo)$/.exec(pathname);
+  const match = /^\/api\/terms-drafts\/([^/]+)\/(bind|quote-approval|quote-preview|quote-release|quote-copy|firm-order|replace-house-standard|reset-demo)$/.exec(pathname);
   if (!match) return false;
   const user = match[2] === "reset-demo" ? authenticatedBindUser(request) :
     request.method === "GET" ? authenticatedBindUser(request) : requireBindRole(request, "Underwriter");
@@ -4215,18 +4241,32 @@ async function handleBindApi(request, response, pathname) {
   const state = saved?.document ?? initialBindState(draft);
   const currentApproval = state.currentApprovalId ? await repository.readApproval(state.currentApprovalId, draft.partitionKey) : null;
   if (match[2] === "bind" && request.method === "GET") {
-    const context = await bindInputs(draft, results, { allowBlocked: true });
+    const context = await bindInputs(draft, results, { allowBlocked: true, state, approval: currentApproval });
+    if (!context.readinessError) {
+      const { worker, register } = await getGovernanceRuntime();
+      await worker.load(draft.treatyId);
+      if (!register.promptVersions.some(item => item.agent === "terms-drafting" && item.promptVersion === draft.provenance.llm.promptVersion)) {
+        context.readinessError = "GOV-002: The Terms prompt version is not approved.";
+      } else if (worker.state(draft.treatyId).status !== "GREEN") context.readinessError = "GOV-011: Model Governance must be GREEN.";
+    }
+    const effective = context.snapshot && state.firmOrder ? firmOrderSnapshot(context.snapshot, {
+      ourLinePct: state.firmOrder.snapshot.metrics.ourLinePct, layers: state.firmOrder.snapshot.metrics.layers,
+    }) : context.snapshot;
     let breaches = [];
     if (context.metrics && context.referrals.length === 0) {
       const authority = user.roles.includes("Underwriter") ? delegatedAuthority(user) : null;
-      breaches = authority ? authorityBreaches(context.metrics, authority) : currentApproval?.breaches ?? [];
+      breaches = authority ? authorityBreaches(effective?.metrics ?? context.metrics, authority) : currentApproval?.breaches ?? [];
     }
-    sendJson(response, 200, { state: bindStateSummary(saved?.document), metrics: context.metrics,
-      participation: context.participation ?? null, participationRequired: !context.participation,
+    const termsHash = effective ? termsSnapshotHash(effective) : null;
+    const assignedApprover = currentApproval?.assignedApprover ?? configuredApprover();
+    const canRequest = user.roles.includes("Underwriter") && !user.roles.includes("SeniorUnderwriter");
+    const precheck = quoteAction({ state, referrals: context.referrals, breaches, assignedApprover,
+      readinessError: context.readinessError, canRequest, termsHash });
+    sendJson(response, 200, { state: bindStateSummary(state), metrics: effective?.metrics ?? context.metrics,
+      participation: effective?.participation ?? context.participation ?? null, participationRequired: !context.participation,
       readinessError: context.readinessError, breaches,
-      referrals: context.referrals, assignedApprover: currentApproval?.assignedApprover ?? configuredApprover(), approval: currentApproval,
-      termsHash: context.snapshot ? termsSnapshotHash(context.snapshot) : null, user,
-      canRequest: user.roles.includes("Underwriter"), canReset: canResetDemo(user, draft.treatyId),
+      referrals: context.referrals, assignedApprover, approval: currentApproval, precheck,
+      termsHash, user, canRequest, canReset: canResetDemo(user, draft.treatyId),
     });
     return true;
   }
@@ -4251,11 +4291,15 @@ async function handleBindApi(request, response, pathname) {
     if (!canResetDemo(user, draft.treatyId)) throw new BindError(403, "This account cannot reset this demo treaty.");
     let approval = null;
     if (currentApproval?.status === "PENDING") approval = { ...currentApproval, status: "VOID", voidReason: "DEMO_RESET" };
-    const reset = resetTermsForDemo(draft);
-    const next = { ...state, revision: state.revision + 1, currentDraft: reset, status: "UNDERWRITING",
-      currentApprovalId: null, requestedBy: null, requestedAt: null, decision: null, boundSnapshot: null };
+    const sources = await contractPreviewSources(draft, results);
+    let reset;
+    try { reset = resetTermsForDemo(draft, sources.library); }
+    catch (error) { if (!(error instanceof TypeError)) throw error; throw new BindError(409, error.message); }
+    const next = { ...initialBindState(reset), revision: state.revision + 1, approvalSequence: state.approvalSequence,
+      auditEvents: state.auditEvents };
     next.auditEvents = [...next.auditEvents, bindAudit(next, "DemoTreatyReset", user, {
       voidedApprovalId: approval?.id ?? null, previousStatus: state.status,
+      voidedOutlookReservation: Boolean(state.outlookDraft?.pending),
     })];
     await repository.commit(next, saved?.etag ?? null, approval);
     await flushBindAudit(next);
@@ -4263,25 +4307,133 @@ async function handleBindApi(request, response, pathname) {
     sendJson(response, 200, { state: bindStateSummary(next) });
     return true;
   }
-  const input = await readJsonBody(request);
-  if (state.status === "BOUND" || state.status === "PENDING_FOUR_EYES") {
-    await flushBindAudit(state);
-    sendJson(response, 200, { state: bindStateSummary(state), approval: currentApproval });
+  const input = await readJsonBody(request, match[2] === "quote-release" ? 5 * 1024 * 1024 : MAX_JSON_BYTES);
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new BindError(400, "Provide a JSON object.");
+  const context = await bindInputs(draft, results, { state, approval: currentApproval });
+  if (!context.snapshot) throw new BindError(409, "Confirm our programme line in pricing before proceeding.");
+  const snapshot = state.firmOrder ? firmOrderSnapshot(context.snapshot, {
+    ourLinePct: state.firmOrder.snapshot.metrics.ourLinePct, layers: state.firmOrder.snapshot.metrics.layers,
+  }) : context.snapshot;
+  const termsHash = termsSnapshotHash(snapshot);
+  if (input.termsHash !== termsHash) throw new BindError(409, "The displayed terms changed. Refresh and review before proceeding.");
+  if (context.referrals.length) throw new BindError(409, `Open Legal referral: ${context.referrals.map(item => item.clauseId).join(", ")}`);
+  const authority = delegatedAuthority(user);
+  const breaches = authorityBreaches(snapshot.metrics, authority);
+  await bindReleaseGate(draft, user);
+  if (state.firmOrder && termsSnapshotHash(context.snapshot) !== state.firmOrder.baseTermsHash) {
+    throw new BindError(409, "Terms changed since the firm order. Re-approval is required.");
+  }
+  if (match[2] === "quote-approval") {
+    if (state.status === "PENDING_FOUR_EYES") {
+      sendJson(response, 200, { state: bindStateSummary(state), approval: currentApproval });
+      return true;
+    }
+    const proposed = requestBind({ state, snapshot, user });
+    const payload = { termsHash, metrics: snapshot.metrics, requestedBy: user,
+      assignedApprover: proposed.approval?.assignedApprover ?? null, breaches: proposed.breaches };
+    proposed.state.auditEvents = [...proposed.state.auditEvents,
+      bindAudit(proposed.state, proposed.approval ? "FourEyesRequested" : "QuoteApprovedWithinAuthority", user, payload)];
+    await repository.commit(proposed.state, saved?.etag ?? null, proposed.approval, Boolean(proposed.approval));
+    await flushBindAudit(proposed.state);
+    sendJson(response, 200, { state: bindStateSummary(proposed.state), approval: proposed.approval });
     return true;
   }
-  const context = await bindInputs(draft, results);
-  if (!context.snapshot) throw new BindError(409, "Confirm our programme line in pricing before requesting a bind.");
-  if (input.termsHash !== termsSnapshotHash(context.snapshot)) throw new BindError(409, "The displayed terms changed. Refresh and review before binding.");
-  if (context.referrals.length) throw new BindError(409, `Open Legal referral: ${context.referrals.map(item => item.clauseId).join(", ")}`);
-  const proposed = requestBind({ state, snapshot: context.snapshot, user });
-  await bindReleaseGate(draft, user);
-  const payload = { termsHash: termsSnapshotHash(context.snapshot), metrics: context.metrics,
-    requestedBy: user, assignedApprover: proposed.approval?.assignedApprover ?? null, breaches: proposed.breaches };
-  proposed.state.auditEvents = [...proposed.state.auditEvents,
-    bindAudit(proposed.state, proposed.approval ? "FourEyesRequested" : "TreatyBound", user, payload)];
-  await repository.commit(proposed.state, saved?.etag ?? null, proposed.approval, Boolean(proposed.approval));
-  await flushBindAudit(proposed.state);
-  sendJson(response, 200, { state: bindStateSummary(proposed.state), approval: proposed.approval });
+  if (match[2] === "bind") {
+    const next = writeLine({ state, snapshot: context.snapshot, user, termsHash: input.termsHash });
+    const type = next.status === "BOUND" ? "TreatyBound" : "ReapprovalRequired";
+    next.auditEvents = [...next.auditEvents, bindAudit(next, type, user, {
+      termsHash, underwriter: user, approver: currentApproval?.decision?.decidedBy ?? null,
+    })];
+    await repository.commit(next, saved?.etag ?? null);
+    await flushBindAudit(next);
+    if (next.status !== "BOUND") throw new BindError(409, "Terms changed since approval \u2013 re-approval required");
+    sendJson(response, 200, { state: bindStateSummary(next) });
+    return true;
+  }
+  if (match[2] === "firm-order") {
+    const next = recordFirmOrder({ state, snapshot: context.snapshot, input, user });
+    next.auditEvents = [...next.auditEvents, bindAudit(next, "FirmOrderRecorded", user)];
+    await repository.commit(next, saved?.etag ?? null);
+    await flushBindAudit(next);
+    sendJson(response, 200, { state: bindStateSummary(next) });
+    return true;
+  }
+  let approved = state;
+  let expectedEtag = saved?.etag ?? null;
+  if ((approved.status === "DRAFT" || (approved.status === "QUOTE_APPROVED" && approved.approvedTermsHash !== termsHash)) && !breaches.length) {
+    approved = requestBind({ state, snapshot, user }).state;
+    approved.auditEvents = [...approved.auditEvents, bindAudit(approved, "QuoteApprovedWithinAuthority", user, { termsHash })];
+    await repository.commit(approved, expectedEtag);
+    expectedEtag = (await repository.readState(state.id, state.partitionKey)).etag;
+    await flushBindAudit(approved);
+  }
+  if (approved.approvedTermsHash !== termsHash) throw new BindError(409, "Terms changed since approval \u2013 re-approval required");
+  if (breaches.length && !hasFourEyesApproval(approved)) throw new BindError(409, "The quote exceeds current delegated authority. Send it for four-eyes approval.");
+  if (match[2] === "quote-preview") {
+    if (approved.status !== "QUOTE_APPROVED") throw new BindError(409, "The quote is not awaiting release.");
+    let to = "";
+    if (results && context.request?.submissionId) {
+      const submissions = getBackend().submissions;
+      const submission = await tryDownloadJson(submissions, draftBlobName(context.request.submissionId));
+      const job = await tryDownloadJson(submissions, `.intake/jobs/${context.request.submissionId}.json`);
+      to = (job?.bundle?.sender ?? submission?.sender)?.address ?? "";
+    } else {
+      const broker = context.terms?.broker;
+      to = typeof broker === "object" && broker ? broker.email ?? broker.contact?.email ?? "" : "";
+    }
+    sendJson(response, 200, { ...quoteMessage(approved.approvedSnapshot, user, to), termsHash,
+      graph: graphDraftAvailability(request), state: bindStateSummary(approved) });
+    return true;
+  }
+  if (approved.status === "QUOTE_RELEASED" && approved.quoteRelease?.termsHash === termsHash) {
+    await flushBindAudit(approved);
+    sendJson(response, 200, { state: bindStateSummary(approved),
+      draft: approved.quoteRelease.messageId ? { id: approved.quoteRelease.messageId, webLink: approved.quoteRelease.webLink } : null });
+    return true;
+  }
+  if (approved.status !== "QUOTE_APPROVED") throw new BindError(409, "Approve the quote before releasing it.");
+  if (approved.outlookDraft?.pending) throw new BindError(409, "An Outlook draft request is in progress or unconfirmed. Check your Outlook Drafts folder before retrying.");
+  if (typeof input.subject !== "string" || !input.subject.trim() || typeof input.body !== "string" || !input.body.trim()) {
+    throw new BindError(400, "Review the quote subject and body before releasing it.");
+  }
+  if (match[2] === "quote-copy") {
+    const next = { ...approved, revision: approved.revision + 1, status: "QUOTE_RELEASED",
+      quoteRelease: { releasedBy: user, releasedAt: new Date().toISOString(), termsHash,
+        channel: "clipboard", messageId: null, webLink: null } };
+    next.auditEvents = [...next.auditEvents, bindAudit(next, "QuoteReleased", user, { channel: "clipboard", messageId: null, termsHash })];
+    await repository.commit(next, expectedEtag);
+    await flushBindAudit(next);
+    sendJson(response, 200, { state: bindStateSummary(next) });
+    return true;
+  }
+  const reservation = { ...approved, revision: approved.revision + 1,
+    outlookDraft: { pending: true, requestedBy: user, termsHash, messageId: null, webLink: null } };
+  await repository.commit(reservation, expectedEtag);
+  const reservedEtag = (await repository.readState(state.id, state.partitionKey)).etag;
+  let created;
+  try {
+    created = await createOutlookBrokerDraft(request, input, { umr: draft.umr, attachment: input.attachment });
+  } catch (error) {
+    if (error instanceof BrokerQueryError && ["GRAPH_TOKEN_EXPIRED", "GRAPH_UNAVAILABLE", "INVALID_MESSAGE",
+      "INVALID_RECIPIENT", "INVALID_ATTACHMENT", "GRAPH_DRAFT_REJECTED"].includes(error.code)) {
+      await repository.commit({ ...reservation, revision: reservation.revision + 1, outlookDraft: null }, reservedEtag);
+    }
+    throw error;
+  }
+  const released = { ...reservation, revision: reservation.revision + 1, status: "QUOTE_RELEASED",
+    outlookDraft: { ...reservation.outlookDraft, pending: false, messageId: created.id, webLink: created.webLink },
+    quoteRelease: { releasedBy: user, releasedAt: new Date().toISOString(), termsHash,
+      channel: "outlook-draft", messageId: created.id, webLink: created.webLink } };
+  released.auditEvents = [...released.auditEvents, bindAudit(released, "QuoteReleased", user, {
+    channel: "outlook-draft", messageId: created.id, termsHash,
+  })];
+  try { await repository.commit(released, reservedEtag); }
+  catch {
+    throw new BrokerQueryError(502, "QUOTE_DRAFT_RECEIPT_FAILED",
+      "Your Outlook draft was created but its receipt could not be saved. Open that draft; do not create another copy.", created);
+  }
+  await flushBindAudit(released);
+  sendJson(response, 201, { state: bindStateSummary(released), draft: created });
   return true;
 }
 
@@ -4897,6 +5049,7 @@ export async function handleSubmissionApi(request, response, pathname) {
         ? { intakeResult: error.intakeResult }
         : {}),
       ...(error?.governance ? { governance: error.governance } : {}),
+      ...(error instanceof BrokerQueryError ? { code: error.code, ...(error.draft ? { draft: error.draft } : {}) } : {}),
     });
     return true;
   }

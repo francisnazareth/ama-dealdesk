@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
+
 export function VisualiserTabs<T extends string>({ label, options, value, onChange, panelId, id }: {
-  label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; panelId: string; id: string;
+  label: string; options: { value: T; label: string; icon?: ReactNode }[]; value: T; onChange: (value: T) => void; panelId: string; id: string;
 }) {
   return <div role="tablist" aria-label={label} className="triangle-tabs">
     {options.map((option, i) => <button type="button" role="tab" id={`${id}-${option.value}`}
@@ -13,6 +15,6 @@ export function VisualiserTabs<T extends string>({ label, options, value, onChan
         const index = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 : (i + direction + options.length) % options.length;
         onChange(options[index].value);
         document.getElementById(`${id}-${options[index].value}`)?.focus();
-      }}>{option.label}</button>)}
+      }}>{option.icon}{option.label}</button>)}
   </div>;
 }

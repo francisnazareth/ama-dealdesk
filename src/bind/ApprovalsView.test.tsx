@@ -15,7 +15,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const user: BindUser = { userId: "requester", displayName: "Actual requester", upn: "requester@example.test", roles: ["Underwriter"] };
 const senior: BindUser = { userId: "reviewer", displayName: "Actual reviewer", upn: "reviewer@example.test", roles: ["SeniorUnderwriter"] };
 const requestedAt = "2026-11-17T10:00:00Z";
-const state: BindState = { id: "bind-request", partitionKey: "treaty", revision: 2, status: "BOUND",
+const state: BindState = { id: "bind-request", partitionKey: "treaty", revision: 2, status: "QUOTE_APPROVED",
+  approvedTermsHash: "sha256:snapshot", quoteRelease: null, firmOrder: null, boundBy: null, boundAt: null, reapprovalRequired: false,
   currentApprovalId: "bind-request-approval-1", requestedBy: user, requestedAt,
   decision: { action: "APPROVE", decidedBy: senior, decidedAt: "2026-11-17T11:00:00Z", comment: "Independent review." } };
 
@@ -80,7 +81,7 @@ describe("Senior Underwriter approval inbox", () => {
     expect(button("Reject").disabled).toBe(true);
     vi.mocked(bindService.pending).mockResolvedValue({ approvals: [], continuation: null });
     await act(async () => finish({ state, approval: { ...approval, status: "APPROVED", decision: state.decision } }));
-    expect(container.textContent).toContain("The treaty is bound");
+    expect(container.textContent).toContain("The quote is approved, not bound");
     expect(container.textContent).toContain("No requests awaiting your approval");
   });
 
@@ -98,7 +99,7 @@ describe("Senior Underwriter approval inbox", () => {
 
   it("opens only the saved read-only snapshot and identifies a void approval", async () => {
     window.history.replaceState({}, "", "/approvals?preview=bind-request-approval-1&partitionKey=treaty");
-    vi.mocked(bindService.approval).mockResolvedValue({ approval: { ...approval, status: "VOID" }, state: { ...state, status: "UNDERWRITING" }, preview });
+    vi.mocked(bindService.approval).mockResolvedValue({ approval: { ...approval, status: "VOID" }, state: { ...state, status: "DRAFT" }, preview });
     await act(async () => root.render(<ApprovalsView />));
     expect(bindService.approval).toHaveBeenCalledWith(approval.id, approval.partitionKey);
     expect(bindService.pending).not.toHaveBeenCalled();

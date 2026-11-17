@@ -107,6 +107,24 @@ export async function createOutlookBrokerDraft(request, input, metadata, {
       internetMessageHeaders: [{ name: "X-Atlas-UMR", value: metadata.umr.replace(/[\r\n]/g, " ").slice(0, 128) }],
     } : {}),
   };
+  let attachmentNote = "";
+  if (metadata.attachment) {
+    const attachment = metadata.attachment;
+    if (typeof attachment.name !== "string" || !/^[^\\/\r\n]{1,200}\.pdf$/i.test(attachment.name) ||
+      typeof attachment.contentBytes !== "string") {
+      throw new BrokerQueryError(400, "INVALID_ATTACHMENT", "Choose a valid PDF attachment.");
+    }
+    const bytes = Buffer.from(attachment.contentBytes, "base64");
+    if (bytes.toString("base64") !== attachment.contentBytes) {
+      throw new BrokerQueryError(400, "INVALID_ATTACHMENT", "Choose a valid PDF attachment.");
+    }
+    if (bytes.length > 3 * 1024 * 1024) attachmentNote = "Contract PDF exceeds 3 MB and was not attached. Attach it manually in Outlook.";
+    else {
+      if (bytes.subarray(0, 5).toString() !== "%PDF-") throw new BrokerQueryError(400, "INVALID_ATTACHMENT", "The attachment is not a PDF.");
+      message.attachments = [{ "@odata.type": "#microsoft.graph.fileAttachment", name: attachment.name,
+        contentType: "application/pdf", contentBytes: attachment.contentBytes }];
+    }
+  }
   let response;
   try {
     const save = () => fetcher("https://graph.microsoft.com/v1.0/me/messages", {
@@ -149,7 +167,7 @@ export async function createOutlookBrokerDraft(request, input, metadata, {
   if (!draft || typeof draft.id !== "string" || !draft.id || !validateOutlookLink(draft.webLink)) {
     throw new BrokerQueryError(502, "GRAPH_DRAFT_RESPONSE_INVALID", "Outlook returned an incomplete draft confirmation. Check your Drafts folder before trying again.");
   }
-  return { id: draft.id, webLink: draft.webLink };
+  return { id: draft.id, webLink: draft.webLink, ...(attachmentNote ? { attachmentNote } : {}) };
 }
 
 export function createBrokerQueryApi(deps) {

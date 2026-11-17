@@ -6,6 +6,7 @@
 .input-provenance { color: var(--text-muted-readable); font-size: 12px; line-height: 1.5; }
 .triangle-findings .input-finding-error { background: var(--red-soft); color: #922b32; }
 .triangle-tabs, .triangle-basis { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; }
+.triangle-tabs button { display: inline-flex; align-items: center; gap: 6px; }
 .triangle-tabs button, .triangle-basis button, .triangle-legend button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-bg); color: #344154; font-size: 13px; }
 .triangle-tabs button[aria-selected="true"], .triangle-basis button[aria-pressed="true"], .triangle-legend button[aria-pressed="true"] { border-color: #235ac5; background: #eaf0ff; color: #204fa8; font-weight: 600; }
 .triangle-basis button:disabled { opacity: 1; color: #5f6b7b; background: #f0f2f5; cursor: default; }

@@ -1,14 +1,16 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import { Readable } from "node:stream";
 import { authorityMatrix, authenticatedBindUser, getUserRoles } from "./bind-authority.mjs";
-import { authorityBreaches, bindSnapshot, decideBind, initialBindState, participationMetrics, requestBind, termsSnapshotHash } from "./bind-workflow.mjs";
+import { authorityBreaches, bindSnapshot, decideBind, initialBindState, participationMetrics, requestBind, termsSnapshotHash,
+  quoteAction, recordFirmOrder, writeLine } from "./bind-workflow.mjs";
 import { BindRepository } from "./bind-repository.mjs";
 import { materializeTermsDraft } from "./terms-workflow.mjs";
 import { buildContractPreview } from "./contract-preview.mjs";
 import { validateContract } from "./contract-validator.mjs";
+import { createOutlookBrokerDraft } from "./broker-query.mjs";
 
 const requester = { userId: "actual-underwriter-object", upn: authorityMatrix.profiles[0].upn,
   displayName: "Actual Entra Underwriter", roles: ["Underwriter"] };
@@ -54,6 +56,13 @@ describe("trusted four-eyes bind controls", () => {
       { typ: "http://schemas.microsoft.com/ws/2008/06/identity/claims/role", val: "SeniorUnderwriter" },
     ] })).toString("base64");
     expect(getUserRoles(request)).toEqual(["SeniorUnderwriter"]);
+    for (const claim of [{ typ: "idtyp", val: "app" }, { typ: "xms_mirid", val: "/subscriptions/test/resourceGroups/test" }]) {
+      const serviceRequest = principalRequest(["Underwriter"]);
+      const decoded = JSON.parse(Buffer.from(serviceRequest.headers["x-ms-client-principal"], "base64").toString("utf8"));
+      decoded.claims.push(claim);
+      serviceRequest.headers["x-ms-client-principal"] = Buffer.from(JSON.stringify(decoded)).toString("base64");
+      expect(() => authenticatedBindUser(serviceRequest)).toThrow(expect.objectContaining({ status: 403 }));
+    }
   });
 
   it.each(["UnderWriter.Approve", "Underwriter.Approve"])("maps supervisor claim %s only from Easy Auth, without granting authority from client profiles", claim => {
@@ -98,10 +107,10 @@ describe("trusted four-eyes bind controls", () => {
     expect(authorityBreaches({ exposureEur: 50_000_000, layers: [metrics.layers[1]] }, authorityMatrix.authorities[0])).toEqual([]);
   });
 
-  it("binds within authority directly; otherwise assigns the configured approver and retries idempotently", async () => {
+  it("approves a quote within authority without binding; otherwise assigns the configured approver", async () => {
     const { state, snapshot } = await fixture();
     const matrix = { ...authorityMatrix, authorities: [{ role: "Underwriter", maxLinePerProgrammeEur: 1e12, minAdequacyRatio: 0.01 }] };
-    expect(requestBind({ state, snapshot, user: requester, matrix }).state.status).toBe("BOUND");
+    expect(requestBind({ state, snapshot, user: requester, matrix }).state.status).toBe("QUOTE_APPROVED");
     const pending = requestBind({ state, snapshot, user: requester });
     expect(pending.state.status).toBe("PENDING_FOUR_EYES");
     expect(pending.approval?.assignedApprover.upn).toBe(authorityMatrix.approvers[0].upn);
@@ -132,12 +141,15 @@ describe("trusted four-eyes bind controls", () => {
     expect(termsSnapshotHash(stale)).not.toBe(termsSnapshotHash(snapshot));
     expect(() => decide(senior, stale)).toThrow(expect.objectContaining({ status: 409 }));
     const approved = decide();
-    expect(approved.state.status).toBe("BOUND");
+    expect(approved.state.status).toBe("QUOTE_APPROVED");
+    expect(approved.state.boundSnapshot).toBeNull();
+    expect(approved.state.approvedTermsHash).toBe(termsSnapshotHash(snapshot));
     expect(approved.approval.decision.decidedBy).toEqual(senior);
     expect(approved.approval.requestedBy).toEqual(requester);
     expect(decideBind({ ...approved, snapshot, user: senior, action: "APPROVE", comment: "Reviewed and approved." }).unchanged).toBe(true);
     const rejected = decideBind({ state: pending.state, approval: pending.approval, snapshot, user: senior, action: "REJECT", comment: "Revise the price." });
-    expect(rejected.state.status).toBe("UNDERWRITING");
+    expect(rejected.state.status).toBe("DRAFT");
+    expect(rejected.state.decision.comment).toBe("Revise the price.");
     expect(rejected.approval.status).toBe("REJECTED");
   });
 
@@ -153,7 +165,7 @@ describe("trusted four-eyes bind controls", () => {
       const decision = decideBind({ state: loaded.document, approval, snapshot, user: senior, action: "APPROVE", comment: "Reviewed." });
       await repository.commit(decision.state, loaded.etag, decision.approval);
       await expect(repository.commit(pending.state, loaded.etag)).rejects.toMatchObject({ status: 409 });
-      expect((await repository.readState(state.id, state.partitionKey)).document.status).toBe("BOUND");
+      expect((await repository.readState(state.id, state.partitionKey)).document.status).toBe("QUOTE_APPROVED");
       expect((await repository.readApproval(approval.id, state.partitionKey)).status).toBe("APPROVED");
       expect((await repository.pendingApprovals(senior.upn)).approvals).toEqual([]);
     } finally { await rm(directory, { recursive: true, force: true }); }
@@ -211,7 +223,112 @@ describe("trusted four-eyes bind controls", () => {
     const decision = decideBind({ state: saved.document, approval: pending.approval, snapshot, user: senior, action: "APPROVE", comment: "Independent review." });
     await repository.commit(decision.state, saved.etag, decision.approval);
     await expect(repository.commit(pending.state, saved.etag, pending.approval)).rejects.toMatchObject({ status: 409 });
-    expect((await repository.readState(state.id, state.partitionKey)).document.status).toBe("BOUND");
+    expect((await repository.readState(state.id, state.partitionKey)).document.status).toBe("QUOTE_APPROVED");
     expect((await repository.readApproval(pending.approval.id, state.partitionKey)).status).toBe("APPROVED");
+  });
+
+  it.each(["unchanged", "changed-above", "changed-within"])("binds or requires re-approval for %s firm-order terms", async mode => {
+    const { state, snapshot } = await fixture();
+    const requested = requestBind({ state, snapshot, user: requester });
+    const approved = decideBind({ state: requested.state, approval: requested.approval, snapshot,
+      user: senior, action: "APPROVE", comment: "Independent quote approval." }).state;
+    const released = { ...approved, status: "QUOTE_RELEASED", quoteRelease: {
+      releasedBy: requester, releasedAt: "2026-11-17T10:00:00Z", termsHash: approved.approvedTermsHash,
+      channel: "outlook-draft", messageId: "message-1", webLink: "https://outlook.office.com/mail/drafts/id/message-1",
+    } };
+    const input = { termsHash: approved.approvedTermsHash, date: "2026-11-17", brokerReference: "BROKER-42",
+      ourLinePct: mode === "changed-within" ? .01 : snapshot.metrics.ourLinePct,
+      layers: snapshot.metrics.layers.map(layer => ({ layer: layer.layer, quotedRol: mode === "changed-within"
+        ? layer.technicalRol * 1.1000013 : mode === "changed-above" ? layer.quotedRol * .99 : layer.quotedRol })) };
+    const firm = recordFirmOrder({ state: released, snapshot, input, user: requester });
+    expect(firm.status).toBe("FIRM_ORDER_RECEIVED");
+    for (const layer of firm.firmOrder.snapshot.metrics.layers) {
+      expect(layer.quotedRol).toBe(input.layers.find(item => item.layer === layer.layer).quotedRol);
+      expect(layer.quotedPremium).toBeCloseTo(layer.limit * layer.quotedRol, 2);
+      expect(firm.firmOrder.snapshot.preview.layers.find(item => item.layer === layer.layer).quotedRol).toBe(layer.quotedRol);
+    }
+    expect(() => writeLine({ state: firm, snapshot, user: senior, termsHash: firm.firmOrder.termsHash }))
+      .toThrow(expect.objectContaining({ status: 403 }));
+    expect(() => writeLine({ state: firm, snapshot, user: { ...requester, roles: ["Underwriter", "SeniorUnderwriter"] },
+      termsHash: firm.firmOrder.termsHash })).toThrow(expect.objectContaining({ status: 403 }));
+    expect(() => writeLine({ state: firm, snapshot, user: requester, termsHash: "sha256:stale" }))
+      .toThrow(expect.objectContaining({ status: 409 }));
+    const next = writeLine({ state: firm, snapshot, user: requester, termsHash: firm.firmOrder.termsHash });
+    if (mode === "changed-above") {
+      expect(next).toMatchObject({ status: "FIRM_ORDER_RECEIVED", reapprovalRequired: true, boundBy: null });
+      const again = requestBind({ state: next, snapshot: firm.firmOrder.snapshot, user: requester });
+      expect(again.state.status).toBe("PENDING_FOUR_EYES");
+      const reapproved = decideBind({ state: again.state, approval: again.approval, snapshot: firm.firmOrder.snapshot,
+        user: senior, action: "APPROVE", comment: "Re-approved changed order." });
+      expect(writeLine({ state: reapproved.state, snapshot, user: requester, termsHash: firm.firmOrder.termsHash }).status).toBe("BOUND");
+    } else {
+      expect(next).toMatchObject({ status: "BOUND", boundBy: requester, decision: { decidedBy: senior } });
+      expect(() => validateContract("treaty-bind-state", next)).not.toThrow();
+      if (mode === "unchanged") expect(firm.firmOrder.termsHash).toBe(approved.approvedTermsHash);
+    }
+  });
+
+  it("computes each contract action on the server and gives Legal precedence", async () => {
+    const { state, snapshot } = await fixture();
+    const base = { state, referrals: [], breaches: [], assignedApprover: authorityMatrix.approvers[0],
+      readinessError: null, canRequest: true, termsHash: termsSnapshotHash(snapshot) };
+    for (const [status, label] of [["DRAFT", "Send quote to broker"], ["QUOTE_APPROVED", "Send quote to broker"],
+      ["QUOTE_RELEASED", "Record firm order"], ["FIRM_ORDER_RECEIVED", "Bind (write line)"], ["BOUND", "Bound"]]) {
+      expect(quoteAction({ ...base, state: { ...state, status } }).label).toBe(label);
+    }
+    const breaches = [{ type: "LINE_EXPOSURE", actual: 78_000_000, limit: 50_000_000, message: "Above authority" }];
+    expect(quoteAction({ ...base, breaches })).toMatchObject({ label: "Send quote for approval",
+      reason: expect.stringContaining("78,000,000") });
+    expect(quoteAction({ ...base, state: { ...state, status: "PENDING_FOUR_EYES" } })).toMatchObject({
+      disabled: true, label: expect.stringContaining(authorityMatrix.approvers[0].displayName),
+    });
+    expect(quoteAction({ ...base, referrals: [{ clauseId: "CL-EXC-021" }] })).toMatchObject({
+      label: "Open Legal referral: CL-EXC-021", disabled: true,
+    });
+  });
+
+  it("migrates a legacy senior-bound demo record to quote approval once and preserves its history", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "atlas-quote-migration-"));
+    try {
+      const { state, snapshot } = await fixture();
+      const legacy = { ...state, schemaVersion: "1.12.0", status: "BOUND", boundSnapshot: snapshot,
+        requestedBy: requester, requestedAt: "2026-11-17T09:00:00Z",
+        decision: { action: "APPROVE", decidedBy: senior, decidedAt: "2026-11-17T10:00:00Z", comment: "Legacy review." } };
+      for (const key of ["approvedSnapshot", "approvedTermsHash", "quoteRelease", "firmOrder", "outlookDraft", "boundBy", "boundAt", "reapprovalRequired"]) delete legacy[key];
+      await mkdir(join(directory, "binding"));
+      await writeFile(join(directory, "binding", `${state.id}.json`), JSON.stringify({ state: legacy, approvals: {} }));
+      const repository = new BindRepository({ directory });
+      const migrated = await repository.readState(state.id, state.partitionKey);
+      expect(migrated.document).toMatchObject({ status: "QUOTE_APPROVED", boundBy: null, boundSnapshot: null,
+        approvedTermsHash: termsSnapshotHash(snapshot), decision: { decidedBy: senior } });
+      expect(migrated.document.auditEvents.map(event => event.type)).toEqual(["QuoteLifecycleMigrated"]);
+      expect((await repository.readState(state.id, state.partitionKey)).document.revision).toBe(migrated.document.revision);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
+  it.each([false, true])("creates only a delegated Outlook draft and handles oversized PDF=%s", async oversized => {
+    const request = principalRequest(["Underwriter"]);
+    request.headers["x-ms-token-aad-access-token"] = "delegated-user-token";
+    const bytes = Buffer.alloc(oversized ? 3 * 1024 * 1024 + 1 : 16, 32);
+    bytes.write("%PDF-1.7");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      id: "quote-message", webLink: "https://outlook.office.com/mail/drafts/id/quote-message",
+    }), { status: 201 }));
+    const result = await createOutlookBrokerDraft(request, {
+      to: "broker@example.test", cc: "", subject: "Approved quote", body: "Approved financial terms.",
+    }, { attachment: { name: "contract.pdf", contentBytes: bytes.toString("base64") } },
+    { environment: { NODE_ENV: "production" }, fetcher });
+    expect(fetcher).toHaveBeenCalledOnce();
+    const [url, options] = fetcher.mock.calls[0];
+    expect(url).toBe("https://graph.microsoft.com/v1.0/me/messages");
+    expect(options).toMatchObject({ method: "POST", headers: { Authorization: "Bearer delegated-user-token" } });
+    const message = JSON.parse(String(options?.body));
+    if (oversized) {
+      expect(message.attachments).toBeUndefined();
+      expect(result.attachmentNote).toContain("exceeds 3 MB");
+    } else {
+      expect(message.attachments).toEqual([expect.objectContaining({ name: "contract.pdf", contentType: "application/pdf",
+        contentBytes: bytes.toString("base64") })]);
+    }
   });
 });

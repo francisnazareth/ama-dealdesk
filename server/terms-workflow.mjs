@@ -466,9 +466,23 @@ export function replaceWithHouseStandard({ draft, clauseId, clauseLibrary, user,
   return { updated: { ...updated, auditEvents: [...draft.auditEvents, event] }, alternative };
 }
 
-export function resetTermsForDemo(draft) {
+export function resetTermsForDemo(draft, library) {
+  const restored = (draft.referralResolutions ?? []).map(resolution => {
+    const clause = library?.clauses.find(item => item.clauseId === resolution.fromClauseId);
+    if (!clause) throw new TypeError(`The pinned clause library cannot restore ${resolution.fromClauseId}.`);
+    return { resolution, clause: { clauseId: clause.clauseId, version: clause.version,
+      source: "slip", title: clause.title, text: clause.text } };
+  });
   const updated = { ...draft, ...nextDraftIdentity(draft), status: "AWAITING_UNDERWRITER_APPROVAL",
-    releasedAt: null, approvals: draft.approvals.filter(item => item.kind !== "RELEASE") };
+    releasedAt: null, approvals: draft.approvals.filter(item => item.kind !== "RELEASE" &&
+      !restored.some(({ clause }) => item.escalationKey?.includes(clause.clauseId))),
+    clauses: draft.clauses.map(clause => restored.find(item => item.resolution.toClauseId === clause.clauseId)?.clause ?? clause),
+    referralResolutions: [],
+    escalations: [...draft.escalations, ...restored.filter(({ clause }) =>
+      !draft.escalations.some(item => item.clauseId === clause.clauseId && item.rule === "non_standard_clause"))
+      .map(({ clause }) => ({ rule: "non_standard_clause", clauseId: clause.clauseId, requiredAction: "Legal review required." }))],
+    changesVsSlip: draft.changesVsSlip.filter(item => !restored.some(({ clause, resolution }) =>
+      item.target.includes(clause.clauseId) || item.toValue.includes(resolution.toClauseId))) };
   return { ...updated, ...documentIdentity(updated) };
 }
 

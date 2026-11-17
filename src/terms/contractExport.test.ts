@@ -50,6 +50,8 @@ describe("contract Word export", () => {
     expect(strFromU8(files["word/header1.xml"])).toContain("NOT BINDING UNTIL SIGNED");
     expect(Object.keys(files).some(path => path.startsWith("word/media/") && path.endsWith(".png"))).toBe(true);
     preview.binding = { id: "bind-1", partitionKey: draft.partitionKey, revision: 2, status: "BOUND", currentApprovalId: "approval-1",
+      approvedTermsHash: "sha256:approved", quoteRelease: null, firmOrder: null, reapprovalRequired: false,
+      boundBy: { userId: "uw", displayName: "Actual Underwriter", upn: "uw@example.test", roles: ["Underwriter"] }, boundAt: "2030-01-02T10:00:00Z",
       requestedBy: { userId: "uw", displayName: "Actual Underwriter", upn: "uw@example.test", roles: ["Underwriter"] },
       requestedAt: "2030-01-01T10:00:00Z", decision: { action: "APPROVE",
         decidedBy: { userId: "su", displayName: "Actual Senior", upn: "senior@example.test", roles: ["SeniorUnderwriter"] },
@@ -59,7 +61,8 @@ describe("contract Word export", () => {
     const boundXml = strFromU8(boundFiles["word/document.xml"]);
     expect(strFromU8(boundFiles["word/header1.xml"])).toContain("BOUND");
     expect(strFromU8(boundFiles["word/header1.xml"])).not.toContain("NOT BINDING UNTIL SIGNED");
-    expect(boundXml).toContain("Underwriter: Actual Underwriter");
+    expect(boundXml).toContain("Quote sent for approval: Actual Underwriter");
+    expect(boundXml).toContain("Bound by: Actual Underwriter");
     expect(boundXml).toContain("Four-eyes approval: Actual Senior");
     expect(boundXml).toContain("senior@example.test");
     expect(boundXml).toContain("Independent approval comment.");

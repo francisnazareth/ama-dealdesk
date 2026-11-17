@@ -25,6 +25,11 @@ export function getUserRoles(request) {
 
 export function authenticatedBindUser(request) {
   const identity = principal(request);
+  const encoded = request.headers["x-ms-client-principal"];
+  const { claims = [] } = encoded ? JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) : {};
+  if (claims.some(claim => (/(^|\/)idtyp$/.test(claim.typ) && claim.val === "app") || claim.typ === "xms_mirid")) {
+    throw new BindError(403, "Quote and bind actions require a signed-in human, not a service or agent identity.");
+  }
   if (!identity?.userId || !identity.email || !identity.displayName) {
     throw new BindError(401, "An Entra sign-in with object ID, UPN and display name is required.");
   }
@@ -33,7 +38,9 @@ export function authenticatedBindUser(request) {
 
 export function requireBindRole(request, role) {
   const user = authenticatedBindUser(request);
-  if (!user.roles.includes(role)) throw new BindError(403, `${role} authority is required.`);
+  if (!user.roles.includes(role) || (role === "Underwriter" && user.roles.includes("SeniorUnderwriter"))) {
+    throw new BindError(403, `${role} authority is required. SeniorUnderwriters may only review quotes.`);
+  }
   return user;
 }
 

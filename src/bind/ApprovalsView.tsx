@@ -42,10 +42,10 @@ export function ApprovalsView() {
     setError("");
     try {
       const result = await bindService.decide(approval.id, approval.partitionKey, action, comments[approval.id]?.trim() ?? "");
-      setNotice(action === "APPROVE" ? result.state.status === "BOUND"
-        ? "Four-eyes approval recorded. The treaty is bound."
-        : "This approval was already recorded; the treaty is now back in underwriting."
-        : "Rejected. The treaty is back in underwriting.");
+      setNotice(action === "APPROVE" ? ["QUOTE_APPROVED", "FIRM_ORDER_RECEIVED"].includes(result.state.status)
+        ? "Four-eyes approval recorded. The quote is approved, not bound. The underwriter completes the next step."
+        : "This approval was already recorded; the live quote has moved on."
+        : "Rejected. The quote is back in draft with your comment.");
       await load();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "The decision could not be saved."); }
     finally { inFlight.current = false; setBusy(""); }
@@ -63,8 +63,8 @@ export function ApprovalsView() {
   };
   return <section className="bind-approvals">
     <header className="section-header"><div><span className="eyebrow">Senior Underwriter</span>
-      <h1>{preview ? "Read-only contract preview" : "Awaiting my approval"}</h1>
-      <p>Review the saved bind request. Pricing and wording cannot be edited from this view.</p></div>
+      <h1>{preview ? "Read-only contract preview" : "Quote awaiting approval"}</h1>
+      <p>Approve or reject the saved quote. Only the underwriter can release it to the broker and later bind. Pricing and wording are read-only.</p></div>
       {preview ? <a className="button secondary" href="/approvals">Back to awaiting approvals</a> :
         <button className="button secondary" disabled={loading || Boolean(busy)} onClick={() => void load()}>Refresh</button>}</header>
     {error && <p className="inline-error" role="alert">{error}</p>}

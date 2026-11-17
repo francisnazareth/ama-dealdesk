@@ -105,20 +105,25 @@ export function termsSnapshotHash(snapshot) {
   return `sha256:${createHash("sha256").update(JSON.stringify(canonical({
     draft: snapshot.draft, pricingResultId: snapshot.pricingResultId, participation: snapshot.participation,
     metrics: snapshot.metrics, schedule: snapshot.preview.schedule, letterhead: snapshot.preview.letterhead,
-    authorityVersion: snapshot.authorityVersion,
+    authorityVersion: snapshot.authorityVersion, ...(snapshot.quoteTerms ? { quoteTerms: snapshot.quoteTerms } : {}),
   }))).digest("hex")}`;
 }
 
 export function initialBindState(draft) {
-  return { id: bindStateId(draft.requestId), docType: "TreatyBindState", schemaVersion: "1.12.0",
+  return { id: bindStateId(draft.requestId), docType: "TreatyBindState", schemaVersion: "1.13.0",
     partitionKey: draft.partitionKey, treatyId: draft.treatyId, requestId: draft.requestId,
-    revision: 0, approvalSequence: 0, status: "UNDERWRITING", currentDraft: draft,
-    currentApprovalId: null, requestedBy: null, requestedAt: null, decision: null, boundSnapshot: null, auditEvents: [] };
+    revision: 0, approvalSequence: 0, status: "DRAFT", currentDraft: draft,
+    currentApprovalId: null, requestedBy: null, requestedAt: null, decision: null, boundSnapshot: null,
+    approvedSnapshot: null, approvedTermsHash: null, quoteRelease: null, firmOrder: null,
+    outlookDraft: null, boundBy: null, boundAt: null, reapprovalRequired: false, auditEvents: [] };
 }
 
 export function requestBind({ state, snapshot, user, matrix = authorityMatrix, now = new Date().toISOString() }) {
-  if (!user.roles.includes("Underwriter")) throw new BindError(403, "Only an Underwriter can request a bind.");
-  if (state.status === "BOUND" || state.status === "PENDING_FOUR_EYES") return { state, approval: null, unchanged: true };
+  requireUnderwriter(user);
+  if (state.status === "PENDING_FOUR_EYES") return { state, approval: null, unchanged: true };
+  if (!["DRAFT", "QUOTE_APPROVED"].includes(state.status) && !(state.status === "FIRM_ORDER_RECEIVED" && state.reapprovalRequired)) {
+    throw new BindError(409, "A quote approval can only be requested for draft or changed firm-order terms.");
+  }
   if (snapshot.openLegalReferrals.length) throw new BindError(409, `Open Legal referral: ${snapshot.openLegalReferrals.map(item => item.clauseId).join(", ")}`);
   const authority = delegatedAuthority(user, matrix);
   const breaches = authorityBreaches(snapshot.metrics, authority);
@@ -127,9 +132,10 @@ export function requestBind({ state, snapshot, user, matrix = authorityMatrix, n
     throw new BindError(403, "A different configured senior underwriter must perform four-eyes approval.");
   }
   const next = { ...state, revision: state.revision + 1, requestedBy: user, requestedAt: now, decision: null,
-    status: breaches.length ? "PENDING_FOUR_EYES" : "BOUND" };
+    status: breaches.length ? "PENDING_FOUR_EYES" : state.firmOrder ? "FIRM_ORDER_RECEIVED" : "QUOTE_APPROVED",
+    approvedSnapshot: null, approvedTermsHash: null, reapprovalRequired: false };
   const approval = breaches.length ? {
-    id: `${state.id}-approval-${state.approvalSequence + 1}`, docType: "BindApproval", schemaVersion: "1.12.0",
+    id: `${state.id}-approval-${state.approvalSequence + 1}`, docType: "BindApproval", schemaVersion: "1.13.0",
     partitionKey: state.partitionKey, treatyId: state.treatyId, requestId: state.requestId, stateId: state.id,
     snapshot, termsHash: termsSnapshotHash(snapshot), breaches, requestedBy: user, requestedAt: now,
     assignedApprover: { ...assignedApprover, normalizedUpn: normalizeUpn(assignedApprover.upn) },
@@ -140,8 +146,9 @@ export function requestBind({ state, snapshot, user, matrix = authorityMatrix, n
     next.approvalSequence++;
   } else {
     next.currentApprovalId = null;
-    next.decision = { action: "APPROVE", decidedBy: user, decidedAt: now, comment: "Underwriter wording sign-off and bind within delegated authority." };
-    next.boundSnapshot = snapshot;
+    next.decision = { action: "APPROVE", decidedBy: user, decidedAt: now, comment: "Quote approved within delegated authority." };
+    next.approvedSnapshot = structuredClone(snapshot);
+    next.approvedTermsHash = termsSnapshotHash(snapshot);
   }
   return { state: next, approval, breaches, unchanged: false };
 }
@@ -149,7 +156,7 @@ export function requestBind({ state, snapshot, user, matrix = authorityMatrix, n
 export function decideBind({ state, approval, snapshot, user, action, comment, now = new Date().toISOString() }) {
   if (!user.roles.includes("SeniorUnderwriter") || normalizeUpn(user.upn) === normalizeUpn(approval.requestedBy.upn) ||
     normalizeUpn(user.upn) !== normalizeUpn(approval.assignedApprover.upn)) {
-    throw new BindError(403, "Only the assigned, different SeniorUnderwriter may decide this bind request.");
+    throw new BindError(403, "Only the assigned, different SeniorUnderwriter may decide this quote request.");
   }
   if (typeof comment !== "string" || !comment.trim()) throw new BindError(400, "An approval or rejection comment is required.");
   if (!["APPROVE", "REJECT"].includes(action)) throw new BindError(400, "Choose APPROVE or REJECT.");
@@ -163,12 +170,134 @@ export function decideBind({ state, approval, snapshot, user, action, comment, n
     throw new BindError(409, "This approval request has already been decided.");
   }
   if (state.status !== "PENDING_FOUR_EYES" || state.currentApprovalId !== approval.id) {
-    throw new BindError(409, "This is no longer the current bind approval request.");
+    throw new BindError(409, "This is no longer the current quote approval request.");
   }
   const decision = { action, decidedBy: user, decidedAt: now, comment: comment.trim() };
   return {
-    state: { ...state, revision: state.revision + 1, status: action === "APPROVE" ? "BOUND" : "UNDERWRITING", decision,
-      boundSnapshot: action === "APPROVE" ? approval.snapshot : null },
+    state: { ...state, revision: state.revision + 1,
+      status: action === "APPROVE" ? state.firmOrder ? "FIRM_ORDER_RECEIVED" : "QUOTE_APPROVED" : "DRAFT", decision,
+      approvedSnapshot: action === "APPROVE" ? structuredClone(approval.snapshot) : null,
+      approvedTermsHash: action === "APPROVE" ? approval.termsHash : null,
+      ...(action === "REJECT" ? { firmOrder: null, quoteRelease: null, outlookDraft: null } : {}) },
     approval: { ...approval, status: action === "APPROVE" ? "APPROVED" : "REJECTED", decision }, unchanged: false,
   };
+}
+
+export function requireUnderwriter(user) {
+  if (!user.roles.includes("Underwriter") || user.roles.includes("SeniorUnderwriter")) {
+    throw new BindError(403, "Only an Underwriter may release a quote, record a firm order or bind.");
+  }
+}
+
+export function hasFourEyesApproval(state) {
+  return Boolean(state.currentApprovalId && state.decision?.action === "APPROVE" &&
+    state.decision.decidedBy.roles.includes("SeniorUnderwriter") &&
+    normalizeUpn(state.decision.decidedBy.upn) !== normalizeUpn(state.requestedBy?.upn));
+}
+
+export function firmOrderSnapshot(snapshot, input) {
+  if (!input || typeof input !== "object" || !Array.isArray(input.layers) ||
+    input.layers.length !== snapshot.metrics.layers.length ||
+    new Set(input.layers.map(item => item?.layer)).size !== input.layers.length ||
+    input.layers.some(item => !item || !snapshot.metrics.layers.some(layer => layer.layer === item.layer) || !finitePositive(item.quotedRol))) {
+    throw new BindError(400, "Provide one positive final quoted rate for every released layer.");
+  }
+  const next = structuredClone(snapshot);
+  if (input.ourLinePct === snapshot.metrics.ourLinePct && input.layers.every(layer =>
+    snapshot.metrics.layers.find(item => item.layer === layer.layer).quotedRol === layer.quotedRol)) return next;
+  next.metrics = participationMetrics(next.draft.layers, input.layers, input.ourLinePct);
+  next.participation.ourLinePct = input.ourLinePct;
+  next.draft.ourProposedWrittenLinePct = input.ourLinePct;
+  next.draft.layers = next.draft.layers.map(layer => {
+    const quote = next.metrics.layers.find(item => item.layer === layer.layer);
+    return layer.agreedRateOnLine === quote.quotedRol ? layer :
+      { ...layer, agreedRateOnLine: quote.quotedRol, agreedToTechnicalRatio: quote.adequacy, depositPremium: quote.quotedPremium,
+        adjustmentRateOfGnpi: next.draft.premium.gnpiEstimate > 0
+          ? Number((quote.quotedPremium / next.draft.premium.gnpiEstimate).toFixed(4)) : layer.adjustmentRateOfGnpi };
+  });
+  const total = next.metrics.layers.reduce((sum, layer) => sum + layer.quotedPremium, 0);
+  if (total !== next.draft.premium.depositPremiumTotal) {
+    const proportion = next.draft.premium.minimumAndDeposit / next.draft.premium.depositPremiumTotal;
+    next.draft.premium.depositPremiumTotal = total;
+    next.draft.premium.minimumAndDeposit = total * proportion;
+    if (next.draft.premium.slipDepositPremiumTotal > 0) {
+      next.draft.premium.changePct = (total / next.draft.premium.slipDepositPremiumTotal - 1) * 100;
+    }
+    next.preview.premium.depositPremiumTotal = total;
+    next.preview.premium.minimumAndDeposit = next.preview.premium.minimumAndDepositPct == null
+      ? null : total * next.preview.premium.minimumAndDepositPct;
+  }
+  next.preview.draft = structuredClone(next.draft);
+  next.preview.layers = next.draft.layers.map(layer => ({ ...layer, quotedRol: layer.agreedRateOnLine,
+    adjustmentRateOfGnpi: next.preview.premium.gnpiEstimate > 0 ? layer.depositPremium / next.preview.premium.gnpiEstimate : null }));
+  next.preview.participation = structuredClone(next.participation);
+  const changedRates = next.metrics.layers.filter(layer =>
+    snapshot.metrics.layers.find(item => item.layer === layer.layer).quotedRol !== layer.quotedRol);
+  next.preview.deviations = [...next.preview.deviations,
+    ...changedRates.map(layer => ({ item: layer.layer, type: "Firm-order change from released quote",
+      detail: `Final quoted ROL ${(layer.quotedRol * 100).toFixed(6)}%; deposit premium ${layer.quotedPremium}.`,
+      status: "Firm order recorded" })),
+    ...(input.ourLinePct !== snapshot.metrics.ourLinePct ? [{ item: "Our line", type: "Firm-order change from released quote",
+      detail: `${snapshot.metrics.ourLinePct * 100}% to ${input.ourLinePct * 100}%.`, status: "Firm order recorded" }] : [])];
+  return next;
+}
+
+export function recordFirmOrder({ state, snapshot, input, user, now = new Date().toISOString() }) {
+  requireUnderwriter(user);
+  if (state.status !== "QUOTE_RELEASED") throw new BindError(409, "Release the approved quote before recording a firm order.");
+  if (input.termsHash !== state.quoteRelease.termsHash || termsSnapshotHash(snapshot) !== state.quoteRelease.termsHash) {
+    throw new BindError(409, "Terms changed since the quote was released. Re-approval is required.");
+  }
+  if (typeof input.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
+    !Number.isFinite(Date.parse(input.date)) || new Date(input.date).toISOString().slice(0, 10) !== input.date ||
+    typeof input.brokerReference !== "string" || !input.brokerReference.trim() || input.brokerReference.length > 500) {
+    throw new BindError(400, "A valid firm order date and broker reference are required.");
+  }
+  const finalSnapshot = firmOrderSnapshot(snapshot, input);
+  return { ...state, revision: state.revision + 1, status: "FIRM_ORDER_RECEIVED", firmOrder: {
+    date: input.date, brokerReference: input.brokerReference.trim(), recordedBy: user, recordedAt: now,
+    snapshot: finalSnapshot, baseTermsHash: termsSnapshotHash(snapshot), termsHash: termsSnapshotHash(finalSnapshot),
+  } };
+}
+
+export function writeLine({ state, snapshot, user, termsHash, matrix = authorityMatrix, now = new Date().toISOString() }) {
+  requireUnderwriter(user);
+  if (state.status !== "FIRM_ORDER_RECEIVED" || !state.firmOrder) {
+    throw new BindError(409, "Record a firm order before binding.");
+  }
+  if (snapshot.openLegalReferrals.length) throw new BindError(409, "Open Legal referral: " +
+    snapshot.openLegalReferrals.map(item => item.clauseId).join(", "));
+  const finalSnapshot = firmOrderSnapshot(snapshot, {
+    ourLinePct: state.firmOrder.snapshot.metrics.ourLinePct, layers: state.firmOrder.snapshot.metrics.layers,
+  });
+  const hash = termsSnapshotHash(finalSnapshot);
+  if (termsHash !== hash || termsSnapshotHash(snapshot) !== state.firmOrder.baseTermsHash) {
+    throw new BindError(409, "Terms changed since the firm order. Refresh and review before binding.");
+  }
+  const breaches = authorityBreaches(finalSnapshot.metrics, delegatedAuthority(user, matrix));
+  if (breaches.length && (hash !== state.approvedTermsHash || !hasFourEyesApproval(state))) {
+    return { ...state, revision: state.revision + 1, reapprovalRequired: true };
+  }
+  return { ...state, revision: state.revision + 1, status: "BOUND", boundSnapshot: finalSnapshot, boundBy: user, boundAt: now };
+}
+
+export function quoteAction({ state, referrals, breaches, assignedApprover, readinessError, canRequest, termsHash }) {
+  if (referrals.length) return { action: null, label: `Open Legal referral: ${referrals.map(item => item.clauseId).join(", ")}`, disabled: true, reason: null };
+  const needsApproval = state?.status === "QUOTE_APPROVED" &&
+    (state.approvedTermsHash !== termsHash || (breaches.length && !hasFourEyesApproval(state)));
+  const status = needsApproval ? "DRAFT" : state?.status ?? "DRAFT";
+  const actions = {
+    DRAFT: breaches.length ? ["approval", "Send quote for approval"] : ["quote", "Send quote to broker"],
+    PENDING_FOUR_EYES: [null, `Awaiting approval \u2013 ${assignedApprover.displayName}`],
+    QUOTE_APPROVED: ["quote", "Send quote to broker"],
+    QUOTE_RELEASED: ["firm-order", "Record firm order"],
+    FIRM_ORDER_RECEIVED: state?.reapprovalRequired ? ["approval", "Send for re-approval"] : ["bind", "Bind (write line)"],
+    BOUND: [null, "Bound"],
+  };
+  const [action, label] = actions[status];
+  const line = breaches.find(item => item.type === "LINE_EXPOSURE");
+  const reason = status === "DRAFT" && breaches.length ? `${line
+    ? `Line ${money(line.actual)} exceeds your ${money(line.limit)} authority.`
+    : breaches.map(item => item.message).join("; ") + "."} ${assignedApprover.displayName} will review.` : null;
+  return { action, label, disabled: !action || !canRequest || Boolean(readinessError) || !termsHash, reason };
 }

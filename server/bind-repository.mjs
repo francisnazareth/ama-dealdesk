@@ -2,8 +2,9 @@ import { mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/p
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { validateContract } from "./contract-validator.mjs";
-import { approvalStateId } from "./bind-workflow.mjs";
-import { BindError, normalizeUpn } from "./bind-authority.mjs";
+import { approvalStateId, initialBindState, termsSnapshotHash } from "./bind-workflow.mjs";
+import { authorityMatrix, BindError, normalizeUpn } from "./bind-authority.mjs";
+import { createAuditEvent } from "./governance-workflow.mjs";
 
 const missing = error => error.code === "ENOENT" || error.code === 404 || error.statusCode === 404;
 const systemFields = new Set(["_etag", "_rid", "_self", "_attachments", "_ts"]);
@@ -40,6 +41,30 @@ export class BindRepository {
   }
 
   async readState(id, partitionKey) {
+    const saved = await this.readStoredState(id, partitionKey);
+    if (!saved || saved.document.schemaVersion === "1.13.0") return saved;
+    const old = saved.document;
+    if (old.schemaVersion !== "1.12.0") throw new BindError(409, "The stored quote lifecycle version is unsupported. No records were changed.");
+    const demoBound = old.status === "BOUND" && authorityMatrix.demoTreatyIds.includes(old.treatyId);
+    const state = { ...initialBindState(old.currentDraft), ...old, schemaVersion: "1.13.0", revision: old.revision + 1,
+      status: old.status === "UNDERWRITING" ? "DRAFT" : demoBound ? "QUOTE_APPROVED" : old.status,
+      approvedSnapshot: old.status === "BOUND" ? old.boundSnapshot : null,
+      approvedTermsHash: old.boundSnapshot ? termsSnapshotHash(old.boundSnapshot) : null,
+      boundSnapshot: demoBound ? null : old.boundSnapshot,
+      boundBy: old.status === "BOUND" && !demoBound ? old.decision?.decidedBy ?? null : null,
+      boundAt: old.status === "BOUND" && !demoBound ? old.decision?.decidedAt ?? null : null };
+    state.auditEvents = [...state.auditEvents, createAuditEvent({
+      eventId: `${id}-r${state.revision}-QuoteLifecycleMigrated`, treatyId: state.treatyId,
+      correlationId: state.currentDraft.correlationId, type: "QuoteLifecycleMigrated",
+      actor: { type: "system", name: "quote-lifecycle-migration" },
+      payload: { previousStatus: old.status, status: state.status, termsHash: state.approvedTermsHash,
+        reason: demoBound ? "Legacy demo bind is quote approval only; underwriter release and firm order are required." : "Quote lifecycle schema migration." },
+    })];
+    await this.commit(state, saved.etag);
+    return this.readStoredState(id, partitionKey);
+  }
+
+  async readStoredState(id, partitionKey) {
     validId(id);
     if (this.container) {
       try {
@@ -59,12 +84,13 @@ export class BindRepository {
     if (this.container) {
       try {
         const { resource } = await this.container.item(id, partitionKey).read();
-        return resource?.docType === "BindApproval" ? clean(resource) : null;
+        return resource?.docType === "BindApproval" ? { ...clean(resource), schemaVersion: "1.13.0" } : null;
       } catch (error) { if (!missing(error)) throw error; return null; }
     }
     const journal = await this.journal(stateId);
     if (!journal) return null;
-    return journal.state.partitionKey === partitionKey ? journal.approvals[id] ?? null : null;
+    const approval = journal.state.partitionKey === partitionKey ? journal.approvals[id] : null;
+    return approval ? { ...approval, schemaVersion: "1.13.0" } : null;
   }
 
   async commit(state, expectedEtag, approval = null, createApproval = false) {
@@ -137,7 +163,7 @@ export class BindRepository {
         parameters: [{ name: "@type", value: "BindApproval" }, { name: "@status", value: "PENDING" },
           { name: "@upn", value: normalizeUpn(upn) }],
       }, { maxItemCount: 20, ...(continuation ? { continuationToken: continuation } : {}) }).fetchNext();
-      return { approvals: response.resources.map(clean), continuation: response.continuationToken ?? null };
+      return { approvals: response.resources.map(item => ({ ...clean(item), schemaVersion: "1.13.0" })), continuation: response.continuationToken ?? null };
     }
     const approvals = [];
     if (this.blobs) {

@@ -8,6 +8,7 @@ import { treaties } from "../data";
 import { demoUsers } from "../auth";
 import { ContractFinalizationView } from "./ContractFinalizationView";
 import { termsService } from "./termsService";
+import { exportContractWord } from "./contractExport";
 import { bindService } from "../bind/bindService";
 import type { BindContext, BindState, BindUser } from "../bind/types";
 import { termsEscalationKey, type ContractPreviewData, type TermsDraft } from "./types";
@@ -15,18 +16,21 @@ import { termsEscalationKey, type ContractPreviewData, type TermsDraft } from ".
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.mock("./termsService", () => ({ termsService: { getPreview: vi.fn(), saveContent: vi.fn(), saveLetterheadDefaults: vi.fn() } }));
 vi.mock("./contractExport", () => ({ exportContractWord: vi.fn() }));
-vi.mock("../bind/bindService", () => ({ bindService: { context: vi.fn(), request: vi.fn(), replace: vi.fn(), reset: vi.fn() } }));
+vi.mock("../bind/bindService", () => ({ bindService: { context: vi.fn(), request: vi.fn(), replace: vi.fn(), reset: vi.fn(),
+  quotePreview: vi.fn(), releaseQuote: vi.fn(), copyQuote: vi.fn(), firmOrder: vi.fn(), bind: vi.fn() } }));
 const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8"));
 const signedIn: BindUser = { userId: "uw-object", upn: "uw@example.test", displayName: "Actual Underwriter", roles: ["Underwriter"] };
 const reviewer: BindUser = { userId: "su-object", upn: "senior@example.test", displayName: "Actual Senior", roles: ["SeniorUnderwriter"] };
 const pendingState: BindState = { id: "bind-request", partitionKey: "treaty", revision: 1, status: "PENDING_FOUR_EYES",
+  approvedTermsHash: null, quoteRelease: null, firmOrder: null, boundBy: null, boundAt: null, reapprovalRequired: false,
   requestedBy: signedIn, requestedAt: "2026-11-17T10:00:00Z", currentApprovalId: "bind-request-approval-1", decision: null };
 function bindContext(): BindContext {
   return { state: null, metrics: { ourLinePct: .4, exposureEur: 78_000_000, premiumShareEur: 5_913_000, layers: [] },
     participation: { ourLinePct: .4, placementRole: "Follow", decidedBy: signedIn, decidedAt: "2026-11-17T10:00:00Z" },
     participationRequired: false, readinessError: null, breaches: [], referrals: [],
     assignedApprover: { role: "SeniorUnderwriter", displayName: "Configured Approver", upn: reviewer.upn },
-    approval: null, termsHash: "sha256:saved-terms", user: signedIn, canRequest: true, canReset: false };
+    approval: null, termsHash: "sha256:saved-terms", user: signedIn, canRequest: true, canReset: false,
+    precheck: { action: "approval", label: "Send quote for approval", disabled: false, reason: "Line above authority. Configured Approver will review." } };
 }
 
 function preview(): ContractPreviewData {
@@ -129,7 +133,7 @@ describe("contract document preview", () => {
     expect(button("Edit schedule")).toBeDefined();
     expect(button("Edit law and jurisdiction")).toBeDefined();
     expect(container.querySelectorAll(".contract-layers-table input")).toHaveLength(0);
-    await act(async () => button("Print / Save as PDF").click());
+    await act(async () => button("PDF").click());
     expect(print).toHaveBeenCalledOnce();
     expect(termsService.saveContent).not.toHaveBeenCalled();
     await act(async () => button("Document").click());
@@ -146,7 +150,7 @@ describe("contract document preview", () => {
         item.querySelector("th")?.textContent === (review.layer ?? review.clauseId ?? review.rule));
       expect(row?.textContent).toContain(review.status);
     }
-    expect(button("Export Word").disabled).toBe(true);
+    expect(button("Word").disabled).toBe(true);
   });
 
   it("uses configured letterhead and falls back to the reinsurer name when the logo cannot load", async () => {
@@ -157,6 +161,26 @@ describe("contract document preview", () => {
     expect(container.querySelector("address")?.textContent).toContain("1 Example Square");
     await act(async () => image.dispatchEvent(new Event("error")));
     expect(container.querySelector(".contract-letterhead-brand")?.textContent).toBe("Example Re");
+  });
+
+  it("refreshes the saved contract and bind controls without changing the draft", async () => {
+    const data = await render();
+    const updated = structuredClone(data);
+    updated.draft.draftVersion = "0.4";
+    updated.binding = pendingState;
+    vi.mocked(termsService.getPreview).mockResolvedValue(updated);
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: pendingState,
+      precheck: { action: null, label: "Awaiting approval \u2013 Configured Approver", disabled: true, reason: null } });
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Refresh contract"]')!.click());
+    expect(termsService.getPreview).toHaveBeenCalledTimes(2);
+    expect(bindService.context).toHaveBeenCalledTimes(2);
+    expect(container.querySelector(".contract-saved")?.textContent).toContain("Draft v0.4 saved");
+    expect(container.textContent).toContain("Pending four-eyes approval");
+    expect(button("Awaiting approval \u2013 Configured Approver").disabled).toBe(true);
+    expect(termsService.saveContent).not.toHaveBeenCalled();
+    expect(bindService.request).not.toHaveBeenCalled();
+    expect(bindService.replace).not.toHaveBeenCalled();
+    expect(bindService.reset).not.toHaveBeenCalled();
   });
 
   it("saves a missing schedule fact with a reason and displays the reloaded saved version", async () => {
@@ -224,9 +248,10 @@ describe("contract document preview", () => {
     data.clauses[0].houseStandardVersion = "3.2";
     const context = bindContext();
     context.referrals = [{ key: "legal", clauseId: data.clauses[0].clauseId, rule: "non_standard_clause", status: "OPEN" }];
+    context.precheck = { action: null, label: `Open Legal referral: ${data.clauses[0].clauseId}`, disabled: true, reason: null };
     vi.mocked(bindService.context).mockResolvedValue(context);
     await render(data);
-    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button(context.precheck.label).disabled).toBe(true);
     expect(container.textContent).toContain(`Open Legal referral: ${data.clauses[0].clauseId}`);
     vi.mocked(bindService.replace).mockResolvedValue(data.draft);
     await act(async () => button("Replace with house standard CL-HOUSE-009 v3.2").click());
@@ -245,7 +270,7 @@ describe("contract document preview", () => {
     vi.mocked(bindService.context).mockResolvedValueOnce(context).mockResolvedValue({ ...context, referrals: [] });
     await render(data);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(context.readinessError);
-    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Send quote for approval").disabled).toBe(true);
     expect(button("Replace with house standard CL-EXC-020 v1.0").disabled).toBe(false);
     expect(container.querySelector(".contract-bind-footer")?.textContent).not.toContain("€");
     const updated = structuredClone(data);
@@ -257,7 +282,7 @@ describe("contract document preview", () => {
     expect(bindService.replace).toHaveBeenCalledWith(data.draft.id, "CL-EXC-021");
     expect(container.querySelector('[aria-label="Open Legal referrals"]')).toBeNull();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(context.readinessError);
-    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Send quote for approval").disabled).toBe(true);
     expect(termsService.saveContent).not.toHaveBeenCalled();
     expect(bindService.request).not.toHaveBeenCalled();
   });
@@ -272,7 +297,7 @@ describe("contract document preview", () => {
     await render(data, readOnly);
     expect(container.querySelector('[aria-label="Open Legal referrals"]')?.textContent).toContain(data.clauses[0].clauseId);
     expect(container.textContent).not.toContain("Replace with house standard");
-    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Send quote for approval").disabled).toBe(true);
     expect(button("Edit").disabled).toBe(true);
   });
 
@@ -281,16 +306,17 @@ describe("contract document preview", () => {
     await render();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Bind review storage is unavailable.");
     expect(button("Edit").disabled).toBe(true);
-    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Quote checks unavailable").disabled).toBe(true);
     await act(async () => button("Retry bind controls").click());
     expect(bindService.context).toHaveBeenCalledTimes(2);
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(button("Approve to bind").disabled).toBe(false);
+    expect(button("Send quote for approval").disabled).toBe(false);
   });
 
   it("submits only the saved hash and displays the configured pending approver with computed metrics", async () => {
     const context = bindContext();
-    const pending = { ...context, state: pendingState };
+    const pending: BindContext = { ...context, state: pendingState,
+      precheck: { action: null, label: "Awaiting approval \u2013 Configured Approver", disabled: true, reason: null } };
     vi.mocked(bindService.context).mockResolvedValueOnce(context).mockResolvedValue(pending);
     vi.mocked(bindService.request).mockResolvedValue({ state: pendingState, approval: null });
     const data = await render();
@@ -298,29 +324,140 @@ describe("contract document preview", () => {
     expect(footer.textContent).toContain("Our line 40%");
     expect(footer.textContent).toContain("€78,000,000");
     expect(footer.textContent).toContain("€5,913,000");
-    await act(async () => button("Approve to bind").click());
+    await act(async () => button("Send quote for approval").click());
     expect(bindService.request).toHaveBeenCalledWith(data.draft.id, "sha256:saved-terms");
     expect(container.textContent).toContain("Pending four-eyes approval");
     expect(container.textContent).toContain("Configured Approver (Senior Underwriter)");
-    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Awaiting approval \u2013 Configured Approver").disabled).toBe(true);
   });
 
   it("shows the BOUND watermark and actual human identities, and disables bound editing", async () => {
     const data = preview();
     data.binding = { ...pendingState, status: "BOUND",
+      boundBy: signedIn, boundAt: "2026-11-17T12:00:00Z",
       decision: { action: "APPROVE", decidedBy: reviewer, decidedAt: "2026-11-17T11:00:00Z", comment: "Independent review complete." } };
     data.fourEyesApproved = true;
     data.approved = true;
     data.reviews = [];
-    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding });
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding,
+      precheck: { action: null, label: "Bound", disabled: true, reason: null } });
     await render(data);
     expect(container.querySelector(".contract-watermark")?.textContent).toBe("BOUND");
-    expect(container.textContent).toContain("four-eyes approved by Actual Senior");
+    expect(container.textContent).toContain("Four-eyes approved by Actual Senior");
+    expect(container.textContent).toContain("Bound by Actual Underwriter");
     expect(container.textContent).toContain("Actual Underwriter");
     expect(container.textContent).toContain("senior@example.test");
     expect(container.textContent).toContain("Independent review complete.");
     expect(button("Edit").disabled).toBe(true);
-    expect(button("Approve to bind").disabled).toBe(true);
-    expect(button("Export Word").disabled).toBe(false);
+    expect(button("Bound").disabled).toBe(true);
+    expect(button("Word").disabled).toBe(false);
+    await act(async () => button("Word").click());
+    expect(exportContractWord).toHaveBeenCalledWith(expect.objectContaining({ draft: data.draft, binding: data.binding }));
+    expect(container.querySelector(".contract-exported")?.textContent).toContain(data.draft.draftVersion);
+  });
+
+  it.each([
+    ["DRAFT", "quote", "Send quote to broker", false],
+    ["DRAFT", "approval", "Send quote for approval", false],
+    ["PENDING_FOUR_EYES", null, "Awaiting approval \u2013 Configured Approver", true],
+    ["QUOTE_APPROVED", "quote", "Send quote to broker", false],
+    ["QUOTE_RELEASED", "firm-order", "Record firm order", false],
+    ["FIRM_ORDER_RECEIVED", "bind", "Bind (write line)", false],
+    ["BOUND", null, "Bound", true],
+  ] as const)("uses the server action for %s / %s", async (status, action, label, disabled) => {
+    const data = preview();
+    data.binding = { ...pendingState, status };
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding,
+      precheck: { action, label, disabled, reason: null } });
+    await render(data);
+    expect(button(label).disabled).toBe(disabled);
+    if (status === "QUOTE_RELEASED" || status === "FIRM_ORDER_RECEIVED") {
+      expect(container.querySelector(".contract-watermark")?.textContent).toBe("QUOTED");
+    }
+  });
+
+  it("creates a single Outlook quote draft from the editable approved preview and retains its link", async () => {
+    const data = preview();
+    data.binding = { ...pendingState, status: "QUOTE_APPROVED", approvedTermsHash: "sha256:saved-terms" };
+    const context: BindContext = { ...bindContext(), state: data.binding,
+      precheck: { action: "quote", label: "Send quote to broker", disabled: false, reason: null } };
+    vi.mocked(bindService.context).mockResolvedValue(context);
+    vi.mocked(bindService.quotePreview).mockResolvedValue({
+      to: "broker@example.test", cc: "", subject: "Quote - Programme - UMR 1", body: "Approved snapshot quote",
+      termsHash: context.termsHash!, graph: { available: true, reason: "" }, state: data.binding,
+    });
+    let finish!: (value: Awaited<ReturnType<typeof bindService.releaseQuote>>) => void;
+    vi.mocked(bindService.releaseQuote).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    await render(data);
+    await act(async () => button("Send quote to broker").click());
+    await fill("Quote message", "Approved snapshot quote with broker salutation.");
+    await act(async () => { button("Create Outlook draft").click(); button("Create Outlook draft").click(); });
+    expect(bindService.releaseQuote).toHaveBeenCalledOnce();
+    expect(bindService.releaseQuote).toHaveBeenCalledWith(data.draft.id, expect.objectContaining({
+      termsHash: "sha256:saved-terms", to: "broker@example.test", body: "Approved snapshot quote with broker salutation.",
+    }));
+    await act(async () => finish({ state: { ...data.binding!, status: "QUOTE_RELEASED" },
+      draft: { id: "message-1", webLink: "https://outlook.office.com/mail/drafts/id/message-1" } }));
+    expect(container.textContent).toContain("Draft created in your Outlook Drafts folder");
+    expect(container.querySelector('a[href="https://outlook.office.com/mail/drafts/id/message-1"]')).not.toBeNull();
+    expect(bindService.bind).not.toHaveBeenCalled();
+  });
+
+  it("prefills the released firm order and records edited final rates without binding", async () => {
+    const data = preview();
+    data.binding = { ...pendingState, status: "QUOTE_RELEASED" };
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding,
+      metrics: { ...bindContext().metrics!, layers: [{ layer: "L1", limit: 195_000_000, quotedRol: .1, technicalRol: .1, quotedPremium: 19_500_000, adequacy: 1 }] },
+      precheck: { action: "firm-order", label: "Record firm order", disabled: false, reason: null } });
+    vi.mocked(bindService.firmOrder).mockResolvedValue({ state: { ...data.binding, status: "FIRM_ORDER_RECEIVED" } });
+    await render(data);
+    await act(async () => button("Record firm order").click());
+    await fill("Broker reference", "BROKER-42");
+    await fill("L1 final ROL %", "9.8");
+    await act(async () => button("Save firm order").click());
+    expect(bindService.firmOrder).toHaveBeenCalledWith(data.draft.id, expect.objectContaining({
+      brokerReference: "BROKER-42", ourLinePct: .4, layers: [{ layer: "L1", quotedRol: .098 }],
+    }));
+    expect(bindService.bind).not.toHaveBeenCalled();
+  });
+
+  it("offers an audited clipboard fallback when delegated Outlook drafts are unavailable", async () => {
+    const data = preview();
+    const state: BindState = { ...pendingState, status: "QUOTE_APPROVED", approvedTermsHash: "sha256:saved-terms" };
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state,
+      precheck: { action: "quote", label: "Send quote to broker", disabled: false, reason: null } });
+    vi.mocked(bindService.quotePreview).mockResolvedValue({
+      to: "broker@example.test", cc: "", subject: "Approved quote", body: "Approved snapshot text",
+      termsHash: "sha256:saved-terms", graph: { available: false, reason: "No delegated Outlook token is available." }, state,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    vi.mocked(bindService.copyQuote).mockResolvedValue({ state: { ...state, status: "QUOTE_RELEASED" } });
+    await render(data);
+    await act(async () => button("Send quote to broker").click());
+    expect(button("Create Outlook draft").disabled).toBe(true);
+    await act(async () => button("Copy to clipboard").click());
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("Approved snapshot text"));
+    expect(bindService.copyQuote).toHaveBeenCalledWith(data.draft.id, expect.objectContaining({ termsHash: "sha256:saved-terms" }));
+    expect(bindService.releaseQuote).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Quote copied");
+  });
+
+  it("refreshes the server action after changed firm-order terms require re-approval", async () => {
+    const data = preview();
+    const state: BindState = { ...pendingState, status: "FIRM_ORDER_RECEIVED" };
+    const context: BindContext = { ...bindContext(), state,
+      precheck: { action: "bind", label: "Bind (write line)", disabled: false, reason: null } };
+    vi.mocked(bindService.context).mockResolvedValueOnce(context).mockResolvedValue({
+      ...context, state: { ...state, reapprovalRequired: true },
+      precheck: { action: "approval", label: "Send for re-approval", disabled: false, reason: null },
+    });
+    vi.mocked(bindService.bind).mockRejectedValue(new Error("Terms changed since approval \u2013 re-approval required"));
+    await render(data);
+    await act(async () => button("Bind (write line)").click());
+    expect(bindService.bind).toHaveBeenCalledWith(data.draft.id, "sha256:saved-terms");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Terms changed since approval");
+    expect(button("Send for re-approval").disabled).toBe(false);
+    expect(bindService.request).not.toHaveBeenCalled();
   });
 });

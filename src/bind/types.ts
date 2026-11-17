@@ -30,11 +30,20 @@ export interface BindState {
   id: string;
   partitionKey: string;
   revision: number;
-  status: "UNDERWRITING" | "PENDING_FOUR_EYES" | "BOUND";
+  status: "DRAFT" | "PENDING_FOUR_EYES" | "QUOTE_APPROVED" | "QUOTE_RELEASED" | "FIRM_ORDER_RECEIVED" | "BOUND";
   currentApprovalId: string | null;
   requestedBy: BindUser | null;
   requestedAt: string | null;
   decision: BindDecision | null;
+  approvedTermsHash: string | null;
+  quoteRelease: {
+    releasedBy: BindUser; releasedAt: string; termsHash: string;
+    channel: "outlook-draft" | "clipboard"; messageId: string | null; webLink: string | null;
+  } | null;
+  firmOrder: { date: string; brokerReference: string; recordedBy: BindUser; recordedAt: string; termsHash: string } | null;
+  boundBy: BindUser | null;
+  boundAt: string | null;
+  reapprovalRequired: boolean;
 }
 export interface AuthorityBreach {
   type: "LINE_EXPOSURE" | "PRICING_ADEQUACY";
@@ -77,4 +86,19 @@ export interface BindContext {
   user: BindUser;
   canRequest: boolean;
   canReset: boolean;
+  precheck: { action: "approval" | "quote" | "firm-order" | "bind" | null; label: string; disabled: boolean; reason: string | null };
+}
+
+export interface QuotePreview {
+  to: string; cc: string; subject: string; body: string; termsHash: string;
+  graph: { available: boolean; reason: string };
+  state: BindState;
+}
+export interface QuoteMessage {
+  to: string; cc: string; subject: string; body: string; termsHash: string;
+  attachment?: { name: string; contentBytes: string };
+}
+export interface FirmOrderInput {
+  termsHash: string; date: string; brokerReference: string; ourLinePct: number;
+  layers: Array<{ layer: string; quotedRol: number }>;
 }

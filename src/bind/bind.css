@@ -10,7 +10,7 @@
 .bind-banner { margin: 16px 0; padding: 18px; border: 1px solid; border-radius: var(--card-radius); }
 .bind-banner p:last-child { margin-bottom: 0; }
 .bind-banner > div { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 10px; }
-.bind-pending { color: var(--red); border-color: var(--red); background: var(--red-soft); }
+.bind-pending, .bind-rejected { color: var(--red); border-color: var(--red); background: var(--red-soft); }
 .bind-approved { color: var(--green); border-color: var(--green); background: var(--green-soft); }
 .contract-bind-footer { position: sticky; bottom: 0; z-index: 20; display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 20px; background: var(--card-bg); border: 1px solid var(--border); box-shadow: 0 -3px 12px rgba(16, 24, 40, .1); }
 .contract-bind-footer p, .contract-bind-footer ul { margin: 8px 0 0; }
