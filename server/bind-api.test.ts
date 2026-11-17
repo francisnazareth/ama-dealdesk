@@ -102,8 +102,6 @@ describe("four-eyes HTTP workflow", () => {
       const participation = await call("PUT", participationUrl, entraUnderwriter, participationInput);
       expect(participation.status, JSON.stringify(participation.data)).toBe(200);
       expect(participation.data.programmeParticipation).toMatchObject({ ...participationInput, decidedBy: underwriter });
-      const reviewed = await call("GET", `/api/technical-pricing/${participation.data.resultId}`, entraUnderwriter);
-      expect(reviewed.status, JSON.stringify(reviewed.data)).toBe(200);
       const quoted = await call("POST", decisionUrl(participation.data.resultId), entraUnderwriter, quote);
       expect(quoted.status, JSON.stringify(quoted.data)).toBe(200);
       expect(quoted.data.underwriterDecision.layers).toEqual([expect.objectContaining({

@@ -85,6 +85,7 @@ import { buildContractPreview } from "./contract-preview.mjs";
 import { normalizeClauseLibrary } from "./clause-library.mjs";
 import { loadContractLetterhead, saveContractLetterhead } from "./contract-letterhead.mjs";
 import { DecisionAttributionError, reconcileDecisionAttribution } from "./decision-attribution.mjs";
+import { PricingProvenanceError, reconcilePricingProvenance } from "./pricing-provenance.mjs";
 import { loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
 import {
   authorityMatrix, authenticatedBindUser, BindError, canResetDemo, configuredApprover,
@@ -195,9 +196,28 @@ async function publishGovernanceEvent(event) {
   return bus.publish(event);
 }
 
+async function reconcileSavedPricingProvenance(treatyId) {
+  const { worker } = await getGovernanceRuntime();
+  await worker.load(treatyId);
+  if (worker.state(treatyId).status === "RED") {
+    await reconcilePricingProvenance({
+      worker, publish: publishGovernanceEvent,
+      readResult: reference => {
+        const version = /-v([1-9]\d*)$/.exec(reference)?.[1];
+        return process.env.STORAGE_BLOB_ENDPOINT
+          ? version
+            ? tryDownloadJson(getBackend().results, `technical-pricing/${treatyId}/results/${version}-${reference}.json`)
+            : findTechnicalPricingResult(getBackend().results, reference)
+          : findLocalDocument(reference, "TechnicalPricingResult");
+      },
+    }, treatyId);
+  }
+}
+
 async function assertGovernanceCanProceed(treatyId, request) {
   const { worker } = await getGovernanceRuntime();
   await worker.load(treatyId);
+  await reconcileSavedPricingProvenance(treatyId);
   if (process.env.DATA_PROVIDER === "cosmos" && process.env.STORAGE_BLOB_ENDPOINT) {
     await reconcileIntakeProvenance({
       worker,
@@ -3214,6 +3234,7 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
     }
   }
   validateContract("technical-pricing-result", result);
+  await reconcileSavedPricingProvenance(result.treatyId);
   await ensureGovernedResult({
     treatyId: result.treatyId,
     correlationId: result.correlationId,
@@ -3282,10 +3303,23 @@ async function handleProgrammeParticipation(request, response, resultId) {
       persistPricingPointer(results, result.treatyId, saved.updated, name),
       persistPricingPointer(results, source?.submissionId, saved.updated, name),
     ]);
+  }
+  const eventId = `participation-${saved.updated.resultId}`;
+  const { worker } = await getGovernanceRuntime();
+  await worker.load(result.treatyId);
+  const outputHash = hashCanonicalJson(saved.updated);
+  const knownHash = worker.engines.get(result.treatyId).outputs[saved.updated.resultId];
+  if (knownHash !== undefined && knownHash !== outputHash) {
+    throw new PricingProvenanceError("The saved participation conflicts with its producing hash; the governance hold remains.");
+  }
+  if (!worker.state(result.treatyId).checkpoint.processedEventIds.includes(eventId)) {
+    const participation = saved.updated.programmeParticipation;
     await publishGovernanceEvent(createAuditEvent({
-      eventId: `participation-${saved.updated.resultId}`, treatyId: result.treatyId,
+      eventId, treatyId: result.treatyId,
       correlationId: result.correlationId, type: "ProgrammeParticipationRecorded",
-      actor: { type: "user", userId: user.userId }, payload: { participation: saved.updated.programmeParticipation, authenticatedActor: user },
+      actor: { type: "user", userId: participation.decidedBy.userId },
+      payload: { participation, authenticatedActor: participation.decidedBy },
+      outputs: [{ ref: saved.updated.resultId, hash: outputHash }],
     }));
   }
   sendJson(response, 200, saved.updated);
@@ -4837,9 +4871,9 @@ export async function handleSubmissionApi(request, response, pathname) {
     return false;
   } catch (error) {
     const status = error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
-      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError || error instanceof DecisionAttributionError ? error.statusCode : 500;
+      : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError || error instanceof DecisionAttributionError || error instanceof PricingProvenanceError ? error.statusCode : 500;
     const message =
-      error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError
+      error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError || error instanceof PricingProvenanceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

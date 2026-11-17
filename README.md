@@ -1272,6 +1272,16 @@ findings remain in history. Changed content, conflicting hashes, missing or
 ambiguous producers and unrelated holds remain blocked. Persisted governance
 snapshots are loaded before status and approval checks, including after restart.
 
+Programme-participation saves publish the immutable pricing version's output
+hash before returning, including audit-delivery retries that do not change the
+saved line. No extra pricing-page reload is needed before confirming a layer.
+Historical GOV-008 holds from participation events missing their output link
+are repaired only after verifying the exact consumed version/hash, the original
+authenticated human audit, the prior version's registered producing hash and a
+replay proving that only participation changed. The server appends a corrective
+audit event; original events and cleared findings remain in history. Altered
+content, missing evidence, conflicting hashes and unrelated holds stay blocked.
+
 Pricing recognizes source label `River and flash flood` as flood, independent of
 case, in both peril coverage and AAL. A stale flood-replacement flag cannot add a
 replacement when Vendor B already models flood: the result explicitly records a
