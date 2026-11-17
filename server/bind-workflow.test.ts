@@ -56,6 +56,14 @@ describe("trusted four-eyes bind controls", () => {
     expect(getUserRoles(request)).toEqual(["SeniorUnderwriter"]);
   });
 
+  it("maps the configured supervisor claim only from Easy Auth, without granting authority from client profiles", () => {
+    expect(getUserRoles(principalRequest(["UnderWriter.Approve", "SeniorUnderwriter"]))).toEqual(["SeniorUnderwriter"]);
+    expect(authenticatedBindUser(principalRequest(["UnderWriter.Approve"])))
+      .toEqual({ ...requester, roles: ["SeniorUnderwriter"] });
+    expect(getUserRoles({ headers: { "x-atlas-demo-session": '{"roles":["UnderWriter.Approve"]}' } })).toEqual([]);
+    expect(getUserRoles(principalRequest(["Unknown.Approve"]))).toEqual(["Unknown.Approve"]);
+  });
+
   it("computes line exposure and premium share from confirmed quotes", () => {
     const metrics = participationMetrics([
       { layer: "L1", limit: 100_000_000, technicalRateOnLine: 0.1 },

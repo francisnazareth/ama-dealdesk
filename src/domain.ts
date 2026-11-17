@@ -25,6 +25,7 @@ export interface DemoUser {
   email: string;
   role: UserRole;
   initials: string;
+  photoUrl?: string;
 }
 
 export interface ProvenanceReference {

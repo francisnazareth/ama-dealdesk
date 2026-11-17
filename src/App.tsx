@@ -945,6 +945,7 @@ export default function App() {
         role: identity.roles.includes("SeniorUnderwriter") ? "Senior Underwriter" :
           identity.roles.includes("Underwriter") ? "Treaty Underwriter" : profile?.role ?? "Treaty Underwriter",
         initials: identity.displayName.split(/\s+/).map(item => item[0]).join("").slice(0, 2).toUpperCase(),
+        ...(profile?.photoUrl ? { photoUrl: profile.photoUrl } : {}),
       };
       setCurrentUser(user);
       localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(user));
@@ -1367,13 +1368,17 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="authenticated-identity"><strong>{currentUser.name}</strong>
-            <span className="role-pill">{authenticatedUser ? authenticatedUser.roles.join(" / ") || "No app role assigned" : "Demo profile · no bind authority"}</span></div>
+          <div className="authenticated-identity"><strong title={currentUser.name}>{currentUser.name}</strong>
+            <span className="role-pill">{authenticatedUser ? authenticatedUser.roles.map(role =>
+              role === "SeniorUnderwriter" ? t("Senior Underwriter") : role === "Underwriter" ? t("Treaty Underwriter") : role
+            ).join(" / ") || "No app role assigned" : "Demo profile · no bind authority"}</span></div>
           <div className="profile-menu">
-            <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.initials}</span><ChevronDown /></button>
+            <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-label={`${t("Profile")}: ${currentUser.name}`}
+              aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.photoUrl
+                ? <img src={currentUser.photoUrl} alt="" width={26} height={26} /> : currentUser.initials}</span><ChevronDown /></button>
             {profileOpen && (
               <div className="profile-popover" role="menu">
-                <div><span>{currentUser.id === "usr-underwriter" ? <img src="/maya-chen.png" alt={currentUser.name} width={34} height={34} /> : currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
+                <div><span>{currentUser.photoUrl ? <img src={currentUser.photoUrl} alt={currentUser.name} width={34} height={34} /> : currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
                 <button role="menuitem" onClick={logout}><LogOut size={15} /> {t("Sign out")}</button>
               </div>
             )}
@@ -1410,7 +1415,7 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <button><HelpCircle /><span>{t("Help & documentation")}</span></button>
-          <div className="user-card"><span>{currentUser.id === "usr-underwriter" ? <img src="/maya-chen.png" alt={currentUser.name} width={29} height={29} /> : currentUser.initials}</span><div><strong>{currentUser.name}</strong><small>{t(currentUser.role)}</small></div><MoreHorizontal /></div>
+          <div className="user-card"><span>{currentUser.photoUrl ? <img src={currentUser.photoUrl} alt={currentUser.name} width={29} height={29} /> : currentUser.initials}</span><div><strong title={currentUser.name}>{currentUser.name}</strong><small>{t(currentUser.role)}</small></div><MoreHorizontal /></div>
         </div>
       </aside>
       <main className={view === "queue" && !isSubmissionEditor ? "home-main" : undefined}>

@@ -13,7 +13,8 @@ export const demoUsers: DemoUser[] = [
   ...organization.users.map(user => {
     const role = roles.find(role => role === user.role);
     if (!role) throw new Error(`Unknown configured role for ${user.id}.`);
-    return { id: user.id, name: user.name, email: user.upn ?? `${user.localPart}@${organization.emailDomain}`, role, initials: user.initials };
+    return { id: user.id, name: user.name, email: user.upn ?? `${user.localPart}@${organization.emailDomain}`, role, initials: user.initials,
+      ...(user.photoUrl ? { photoUrl: user.photoUrl } : {}) };
   }),
   ...underwriters.filter(user => user.id !== "usr-underwriter").map(user => ({
     ...user, role: "Treaty Underwriter" as const,

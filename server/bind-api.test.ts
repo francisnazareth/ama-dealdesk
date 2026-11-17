@@ -17,6 +17,7 @@ const underwriter = { userId: "actual-underwriter-object", upn: authorityMatrix.
   displayName: "Actual Underwriter Name", roles: ["Underwriter"] };
 const senior = { userId: "actual-senior-object", upn: authorityMatrix.approvers[0].upn,
   displayName: "Actual Senior Name", roles: ["SeniorUnderwriter"] };
+const supervisor = { ...senior, roles: ["UnderWriter.Approve"] };
 
 describe("four-eyes HTTP workflow", () => {
   it("enforces Legal separation, trusted roles, independent decisions, hashes, governance and durable idempotency", async () => {
@@ -82,6 +83,7 @@ describe("four-eyes HTTP workflow", () => {
       const { draft } = await fixture("pending");
       const principal = await call("GET", "/api/auth/principal");
       expect(principal.data).toMatchObject(underwriter);
+      expect((await call("GET", "/api/auth/principal", supervisor)).data).toMatchObject(senior);
       expect((await call("POST", `/api/terms-drafts/${draft.id}/bind`, underwriter, {}, false)).status).toBe(401);
       const context = await call("GET", `/api/terms-drafts/${draft.id}/bind`);
       expect(context.status, JSON.stringify(context.data)).toBe(200);
@@ -93,7 +95,7 @@ describe("four-eyes HTTP workflow", () => {
       expect(authorityCheck).not.toHaveBeenCalled();
       const legalKey = context.data.referrals.find(item => item.clauseId === "CL-EXC-021").key;
       expect((await call("POST", `/api/terms-drafts/${draft.id}/escalations/${encodeURIComponent(legalKey)}`,
-        senior, { action: "APPROVE", reason: "Not Legal authority." })).status).toBe(403);
+        supervisor, { action: "APPROVE", reason: "Not Legal authority." })).status).toBe(403);
       const replacement = await call("POST", `/api/terms-drafts/${draft.id}/replace-house-standard`, underwriter, { clauseId: "CL-EXC-021" });
       expect(replacement.status, JSON.stringify(replacement.data)).toBe(200);
       expect(replacement.data.clauses.some(item => item.clauseId === "CL-EXC-021")).toBe(false);
@@ -108,6 +110,7 @@ describe("four-eyes HTTP workflow", () => {
       expect(authorityCheck).toHaveBeenCalledOnce();
       expect(clean.data.breaches.map(item => item.type)).toEqual(expect.arrayContaining(["LINE_EXPOSURE", "PRICING_ADEQUACY"]));
       const pending = await call("POST", `/api/terms-drafts/${replacement.data.id}/bind`, underwriter, { termsHash: clean.data.termsHash });
+      expect((await call("GET", "/api/bind-approvals", supervisor)).status).toBe(200);
       expect(pending.status, JSON.stringify(pending.data)).toBe(200);
       expect(pending.data.state.status).toBe("PENDING_FOUR_EYES");
       expect(pending.data.approval.assignedApprover.upn).toBe(authorityMatrix.approvers[0].upn);

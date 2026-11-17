@@ -116,9 +116,25 @@ describe("saved submission workflow navigation", () => {
     await act(async () => root.render(<I18nProvider><App /></I18nProvider>));
     expect(window.location.pathname).toBe("/approvals");
     expect(container.querySelector(".authenticated-identity")?.textContent).toContain("Actual Entra Approver");
-    expect(container.querySelector(".role-pill")?.textContent).toBe("SeniorUnderwriter");
+    expect(container.querySelector(".role-pill")?.textContent).toBe("Senior Underwriter");
+    expect(container.querySelector(".authenticated-identity strong")?.getAttribute("title")).toBe("Actual Entra Approver");
+    expect(container.querySelector(".profile img")?.getAttribute("src")).toBe("/images/kian-photo.jpg");
+    expect(container.querySelector(".user-card img")?.getAttribute("src")).toBe("/images/kian-photo.jpg");
     expect(container.textContent).toContain("Awaiting my approval");
     expect(container.textContent).not.toContain("Record bind decision");
+    await act(async () => container.querySelector<HTMLButtonElement>(".profile")!.click());
+    expect(container.querySelector(".profile-popover img")?.getAttribute("src")).toBe("/images/kian-photo.jpg");
+    expect(container.querySelector(".profile-popover strong")?.textContent).toBe("Actual Entra Approver");
+  });
+
+  it("does not grant approval access from a saved senior demo profile", async () => {
+    window.history.replaceState({}, "", "/");
+    const senior = demoUsers.find(item => item.role === "Senior Underwriter")!;
+    localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(senior));
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>));
+    expect(window.location.pathname).toBe("/");
+    expect(container.querySelector(".role-pill")?.textContent).toBe("Demo profile · no bind authority");
+    expect(container.textContent).not.toContain("Awaiting my approval");
   });
 
   async function reopenIntake() {

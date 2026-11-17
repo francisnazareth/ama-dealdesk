@@ -24,6 +24,7 @@ describe("demo authentication", () => {
       email: "charloette@alpenkreuz.ch",
       role: "Treaty Underwriter",
       initials: "CW",
+      photoUrl: "/maya-chen.png",
     });
     expect(restoreDemoSession(JSON.stringify({
       userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch",
@@ -83,5 +84,13 @@ describe("demo authentication", () => {
     expect(canRecordBindDecision(demoUsers[0])).toBe(true);
     expect(demoUsers.filter(user => user.role !== "Treaty Underwriter")
       .every(user => !canRecordBindDecision(user))).toBe(true);
+  });
+
+  it("restores the configured supervisor photo without granting bind authority", () => {
+    const senior = demoUsers.find(user => user.role === "Senior Underwriter")!;
+    const user = authenticateDemoUser(senior.email, DEMO_PASSWORD);
+    expect(user.photoUrl).toBe("/images/kian-photo.jpg");
+    expect(restoreDemoSession(serializeDemoSession(user))).toEqual(user);
+    expect(canRecordBindDecision(user)).toBe(false);
   });
 });

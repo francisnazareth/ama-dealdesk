@@ -87,8 +87,8 @@ h1, h2, h3, strong { letter-spacing: -0.015em; }
 .sidebar-footer { margin-top: auto; padding: 12px 10px; border-top: 1px solid var(--shell-divider); }
 .user-card { margin-top: 7px; padding: 10px; display: flex; align-items: center; gap: 9px; border-radius: 8px; background: var(--shell-control-bg); }
 .user-card > span, .profile > span { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--shell-text); font-weight: 700; font-size: 10px; }
-.user-card div { display: flex; flex: 1; flex-direction: column; }
-.user-card strong { color: #e9eff5; font-size: 11px; }
+.user-card div { min-width: 0; display: flex; flex: 1; flex-direction: column; }
+.user-card strong { overflow: hidden; color: #e9eff5; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .user-card small { font-size: 9px; color: var(--shell-muted); margin-top: 2px; }
 .user-card svg { width: 15px; color: var(--shell-muted); }
 .sidebar.collapsed .sidebar-collapse { justify-content: center; padding: 0; }
@@ -107,7 +107,7 @@ main { grid-column: 2; grid-row: 2; min-width: 0; min-height: calc(100vh - 48px)
 .app-shell > main { border-radius: var(--card-radius); }
 .app-shell > main > .content { border-radius: var(--card-radius) var(--card-radius) 0 0; }
 .app-shell > main > .app-footer { border-radius: 0 0 var(--card-radius) var(--card-radius); }
-.topbar { grid-column: 1 / -1; grid-row: 1; height: 48px; background: var(--shell-bg); display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 640px) minmax(220px, 1fr); align-items: center; gap: 20px; padding: 0 12px; position: sticky; top: 0; z-index: 70; border-bottom: 1px solid var(--shell-divider); color: var(--shell-text); }
+.topbar { grid-column: 1 / -1; grid-row: 1; height: 48px; background: var(--shell-bg); display: grid; grid-template-columns: minmax(170px, 1fr) minmax(160px, 640px) auto; align-items: center; gap: 20px; padding: 0 12px; position: sticky; top: 0; z-index: 70; border-bottom: 1px solid var(--shell-divider); color: var(--shell-text); }
 .topbar-identity { min-width: 0; display: flex; align-items: center; }
 .atlas-wordmark { height: 47px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; border: 0; background: transparent; color: var(--shell-text); }
 .atlas-wordmark:hover { background: var(--shell-hover); }
@@ -134,6 +134,7 @@ main { grid-column: 2; grid-row: 2; min-width: 0; min-height: calc(100vh - 48px)
 .global-search-empty > svg { width: 22px; }
 .global-search-empty span { display: flex; flex-direction: column; gap: 3px; }
 .topbar-actions { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.topbar-actions > :not(.authenticated-identity) { flex-shrink: 0; }
 .topbar .mobile-menu { width: 36px; height: 47px; place-items: center; padding: 0; color: var(--shell-text); }
 .topbar .mobile-menu:hover { background: var(--shell-hover); }
 .topbar .icon-button { width: 32px; height: 32px; border-color: var(--shell-control-border); border-radius: 8px; background: transparent; color: var(--shell-text); }
@@ -147,6 +148,7 @@ main { grid-column: 2; grid-row: 2; min-width: 0; min-height: calc(100vh - 48px)
 .topbar .profile { height: 32px; margin-left: 0; padding: 1px 5px 1px 2px; border: 1px solid var(--shell-control-border); border-radius: 8px; color: var(--shell-text); }
 .topbar .profile:hover { background: var(--shell-hover); }
 .topbar .profile > span { width: 26px; height: 26px; background: var(--shell-control-bg); color: var(--shell-text); }
+.topbar .profile > span > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .topbar .profile > svg { color: var(--shell-muted); }
 .topbar .notification i { box-shadow: 0 0 0 2px var(--shell-bg); }
 .language-switcher { position: relative; }
@@ -199,7 +201,8 @@ main { grid-column: 2; grid-row: 2; min-width: 0; min-height: calc(100vh - 48px)
 .profile svg { width: 14px; color: #8893a2; }
 .profile-menu { position: relative; }
 .profile-popover { position: absolute; width: 245px; right: 0; top: 44px; padding: 8px; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--card-bg); box-shadow: var(--shadow); z-index: 60; }
-.profile-popover > div { display: grid; grid-template-columns: 34px 1fr; column-gap: 9px; padding: 9px; border-bottom: 1px solid var(--border); }
+.profile-popover > div { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 9px; padding: 9px; border-bottom: 1px solid var(--border); }
+.profile-popover strong, .profile-popover small { overflow-wrap: anywhere; }
 .profile-popover > div > span { grid-row: 1 / 4; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--shell-control-bg); color: var(--shell-text); font-size: 10px; font-weight: 700; }
 .profile-popover > div > span > img, .user-card > span > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .profile-popover strong { color: #273346; font-size: 10px; }
@@ -1208,7 +1211,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .login-control-list { margin-top: auto; }
   .app-shell { grid-template-columns: 1fr; }
   .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
-  .topbar { grid-template-columns: auto minmax(240px, 1fr) auto; gap: 10px; }
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
   main { grid-column: 1; }
   .sidebar { position: fixed; top: 48px; left: -260px; width: 244px; height: calc(100vh - 48px); min-height: 0; transition: left .2s; }
   .sidebar-collapse { display: none; }
@@ -1263,7 +1266,7 @@ textarea:focus, input:focus, select:focus { border-color: #6fa4ed !important; bo
   .workflow-assurances > div { gap: 8px; }
   .workflow-assurances strong, .workflow-assurances small { white-space: normal; }
   .home-queue-header { min-height: 70px; }
-  .topbar { grid-template-columns: auto minmax(150px, 1fr) auto; gap: 6px; padding: 0 6px; }
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 0 6px; }
   .atlas-wordmark { padding: 0 6px; }
   .atlas-wordmark > strong, .atlas-wordmark > span:last-child { display: none; }
   .topbar-actions { gap: 2px; }

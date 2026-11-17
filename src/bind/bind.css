@@ -1,5 +1,6 @@
-.authenticated-identity { display: grid; gap: 3px; justify-items: end; font-size: 13px; }
-.role-pill { border: 1px solid var(--shell-control-border); border-radius: 20px; padding: 3px 9px; font-size: 11px; color: var(--shell-text); }
+.authenticated-identity { min-width: 0; max-width: 220px; display: grid; gap: 2px; justify-items: end; font-size: 12px; line-height: 1.2; }
+.authenticated-identity strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-pill { box-sizing: border-box; max-width: 100%; overflow: hidden; border: 1px solid var(--shell-control-border); border-radius: 20px; padding: 2px 7px; font-size: 10px; line-height: 1.2; color: var(--shell-text); text-overflow: ellipsis; white-space: nowrap; }
 .programme-participation { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .programme-participation label { display: grid; gap: 6px; font-weight: 600; }
 .programme-participation input { width: 110px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }

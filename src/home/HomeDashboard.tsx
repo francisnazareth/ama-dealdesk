@@ -91,7 +91,7 @@ export function HomeDashboard({
     <div className="home-page work-dashboard">
       <header className="home-heading">
         <div className="home-greeting">
-          {user.id === "usr-underwriter" && <img className="home-profile-photo" src="/maya-chen.png" alt={user.name} width={56} height={56} />}
+          {user.photoUrl && <img className="home-profile-photo" src={user.photoUrl} alt={user.name} width={56} height={56} />}
           <div className="home-greeting-copy">
             <h1>Welcome {user.name.split(" ")[0]}</h1>
             <p>{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}</p>

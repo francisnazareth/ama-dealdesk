@@ -52,14 +52,20 @@ The old manual co-approver modal and separate release action are retired.
 The configured authority is EUR-only; other contract currencies block binding
 rather than comparing unconverted amounts with an EUR limit.
 
-**Required Entra setup:** on the existing Easy Auth application registration,
-define app roles `Underwriter` and `SeniorUnderwriter` (the only new role). Assign
-Charlotte's account `Underwriter` and Kian's account `SeniorUnderwriter` through
-the Enterprise Application, then sign out and in to refresh the role claims.
+**Required Entra setup:** keep the existing supervisor app role
+`UnderWriter.Approve` assigned to Kian. The server maps this trusted Easy Auth
+claim to the canonical `SeniorUnderwriter` authority through
+`appsettings/entra-role-mappings.v2026.11.json`; no additional Entra role or
+assignment change is required. The canonical `SeniorUnderwriter` claim is also
+supported. Charlotte's account uses `Underwriter`. Sign out and in after changing
+Entra role assignments to refresh the role claims.
 Easy Auth must authenticate the request and supply `X-MS-CLIENT-PRINCIPAL`.
 Names, UPNs and acting roles come from that principal, not the demo profile
 selector or routing configuration. The demo password never grants bind authority.
 No tenant role assignments are performed by loading this configuration.
+Profile photos are presentation-only settings in `appsettings/organization.json`;
+Kian uses `/images/kian-photo.jpg`. Configured names and photos never grant roles,
+and the header continues to use the signed-in principal's display name.
 
 With `DEMO_MODE=true`, the configured reset administrator can choose **Reset demo
 treaty** on configured demo treaties. Reset returns the bind state to

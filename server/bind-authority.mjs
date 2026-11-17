@@ -1,4 +1,5 @@
 import matrix from "../appsettings/authority-matrix.v2026.11.json" with { type: "json" };
+import roleMappings from "../appsettings/entra-role-mappings.v2026.11.json" with { type: "json" };
 import { principal } from "./broker-query.mjs";
 
 export const authorityMatrix = matrix;
@@ -18,7 +19,8 @@ export function getUserRoles(request) {
   const decoded = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
   const types = new Set(["roles", "role", "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"]);
   if (typeof decoded.role_typ === "string") types.add(decoded.role_typ);
-  return [...new Set(decoded.claims.filter(claim => types.has(claim.typ)).map(claim => claim.val))];
+  return [...new Set(decoded.claims.filter(claim => types.has(claim.typ)).map(claim =>
+    Object.hasOwn(roleMappings.roles, claim.val) ? roleMappings.roles[claim.val] : claim.val))];
 }
 
 export function authenticatedBindUser(request) {
