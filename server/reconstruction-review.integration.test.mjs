@@ -56,9 +56,10 @@ vi.mock("./governance-workflow.mjs", async importOriginal => ({
 }));
 import { handleSubmissionApi, resumePendingPricingResult } from "./submission-api.mjs";
 import { buildTechnicalPricingRequest } from "./reconstruction-workflow.mjs";
+import { authorityMatrix } from "./bind-authority.mjs";
 
 const demoActor = { userId: "usr-underwriter", email: "demo@alpenkreuz.ch" };
-const authenticated = { userId: "entra-reviewer", email: "actual.reviewer@alpenkreuz.ch", displayName: "Actual Reviewer" };
+const authenticated = { userId: "entra-reviewer", email: authorityMatrix.profiles[0].upn, displayName: "Actual Reviewer" };
 const reason = "Reviewed against the underlying submission records.";
 let original;
 async function post(suffix, body, identity = true) {
@@ -120,7 +121,7 @@ describe("reconstruction review API", () => {
     expect(confirmed.auditEvents.some(event => event.eventType === "ExposureBasisConfirmed")).toBe(true);
     expect(state.governanceEvents).toHaveLength(2);
     for (const event of state.governanceEvents) {
-      expect(event.actor).toEqual({ type: "user", userId: "uw.anna.keller" });
+      expect(event.actor).toEqual({ type: "user", userId: "uw.charlotte.waltson" });
       expect(event.payload.authenticatedActor).toEqual(authenticated);
     }
     expect(state.writes.indexOf(confirmed)).toBeLessThan(state.writes.indexOf(request));

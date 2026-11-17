@@ -1,0 +1,2672 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.12.0/technical-pricing-result.schema.json",
+  "title": "TechnicalPricingResult",
+  "description": "Closed status-specific pricing results. Only PRICED results carry financial calculations; blocked and failed results carry explicit reasons.",
+  "type": "object",
+  "properties": {
+    "docType": {
+      "const": "TechnicalPricingResult"
+    },
+    "programmeParticipation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ourLinePct": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "placementRole": {
+          "enum": [
+            "Lead",
+            "Follow"
+          ]
+        },
+        "decidedBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "upn": {
+              "type": "string",
+              "minLength": 1
+            },
+            "displayName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "userId",
+            "upn",
+            "displayName",
+            "roles"
+          ]
+        },
+        "decidedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ourLinePct",
+        "placementRole",
+        "decidedBy",
+        "decidedAt"
+      ]
+    }
+  },
+  "$defs": {
+    "PricedTechnicalPricingResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assumptionsVersion": {
+          "type": "string"
+        },
+        "auditEvents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "agentVersion": {
+                "type": "string"
+              },
+              "assumptionsVersion": {
+                "type": "string"
+              },
+              "correlationId": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "numericGuardFallback": {
+                    "type": "boolean"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "agreedRateOnLine": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "decidedBy": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "termsDraftingRequestId": {
+                    "type": "string"
+                  },
+                  "nextAgent": {
+                    "type": "string"
+                  },
+                  "beforeQuotedRol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "afterQuotedRol": {
+                    "type": "number"
+                  },
+                  "brokerRol": {
+                    "type": "number"
+                  },
+                  "technicalRol": {
+                    "type": "number"
+                  },
+                  "adequacy": {
+                    "type": "number"
+                  },
+                  "decision": {
+                    "enum": [
+                      "ACCEPT_BROKER_TERMS",
+                      "COUNTER_OFFER",
+                      "DECLINE"
+                    ]
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "requiredRole": {
+                    "type": "string"
+                  },
+                  "programmeParticipation": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "ourLinePct": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      },
+                      "placementRole": {
+                        "enum": [
+                          "Lead",
+                          "Follow"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "upn": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "upn",
+                          "displayName",
+                          "roles"
+                        ]
+                      },
+                      "decidedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "ourLinePct",
+                      "placementRole",
+                      "decidedBy",
+                      "decidedAt"
+                    ]
+                  }
+                }
+              },
+              "engineVersion": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "eventType": {
+                "type": "string"
+              },
+              "occurredAt": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "treatyId": {
+                "type": "string"
+              },
+              "resultId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "agentVersion",
+              "assumptionsVersion",
+              "correlationId",
+              "details",
+              "engineVersion",
+              "eventId",
+              "eventType",
+              "occurredAt",
+              "requestId",
+              "treatyId"
+            ]
+          }
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "development": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cumulativeToUltimate": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "incurredAgeToAgeFactors": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "cumulativeToUltimate",
+            "incurredAgeToAgeFactors"
+          ]
+        },
+        "docType": {
+          "const": "TechnicalPricingResult"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "eventsUsed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "accidentYear": {
+                "type": "integer"
+              },
+              "ageMonths": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cdf": {
+                "type": "number"
+              },
+              "event": {
+                "type": "string"
+              },
+              "imputed": {
+                "type": "boolean"
+              },
+              "indexed": {
+                "type": "integer"
+              },
+              "ultimate": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "accidentYear",
+              "ageMonths",
+              "cdf",
+              "event",
+              "imputed",
+              "indexed",
+              "ultimate"
+            ]
+          }
+        },
+        "exposureAdjustments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "basis": {
+                "type": "string"
+              },
+              "factor": {
+                "type": "number"
+              },
+              "id": {
+                "type": "string"
+              },
+              "vendor": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "basis",
+              "factor",
+              "id",
+              "vendor"
+            ]
+          }
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "adequacyRatio": {
+                "type": "number"
+              },
+              "flag": {
+                "type": "string"
+              },
+              "layer": {
+                "type": "string"
+              },
+              "riskAdjustedRateChangePct": {
+                "type": "number"
+              },
+              "rolChangePct": {
+                "type": "number"
+              },
+              "issue": {
+                "type": "string"
+              },
+              "loadPct": {
+                "type": "number"
+              },
+              "accidentYear": {
+                "type": "integer"
+              },
+              "layerImpact": {
+                "type": "string"
+              },
+              "base": {
+                "type": "string"
+              },
+              "sensitivity": {
+                "type": "string"
+              },
+              "sensitivity_result": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "flag"
+            ]
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "inputRefs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "catModel": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "lossHistory": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "priorCatModel": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "priorTerms": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            },
+            "terms": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "contentHash": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "contentHash",
+                "id"
+              ]
+            }
+          },
+          "required": [
+            "catModel",
+            "lossHistory",
+            "priorCatModel",
+            "priorTerms",
+            "terms"
+          ]
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "adequacyRatio": {
+                "type": "number"
+              },
+              "attachment": {
+                "type": "integer"
+              },
+              "capital": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allocatedCapital": {
+                    "type": "integer"
+                  },
+                  "groundUpLoss": {
+                    "type": "integer"
+                  },
+                  "layerLoss": {
+                    "type": "integer"
+                  },
+                  "returnPeriod": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "allocatedCapital",
+                  "groundUpLoss",
+                  "layerLoss",
+                  "returnPeriod"
+                ]
+              },
+              "counterOfferRateOnLine": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "credibilityZ": {
+                "type": "number"
+              },
+              "expectedLoss": {
+                "type": "integer"
+              },
+              "experience": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "burningCost": {
+                    "type": "integer"
+                  },
+                  "eventsHittingLayer": {
+                    "type": "integer"
+                  },
+                  "recoveries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "accidentYear": {
+                          "type": "integer"
+                        },
+                        "event": {
+                          "type": "string"
+                        },
+                        "recovery": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "accidentYear",
+                        "event",
+                        "recovery"
+                      ]
+                    }
+                  },
+                  "years": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "burningCost",
+                  "eventsHittingLayer",
+                  "recoveries",
+                  "years"
+                ]
+              },
+              "exposure": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "dataQualityLoadPct": {
+                    "type": "number"
+                  },
+                  "elBlendedAdjusted": {
+                    "type": "integer"
+                  },
+                  "elVendorA": {
+                    "type": "integer"
+                  },
+                  "elVendorB": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "dataQualityLoadPct",
+                  "elBlendedAdjusted",
+                  "elVendorA",
+                  "elVendorB"
+                ]
+              },
+              "layer": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "lossOnLine": {
+                "type": "number"
+              },
+              "proposedPremium": {
+                "type": "integer"
+              },
+              "proposedRateOnLine": {
+                "type": "number"
+              },
+              "recommendation": {
+                "type": "string"
+              },
+              "riskLoad": {
+                "type": "integer"
+              },
+              "technicalPremium": {
+                "type": "integer"
+              },
+              "technicalRateOnLine": {
+                "type": "number"
+              },
+              "calculation": {
+                "description": "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "blendWeightVendorA": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "exposureShock": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "exposureBase": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dataQualityUplift": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "diversificationFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "costOfCapital": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "brokerage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "internalExpense": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "netRequiredPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "expenseGrossedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementPremiumPct": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementCreditFactor": {
+                    "type": "number",
+                    "minimum": 1
+                  },
+                  "indicatedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumRateOnLine": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minimumPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumApplied": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "blendWeightVendorA",
+                  "exposureShock",
+                  "exposureBase",
+                  "dataQualityUplift",
+                  "diversificationFactor",
+                  "costOfCapital",
+                  "brokerage",
+                  "internalExpense",
+                  "netRequiredPremium",
+                  "expenseGrossedPremium",
+                  "reinstatementPremiumPct",
+                  "reinstatementCreditFactor",
+                  "indicatedPremium",
+                  "minimumRateOnLine",
+                  "minimumPremium",
+                  "minimumApplied"
+                ]
+              }
+            },
+            "required": [
+              "adequacyRatio",
+              "attachment",
+              "capital",
+              "counterOfferRateOnLine",
+              "credibilityZ",
+              "expectedLoss",
+              "experience",
+              "exposure",
+              "layer",
+              "limit",
+              "lossOnLine",
+              "proposedPremium",
+              "proposedRateOnLine",
+              "recommendation",
+              "riskLoad",
+              "technicalPremium",
+              "technicalRateOnLine"
+            ]
+          }
+        },
+        "narrative": {
+          "type": "string"
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "programme": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "adequacyRatio": {
+              "type": "number"
+            },
+            "proposedPremium": {
+              "type": "integer"
+            },
+            "technicalPremium": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "adequacyRatio",
+            "proposedPremium",
+            "technicalPremium"
+          ]
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "agentVersion": {
+              "type": "string"
+            },
+            "assumptionsVersion": {
+              "type": "string"
+            },
+            "engineVersion": {
+              "type": "string"
+            },
+            "narrative": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "llmDeployment": {
+                  "type": "string"
+                },
+                "promptVersion": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "llmDeployment",
+                "promptVersion"
+              ]
+            },
+            "timestamps": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "completedAt": {
+                  "type": "string"
+                },
+                "requestedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "completedAt",
+                "requestedAt"
+              ]
+            }
+          },
+          "required": [
+            "agentVersion",
+            "assumptionsVersion",
+            "engineVersion",
+            "narrative",
+            "timestamps"
+          ]
+        },
+        "rateChangeVsPrior": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "currentLossOnLine": {
+                "type": "number"
+              },
+              "layer": {
+                "type": "string"
+              },
+              "lossOnLineChangePct": {
+                "type": "number"
+              },
+              "priorLossOnLine": {
+                "type": "number"
+              },
+              "priorRateOnLine": {
+                "type": "number"
+              },
+              "proposedRateOnLine": {
+                "type": "number"
+              },
+              "riskAdjustedRateChangePct": {
+                "type": "number"
+              },
+              "rolChangePct": {
+                "type": "number"
+              },
+              "structureChanged": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "currentLossOnLine",
+              "layer",
+              "lossOnLineChangePct",
+              "priorLossOnLine",
+              "priorRateOnLine",
+              "proposedRateOnLine",
+              "riskAdjustedRateChangePct",
+              "rolChangePct",
+              "structureChanged"
+            ]
+          }
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "resultId": {
+          "type": "string"
+        },
+        "resultVersion": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.12.0"
+          ]
+        },
+        "sensitivities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "programmeAdequacyRatio": {
+                "type": "number"
+              },
+              "recommendation": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "Layer 1": {
+                    "type": "string"
+                  },
+                  "Layer 2": {
+                    "type": "string"
+                  },
+                  "Layer 3": {
+                    "type": "string"
+                  },
+                  "Layer 4": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Layer 1",
+                  "Layer 2",
+                  "Layer 3",
+                  "Layer 4"
+                ]
+              },
+              "technicalRateOnLine": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "Layer 1": {
+                    "type": "number"
+                  },
+                  "Layer 2": {
+                    "type": "number"
+                  },
+                  "Layer 3": {
+                    "type": "number"
+                  },
+                  "Layer 4": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "Layer 1",
+                  "Layer 2",
+                  "Layer 3",
+                  "Layer 4"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "programmeAdequacyRatio",
+              "recommendation",
+              "technicalRateOnLine"
+            ]
+          }
+        },
+        "status": {
+          "const": "PRICED"
+        },
+        "supersedesResultId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "treatyId": {
+          "type": "string"
+        },
+        "underwriterDecision": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "type": "string"
+                },
+                "layers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "decisionId": {
+                        "type": "string"
+                      },
+                      "layer": {
+                        "type": "string"
+                      },
+                      "action": {
+                        "type": "string"
+                      },
+                      "agreedRateOnLine": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "decidedBy": {
+                        "type": "string"
+                      },
+                      "decidedAt": {
+                        "type": "string"
+                      },
+                      "brokerRol": {
+                        "type": "number"
+                      },
+                      "technicalRol": {
+                        "type": "number"
+                      },
+                      "engineCounterOfferRol": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "quotedRol": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "quotedPremium": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "adequacy": {
+                        "type": "number"
+                      },
+                      "decision": {
+                        "enum": [
+                          "ACCEPT_BROKER_TERMS",
+                          "COUNTER_OFFER",
+                          "DECLINE"
+                        ]
+                      },
+                      "status": {
+                        "enum": [
+                          "CONFIRMED",
+                          "ESCALATED"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "decisionId",
+                      "layer",
+                      "action",
+                      "agreedRateOnLine",
+                      "reason",
+                      "decidedBy",
+                      "decidedAt"
+                    ]
+                  }
+                },
+                "completedAt": {
+                  "type": "null"
+                },
+                "programme": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "totalQuotedPremium": {
+                      "type": "number"
+                    },
+                    "totalTechnicalPremium": {
+                      "type": "number"
+                    },
+                    "programmeAdequacy": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "totalQuotedPremium",
+                    "totalTechnicalPremium",
+                    "programmeAdequacy"
+                  ]
+                }
+              },
+              "required": [
+                "status",
+                "layers",
+                "completedAt"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "type": "string"
+                },
+                "layers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "decisionId": {
+                        "type": "string"
+                      },
+                      "layer": {
+                        "type": "string"
+                      },
+                      "action": {
+                        "type": "string"
+                      },
+                      "agreedRateOnLine": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "decidedBy": {
+                        "type": "string"
+                      },
+                      "decidedAt": {
+                        "type": "string"
+                      },
+                      "brokerRol": {
+                        "type": "number"
+                      },
+                      "technicalRol": {
+                        "type": "number"
+                      },
+                      "engineCounterOfferRol": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "quotedRol": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "quotedPremium": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "adequacy": {
+                        "type": "number"
+                      },
+                      "decision": {
+                        "enum": [
+                          "ACCEPT_BROKER_TERMS",
+                          "COUNTER_OFFER",
+                          "DECLINE"
+                        ]
+                      },
+                      "status": {
+                        "enum": [
+                          "CONFIRMED",
+                          "ESCALATED"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "decisionId",
+                      "layer",
+                      "action",
+                      "agreedRateOnLine",
+                      "reason",
+                      "decidedBy",
+                      "decidedAt"
+                    ]
+                  }
+                },
+                "completedAt": {
+                  "type": "string"
+                },
+                "programme": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "totalQuotedPremium": {
+                      "type": "number"
+                    },
+                    "totalTechnicalPremium": {
+                      "type": "number"
+                    },
+                    "programmeAdequacy": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "totalQuotedPremium",
+                    "totalTechnicalPremium",
+                    "programmeAdequacy"
+                  ]
+                }
+              },
+              "required": [
+                "status",
+                "layers",
+                "completedAt"
+              ]
+            }
+          ]
+        },
+        "underwritingYear": {
+          "type": "integer"
+        },
+        "termsDraftingRequestRef": {
+          "type": "string"
+        },
+        "programmeParticipation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ourLinePct": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "placementRole": {
+              "enum": [
+                "Lead",
+                "Follow"
+              ]
+            },
+            "decidedBy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "upn": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "userId",
+                "upn",
+                "displayName",
+                "roles"
+              ]
+            },
+            "decidedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "ourLinePct",
+            "placementRole",
+            "decidedBy",
+            "decidedAt"
+          ]
+        }
+      },
+      "required": [
+        "assumptionsVersion",
+        "auditEvents",
+        "completedAt",
+        "correlationId",
+        "createdAt",
+        "development",
+        "docType",
+        "engineVersion",
+        "eventsUsed",
+        "exposureAdjustments",
+        "flags",
+        "id",
+        "inputRefs",
+        "layers",
+        "narrative",
+        "partitionKey",
+        "programme",
+        "provenance",
+        "rateChangeVsPrior",
+        "requestId",
+        "resultId",
+        "resultVersion",
+        "schemaVersion",
+        "sensitivities",
+        "status",
+        "supersedesResultId",
+        "treatyId",
+        "underwriterDecision",
+        "underwritingYear"
+      ]
+    },
+    "BlockedTechnicalPricingResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assumptionsVersion": {
+          "type": "string"
+        },
+        "auditEvents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "agentVersion": {
+                "type": "string"
+              },
+              "assumptionsVersion": {
+                "type": "string"
+              },
+              "correlationId": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "numericGuardFallback": {
+                    "type": "boolean"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "agreedRateOnLine": {
+                    "type": "number"
+                  },
+                  "decidedBy": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "termsDraftingRequestId": {
+                    "type": "string"
+                  },
+                  "nextAgent": {
+                    "type": "string"
+                  },
+                  "failures": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "programmeParticipation": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "ourLinePct": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      },
+                      "placementRole": {
+                        "enum": [
+                          "Lead",
+                          "Follow"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "upn": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "upn",
+                          "displayName",
+                          "roles"
+                        ]
+                      },
+                      "decidedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "ourLinePct",
+                      "placementRole",
+                      "decidedBy",
+                      "decidedAt"
+                    ]
+                  }
+                }
+              },
+              "engineVersion": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "eventType": {
+                "type": "string"
+              },
+              "occurredAt": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "treatyId": {
+                "type": "string"
+              },
+              "resultId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "agentVersion",
+              "assumptionsVersion",
+              "correlationId",
+              "details",
+              "engineVersion",
+              "eventId",
+              "eventType",
+              "occurredAt",
+              "requestId",
+              "treatyId"
+            ]
+          }
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "TechnicalPricingResult"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "adequacyRatio": {
+                "type": "number"
+              },
+              "attachment": {
+                "type": "integer"
+              },
+              "capital": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allocatedCapital": {
+                    "type": "integer"
+                  },
+                  "groundUpLoss": {
+                    "type": "integer"
+                  },
+                  "layerLoss": {
+                    "type": "integer"
+                  },
+                  "returnPeriod": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "allocatedCapital",
+                  "groundUpLoss",
+                  "layerLoss",
+                  "returnPeriod"
+                ]
+              },
+              "counterOfferRateOnLine": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "credibilityZ": {
+                "type": "number"
+              },
+              "expectedLoss": {
+                "type": "integer"
+              },
+              "experience": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "burningCost": {
+                    "type": "integer"
+                  },
+                  "eventsHittingLayer": {
+                    "type": "integer"
+                  },
+                  "recoveries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "accidentYear": {
+                          "type": "integer"
+                        },
+                        "event": {
+                          "type": "string"
+                        },
+                        "recovery": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "accidentYear",
+                        "event",
+                        "recovery"
+                      ]
+                    }
+                  },
+                  "years": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "burningCost",
+                  "eventsHittingLayer",
+                  "recoveries",
+                  "years"
+                ]
+              },
+              "exposure": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "dataQualityLoadPct": {
+                    "type": "number"
+                  },
+                  "elBlendedAdjusted": {
+                    "type": "integer"
+                  },
+                  "elVendorA": {
+                    "type": "integer"
+                  },
+                  "elVendorB": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "dataQualityLoadPct",
+                  "elBlendedAdjusted",
+                  "elVendorA",
+                  "elVendorB"
+                ]
+              },
+              "layer": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "lossOnLine": {
+                "type": "number"
+              },
+              "proposedPremium": {
+                "type": "integer"
+              },
+              "proposedRateOnLine": {
+                "type": "number"
+              },
+              "recommendation": {
+                "type": "string"
+              },
+              "riskLoad": {
+                "type": "integer"
+              },
+              "technicalPremium": {
+                "type": "integer"
+              },
+              "technicalRateOnLine": {
+                "type": "number"
+              },
+              "calculation": {
+                "description": "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "blendWeightVendorA": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "exposureShock": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "exposureBase": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dataQualityUplift": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "diversificationFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "costOfCapital": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "brokerage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "internalExpense": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "netRequiredPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "expenseGrossedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementPremiumPct": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementCreditFactor": {
+                    "type": "number",
+                    "minimum": 1
+                  },
+                  "indicatedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumRateOnLine": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minimumPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumApplied": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "blendWeightVendorA",
+                  "exposureShock",
+                  "exposureBase",
+                  "dataQualityUplift",
+                  "diversificationFactor",
+                  "costOfCapital",
+                  "brokerage",
+                  "internalExpense",
+                  "netRequiredPremium",
+                  "expenseGrossedPremium",
+                  "reinstatementPremiumPct",
+                  "reinstatementCreditFactor",
+                  "indicatedPremium",
+                  "minimumRateOnLine",
+                  "minimumPremium",
+                  "minimumApplied"
+                ]
+              }
+            },
+            "required": [
+              "adequacyRatio",
+              "attachment",
+              "capital",
+              "counterOfferRateOnLine",
+              "credibilityZ",
+              "expectedLoss",
+              "experience",
+              "exposure",
+              "layer",
+              "limit",
+              "lossOnLine",
+              "proposedPremium",
+              "proposedRateOnLine",
+              "recommendation",
+              "riskLoad",
+              "technicalPremium",
+              "technicalRateOnLine"
+            ]
+          },
+          "maxItems": 0
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "agentVersion": {
+              "type": "string"
+            },
+            "assumptionsVersion": {
+              "type": "string"
+            },
+            "engineVersion": {
+              "type": "string"
+            },
+            "narrative": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "llmDeployment": {
+                  "type": "string"
+                },
+                "promptVersion": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "llmDeployment",
+                "promptVersion"
+              ]
+            },
+            "timestamps": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "completedAt": {
+                  "type": "string"
+                },
+                "requestedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "completedAt",
+                "requestedAt"
+              ]
+            }
+          },
+          "required": [
+            "agentVersion",
+            "assumptionsVersion",
+            "engineVersion",
+            "narrative",
+            "timestamps"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "resultId": {
+          "type": "string"
+        },
+        "resultVersion": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.12.0"
+          ]
+        },
+        "status": {
+          "const": "BLOCKED_PRECONDITION"
+        },
+        "supersedesResultId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "treatyId": {
+          "type": "string"
+        },
+        "underwriterDecision": {
+          "type": "null"
+        },
+        "underwritingYear": {
+          "type": "integer"
+        },
+        "blockedReasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "preconditionFailures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "programmeParticipation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ourLinePct": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "placementRole": {
+              "enum": [
+                "Lead",
+                "Follow"
+              ]
+            },
+            "decidedBy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "upn": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "userId",
+                "upn",
+                "displayName",
+                "roles"
+              ]
+            },
+            "decidedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "ourLinePct",
+            "placementRole",
+            "decidedBy",
+            "decidedAt"
+          ]
+        }
+      },
+      "required": [
+        "assumptionsVersion",
+        "auditEvents",
+        "completedAt",
+        "correlationId",
+        "createdAt",
+        "docType",
+        "engineVersion",
+        "id",
+        "layers",
+        "partitionKey",
+        "provenance",
+        "requestId",
+        "resultId",
+        "resultVersion",
+        "schemaVersion",
+        "status",
+        "supersedesResultId",
+        "treatyId",
+        "underwriterDecision",
+        "underwritingYear",
+        "blockedReasons",
+        "reasons",
+        "preconditionFailures"
+      ]
+    },
+    "FailedTechnicalPricingResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assumptionsVersion": {
+          "type": "string"
+        },
+        "auditEvents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "agentVersion": {
+                "type": "string"
+              },
+              "assumptionsVersion": {
+                "type": "string"
+              },
+              "correlationId": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "numericGuardFallback": {
+                    "type": "boolean"
+                  },
+                  "layer": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "agreedRateOnLine": {
+                    "type": "number"
+                  },
+                  "decidedBy": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "termsDraftingRequestId": {
+                    "type": "string"
+                  },
+                  "nextAgent": {
+                    "type": "string"
+                  },
+                  "programmeParticipation": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "ourLinePct": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      },
+                      "placementRole": {
+                        "enum": [
+                          "Lead",
+                          "Follow"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "userId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "upn": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "roles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "upn",
+                          "displayName",
+                          "roles"
+                        ]
+                      },
+                      "decidedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "ourLinePct",
+                      "placementRole",
+                      "decidedBy",
+                      "decidedAt"
+                    ]
+                  }
+                }
+              },
+              "engineVersion": {
+                "type": "string"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "eventType": {
+                "type": "string"
+              },
+              "occurredAt": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "treatyId": {
+                "type": "string"
+              },
+              "resultId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "agentVersion",
+              "assumptionsVersion",
+              "correlationId",
+              "details",
+              "engineVersion",
+              "eventId",
+              "eventType",
+              "occurredAt",
+              "requestId",
+              "treatyId"
+            ]
+          }
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "correlationId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "docType": {
+          "const": "TechnicalPricingResult"
+        },
+        "engineVersion": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "adequacyRatio": {
+                "type": "number"
+              },
+              "attachment": {
+                "type": "integer"
+              },
+              "capital": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allocatedCapital": {
+                    "type": "integer"
+                  },
+                  "groundUpLoss": {
+                    "type": "integer"
+                  },
+                  "layerLoss": {
+                    "type": "integer"
+                  },
+                  "returnPeriod": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "allocatedCapital",
+                  "groundUpLoss",
+                  "layerLoss",
+                  "returnPeriod"
+                ]
+              },
+              "counterOfferRateOnLine": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "credibilityZ": {
+                "type": "number"
+              },
+              "expectedLoss": {
+                "type": "integer"
+              },
+              "experience": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "burningCost": {
+                    "type": "integer"
+                  },
+                  "eventsHittingLayer": {
+                    "type": "integer"
+                  },
+                  "recoveries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "accidentYear": {
+                          "type": "integer"
+                        },
+                        "event": {
+                          "type": "string"
+                        },
+                        "recovery": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "accidentYear",
+                        "event",
+                        "recovery"
+                      ]
+                    }
+                  },
+                  "years": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "burningCost",
+                  "eventsHittingLayer",
+                  "recoveries",
+                  "years"
+                ]
+              },
+              "exposure": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "dataQualityLoadPct": {
+                    "type": "number"
+                  },
+                  "elBlendedAdjusted": {
+                    "type": "integer"
+                  },
+                  "elVendorA": {
+                    "type": "integer"
+                  },
+                  "elVendorB": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "dataQualityLoadPct",
+                  "elBlendedAdjusted",
+                  "elVendorA",
+                  "elVendorB"
+                ]
+              },
+              "layer": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "lossOnLine": {
+                "type": "number"
+              },
+              "proposedPremium": {
+                "type": "integer"
+              },
+              "proposedRateOnLine": {
+                "type": "number"
+              },
+              "recommendation": {
+                "type": "string"
+              },
+              "riskLoad": {
+                "type": "integer"
+              },
+              "technicalPremium": {
+                "type": "integer"
+              },
+              "technicalRateOnLine": {
+                "type": "number"
+              },
+              "calculation": {
+                "description": "Exact applied basis and rounded monetary steps from the deterministic engine. Optional for historical results.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "blendWeightVendorA": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "exposureShock": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "exposureBase": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dataQualityUplift": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "diversificationFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "costOfCapital": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "brokerage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "internalExpense": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "netRequiredPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "expenseGrossedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementPremiumPct": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "reinstatementCreditFactor": {
+                    "type": "number",
+                    "minimum": 1
+                  },
+                  "indicatedPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumRateOnLine": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "minimumPremium": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minimumApplied": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "blendWeightVendorA",
+                  "exposureShock",
+                  "exposureBase",
+                  "dataQualityUplift",
+                  "diversificationFactor",
+                  "costOfCapital",
+                  "brokerage",
+                  "internalExpense",
+                  "netRequiredPremium",
+                  "expenseGrossedPremium",
+                  "reinstatementPremiumPct",
+                  "reinstatementCreditFactor",
+                  "indicatedPremium",
+                  "minimumRateOnLine",
+                  "minimumPremium",
+                  "minimumApplied"
+                ]
+              }
+            },
+            "required": [
+              "adequacyRatio",
+              "attachment",
+              "capital",
+              "counterOfferRateOnLine",
+              "credibilityZ",
+              "expectedLoss",
+              "experience",
+              "exposure",
+              "layer",
+              "limit",
+              "lossOnLine",
+              "proposedPremium",
+              "proposedRateOnLine",
+              "recommendation",
+              "riskLoad",
+              "technicalPremium",
+              "technicalRateOnLine"
+            ]
+          },
+          "maxItems": 0
+        },
+        "partitionKey": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "agentVersion": {
+              "type": "string"
+            },
+            "assumptionsVersion": {
+              "type": "string"
+            },
+            "engineVersion": {
+              "type": "string"
+            },
+            "narrative": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "llmDeployment": {
+                  "type": "string"
+                },
+                "promptVersion": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "llmDeployment",
+                "promptVersion"
+              ]
+            },
+            "timestamps": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "completedAt": {
+                  "type": "string"
+                },
+                "requestedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "completedAt",
+                "requestedAt"
+              ]
+            }
+          },
+          "required": [
+            "agentVersion",
+            "assumptionsVersion",
+            "engineVersion",
+            "narrative",
+            "timestamps"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "resultId": {
+          "type": "string"
+        },
+        "resultVersion": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "enum": [
+            "1.0.0",
+            "1.1.0",
+            "1.2.0",
+            "1.12.0"
+          ]
+        },
+        "status": {
+          "const": "ERROR"
+        },
+        "supersedesResultId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "treatyId": {
+          "type": "string"
+        },
+        "underwriterDecision": {
+          "type": "null"
+        },
+        "underwritingYear": {
+          "type": "integer"
+        },
+        "blockedReasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "processingErrors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "programmeParticipation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ourLinePct": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "placementRole": {
+              "enum": [
+                "Lead",
+                "Follow"
+              ]
+            },
+            "decidedBy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "upn": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "userId",
+                "upn",
+                "displayName",
+                "roles"
+              ]
+            },
+            "decidedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "ourLinePct",
+            "placementRole",
+            "decidedBy",
+            "decidedAt"
+          ]
+        }
+      },
+      "required": [
+        "assumptionsVersion",
+        "auditEvents",
+        "completedAt",
+        "correlationId",
+        "createdAt",
+        "docType",
+        "engineVersion",
+        "id",
+        "layers",
+        "partitionKey",
+        "provenance",
+        "requestId",
+        "resultId",
+        "resultVersion",
+        "schemaVersion",
+        "status",
+        "supersedesResultId",
+        "treatyId",
+        "underwriterDecision",
+        "underwritingYear",
+        "blockedReasons",
+        "processingErrors"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/PricedTechnicalPricingResult"
+    },
+    {
+      "$ref": "#/$defs/BlockedTechnicalPricingResult"
+    },
+    {
+      "$ref": "#/$defs/FailedTechnicalPricingResult"
+    }
+  ]
+}

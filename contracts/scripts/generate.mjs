@@ -56,10 +56,16 @@ function tsDeclaration(name, schema) {
     : `export type ${name} = ${type};\n`;
 }
 
+function pythonUnion(schemas, nested) {
+  const types = schemas.map(item => pythonType(item, nested));
+  // None | None is not a valid Python type expression.
+  return types.filter((type, index) => type !== "None" || types.indexOf(type) === index).join(" | ");
+}
+
 function pythonType(schema, nested = false) {
   if (schema.$ref) return refName(schema.$ref);
-  if (strictDomainModels && schema.oneOf) return schema.oneOf.map((item) => pythonType(item, nested)).join(" | ");
-  if (schema.anyOf) return schema.anyOf.map((item) => pythonType(item, nested)).join(" | ");
+  if (strictDomainModels && schema.oneOf) return pythonUnion(schema.oneOf, nested);
+  if (schema.anyOf) return pythonUnion(schema.anyOf, nested);
   if (schema.const !== undefined) return `Literal[${JSON.stringify(schema.const)}]`;
   if (schema.enum) return `Literal[${schema.enum.map((value) => JSON.stringify(value)).join(", ")}]`;
   if (Array.isArray(schema.type)) {
@@ -208,7 +214,7 @@ async function syncFile(filePath, content) {
 }
 
 for (const version of schemaVersions) {
-  strictDomainModels = ["v1.5.0", "v1.6.0", "v1.7.0", "v1.8.0", "v1.9.0"].includes(version);
+  strictDomainModels = ["v1.5.0", "v1.6.0", "v1.7.0", "v1.8.0", "v1.9.0", "v1.12.0"].includes(version);
   const schemaRoot = path.join(contractsRoot, "schemas", version);
   const schemaFiles = (await readdir(schemaRoot))
     .filter((name) => name.endsWith(".schema.json"))

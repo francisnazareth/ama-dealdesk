@@ -24,23 +24,31 @@ function matchesSaved(draft: QuoteDraft, layer: PricingLayer, saved?: PricingLay
     draft.reason.trim() === saved.reason && draft.decision === initialQuote(layer, saved).decision);
 }
 
-export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyForTerms }: {
+export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyForTerms, readOnly = false }: {
   result: PricedTechnicalPricingResult;
   currency: string;
   onUpdated: (result: PricedTechnicalPricingResult) => void;
   onReadyForTerms?: () => void;
+  readOnly?: boolean;
 }) {
+  const initialParticipation = result.programmeParticipation ?? result.participationDefaults;
+  const [linePercentage, setLinePercentage] = useState(initialParticipation ? String(initialParticipation.ourLinePct * 100) : "");
+  const [placementRole, setPlacementRole] = useState(initialParticipation?.placementRole ?? "");
+  const line = Number(linePercentage) / 100;
+  const participation: QuotedLayerInput["programmeParticipation"] | null = line > 0 && line <= 1 && Number.isFinite(line) && (placementRole === "Lead" || placementRole === "Follow")
+    ? { ourLinePct: line, placementRole } : null;
+  const participationSaved = participation && result.programmeParticipation?.ourLinePct === line &&
+    result.programmeParticipation.placementRole === placementRole;
   const [drafts, setDrafts] = useState<Record<string, QuoteDraft>>(() => Object.fromEntries(result.layers.map(layer =>
     [layer.layer, initialQuote(layer, result.underwriterDecision?.layers.find(item => item.layer === layer.layer))])));
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
-  const locked = Boolean(result.termsDraftingRequestRef);
+  const locked = Boolean(result.termsDraftingRequestRef) || readOnly;
   const decisions = new Map(result.underwriterDecision?.layers.map(item => [item.layer, item]));
   const unsaved = result.layers.filter(layer => !matchesSaved(drafts[layer.layer], layer, decisions.get(layer.layer))).length;
   const escalated = result.underwriterDecision?.layers.filter(item => item.status === "ESCALATED").length ?? 0;
-  const unconfirmed = result.layers.filter(layer => !matchesSaved(drafts[layer.layer], layer, decisions.get(layer.layer)) ||
-    decisions.get(layer.layer)?.status === "ESCALATED").length;
+  const unconfirmed = unsaved;
   const declined = result.underwriterDecision?.layers.filter(item => item.decision === "DECLINE" || item.action === "REJECT").length ?? 0;
   const brokerPremium = result.layers.reduce((sum, layer) => sum + layer.proposedRateOnLine * layer.limit, 0);
   const technicalPremium = result.layers.reduce((sum, layer) => sum + layer.technicalPremium, 0);
@@ -54,13 +62,15 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
       decision: exactRol === layer.proposedRateOnLine ? "ACCEPT_BROKER_TERMS" : "COUNTER_OFFER" });
   };
   const save = async (layer: PricingLayer) => {
-    if (inFlight.current) return;
+    if (inFlight.current || !participation || readOnly) return;
     inFlight.current = true;
     setSaving(layer.layer);
     setError("");
     try {
       const { quotedRol, decision, reason } = drafts[layer.layer];
-      const updated = await pricingService.quoteLayer(result.resultId, layer.layer, { quotedRol, decision, reason: reason.trim() });
+      const updated = await pricingService.quoteLayer(result.resultId, layer.layer, {
+        quotedRol, decision, reason: reason.trim(), programmeParticipation: participation,
+      });
       if (updated.status !== "PRICED") throw new Error("The server did not return a priced decision.");
       onUpdated(updated);
     } catch (failure) {
@@ -70,6 +80,18 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
       setSaving(null);
     }
   };
+  const saveParticipation = async () => {
+    if (!participation || inFlight.current || readOnly) return;
+    inFlight.current = true;
+    setSaving("participation");
+    setError("");
+    try {
+      const updated = await pricingService.saveParticipation(result.resultId, participation);
+      if (updated.status !== "PRICED") throw new Error("The programme participation was not returned with confirmed pricing.");
+      onUpdated(updated);
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Our programme line could not be saved."); }
+    finally { inFlight.current = false; setSaving(null); }
+  };
 
   return (
     <section className="quoted-pricing" aria-labelledby="quoted-pricing-title">
@@ -78,6 +100,20 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
         <span title="Technical rate is what our model says the layer is worth. Your quoted rate is what we offer the broker." tabIndex={0}>About these rates</span>
       </div>
       <p>Engine suggestions are recommendations only. Confirm each layer explicitly; nothing is sent to the broker.</p>
+      <div className="programme-participation panel">
+        <label>Our line %<input type="number" min="0.01" max="100" step="0.1" value={linePercentage}
+          disabled={locked || Boolean(saving)} onChange={event => setLinePercentage(event.target.value)} /></label>
+        <div role="group" aria-label="Lead or Follow">{(["Lead", "Follow"] as const).map(role =>
+          <button type="button" className="button secondary" key={role} aria-pressed={placementRole === role}
+            disabled={locked || Boolean(saving)} onClick={() => setPlacementRole(role)}>{role}</button>)}</div>
+        <p aria-live="polite">Our exposure: {participation ? amount(result.layers.reduce((sum, item) => sum + item.limit * line, 0), currency) : "Select our line"}
+          {" · "}Premium share: {participation ? amount(quotedPremium * line, currency) : "Select our line"}</p>
+        <button className="button secondary" disabled={readOnly || Boolean(saving) || !participation || Boolean(participationSaved) ||
+          (locked && Boolean(result.programmeParticipation))} onClick={() => void saveParticipation()}>
+          {saving === "participation" ? "Saving..." : "Confirm programme participation"}</button>
+        {result.programmeParticipation && <small>Recorded by {result.programmeParticipation.decidedBy.displayName} · {result.programmeParticipation.decidedBy.upn}</small>}
+        {result.termsDraftingRequestRef && !result.programmeParticipation && <p>Confirm the saved treaty line before binding. Pricing and line changes are locked after Terms Drafting starts.</p>}
+      </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       {result.layers.map(layer => {
         const draft = drafts[layer.layer];
@@ -101,7 +137,7 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
         const belowAuthority = draft.quotedRol < layer.technicalRateOnLine * .95;
         return (
           <article className="panel quoted-layer" key={layer.layer} aria-label={`${layer.layer} quoted rate`}>
-            <header><h3>{layer.layer}</h3><span>{same ? saved?.status === "ESCALATED" ? "Awaiting senior approval" : "Confirmed" :
+            <header><h3>{layer.layer}</h3><span>{same ? saved?.status === "ESCALATED" ? "Confirmed · four-eyes required at bind" : "Confirmed" :
               !saved && layer.recommendation === "COUNTER_OFFER" ? "Engine suggestion – not yet confirmed" : "Not yet confirmed"}</span></header>
             <dl className="quoted-rate-basis">
               <div><dt>Broker's rate</dt><dd>{percent(layer.proposedRateOnLine)}</dd></div>
@@ -129,7 +165,7 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
               <div><dt>Adequacy</dt><dd><span className={`quote-adequacy ${tone}`}>{ratio.toFixed(2)}×</span></dd></div>
             </dl>
             {draft.quotedRol > 0 && draft.decision !== "DECLINE" && belowAuthority &&
-              <p className="quoted-escalation">Needs senior underwriter approval</p>}
+              <p className="quoted-escalation">Requires four-eyes approval when the underwriter requests a bind on the contract screen.</p>}
             {draft.quotedRol > 0 && (draft.quotedRol < layer.proposedRateOnLine || draft.quotedRol > maximum) &&
               <p>The numeric quote is outside the slider range; its exact value is retained.</p>}
             <div className="quoted-actions">
@@ -147,10 +183,10 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
             </label>
             {saved && <p>Recorded by {saved.decidedBy} · {new Date(saved.decidedAt).toLocaleString()}</p>}
             <button type="button" className="button primary"
-              disabled={locked || Boolean(saving) || same || !(draft.quotedRol > 0) || !Number.isFinite(draft.quotedRol) || (needsReason && !draft.reason.trim())}
+              disabled={locked || Boolean(saving) || !participation || same || !(draft.quotedRol > 0) || !Number.isFinite(draft.quotedRol) || (needsReason && !draft.reason.trim())}
               onClick={() => void save(layer)}>
               {saving === layer.layer ? "Saving…" : draft.decision === "DECLINE" ? "Confirm decline" :
-                belowAuthority ? "Submit for senior approval" : "Confirm quoted rate"}
+                "Confirm quoted rate"}
             </button>
           </article>
         );
@@ -162,12 +198,10 @@ export function QuotedPricingDecisions({ result, currency, onUpdated, onReadyFor
           <div><dt>Total technical premium</dt><dd>{amount(technicalPremium, currency)}</dd></div>
           <div><dt>Programme adequacy</dt><dd>{programmeAdequacy.toFixed(2)}×</dd></div>
         </dl>
-        <p role="status">{unconfirmed} layers unconfirmed{escalated > 0 ? ` · ${escalated} awaiting senior approval` : ""}{declined > 0 ? ` · ${declined} declined` : ""}</p>
-        {unconfirmed > 0 && <p>{unsaved > 0 ? "Confirm every layer before continuing to Terms." : "Senior approval is required before these quotes are final."}</p>}
-        <button type="button" className="button primary" disabled={Boolean(saving) || unconfirmed > 0 || result.underwriterDecision?.status !== "COMPLETE" || !result.termsDraftingRequestRef}
+        <p role="status">{unconfirmed} layers unconfirmed{escalated > 0 ? ` · ${escalated} require four-eyes at bind` : ""}{declined > 0 ? ` · ${declined} declined` : ""}</p>
+        {unconfirmed > 0 && <p>Confirm every layer before continuing to Terms.</p>}
+        <button type="button" className="button primary" disabled={Boolean(saving) || unconfirmed > 0 || declined > 0 || !participationSaved || !result.termsDraftingRequestRef}
           onClick={onReadyForTerms}>Continue to terms</button>
-        {escalated > 0 && result.termsDraftingRequestRef && unsaved === 0 &&
-          <button type="button" className="button secondary" onClick={onReadyForTerms}>Review senior approval</button>}
       </footer>
     </section>
   );

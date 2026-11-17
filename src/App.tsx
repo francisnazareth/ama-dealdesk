@@ -39,7 +39,6 @@ import {
 } from "lucide-react";
 import {
   authenticateDemoUser,
-  canRecordBindDecision,
   DEMO_PASSWORD,
   demoUsers,
   restoreDemoSession,
@@ -60,7 +59,10 @@ import type {
   TreatySubmission,
 } from "./domain";
 import { LanguageSwitcher, useI18n } from "./i18n";
-import { recordBindDecision } from "./orchestration";
+import { bindService } from "./bind/bindService";
+import type { BindUser } from "./bind/types";
+import { ApprovalsView } from "./bind/ApprovalsView";
+import "./bind/bind.css";
 import { ExposureReconstructionView } from "./reconstruction/ExposureReconstructionView";
 import { reconstructionService } from "./reconstruction/reconstructionService";
 import type { ExposureReconstructionResult } from "./reconstruction/types";
@@ -96,6 +98,7 @@ type View =
   | "pricing"
   | "terms"
   | "contract"
+  | "approvals"
   | "inbox"
   | "audit"
   | "governance";
@@ -804,48 +807,6 @@ function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
   );
 }
 
-function BindModal({
-  treaty,
-  user,
-  onClose,
-}: {
-  treaty: TreatySubmission;
-  user: DemoUser;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  const [confirmed, setConfirmed] = useState(false);
-  const [rationale, setRationale] = useState("");
-  const [coApprover, setCoApprover] = useState("");
-  const [result, setResult] = useState("");
-  const approvingManagers = demoUsers.filter((candidate) => candidate.role === "Underwriting Manager" && candidate.id !== user.id);
-  const submit = () => {
-    try {
-      const decision = recordBindDecision(treaty, user, rationale, coApprover);
-      setResult(`${decision.decision} at ${new Date(decision.timestamp).toLocaleTimeString()}.`);
-    } catch (error) {
-      setResult(error instanceof Error ? error.message : "Decision could not be recorded.");
-    }
-  };
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="bind-title" onMouseDown={(event) => event.stopPropagation()}>
-        <button className="modal-close" onClick={onClose} aria-label={t("Close")}><X size={19} /></button>
-        <span className="modal-icon"><UserCheck /></span>
-        <div className="eyebrow">{t("Human decision required")}</div>
-        <h2 id="bind-title">{t("Confirm final bind decision")}</h2>
-        <p>No agent can bind this treaty. You are recording a decision as <strong>{user.name}</strong>, signed in as {user.role.toLowerCase()}.</p>
-        <div className="modal-summary"><span>{treaty.insured}</span><strong>{treaty.structure}</strong><span>{formatMoney(treaty.premium, treaty.currency)} · {t("Technical premium").toLowerCase()}</span></div>
-        <label className="form-label">{t("Co-approver")} <span>{t("Required above delegated authority")}</span><select value={coApprover} onChange={(event) => setCoApprover(event.target.value)}><option value="">{t("Select approving manager…")}</option>{approvingManagers.map((manager) => <option key={manager.id}>{manager.name}</option>)}</select></label>
-        <label className="form-label">{t("Decision rationale")} <span>{t("Required")}</span><textarea value={rationale} onChange={(event) => setRationale(event.target.value)} placeholder={t("Decision rationale")} /></label>
-        <label className="confirm-check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span>I confirm that I have reviewed the submission facts, pricing, terms, exceptions and required approvals. I—not an agent—am making this decision.</span></label>
-        {result && <div className={result.includes("Bound") ? "result-success" : "result-error"}>{result}</div>}
-        <div className="modal-actions"><button className="button secondary" onClick={onClose}>{t("Cancel")}</button><button className="button primary" disabled={!confirmed || !rationale.trim()} onClick={submit}><UserCheck size={16} /> {t("Record bind decision")}</button></div>
-      </div>
-    </div>
-  );
-}
-
 function draftToSubmission(draft: SubmissionDraftSummary): TreatySubmission {
   const details = draft.treatyDetails;
   return {
@@ -881,7 +842,10 @@ export default function App() {
     return user;
   });
   const [path, setPath] = useState(() => window.location.pathname);
-  const [view, setView] = useState<View>("queue");
+  const [view, setView] = useState<View>(() => window.location.pathname === "/approvals" ? "approvals" : "queue");
+  const [authenticatedUser, setAuthenticatedUser] = useState<BindUser | null>(null);
+  const [identityLoading, setIdentityLoading] = useState(true);
+  const [identityError, setIdentityError] = useState("");
   const [selectedTreaty, setSelectedTreaty] = useState<TreatySubmission>(treaties[0]);
   const [submissionRows, setSubmissionRows] = useState<TreatySubmission[]>(treaties);
   const [drafts, setDrafts] = useState<SubmissionDraftSummary[]>([]);
@@ -896,7 +860,6 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem("atlas.sidebarCollapsed") === "true",
   );
-  const [bindOpen, setBindOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [intakeSubmissionId, setIntakeSubmissionId] = useState<string>();
@@ -972,6 +935,29 @@ export default function App() {
   }, [commitNavigation, isSubmissionEditor]);
 
   useEffect(() => {
+    let active = true;
+    void bindService.principal().then(identity => {
+      if (!active || !identity) return;
+      setAuthenticatedUser(identity);
+      const profile = demoUsers.find(item => item.id === identity.profileId);
+      const user: DemoUser = {
+        id: identity.profileId ?? identity.userId, name: identity.displayName, email: identity.upn,
+        role: identity.roles.includes("SeniorUnderwriter") ? "Senior Underwriter" :
+          identity.roles.includes("Underwriter") ? "Treaty Underwriter" : profile?.role ?? "Treaty Underwriter",
+        initials: identity.displayName.split(/\s+/).map(item => item[0]).join("").slice(0, 2).toUpperCase(),
+      };
+      setCurrentUser(user);
+      localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(user));
+      if (identity.roles.includes("SeniorUnderwriter") && window.location.pathname === "/") {
+        commitNavigation("/approvals", "approvals", "replace");
+      }
+    }).catch((failure: unknown) => {
+      if (active) setIdentityError(failure instanceof Error ? failure.message : "The signed-in identity could not be loaded.");
+    }).finally(() => { if (active) setIdentityLoading(false); });
+    return () => { active = false; };
+  }, [commitNavigation]);
+
+  useEffect(() => {
     const handlePopState = () => {
       const nextPath = window.location.pathname;
       if (
@@ -989,6 +975,7 @@ export default function App() {
       }
       setPath(nextPath);
       if (nextPath === "/") setView("queue");
+      if (nextPath === "/approvals") setView("approvals");
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -1113,9 +1100,9 @@ export default function App() {
   };
   const logout = () => {
     localStorage.removeItem(SESSION_STORAGE_KEY);
-    setBindOpen(false);
     setProfileOpen(false);
     setCurrentUser(null);
+    if (authenticatedUser) window.location.assign("/.auth/logout?post_logout_redirect_uri=/");
   };
 
   const toggleSidebar = () => {
@@ -1125,6 +1112,7 @@ export default function App() {
     });
   };
 
+  if (identityLoading) return <main className="login-page"><p role="status">Loading signed-in identity...</p></main>;
   if (!currentUser) {
     return <LoginScreen onLogin={login} />;
   }
@@ -1158,8 +1146,7 @@ export default function App() {
     setSelectedTreaty(treaty);
     if (action.step === "intake") navigate(`/submissions/${row.id}/edit`, "queue");
     else if (action.step === "bind") {
-      navigate("/", "deal");
-      if (canRecordBindDecision(currentUser)) setBindOpen(true);
+      navigate(`/treaties/${encodeURIComponent(row.id)}/contract`, "contract");
     } else {
       navigate(`/treaties/${encodeURIComponent(row.id)}/${action.step}`,
         action.step === "reconstruction" ? "reconciliation" : action.step);
@@ -1380,7 +1367,8 @@ export default function App() {
               </div>
             )}
           </div>
-          {workflowReady && selectedTreaty.status === "Ready for bind" && canRecordBindDecision(currentUser) && <button className="button bind-button" onClick={() => setBindOpen(true)}><UserCheck size={16} /> {t("Final bind decision")}</button>}
+          <div className="authenticated-identity"><strong>{currentUser.name}</strong>
+            <span className="role-pill">{authenticatedUser ? authenticatedUser.roles.join(" / ") || "No app role assigned" : "Demo profile · no bind authority"}</span></div>
           <div className="profile-menu">
             <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.initials}</span><ChevronDown /></button>
             {profileOpen && (
@@ -1406,6 +1394,8 @@ export default function App() {
         </button>
         <nav aria-label={t("Primary navigation")}>
           <span className="nav-label">{t("WORKBENCH")}</span>
+          {authenticatedUser?.roles.includes("SeniorUnderwriter") && <button className={view === "approvals" ? "active" : ""}
+            onClick={() => navigate("/approvals", "approvals")}><UserCheck /><span>Awaiting my approval</span></button>}
           {nav.slice(0, 6).map(({ id, label, icon: Icon }) => (
             <button className={(view === id && !isSubmissionEditor) || (id === "queue" && isSubmissionEditor) ? "active" : ""} onClick={() => navigateFromSidebar(id)} disabled={!workflowReady && id !== "queue"} key={id} title={sidebarCollapsed ? t(label) : undefined}>
               <Icon /><span>{t(label)}</span>{id === "inbox" && <em>{exceptionBadgeCount}</em>}
@@ -1425,6 +1415,7 @@ export default function App() {
       </aside>
       <main className={view === "queue" && !isSubmissionEditor ? "home-main" : undefined}>
         <div className={`content ${view === "queue" && !isSubmissionEditor ? "home-content" : ""} ${isSubmissionEditor ? "submission-content" : ""}`}>
+          {identityError && <p className="inline-error" role="alert">{identityError} Bind actions require a trusted signed-in identity.</p>}
           {isSubmissionEditor ? (
             <NewSubmissionPage
               key={editingDraftId ?? "new"}
@@ -1479,6 +1470,7 @@ export default function App() {
                   draftError={draftError}
                 />
               )}
+              {view === "approvals" && <ApprovalsView />}
               {view === "deal" && <WorkspaceView key={selectedTreaty.id} treaty={selectedTreaty} onOpenIntake={() => navigateWorkflowStep("intake")} />}
               {view === "reconciliation" && (
                 <ExposureReconstructionView
@@ -1501,6 +1493,7 @@ export default function App() {
                   key={selectedTreaty.id}
                   treaty={selectedTreaty}
                   user={currentUser}
+                  readOnly={Boolean(authenticatedUser?.roles.includes("SeniorUnderwriter"))}
                   onReadyForTerms={() =>
                     navigate(
                       `/treaties/${encodeURIComponent(selectedTreaty.id)}/terms`,
@@ -1527,6 +1520,7 @@ export default function App() {
                 <ContractFinalizationView
                   treaty={selectedTreaty}
                   user={currentUser}
+                  readOnly={Boolean(authenticatedUser?.roles.includes("SeniorUnderwriter"))}
                   onBackToTerms={() =>
                     navigate(
                       `/treaties/${encodeURIComponent(selectedTreaty.id)}/terms`,
@@ -1561,7 +1555,6 @@ export default function App() {
         </footer>
       </main>
       {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label={t("Close navigation")} />}
-      {workflowReady && bindOpen && <BindModal treaty={selectedTreaty} user={currentUser} onClose={() => setBindOpen(false)} />}
       {brokerQuerySubmissionId && <BrokerQueryDialog
         key={brokerQuerySubmissionId}
         submissionId={brokerQuerySubmissionId}

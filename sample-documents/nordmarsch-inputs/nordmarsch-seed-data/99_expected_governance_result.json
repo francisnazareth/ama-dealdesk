@@ -29,7 +29,7 @@
       "message": "exposure confidence 0.86 below 0.9; human review required",
       "state": "ACKNOWLEDGED",
       "key": "exposure",
-      "acknowledgedBy": "uw.anna.keller",
+      "acknowledgedBy": "uw.charlotte.waltson",
       "acknowledgedAt": "2026-12-07T10:05:00Z",
       "reason": "38 ungeocoded Nordmarsch locations and centroid-geocoded terminal reviewed; geocodes requested from broker and covered by a subjectivity."
     },
@@ -44,7 +44,7 @@
       "message": "lossHistory confidence 0.89 below 0.9; human review required",
       "state": "ACKNOWLEDGED",
       "key": "lossHistory",
-      "acknowledgedBy": "uw.anna.keller",
+      "acknowledgedBy": "uw.charlotte.waltson",
       "acknowledgedAt": "2026-12-07T10:07:00Z",
       "reason": "AY2020 gap backfilled from our prior-year records (Storm Sabine); reviewed."
     },
@@ -204,8 +204,8 @@
     "humanDecisions": 22,
     "humanDecisionsByUser": {
       "legal.sofia.meier": 1,
-      "uw.anna.keller": 20,
-      "uw.markus.brunner": 1
+      "uw.charlotte.waltson": 20,
+      "uw.kian.lambert": 1
     },
     "findingsBySeverity": {
       "INFO": 1,

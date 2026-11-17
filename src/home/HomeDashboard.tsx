@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Boxes, FileCheck2, FileText, ShieldCheck, Upload, UserCheck } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Boxes, FileCheck2, FileText, RefreshCw, ShieldCheck, Upload, UserCheck } from "lucide-react";
 import type { DemoUser } from "../domain";
 import { OwnerPicker } from "./OwnerPicker";
 import { useNow } from "../useNow";
@@ -123,8 +123,9 @@ export function HomeDashboard({
           <h2 id="home-queue-title" ref={heading} tabIndex={-1}>Submission queue</h2>
           <div className="home-queue-controls">
             {filter !== "all" && <button className="inline-link" onClick={() => setFilter("all")}>Clear card filter</button>}
-            <button className="inline-link" onClick={() => { setViewAll(true); setFilter("all"); setStatus("all"); }}>
-              View all <ArrowRight size={14} />
+            <button type="button" className="button secondary" onClick={onRetry} disabled={loading}
+              aria-label="Refresh submission queue">
+              <RefreshCw size={14} aria-hidden="true" /> {loading ? "Refreshing..." : "Refresh"}
             </button>
             <select aria-label="Filter by status" value={status} onChange={event => {
               setStatus(event.target.value as DashboardStatus | "all"); setViewAll(false);

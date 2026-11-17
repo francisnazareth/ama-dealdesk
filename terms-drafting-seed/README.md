@@ -41,3 +41,22 @@ Automatic actions (done and commented in the Word file):
 
 Notification only: Layer 3 agreed at 99.2% of technical (within authority).
 Not added: CL-EXC-020, because its variant CL-EXC-021 is present (the variant is escalated instead of adding a conflicting clause).
+
+## House-standard mapping
+
+The existing 2026.4 libraries contain approved CL-EXC-020 v2.1. CL-EXC-021
+is non-standard (`standard: false`) and identifies it through `variantOf`.
+The server loader exposes these existing fields as `isHouseStandard` and
+`houseStandardEquivalent`; it does not rewrite source libraries, wording,
+versions or pinned hashes. Clause identity is the pair of clause ID and version;
+identical duplicates collapse and conflicting duplicates are rejected.
+
+Replacement uses the library mapping and approved wording, removes the matching
+Legal escalation and records the deviation in `changesVsSlip`. It does not
+require an alternative ID copied into the escalation.
+
+`71_clause_library_audit.jsonl` is a sample `ClauseLibraryUpdated` audit fixture
+for this metadata projection, attributed to the system loader. It explicitly
+records that source libraries are unchanged. It is not a new wording approval
+or a production event, and reads do not emit update events. Existing create-only
+reference imports remain idempotent and preserve their source hashes.

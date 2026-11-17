@@ -52,7 +52,7 @@
       "underwriterAction": "EDIT",
       "agreedRateOnLine": 0.225,
       "reason": "Broker indicated market support at 22.5%; Flood Bernd and June 2024 flood justify a rise on expiring 19.5%.",
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-08T10:40:00Z"
     },
     {
@@ -64,7 +64,7 @@
       "underwriterAction": "ACCEPT_RECOMMENDATION",
       "agreedRateOnLine": 0.1075,
       "reason": null,
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-08T10:42:00Z"
     },
     {
@@ -76,7 +76,7 @@
       "underwriterAction": "ACCEPT_RECOMMENDATION",
       "agreedRateOnLine": 0.05,
       "reason": null,
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-08T10:43:00Z"
     },
     {
@@ -88,7 +88,7 @@
       "underwriterAction": "ACCEPT_RECOMMENDATION",
       "agreedRateOnLine": 0.026,
       "reason": null,
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-08T10:44:00Z"
     }
   ],

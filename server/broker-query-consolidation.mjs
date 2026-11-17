@@ -6,7 +6,7 @@ const judgementPattern = /\b(?:pricing|vulnerability|tail risk|threshold|risk ap
 const missingDataPattern = /\b(?:missing|unclear|incomplete|unavailable|absent|unknown|without|no\b|not (?:provided|supplied|included)|data to follow|reconcil|mismatch|discrepanc)/i;
 const brokerDataPattern = /\b(?:loss history|loss records?|geocod|coordinates?|locations?|hail[- ]resistance|construction|classifications?|classes|exposure values?|business interruption|survey records?|submission records?|premium|GNPI)\b/i;
 
-export function collectBrokerWarnings(files, intake, reconstruction) {
+export function collectBrokerWarnings(files, intake, reconstruction, termsDraft) {
   const warnings = files.flatMap(file => (file.issues ?? []).map((issue, index) => ({
     id: `warning-${digest(`${file.fileId}|${index}|${issue.message}`).slice(0, 20)}`,
     fileName: file.fileName, severity: issue.severity, text: issue.message,
@@ -27,6 +27,14 @@ export function collectBrokerWarnings(files, intake, reconstruction) {
       severity: finding.severity, category: "ask_broker",
       text: [finding.title, finding.dimension, finding.detail, decision?.details?.reason ?? decision?.details?.comment]
         .filter(Boolean).join(" · "),
+    });
+  }
+  for (const resolution of termsDraft?.referralResolutions ?? []) {
+    if (resolution.status !== "RESOLVED_BY_STANDARD_CLAUSE") continue;
+    warnings.push({
+      id: `finding-wording-${digest(`${resolution.key}|${resolution.toClauseId}|${resolution.toVersion}`).slice(0, 20)}`,
+      fileName: "Contract wording", severity: "warning", category: "ask_broker",
+      text: `Wording deviation from the slip: ${resolution.fromClauseId} was replaced with house standard ${resolution.toClauseId} v${resolution.toVersion}. Please confirm acceptance of the replacement wording.`,
     });
   }
   return warnings.filter(warning => typeof warning.text === "string" && warning.text.trim())

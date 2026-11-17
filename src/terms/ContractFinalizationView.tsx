@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,40 +9,73 @@ import {
   X,
 } from "lucide-react";
 import type { DemoUser, TreatySubmission } from "../domain";
+import { bindService } from "../bind/bindService";
+import type { BindContext } from "../bind/types";
 import { exportContractWord } from "./contractExport";
 import { ContractDocument } from "./ContractDocument";
+import { contractFieldDefinitions, contractFieldValues, contractSections } from "./contractFields";
 import { termsService } from "./termsService";
 import {
   type ContractPreviewData,
+  type ContractFields,
+  type ContractFieldName,
+  type ContractSection,
 } from "./types";
+
+type SectionEditor = { kind: "clause"; id: string } |
+  { kind: "subjectivity"; index: number } | { kind: "details"; section: ContractSection };
 
 export function ContractFinalizationView({
   treaty,
   user,
   onBackToTerms,
+  readOnly = false,
 }: {
   treaty: TreatySubmission;
   user: DemoUser;
   onBackToTerms: () => void;
+  readOnly?: boolean;
 }) {
   const [preview, setPreview] = useState<ContractPreviewData | null>(null);
   const draft = preview?.draft ?? null;
   const [mode, setMode] = useState<"document" | "edit">("document");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<SectionEditor | null>(null);
+  const [fieldValues, setFieldValues] = useState<ContractFields>({});
+  const [shareLetterhead, setShareLetterhead] = useState(true);
+  const [pendingDefaults, setPendingDefaults] = useState<{ draftId: string; reason: string } | null>(null);
+  const [savingDefaults, setSavingDefaults] = useState(false);
+  const [defaultsSaved, setDefaultsSaved] = useState(false);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [reason, setReason] = useState("Updated final contract wording.");
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportedVersion, setExportedVersion] = useState("");
+  const [binding, setBinding] = useState<BindContext | null>(null);
+  const [bindError, setBindError] = useState("");
+  const [bindingBusy, setBindingBusy] = useState(false);
+  const bindInFlight = useRef(false);
+  const loadBinding = useCallback(async (reference: string, document: ContractPreviewData) => {
+    try {
+      const context = await bindService.context(reference);
+      setBinding(context);
+      setPreview({ ...document, ...(context.participation ? { participation: context.participation } : {}) });
+      setBindError("");
+    } catch (failure) {
+      setBinding(null);
+      setBindError(failure instanceof Error ? failure.message : "The bind controls could not be loaded.");
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setPreview(await termsService.getPreview(treaty.id));
+      const next = await termsService.getPreview(treaty.id);
+      setPreview(next);
+      if (next) await loadBinding(treaty.id, next);
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -52,7 +85,7 @@ export function ContractFinalizationView({
     } finally {
       setLoading(false);
     }
-  }, [treaty.id]);
+  }, [treaty.id, loadBinding]);
 
   useEffect(() => {
     void load();
@@ -66,50 +99,107 @@ export function ContractFinalizationView({
   const beginClauseEdit = (clauseId: string) => {
     const clause = draft?.clauses.find((item) => item.clauseId === clauseId);
     if (!clause) return;
-    setEditing(`clause:${clauseId}`);
+    setEditing({ kind: "clause", id: clauseId });
+    setReason("");
     setTitle(clause.title);
     setText(clause.text);
   };
 
-  const beginSubjectivityEdit = (source: string) => {
-    const subjectivity = draft?.subjectivities.find(
-      (item) => item.source === source,
-    );
+  const beginSubjectivityEdit = (index: number) => {
+    const subjectivity = draft?.subjectivities[index];
     if (!subjectivity) return;
-    setEditing(`subjectivity:${source}`);
+    setEditing({ kind: "subjectivity", index });
+    setReason("");
     setTitle("");
     setText(subjectivity.text);
   };
 
+  const beginSectionEdit = (section: ContractSection) => {
+    if (!preview) return;
+    if (section === "law") {
+      const law = preview.clauses.find(clause => clause.group === "law");
+      if (law) { beginClauseEdit(law.clauseId); return; }
+    }
+    setEditing({ kind: "details", section });
+    setFieldValues(contractFieldValues(preview));
+    setReason("");
+    setShareLetterhead(true);
+  };
+  const sectionFields = editing?.kind === "details"
+    ? contractFieldDefinitions.filter(field => field.section === editing.section &&
+      !(field.id === "leadFollow" && binding?.participation) &&
+      !(field.id === "ultimateNetLoss" && preview?.clauses.some(clause => /ultimate net loss/i.test(clause.title))) &&
+      !(field.id === "lossOccurrence" && preview?.clauses.some(clause => /loss occurrence|hours clause/i.test(clause.title)))) : [];
+  const originalValues = preview ? contractFieldValues(preview) : null;
+  const changedDetails = sectionFields.some(field =>
+    (fieldValues[field.id] ?? "").trim() !== originalValues?.[field.id].trim());
+  const canSave = reason.trim() && (editing?.kind === "details"
+    ? changedDetails : text.trim() && (editing?.kind !== "clause" || title.trim()));
+  const changeField = (field: ContractFieldName, value: string) => {
+    setFieldValues(previous => ({ ...previous, [field]: value }));
+  };
+
+  const saveDefaults = async (input: { draftId: string; reason: string }) => {
+    setSavingDefaults(true);
+    setError("");
+    try {
+      await termsService.saveLetterheadDefaults(input.draftId, input.reason);
+      setPendingDefaults(null);
+      setDefaultsSaved(true);
+    } catch (saveError) {
+      setError(`The contract was saved, but organisation defaults were not updated. ${
+        saveError instanceof Error ? saveError.message : "The defaults request failed."
+      } Use Retry letterhead defaults.`);
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
+
   const saveSection = async () => {
-    if (!draft || !editing || !text.trim() || !reason.trim()) return;
+    if (!draft || !editing || !canSave) return;
     setSaving(true);
     setError("");
     try {
-      const [kind, key] = editing.split(":", 2);
+      const fields: ContractFields = {};
+      if (editing.kind === "details") {
+        for (const field of sectionFields) {
+          const value = (fieldValues[field.id] ?? "").trim();
+          if (editing.section === "letterhead" || value !== originalValues?.[field.id].trim()) {
+            fields[field.id] = value;
+          }
+        }
+      }
       const updated = await termsService.saveContent(draft.id, {
         clauses: draft.clauses.map((clause) => ({
           clauseId: clause.clauseId,
-          title: kind === "clause" && clause.clauseId === key
+          title: editing.kind === "clause" && clause.clauseId === editing.id
             ? title.trim()
             : clause.title,
-          text: kind === "clause" && clause.clauseId === key
+          text: editing.kind === "clause" && clause.clauseId === editing.id
             ? text.trim()
             : clause.text,
         })),
-        subjectivities: draft.subjectivities.map((subjectivity) => ({
+        subjectivities: draft.subjectivities.map((subjectivity, index) => ({
           source: subjectivity.source,
           text:
-            kind === "subjectivity" && subjectivity.source === key
+            editing.kind === "subjectivity" && index === editing.index
               ? text.trim()
               : subjectivity.text,
         })),
+        ...(editing.kind === "details" ? { contractFields: fields } : {}),
         reason: reason.trim(),
       });
       const next = await termsService.getPreview(updated.id);
       if (!next) throw new Error("The edit was saved, but the updated preview is unavailable. Refresh before editing again.");
       setPreview(next);
       setEditing(null);
+      await loadBinding(updated.id, next);
+      if (editing.kind === "details" && editing.section === "letterhead" && shareLetterhead) {
+        const defaults = { draftId: updated.id, reason: reason.trim() };
+        setPendingDefaults(defaults);
+        setDefaultsSaved(false);
+        await saveDefaults(defaults);
+      }
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -121,12 +211,36 @@ export function ContractFinalizationView({
     }
   };
 
+  const performBindAction = async (action: "bind" | "replace" | "reset", clauseId?: string) => {
+    if (!draft || bindInFlight.current || !binding) return;
+    if (action === "reset" && !window.confirm("Reset this demo treaty to underwriting and void pending bind approvals?")) return;
+    bindInFlight.current = true;
+    setBindingBusy(true);
+    setBindError("");
+    try {
+      if (action === "replace" && clauseId) await bindService.replace(draft.id, clauseId);
+      else if (action === "reset") await bindService.reset(draft.id);
+      else {
+        if (!binding.termsHash) throw new Error("Refresh and confirm programme participation before binding.");
+        await bindService.request(draft.id, binding.termsHash);
+      }
+      setMode("document");
+      setEditing(null);
+      await load();
+    } catch (failure) {
+      setBindError(failure instanceof Error ? failure.message : "The bind action could not be saved.");
+    } finally { bindInFlight.current = false; setBindingBusy(false); }
+  };
+  const bound = preview?.binding?.status === "BOUND";
+  const canEdit = !readOnly && !bound && draft?.status !== "RELEASED" && binding?.canRequest !== false && !bindingBusy;
+  const bindMoney = (value: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
+
   const exportWord = async () => {
-    if (!draft) return;
+    if (!draft || !preview) return;
     setExporting(true);
     setError("");
     try {
-      await exportContractWord(draft);
+      await exportContractWord(preview);
       setExportedVersion(draft.draftVersion);
     } catch (exportError) {
       setError(
@@ -153,14 +267,14 @@ export function ContractFinalizationView({
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Contract Finalization</span>
-          <h1>Contract draft</h1>
-          <p>Prepared for {user.name} · Preview saved wording; approval and signature remain separate.</p>
+          <h1>{bound ? "Bound contract" : "Contract draft"}</h1>
+          <p>Prepared for {user.name} · Approve to bind records the underwriter's wording sign-off and bind request together. No agent can bind.</p>
         </div>
         <div className="terms-header-actions">
           <span className="contract-saved"><CheckCircle2 size={16} /> Draft v{draft.draftVersion} saved</span>
           <div className="contract-view-toggle" role="group" aria-label="Contract view">
             <button type="button" className="button secondary" aria-pressed={mode === "document"} onClick={() => { setEditing(null); setMode("document"); }}>Document</button>
-            <button type="button" className="button secondary" aria-pressed={mode === "edit"} disabled={draft.status === "RELEASED"} onClick={() => setMode("edit")}>Edit</button>
+            <button type="button" className="button secondary" aria-pressed={mode === "edit"} disabled={!canEdit} onClick={() => setMode("edit")}>Edit</button>
           </div>
           <button type="button" className="button secondary" onClick={() => window.print()}><Printer size={15} /> Print / Save as PDF</button>
           <button type="button" className="button secondary" onClick={onBackToTerms}>Return to Terms Drafting</button>
@@ -180,23 +294,83 @@ export function ContractFinalizationView({
         </div>
       </div>
       {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
-      {unresolved.length > 0 && <p className="contract-review-notice" role="status">{unresolved.length} outstanding approval items are marked in the draft and listed in Appendix A. This is not a released contract.</p>}
+      {bindError && <p className="inline-error" role="alert">{bindError}</p>}
+      {binding?.state?.status === "PENDING_FOUR_EYES" && <section className="bind-banner bind-pending" role="status">
+        <strong>Above your delegated authority. Pending four-eyes approval – {binding.assignedApprover.displayName} (Senior Underwriter)</strong>
+        <ul>{binding.approval?.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>
+        <p>Editing these terms voids this approval request. A new bind request will be required.</p>
+      </section>}
+      {bound && preview.binding?.decision && <section className="bind-banner bind-approved" role="status">
+        <strong>{preview.fourEyesApproved ? `Bound – four-eyes approved by ${preview.binding.decision.decidedBy.displayName}` : "Bound – within delegated authority"}
+          {" · "}{new Date(preview.binding.decision.decidedAt).toLocaleString()}</strong>
+      </section>}
+      {binding?.state?.decision?.action === "REJECT" && <section className="bind-banner bind-pending" role="status">
+        <strong>Rejected by {binding.state.decision.decidedBy.displayName}: {binding.state.decision.comment}</strong>
+      </section>}
+      {binding && binding.referrals.length > 0 && <section className="bind-banner bind-pending" aria-label="Open Legal referrals">
+        {binding.referrals.map(referral => {
+          const clause = preview?.clauses.find(item => item.clauseId === referral.clauseId);
+          return <div key={referral.key}><strong>Open Legal referral: {referral.clauseId}</strong>
+            {!readOnly && binding.canRequest && clause?.houseStandardEquivalent &&
+              <button className="button secondary" disabled={bindingBusy || saving}
+                onClick={() => void performBindAction("replace", referral.clauseId)}>
+                Replace with house standard {clause.houseStandardEquivalent} v{clause.houseStandardVersion}
+              </button>}
+          </div>;
+        })}
+        <p>Legal must be clear before delegated authority is checked. A Senior Underwriter cannot approve Legal referrals.</p>
+      </section>}
+      {unresolved.length > 0 && <div className="contract-review-notice" role="status">
+        <strong>Final Word export is locked pending approval.</strong>
+        <ul>{unresolved.map(item => <li key={item.key}>{item.layer ?? item.clauseId ?? item.parameter ?? item.rule}: {item.status}</li>)}</ul>
+        <p>These items are also marked in the document and Appendix A. Use Print / Save as PDF for draft review.</p>
+        <p>The underwriter signs off wording with Approve to bind below. Non-standard wording still requires Legal clearance.</p>
+      </div>}
+      {defaultsSaved && <p role="status">Organisation letterhead defaults saved for future contracts.</p>}
+      {pendingDefaults && <button className="button secondary" disabled={savingDefaults || saving}
+        onClick={() => void saveDefaults(pendingDefaults)}>Retry letterhead defaults</button>}
       <div className="contract-document-background">
-        {preview && <ContractDocument data={preview} editable={mode === "edit"} onEditClause={beginClauseEdit} onEditSubjectivity={beginSubjectivityEdit} />}
+        {preview && <ContractDocument data={preview} editable={mode === "edit" && canEdit} onEditClause={beginClauseEdit} onEditSubjectivity={beginSubjectivityEdit} onEditSection={beginSectionEdit} />}
       </div>
+      {binding && <footer className="contract-bind-footer">
+        <div><strong>Our line {(binding.metrics.ourLinePct * 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%
+          {" · "}Exposure {bindMoney(binding.metrics.exposureEur)}{" · "}Premium share {bindMoney(binding.metrics.premiumShareEur)}</strong>
+          {binding.participationRequired && <p>Confirm the saved programme participation in Pricing before binding.</p>}
+          {binding.referrals.length > 0 && <p>Open Legal referral: {binding.referrals.map(item => item.clauseId).join(", ")}</p>}
+          {binding.state?.status !== "PENDING_FOUR_EYES" && binding.breaches.length > 0 &&
+            <ul>{binding.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
+        </div>
+        {binding.canReset && <button className="button secondary" disabled={bindingBusy || saving} onClick={() => void performBindAction("reset")}>Reset demo treaty</button>}
+        <button className="button primary" disabled={readOnly || !binding.canRequest || bindingBusy || saving || !binding.termsHash ||
+          binding.participationRequired || binding.referrals.length > 0 || binding.state?.status === "PENDING_FOUR_EYES" || bound}
+          onClick={() => void performBindAction("bind")}>{bindingBusy ? "Saving..." : "Approve to bind"}</button>
+      </footer>}
       {editing && (
         <div className="modal-backdrop" role="presentation">
           <section className="modal contract-edit-modal" role="dialog" aria-modal="true" aria-labelledby="contract-edit-title">
             <span className="eyebrow">Section editor</span>
-            <h2 id="contract-edit-title">Edit contract section</h2>
-            {editing.startsWith("clause:") && (
+            <h2 id="contract-edit-title">{editing.kind === "details" ? contractSections[editing.section] : "Edit contract section"}</h2>
+            {editing.kind === "details" ? <>
+              <p>Fill in the contract details below. Empty fields retain source data or TBC placeholders. Every save creates an audited draft version and reopens the relevant approvals.</p>
+              {sectionFields.map(field => <label key={field.id}>{field.label}
+                {field.multiline
+                  ? <textarea className="contract-detail-input" value={fieldValues[field.id] ?? ""} maxLength={20000} onChange={event => changeField(field.id, event.target.value)} />
+                  : <input value={fieldValues[field.id] ?? ""} maxLength={20000} onChange={event => changeField(field.id, event.target.value)} />}
+              </label>)}
+              {editing.section === "letterhead" && <label className="contract-share-letterhead">
+                <input type="checkbox" checked={shareLetterhead} onChange={event => setShareLetterhead(event.target.checked)} />
+                Also use this letterhead as the organisation default for future contracts
+              </label>}
+            </> : <>
+            {editing.kind === "clause" && (
               <label>Section title<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
             )}
             <label>Section content<textarea value={text} onChange={(event) => setText(event.target.value)} /></label>
+            </>}
             <label>Reason for edit<input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
             <div className="modal-actions">
               <button className="button secondary" onClick={() => setEditing(null)} disabled={saving}><X size={14} /> Cancel</button>
-              <button className="button primary" onClick={() => void saveSection()} disabled={saving || !text.trim() || !reason.trim()}><Save size={14} /> Save section</button>
+              <button className="button primary" onClick={() => void saveSection()} disabled={saving || !canSave}><Save size={14} /> {saving ? "Saving..." : "Save section"}</button>
             </div>
           </section>
         </div>

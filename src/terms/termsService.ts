@@ -1,5 +1,5 @@
 import { SESSION_STORAGE_KEY } from "../auth";
-import type { ContractPreviewData, TermsDraft } from "./types";
+import type { ContractFields, ContractPreviewData, TermsDraft } from "./types";
 
 function headers(): Record<string, string> {
   const session = localStorage.getItem(SESSION_STORAGE_KEY);
@@ -63,6 +63,7 @@ export const termsService = {
     input: {
       clauses: Array<{ clauseId: string; title: string; text: string }>;
       subjectivities: Array<{ source: string; text: string }>;
+      contractFields?: ContractFields;
       reason: string;
     },
   ): Promise<TermsDraft> {
@@ -75,6 +76,18 @@ export const termsService = {
       },
     );
     return responseJson<TermsDraft>(response);
+  },
+
+  async saveLetterheadDefaults(draftId: string, reason: string): Promise<void> {
+    const response = await fetch(
+      `/api/terms-drafts/${encodeURIComponent(draftId)}/letterhead-defaults`,
+      {
+        method: "POST",
+        headers: { ...headers(), "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      },
+    );
+    await responseJson(response);
   },
 
   async release(draftId: string): Promise<TermsDraft> {

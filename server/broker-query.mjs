@@ -226,7 +226,7 @@ export function createBrokerQueryApi(deps) {
       if (request.method !== "POST") throw new BrokerQueryError(405, "METHOD_NOT_ALLOWED", "Use POST for broker query actions.");
       const actor = deps.parseActor(request);
       const submissionId = match[1];
-      const { draft, files, intake, email, brief, reconstruction } = await deps.loadContext(submissionId, actor);
+      const { draft, files, intake, email, brief, reconstruction, termsDraft } = await deps.loadContext(submissionId, actor);
       const details = draft.treatyDetails ?? {};
       const sender = email?.sender ?? (draft.source === "email" ? draft.sender : undefined);
       const name = [details.cedentShortName ?? details.cedent ?? brief?.parties?.cedent,
@@ -242,7 +242,7 @@ export function createBrokerQueryApi(deps) {
       };
       const identity = principal(request);
       const auditActor = identity ? { userId: identity.userId || actor.userId, email: identity.email || actor.email } : actor;
-      const warnings = collectBrokerWarnings(files, intake, reconstruction);
+      const warnings = collectBrokerWarnings(files, intake, reconstruction, termsDraft);
       const warningsHash = brokerWarningsHash(warnings);
       const input = await deps.readJsonBody(request);
       if (!input || typeof input !== "object" || Array.isArray(input)) {

@@ -187,6 +187,42 @@ describe("Agravis work-first Home", () => {
     await act(async () => viewAll.click());
     expect(container.querySelectorAll("tbody tr")).toHaveLength(13);
   });
+  it("refreshes without resetting filters or sorting and prevents repeat refreshes while loading", async () => {
+    const rows = [
+      row({ id: "a", status: "Exceptions", pricingEscalations: 1, grossPremium: 1_000_000 }),
+      row({ id: "b", status: "Exceptions", pricingEscalations: 1, grossPremium: 2_000_000 }),
+      row({ id: "different-status", status: "InReview", pricingEscalations: 1 }),
+      row({ id: "no-exceptions", status: "Exceptions" }),
+    ];
+    await render(rows);
+    expect(container.querySelector(".home-queue-header")?.textContent).not.toContain("View all");
+    await act(async () => container.querySelector<HTMLButtonElement>(".home-stat-exceptions")!.click());
+    const status = container.querySelector<HTMLSelectElement>('[aria-label="Filter by status"]')!;
+    await act(async () => {
+      status.value = "Exceptions";
+      status.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const premium = [...container.querySelectorAll<HTMLButtonElement>("thead button")]
+      .find(button => button.textContent === "Gross premium")!;
+    await act(async () => premium.click());
+    await act(async () => premium.click());
+    const ids = () => [...container.querySelectorAll("tbody tr")].map(item => item.getAttribute("data-submission-id"));
+    expect(ids()).toEqual(["b", "a"]);
+    const refresh = () => container.querySelector<HTMLButtonElement>('[aria-label="Refresh submission queue"]')!;
+    await act(async () => refresh().click());
+    expect(retry).toHaveBeenCalledOnce();
+    await render(rows, { loading: true });
+    expect(refresh().disabled).toBe(true);
+    expect(refresh().textContent).toContain("Refreshing...");
+    await act(async () => refresh().click());
+    expect(retry).toHaveBeenCalledOnce();
+    await render(rows.map(item => item.id === "a" ? { ...item, grossPremium: 3_000_000 } : item));
+    expect(refresh().disabled).toBe(false);
+    expect(status.value).toBe("Exceptions");
+    expect(container.querySelector(".home-stat-exceptions")?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector('th[aria-sort="descending"]')?.textContent).toBe("Gross premium");
+    expect(ids()).toEqual(["a", "b"]);
+  });
   it("renders email provenance and received time on newly arriving rows without remounting", async () => {
     await render([]);
     await render([row({ id: "email", source: "email", receivedAt: "2026-11-10T08:30:00Z",

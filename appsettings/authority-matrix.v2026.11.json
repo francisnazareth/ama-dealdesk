@@ -1,0 +1,20 @@
+{
+  "id": "authority-matrix-v2026.11",
+  "docType": "DelegatedAuthorityMatrix",
+  "schemaVersion": "1.12.0",
+  "version": "2026.11",
+  "effectiveFrom": "2026-11-17",
+  "authorities": [
+    { "role": "Underwriter", "maxLinePerProgrammeEur": 50000000, "minAdequacyRatio": 0.95 }
+  ],
+  "approvers": [
+    { "role": "SeniorUnderwriter", "displayName": "Kian Lambert", "upn": "KianL@Caldova27253403.OnMicrosoft.com" }
+  ],
+  "profiles": [
+    { "upn": "CharlotteW@Caldova27253403.onmicrosoft.com", "profileId": "usr-underwriter", "governanceUserId": "uw.charlotte.waltson" },
+    { "upn": "KianL@Caldova27253403.OnMicrosoft.com", "profileId": "usr-senior-underwriter", "governanceUserId": "uw.kian.lambert" }
+  ],
+  "demoResetAdministratorUpns": ["CharlotteW@Caldova27253403.onmicrosoft.com"],
+  "demoTreatyIds": ["TR-2027-RMV-001", "TR-2027-RMV-AGR-001", "TR-2027-WSV-AGR-001"],
+  "participationDefaults": { "ourLinePct": 0.4, "placementRole": "Lead" }
+}

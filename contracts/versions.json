@@ -117,12 +117,12 @@
       "schema": "schemas/v1.9.0/technical-pricing-request.schema.json"
     },
     "technical-pricing-result": {
-      "current": "1.10.0",
+      "current": "1.12.0",
       "supported": [
         "1.0.0",
-        "1.7.0", "1.10.0"
+        "1.7.0", "1.10.0", "1.12.0"
       ],
-      "schema": "schemas/v1.10.0/technical-pricing-result.schema.json"
+      "schema": "schemas/v1.12.0/technical-pricing-result.schema.json"
     },
     "terms-drafting-request": {
       "current": "1.10.0",
@@ -148,11 +148,26 @@
       "schema": "schemas/v1.5.0/drafting-rules.schema.json"
     },
     "terms-draft": {
-      "current": "1.10.0",
+      "current": "1.12.0",
       "supported": [
-        "1.0.0", "1.10.0"
+        "1.0.0", "1.10.0", "1.11.0", "1.12.0"
       ],
-      "schema": "schemas/v1.10.0/terms-draft.schema.json"
+      "schema": "schemas/v1.12.0/terms-draft.schema.json"
+    },
+    "delegated-authority-matrix": {
+      "current": "1.12.0",
+      "supported": ["1.12.0"],
+      "schema": "schemas/v1.12.0/delegated-authority-matrix.schema.json"
+    },
+    "treaty-bind-state": {
+      "current": "1.12.0",
+      "supported": ["1.12.0"],
+      "schema": "schemas/v1.12.0/treaty-bind-state.schema.json"
+    },
+    "bind-approval": {
+      "current": "1.12.0",
+      "supported": ["1.12.0"],
+      "schema": "schemas/v1.12.0/bind-approval.schema.json"
     },
     "model-governance-request": {
       "current": "1.0.0",

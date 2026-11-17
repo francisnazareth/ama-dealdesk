@@ -96,4 +96,24 @@ describe("contract preview source data", () => {
     input.terms.treatyId = "ANOTHER-TREATY";
     expect(() => buildContractPreview(input)).toThrow("does not match this draft");
   });
+
+  it("uses saved schedule, premium wording and letterhead without modifying source facts or financial calculations", () => {
+    const input = sources();
+    const before = structuredClone(input);
+    input.draft.contractFields = {
+      contractType: "Excess of loss", reinsured: "Example Insurance Company",
+      territory: "Reviewed territory", underwritingYear: "2030",
+      legalName: "Example Re AG", address: "1 Example Square\nExample City\nmail@example.test",
+      logoPath: "/assets/example.png", paymentTerms: "Reviewed payment wording.",
+    };
+    const result = buildContractPreview(input);
+    expect(result.schedule).toMatchObject({ contractType: "Excess of loss", territory: "Reviewed territory", underwritingYear: 2030 });
+    expect(result.letterhead).toMatchObject({
+      legalName: "Example Re AG", addressLines: ["1 Example Square", "Example City", "mail@example.test"],
+      logoPath: "/assets/example.png",
+    });
+    expect(result.premium.paymentTerms).toBe("Reviewed payment wording.");
+    expect(result.layers).toEqual(buildContractPreview(before).layers);
+    expect(input.terms).toEqual(before.terms);
+  });
 });

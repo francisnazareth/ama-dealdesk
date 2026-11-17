@@ -45,6 +45,24 @@ function fixture() {
 }
 
 describe("Cosmos live workflow", () => {
+  it.each([
+    ["property-rmv", "TR-2027-RMV-001"],
+    ["agri-agravis", "TR-2027-RMV-AGR-001"],
+    ["agri-nordmarsch", "TR-2027-WSV-AGR-001"],
+  ])("exposes house-standard metadata without rewriting the pinned %s library", async (scenarioId, treatyId) => {
+    const { workflow, runtime } = fixture();
+    const reference = envelopes.find(item => item.partitionKey === scenarioId && item.document.docType === "ClauseLibrary")!;
+    const before = structuredClone(reference);
+    const loaded = await workflow.clauseLibrary(treatyId, reference.id);
+    expect(loaded.version).toBe("2026.4");
+    expect(loaded.clauses.find(item => item.clauseId === "CL-EXC-021")).toMatchObject({
+      isHouseStandard: false, houseStandardEquivalent: "CL-EXC-020",
+    });
+    expect(await workflow.clauseLibrary(treatyId, reference.id)).toEqual(loaded);
+    expect(reference).toEqual(before);
+    expect(runtime.size).toBe(0);
+  });
+
   it("selects different programmes by exact confirmed UMR, not the cedent name", async () => {
     const { workflow } = fixture();
     expect(await workflow.programme({ umr: "B9999MRB2701234", inceptionDate: "2027-01-01" }))

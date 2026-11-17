@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { bindService } from "../bind/bindService";
 import { demoUsers, serializeDemoSession, SESSION_STORAGE_KEY } from "../auth";
 import { I18nProvider } from "../i18n";
 import { NewSubmissionPage } from "../submission/NewSubmissionPage";
@@ -16,6 +17,8 @@ vi.mock("../home/homeService", () => ({
   loadHomeData: vi.fn().mockResolvedValue({ submissions: [], drafts: [] }),
   assignOwner: vi.fn(),
 }));
+vi.mock("../bind/bindService", () => ({ bindService: { principal: vi.fn() } }));
+vi.mock("../bind/ApprovalsView", () => ({ ApprovalsView: () => <h1>Awaiting my approval</h1> }));
 vi.mock("../governance/GovernanceBadge", () => ({
   GovernanceBadge: ({ treatyId }: { treatyId: string }) => <span data-governance-treaty={treatyId} />,
 }));
@@ -87,6 +90,7 @@ describe("saved submission workflow navigation", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(bindService.principal).mockReset().mockResolvedValue(null);
     vi.mocked(submissionService.getDraft).mockReset().mockResolvedValue(savedDraft("SUB-NAVIGATION"));
     localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(demoUsers[0]));
     window.history.replaceState({}, "", "/treaties/SUB-NAVIGATION/contract");
@@ -100,6 +104,21 @@ describe("saved submission workflow navigation", () => {
     container.remove();
     localStorage.clear();
     window.history.replaceState({}, "", "/");
+  });
+
+  it("uses the trusted principal name and role and lands a SeniorUnderwriter in the approval inbox", async () => {
+    window.history.replaceState({}, "", "/");
+    const senior = demoUsers.find(item => item.role === "Senior Underwriter")!;
+    vi.mocked(bindService.principal).mockResolvedValue({
+      userId: "actual-senior-oid", displayName: "Actual Entra Approver", upn: senior.email,
+      profileId: senior.id, roles: ["SeniorUnderwriter"],
+    });
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>));
+    expect(window.location.pathname).toBe("/approvals");
+    expect(container.querySelector(".authenticated-identity")?.textContent).toContain("Actual Entra Approver");
+    expect(container.querySelector(".role-pill")?.textContent).toBe("SeniorUnderwriter");
+    expect(container.textContent).toContain("Awaiting my approval");
+    expect(container.textContent).not.toContain("Record bind decision");
   });
 
   async function reopenIntake() {

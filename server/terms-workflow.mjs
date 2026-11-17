@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import contractFields from "../contracts/config/contract-fields.json" with { type: "json" };
+import { getHouseStandardClause } from "./clause-library.mjs";
 
 export const RATE_AUTHORITY_RATIO = 0.95;
 
@@ -20,6 +22,7 @@ function contractContent(draft) {
     clauses: draft.clauses,
     subjectivities: draft.subjectivities,
     ourProposedWrittenLinePct: draft.ourProposedWrittenLinePct,
+    contractFields: draft.contractFields,
   };
 }
 
@@ -241,7 +244,11 @@ export function unresolvedEscalations(draft) {
       .map((approval) => approval.escalationKey),
   );
   return draft.escalations.filter(
-    (escalation) => !resolved.has(escalationKey(escalation)),
+    (escalation) => escalation.rule === "contract_wording_edited"
+      ? !["underwriter", "legal"].every(role => (draft.approvals ?? []).some(approval =>
+        approval.kind === "ESCALATION" && approval.escalationKey === escalationKey(escalation) &&
+        approval.action === "APPROVE" && approval.actorRole.toLowerCase().includes(role)))
+      : !resolved.has(escalationKey(escalation)),
   );
 }
 
@@ -255,6 +262,18 @@ export function assertEscalationResolution({
   }
   if (typeof input.reason !== "string" || input.reason.trim().length === 0) {
     throw new TypeError("An escalation decision reason is required.");
+  }
+  if (
+    ["contract_details_edited", "contract_wording_edited"].includes(escalation.rule) &&
+    input.action === "REJECT"
+  ) {
+    throw new TypeError("Revise this contract section in Edit mode before approving it.");
+  }
+  if (
+    escalation.rule === "contract_wording_edited" &&
+    !/underwriter|legal/i.test(actor.role ?? "")
+  ) {
+    throw new TypeError("Contract wording requires underwriter and Legal review.");
   }
   if (
     input.action === "APPROVE" &&
@@ -293,20 +312,23 @@ function nextDraftIdentity(draft) {
 }
 
 function replaceClause(draft, escalation, alternativeClauseId, clauseLibrary) {
-  const alternative = clauseLibrary.clauses.find(
-    (clause) => clause.clauseId === alternativeClauseId,
-  );
-  if (!alternative || alternative.status !== "approved" || !alternative.standard) {
+  const source = draft.clauses.find(clause => clause.clauseId === escalation.clauseId);
+  const alternative = getHouseStandardClause(clauseLibrary, escalation.clauseId, source?.version);
+  if (!alternative) {
     throw new TypeError("The selected alternative is not an approved standard clause.");
   }
-  if (alternativeClauseId !== escalation.standardAlternative) {
+  if (alternativeClauseId !== alternative.clauseId) {
     throw new TypeError("The selected clause is not the approved standard alternative.");
+  }
+  const existing = draft.clauses.find(clause => clause.clauseId === alternative.clauseId);
+  if (existing && (existing.version !== alternative.version || existing.text !== alternative.text)) {
+    throw new TypeError("The house standard is already selected with different wording or version.");
   }
   const categories = new Map(
     clauseLibrary.clauses.map((clause) => [clause.clauseId, clause.category]),
   );
   const clauses = draft.clauses
-    .filter((clause) => clause.clauseId !== escalation.clauseId)
+    .filter((clause) => clause.clauseId !== escalation.clauseId && clause.clauseId !== alternative.clauseId)
     .concat({
       clauseId: alternative.clauseId,
       version: alternative.version,
@@ -409,6 +431,47 @@ function replaceRate(draft, escalation, rateOnLine) {
   };
 }
 
+export function replaceWithHouseStandard({ draft, clauseId, clauseLibrary, user, reason = "Replace the broker variant with approved house-standard wording.", occurredAt = new Date().toISOString() }) {
+  if (draft.status === "RELEASED") throw new TypeError("Reset this released demo draft before changing its wording.");
+  const clause = draft.clauses.find(item => item.clauseId === clauseId);
+  if (!clause) throw new TypeError("The clause is not selected in this draft.");
+  const alternative = getHouseStandardClause(clauseLibrary, clauseId, clause.version);
+  if (!alternative) throw new TypeError("No approved house-standard equivalent is configured for this clause.");
+  const referral = draft.escalations.find(item => item.rule === "non_standard_clause" && item.clauseId === clauseId) ??
+    { rule: "non_standard_clause", clauseId };
+  let updated = replaceClause(draft, referral, alternative.clauseId, clauseLibrary);
+  updated = {
+    ...updated, ...nextDraftIdentity(draft),
+    escalations: updated.escalations.filter(item => !(item.clauseId === clauseId &&
+      ["non_standard_clause", "contract_wording_edited"].includes(item.rule))),
+    referralResolutions: [...(draft.referralResolutions ?? []), {
+      key: escalationKey(referral), clauseId, status: "RESOLVED_BY_STANDARD_CLAUSE",
+      resolvedBy: user, resolvedAt: occurredAt, fromClauseId: clauseId,
+      toClauseId: alternative.clauseId, toVersion: alternative.version,
+    }],
+    releasedAt: null,
+  };
+  updated.changesVsSlip = updated.changesVsSlip.map((item, index) => index === updated.changesVsSlip.length - 1
+    ? { ...item, basis: reason } : item);
+  updated.status = unresolvedEscalations(updated).length ? "AWAITING_UNDERWRITER_APPROVAL" : "READY_FOR_RELEASE";
+  updated = { ...updated, ...documentIdentity(updated) };
+  const event = {
+    eventId: `terms-event-${randomUUID()}`, eventType: "ClauseReplacedWithStandard", occurredAt,
+    correlationId: draft.correlationId, treatyId: draft.treatyId, requestId: draft.requestId, draftId: updated.id,
+    agentVersion: draft.provenance.agentVersion, clauseLibraryVersion: draft.clauseLibraryVersion,
+    draftingRulesVersion: draft.draftingRulesVersion,
+    details: { action: "REPLACE", escalationKey: escalationKey(referral), reason,
+      decidedBy: user.upn, decidedByUserId: user.userId },
+  };
+  return { updated: { ...updated, auditEvents: [...draft.auditEvents, event] }, alternative };
+}
+
+export function resetTermsForDemo(draft) {
+  const updated = { ...draft, ...nextDraftIdentity(draft), status: "AWAITING_UNDERWRITER_APPROVAL",
+    releasedAt: null, approvals: draft.approvals.filter(item => item.kind !== "RELEASE") };
+  return { ...updated, ...documentIdentity(updated) };
+}
+
 export function resolveTermsEscalation({
   draft,
   escalationKey: requestedKey,
@@ -428,7 +491,9 @@ export function resolveTermsEscalation({
     (draft.approvals ?? []).some(
       (approval) =>
         approval.kind === "ESCALATION" &&
-        approval.escalationKey === requestedKey,
+        approval.escalationKey === requestedKey &&
+        (escalation.rule !== "contract_wording_edited" ||
+          /legal/i.test(approval.actorRole) === /legal/i.test(actor.role)),
     )
   ) {
     throw new TypeError("This escalation already has a decision.");
@@ -502,6 +567,7 @@ export function editTermsDraft({
   draft,
   clauses,
   subjectivities,
+  contractFields: fieldEdits,
   actor,
   reason,
   occurredAt = new Date().toISOString(),
@@ -517,6 +583,7 @@ export function editTermsDraft({
   }
   const expectedClauseIds = new Set(draft.clauses.map((clause) => clause.clauseId));
   if (
+    new Set(clauses.map(clause => clause.clauseId)).size !== clauses.length ||
     clauses.some(
       (clause) =>
         !expectedClauseIds.has(clause.clauseId) ||
@@ -532,7 +599,8 @@ export function editTermsDraft({
     !Array.isArray(subjectivities) ||
     subjectivities.length !== draft.subjectivities.length ||
     subjectivities.some(
-      (item) =>
+      (item, index) =>
+        item.source !== draft.subjectivities[index].source ||
         typeof item.source !== "string" ||
         typeof item.text !== "string" ||
         !item.text.trim(),
@@ -540,30 +608,93 @@ export function editTermsDraft({
   ) {
     throw new TypeError("Every subjectivity must contain text.");
   }
+  if (fieldEdits !== undefined && (!fieldEdits || typeof fieldEdits !== "object" || Array.isArray(fieldEdits))) {
+    throw new TypeError("Contract detail edits must be an object.");
+  }
+  const savedFields = { ...(draft.contractFields ?? {}) };
+  const fieldChanges = [];
+  for (const [field, value] of Object.entries(fieldEdits ?? {})) {
+    if (!Object.hasOwn(contractFields, field) || typeof value !== "string" || value.length > 20000) {
+      throw new TypeError(`Invalid or protected contract field: ${field}.`);
+    }
+    const after = value.trim();
+    if (after === (savedFields[field] ?? "")) continue;
+    fieldChanges.push({ field, before: savedFields[field] ?? null, after: after || null });
+    if (after) savedFields[field] = after;
+    else delete savedFields[field];
+  }
+  if (savedFields.logoPath && !/^\/assets\/[a-zA-Z0-9_./-]+$/.test(savedFields.logoPath)) {
+    throw new TypeError("The logo must use a local /assets/ path.");
+  }
+  if (savedFields.logoPath?.split("/").includes("..")) {
+    throw new TypeError("The logo asset path cannot contain parent directory references.");
+  }
+  for (const field of ["inception", "expiry"]) {
+    const value = savedFields[field];
+    if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)) {
+      throw new TypeError(`${field} must be a valid YYYY-MM-DD date.`);
+    }
+  }
+  if (savedFields.inception && savedFields.expiry && savedFields.expiry <= savedFields.inception) {
+    throw new TypeError("Expiry must be after inception.");
+  }
+  if (savedFields.underwritingYear && !/^[1-9]\d{3}$/.test(savedFields.underwritingYear)) {
+    throw new TypeError("The underwriting year must contain four digits.");
+  }
+  const sections = new Set(fieldChanges.map(change => contractFields[change.field].section));
+  const changedClauses = new Set(clauses.filter(clause => {
+    const previous = draft.clauses.find(item => item.clauseId === clause.clauseId);
+    return clause.title.trim() !== previous.title || clause.text.trim() !== previous.text;
+  }).map(clause => clause.clauseId));
+  const escalations = [...draft.escalations];
+  for (const section of sections) {
+    const rule = ["loss", "conditions", "security", "law"].includes(section)
+      ? "contract_wording_edited" : "contract_details_edited";
+    if (!escalations.some(item => item.rule === rule && item.parameter === section)) {
+      escalations.push({
+        rule, parameter: section,
+        requiredAction: rule === "contract_wording_edited"
+          ? "Awaiting underwriter and Legal review of manual contract wording"
+          : "Awaiting underwriter review of edited contract details",
+      });
+    }
+  }
+  for (const clauseId of changedClauses) {
+    if (!escalations.some(item => item.rule === "contract_wording_edited" && item.clauseId === clauseId)) {
+      escalations.push({
+        rule: "contract_wording_edited", clauseId,
+        requiredAction: "Awaiting underwriter and Legal review of edited clause wording",
+      });
+    }
+  }
+  const resetKeys = new Set(escalations.filter(item =>
+    sections.has(item.parameter) || changedClauses.has(item.clauseId)).map(escalationKey));
   const identity = nextDraftIdentity(draft);
   let updated = {
     ...draft,
     ...identity,
+    ...(draft.contractFields || fieldEdits ? { contractFields: savedFields } : {}),
+    escalations,
+    approvals: (draft.approvals ?? []).filter(approval =>
+      approval.kind !== "RELEASE" && !resetKeys.has(approval.escalationKey)),
     clauses: draft.clauses.map((clause) => {
       const edited = clauses.find((item) => item.clauseId === clause.clauseId);
       return {
         ...clause,
+        ...(changedClauses.has(clause.clauseId) ? { source: "manual_edit" } : {}),
         title: edited.title.trim(),
         text: edited.text.trim(),
       };
     }),
-    subjectivities: draft.subjectivities.map((item) => {
-      const edited = subjectivities.find(
-        (candidate) => candidate.source === item.source,
-      );
+    subjectivities: draft.subjectivities.map((item, index) => {
+      const edited = subjectivities[index];
       return { ...item, text: edited.text.trim() };
     }),
-    status:
-      unresolvedEscalations(draft).length === 0
-        ? "READY_FOR_RELEASE"
-        : "AWAITING_UNDERWRITER_APPROVAL",
     releasedAt: null,
   };
+  updated.status = unresolvedEscalations(updated).length === 0
+    ? "READY_FOR_RELEASE" : "AWAITING_UNDERWRITER_APPROVAL";
   updated = { ...updated, ...documentIdentity(updated) };
   const event = {
     eventId: `terms-event-${randomUUID()}`,
@@ -580,6 +711,8 @@ export function editTermsDraft({
       action: "EDIT_CONTRACT",
       decidedBy: actor.email,
       reason: reason.trim(),
+      contractFieldChanges: fieldChanges,
+      ...(actor.userId ? { decidedByUserId: actor.userId } : {}),
     },
   };
   return {

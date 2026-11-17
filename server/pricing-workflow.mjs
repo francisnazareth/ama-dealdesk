@@ -7,6 +7,43 @@ const ACTIONS = new Set([
   "REJECT",
 ]);
 
+export function validateProgrammeParticipation(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+    Object.keys(input).some(key => !["ourLinePct", "placementRole"].includes(key)) ||
+    typeof input.ourLinePct !== "number" || !Number.isFinite(input.ourLinePct) ||
+    input.ourLinePct <= 0 || input.ourLinePct > 1 || !["Lead", "Follow"].includes(input.placementRole)) {
+    throw new TypeError("Our line must be greater than 0% and no more than 100%, with Lead or Follow selected.");
+  }
+}
+
+function participationRecord(input, actor, occurredAt) {
+  validateProgrammeParticipation(input);
+  if (!actor.userId || !actor.upn || !actor.displayName || !Array.isArray(actor.roles)) {
+    throw new TypeError("Programme participation requires the authenticated user's identity.");
+  }
+  return { ...input, decidedBy: { userId: actor.userId, upn: actor.upn, displayName: actor.displayName, roles: actor.roles },
+    decidedAt: occurredAt };
+}
+
+export function recordProgrammeParticipation({ result, input, actor, occurredAt = new Date().toISOString() }) {
+  if (result.status !== "PRICED") throw new TypeError("Programme participation requires a PRICED result.");
+  const participation = participationRecord(input, actor, occurredAt);
+  if (result.programmeParticipation?.ourLinePct === input.ourLinePct &&
+    result.programmeParticipation.placementRole === input.placementRole) return { updated: result, unchanged: true };
+  const resultVersion = (result.resultVersion ?? 1) + 1;
+  const resultId = `${result.resultId.replace(/-decision-v\d+$/, "")}-decision-v${resultVersion}`;
+  return { unchanged: false, updated: {
+    ...result, schemaVersion: "1.12.0", id: resultId, resultId, resultVersion, supersedesResultId: result.resultId,
+    programmeParticipation: participation,
+    auditEvents: [...(result.auditEvents ?? []), {
+      eventId: `pricing-event-${randomUUID()}`, eventType: "ProgrammeParticipationRecorded", occurredAt,
+      correlationId: result.correlationId, treatyId: result.treatyId, requestId: result.requestId, resultId,
+      agentVersion: result.provenance.agentVersion, engineVersion: result.engineVersion, assumptionsVersion: result.assumptionsVersion,
+      details: { programmeParticipation: participation, decidedBy: actor.upn, reason: "Underwriter confirmed programme participation." },
+    }],
+  } };
+}
+
 const SEED_INPUT_HASHES = {
   "catmodel-TR-2027-RMV-001-intake-v1":
     "sha256:90cc19b0ab3ba6e98d4fa730547d39a3a5324ea9fef9c3d8157b034b8f7aa7fc",
@@ -189,8 +226,12 @@ export function recordLayerDecision({
     throw new TypeError("A reason is required for a custom rate, a rate below technical, or a declined layer.");
   }
   const previous = currentDecisions.find(item => item.layer === layerName);
+  if (decision.programmeParticipation) validateProgrammeParticipation(decision.programmeParticipation);
+  const sameParticipation = !decision.programmeParticipation ||
+    (result.programmeParticipation?.ourLinePct === decision.programmeParticipation.ourLinePct &&
+      result.programmeParticipation.placementRole === decision.programmeParticipation.placementRole);
   if (previous?.quotedRol === quotedRol && previous.decision === outcome && previous.reason === reason &&
-      previous.decidedBy === actor.email) {
+      previous.decidedBy === actor.email && sameParticipation) {
     return { recorded: previous, updated: result, complete: result.underwriterDecision.status === "COMPLETE",
       termsReady: ["COMPLETE", "ESCALATED"].includes(result.underwriterDecision.status), unchanged: true };
   }
@@ -228,6 +269,8 @@ export function recordLayerDecision({
   const resultVersion = (result.resultVersion ?? 1) + 1;
   const resultBase = result.resultId.replace(/-decision-v\d+$/, "");
   const resultId = `${resultBase}-decision-v${resultVersion}`;
+  const participation = decision.programmeParticipation
+    ? participationRecord(decision.programmeParticipation, actor, occurredAt) : result.programmeParticipation;
   const event = {
     eventId: `pricing-event-${randomUUID()}`,
     eventType: "PricingDecisionRecorded",
@@ -251,16 +294,19 @@ export function recordLayerDecision({
       decision: outcome,
       decidedBy: actor.email,
       reason,
+      ...(participation ? { programmeParticipation: participation } : {}),
     },
   };
   return {
     recorded,
     updated: {
       ...result,
+      ...(participation ? { schemaVersion: "1.12.0" } : {}),
       id: resultId,
       resultId,
       resultVersion,
       supersedesResultId: result.resultId,
+      ...(participation ? { programmeParticipation: participation } : {}),
       underwriterDecision: {
         status: complete ? "COMPLETE" : termsReady && needsApproval ? "ESCALATED" : "IN_PROGRESS",
         layers: decisions,
@@ -354,7 +400,7 @@ export function buildTermsDraftingRequest(
         .filter((event) => event.imputed)
         .map((event) => event.accidentYear),
     ourProposedWrittenLinePct:
-      template.ourProposedWrittenLinePct ?? 0,
+      result.programmeParticipation?.ourLinePct ?? template.ourProposedWrittenLinePct ?? 0,
     output:
       template.output ?? {
         fileName: `${result.treatyId} - Draft Contract Wording.docx`,

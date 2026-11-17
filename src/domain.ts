@@ -13,6 +13,7 @@ export type Severity = "critical" | "warning" | "info" | "success";
 export type UserRole =
   | "Treaty Underwriter"
   | "Underwriting Manager"
+  | "Senior Underwriter"
   | "Pricing Actuary"
   | "Model Risk Reviewer"
   | "Compliance Reviewer"

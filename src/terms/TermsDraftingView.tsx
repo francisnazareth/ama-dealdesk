@@ -15,8 +15,8 @@ import type { GovernanceState } from "../governance/types";
 import { termsService } from "./termsService";
 import {
   termsEscalationKey,
+  isTermsEscalationResolved,
   type TermsDraft,
-  type TermsEscalation,
 } from "./types";
 
 function money(value: number) {
@@ -36,6 +36,7 @@ function clauseBadge(source: string, escalated: boolean) {
   if (escalated) return "Non-standard · escalated";
   if (source === "mandatory_added") return "Added · mandatory";
   if (source === "replacement") return "Replaced";
+  if (source === "manual_edit") return "Manually edited";
   return "From slip";
 }
 
@@ -47,7 +48,6 @@ function ratioTone(value: number) {
 
 export function TermsDraftingView({
   treaty,
-  user,
   onReadyForContract,
 }: {
   treaty: TreatySubmission;
@@ -57,12 +57,6 @@ export function TermsDraftingView({
   const [draft, setDraft] = useState<TermsDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<TermsEscalation | null>(null);
-  const [action, setAction] = useState<"APPROVE" | "REJECT">("APPROVE");
-  const [reason, setReason] = useState("");
-  const [alternative, setAlternative] = useState("");
-  const [rateOnLine, setRateOnLine] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [governance, setGovernance] = useState<GovernanceState | null>(null);
 
   const load = useCallback(async () => {
@@ -92,87 +86,20 @@ export function TermsDraftingView({
     return () => window.clearTimeout(timer);
   }, [loading, error, draft, load]);
 
-  const approvalKeys = useMemo(
-    () =>
-      new Set(
-        draft?.approvals
-          .filter((approval) => approval.kind === "ESCALATION")
-          .map((approval) => approval.escalationKey) ?? [],
-      ),
+  const unresolved = useMemo(
+    () => draft?.escalations.filter(escalation => !isTermsEscalationResolved(draft, escalation)) ?? [],
     [draft],
   );
-  const unresolved =
-    draft?.escalations.filter(
-      (escalation) => !approvalKeys.has(termsEscalationKey(escalation)),
-    ) ?? [];
   const escalatedClauses = new Set(
     draft?.escalations.map((escalation) => escalation.clauseId).filter(Boolean) ?? [],
   );
-  const isSenior = user.role === "Underwriting Manager";
-
-  const submitResolution = async () => {
-    if (!draft || !selected || !reason.trim()) return;
-    setSubmitting(true);
-    setError("");
-    try {
-      const updated = await termsService.resolveEscalation(
-        draft.id,
-        termsEscalationKey(selected),
-        {
-          action,
-          reason: reason.trim(),
-          alternativeClauseId:
-            action === "REJECT" && selected.rule === "non_standard_clause"
-              ? alternative || selected.standardAlternative
-              : undefined,
-          rateOnLine:
-            action === "REJECT" &&
-            selected.rule === "rate_below_technical_authority"
-              ? Number(rateOnLine)
-              : undefined,
-        },
-      );
-      setDraft(updated);
-      setSelected(null);
-      setAction("APPROVE");
-      setReason("");
-      setAlternative("");
-      setRateOnLine("");
-      if (updated.status === "READY_FOR_RELEASE") {
-        onReadyForContract?.();
-      }
-    } catch (resolutionError) {
-      setError(
-        resolutionError instanceof Error
-          ? resolutionError.message
-          : "The escalation decision could not be saved.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const release = async () => {
-    if (!draft) return;
-    setSubmitting(true);
-    setError("");
-    try {
-      setDraft(await termsService.release(draft.id));
-      setGovernance(await governanceService.getState(treaty.id));
-    } catch (releaseError) {
-      setError(releaseError instanceof Error ? releaseError.message : "Terms could not be released.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div className="terms-workspace">
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Terms Drafting Agent · L3</span>
           <h1>Terms & wording</h1>
-          <p>Deterministic wording assembled only from the approved clause library. Release never sends anything to the broker.</p>
+          <p>Approved-library clauses with audited manual amendments. The human underwriter requests binding from the contract screen.</p>
         </div>
         <div className="terms-header-actions">
           {draft && <button className="button secondary" onClick={onReadyForContract}><FileCheck2 size={15} /> Preview contract</button>}
@@ -185,20 +112,6 @@ export function TermsDraftingView({
               onClick={onReadyForContract}
             >
               <FileCheck2 size={15} /> Finalize contract
-            </button>
-          )}
-          {draft?.status === "READY_FOR_RELEASE" && (
-            <button
-              className="button primary"
-              onClick={() => void release()}
-              disabled={submitting || governance?.status !== "GREEN"}
-              title={
-                governance?.status !== "GREEN"
-                  ? "Release requires GREEN Model Governance status."
-                  : undefined
-              }
-            >
-              <FileCheck2 size={15} /> Release to broker
             </button>
           )}
         </div>
@@ -293,14 +206,14 @@ export function TermsDraftingView({
                   const seniorRequired = escalation.rule === "rate_below_technical_authority";
                   return (
                     <article className="terms-escalation-card readable-finding-row severity-warning" key={termsEscalationKey(escalation)}>
-                      <strong>{escalation.layer ?? escalation.clauseId ?? escalation.rule}</strong>
+                      <strong>{escalation.layer ?? escalation.clauseId ?? escalation.parameter ?? escalation.rule}</strong>
                       <p>{escalation.requiredAction}</p>
-                      {seniorRequired && !isSenior && <small>Approval requires the Underwriting Manager acting as SeniorUnderwriter.</small>}
-                      <button className="button secondary full" onClick={() => {
-                        setSelected(escalation);
-                        setAlternative(escalation.standardAlternative ?? "");
-                        setRateOnLine(escalation.agreed ? String(escalation.agreed) : "");
-                      }}>Review escalation</button>
+                      <small>{seniorRequired
+                        ? "Four-eyes authority is checked when the underwriter requests a bind on the contract screen."
+                        : /legal/i.test(escalation.requiredAction) || escalation.rule === "non_standard_clause"
+                          ? "Legal referral. An approved house-standard replacement can clear the referral; a Senior Underwriter cannot approve Legal."
+                          : "The underwriter signs off these details with Approve to bind on the contract screen."}</small>
+                      <button className="button secondary full" onClick={onReadyForContract}>Open contract review</button>
                     </article>
                   );
                 })}
@@ -330,33 +243,6 @@ export function TermsDraftingView({
         </>
       )}
 
-      {selected && draft && (
-        <div className="modal-backdrop" role="presentation">
-          <section className="modal terms-resolution-modal" role="dialog" aria-modal="true">
-            <span className="eyebrow">Terms escalation</span>
-            <h2>{selected.layer ?? selected.clauseId ?? selected.rule}</h2>
-            <p>{selected.requiredAction}</p>
-            <label>Action<select value={action} onChange={(event) => setAction(event.target.value as "APPROVE" | "REJECT")}><option value="APPROVE">Approve exception</option><option value="REJECT">Reject and revise</option></select></label>
-            {action === "REJECT" && selected.rule === "non_standard_clause" && (
-              <label>Approved alternative<input value={alternative} onChange={(event) => setAlternative(event.target.value)} /></label>
-            )}
-            {action === "REJECT" && selected.rule === "rate_below_technical_authority" && (
-              <label>Revised rate on line<input type="number" step="0.0001" value={rateOnLine} onChange={(event) => setRateOnLine(event.target.value)} /></label>
-            )}
-            <label>Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-            {action === "APPROVE" && selected.rule === "rate_below_technical_authority" && !isSenior && (
-              <p className="inline-error">Switch to the Underwriting Manager profile to approve this senior referral.</p>
-            )}
-            {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
-            <div className="modal-actions">
-              <button className="button secondary" onClick={() => setSelected(null)}>Cancel</button>
-              <button className="button primary" disabled={submitting || !reason.trim() || (action === "APPROVE" && selected.rule === "rate_below_technical_authority" && !isSenior)} onClick={() => void submitResolution()}>
-                {submitting ? "Saving…" : "Record decision"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
     </div>
   );
 }

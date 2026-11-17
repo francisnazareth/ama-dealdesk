@@ -1,3 +1,10 @@
+import type contractFields from "../../contracts/config/contract-fields.json";
+import type { BindState, ProgrammeParticipation } from "../bind/types";
+
+export type ContractFieldName = keyof typeof contractFields;
+export type ContractFields = Partial<Record<ContractFieldName, string>>;
+export type ContractSection = "letterhead" | "schedule" | "premium" | "loss" | "conditions" | "security" | "law" | "signing";
+
 export type TermsDraftStatus =
   | "AWAITING_UNDERWRITER_APPROVAL"
   | "READY_FOR_RELEASE"
@@ -24,11 +31,13 @@ export interface TermsLayer {
 export interface TermsClause {
   clauseId: string;
   version: string;
-  source: "slip" | "mandatory_added" | "replacement";
+  source: "slip" | "mandatory_added" | "replacement" | "manual_edit";
   replaces?: string;
   parameters?: Record<string, string | number> | null;
   title: string;
   text: string;
+  houseStandardEquivalent?: string;
+  houseStandardVersion?: string;
 }
 
 export interface TermsEscalation {
@@ -100,6 +109,7 @@ export interface TermsDraft {
   releasedAt: string | null;
   ourProposedWrittenLinePct: number;
   coverNote?: string | null;
+  contractFields?: ContractFields;
   provenance: {
     agentVersion: string;
     engineVersion: string;
@@ -127,7 +137,20 @@ export function termsEscalationKey(escalation: TermsEscalation) {
   ].join(":");
 }
 
+export function isTermsEscalationResolved(draft: TermsDraft, escalation: TermsEscalation) {
+  const approvals = draft.approvals.filter(approval =>
+    approval.kind === "ESCALATION" && approval.escalationKey === termsEscalationKey(escalation));
+  return escalation.rule === "contract_wording_edited"
+    ? ["underwriter", "legal"].every(role => approvals.some(approval =>
+      approval.action === "APPROVE" && approval.actorRole.toLowerCase().includes(role)))
+    : approvals.length > 0;
+}
+
 export interface ContractPreviewData {
+  binding?: BindState | null;
+  fourEyesApproved?: boolean;
+  participation?: ProgrammeParticipation;
+  broker?: string;
   draft: TermsDraft;
   letterhead: {
     name: string | null;
@@ -153,7 +176,7 @@ export interface ContractPreviewData {
     adjustmentRateOfGnpi: number | null;
   }>;
   clauses: Array<TermsClause & { group: "loss" | "conditions" | "security" | "law" }>;
-  reviews: Array<TermsEscalation & { key: string; status: string; open: boolean; detail: string }>;
+  reviews: Array<TermsEscalation & { key: string; needsLegal?: boolean; status: string; open: boolean; detail: string }>;
   deviations: Array<{ item: string; type: string; detail: string; status: string }>;
   premium: {
     depositPremiumTotal: number;

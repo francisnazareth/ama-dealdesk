@@ -123,10 +123,14 @@ describe("InputCardVisualiser and triangle explorer", () => {
     const currentTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "21_current_2027_treaty_terms_from_slip.json"), "utf8"));
     const priorTerms = JSON.parse(readFileSync(join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data", "10_prior_2026_bound_treaty_terms.json"), "utf8"));
     vi.mocked(service.getInputVisualisationSource!).mockResolvedValue({ currentTerms, priorTerms });
-    const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "processing" as const };
+    const file = { ...upload, documentType: "broker_slip" as const, file: new File([], "Broker Slip.docx"), state: "processing" as const,
+      activity: "Analysing extracted content with Azure OpenAI" };
     const onData = vi.fn();
     await act(async () => root.render(<SlipInputCard {...props} files={[file]} onRemove={vi.fn()} onData={onData} />));
-    expect(container.textContent).toContain("Reading slip\u2026");
+    expect(container.querySelector(".processing-copy")?.textContent).toContain(file.activity);
+    expect(container.textContent).not.toContain("Reading slip");
+    expect(container.querySelector(".triangle-loading")).toBeNull();
+    expect(service.getInputVisualisationSource).not.toHaveBeenCalled();
     expect(tab("Visualise", container)).toBeNull();
     await act(async () => root.render(<SlipInputCard {...props} files={[{ ...file, state: "ready" }]} onRemove={vi.fn()} onData={onData} />));
     await click(tab("Visualise", container));

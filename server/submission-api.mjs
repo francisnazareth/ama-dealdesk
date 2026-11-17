@@ -46,13 +46,15 @@ import {
   buildTermsDraftingRequest,
   materializeTechnicalPricingResult,
   recordLayerDecision,
+  recordProgrammeParticipation,
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
 import {
   editTermsDraft,
   materializeTermsDraft,
-  releaseTermsDraft,
   resolveTermsEscalation,
+  replaceWithHouseStandard,
+  resetTermsForDemo,
 } from "./terms-workflow.mjs";
 import {
   GovernanceWorker,
@@ -80,8 +82,19 @@ import { homeSubmission } from "./home-dashboard.mjs";
 import underwriters from "../src/underwriters.json" with { type: "json" };
 import organization from "../appsettings/organization.json" with { type: "json" };
 import { buildContractPreview } from "./contract-preview.mjs";
+import { normalizeClauseLibrary } from "./clause-library.mjs";
+import { loadContractLetterhead, saveContractLetterhead } from "./contract-letterhead.mjs";
 import { DecisionAttributionError, reconcileDecisionAttribution } from "./decision-attribution.mjs";
 import { loadInputVisualisationReferences, readExtractedSlip, InputVisualisationError } from "./input-visualisation-source.mjs";
+import {
+  authorityMatrix, authenticatedBindUser, BindError, canResetDemo, configuredApprover,
+  delegatedAuthority, normalizeUpn, requireBindRole,
+} from "./bind-authority.mjs";
+import {
+  authorityBreaches, bindSnapshot, bindStateId, decideBind, initialBindState,
+  legalReferrals, participationMetrics, requestBind, termsSnapshotHash,
+} from "./bind-workflow.mjs";
+import { BindRepository } from "./bind-repository.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -121,7 +134,7 @@ const submissionSubscribers = new Map();
 let governanceRuntimePromise;
 
 const GOVERNANCE_USER_IDS = {
-  "usr-underwriter": "uw.anna.keller",
+  ...Object.fromEntries(authorityMatrix.profiles.map(item => [item.profileId, item.governanceUserId])),
   "usr-manager": "uw.markus.brunner",
   "usr-model-risk": "mrm.lukas.huber",
 };
@@ -368,6 +381,7 @@ async function publishLiveStage(stageRequest, nextAgent, blobName) {
   if (state?.state === "failed") {
     throw new ApiError(503, state.reason ?? "The workflow worker failed. Refresh to retry the saved request.");
   }
+  return event.messageId;
 }
 
 export async function assertNoBlockedWorkflow(results, submissionId, messageId, { checkFailed = false } = {}) {
@@ -399,6 +413,11 @@ function sendJson(response, status, value) {
 }
 
 function parseActor(request) {
+  const identity = principal(request);
+  if (identity?.userId && identity.email) {
+    const profile = authorityMatrix.profiles.find(item => normalizeUpn(item.upn) === normalizeUpn(identity.email));
+    return { userId: profile?.profileId ?? identity.userId, email: identity.email };
+  }
   const serialized = request.headers["x-atlas-demo-session"];
   if (typeof serialized !== "string") {
     throw new ApiError(401, "An authenticated Atlas session is required.");
@@ -2698,6 +2717,7 @@ async function findTechnicalPricingResult(results, referenceId) {
       ![
         candidate.id,
         candidate.resultId,
+        candidate.requestId,
         candidate.treatyId,
         candidate.submissionId,
       ].includes(referenceId)
@@ -2874,18 +2894,19 @@ async function findClauseLibrary(results, referenceId, treatyId) {
     return (await getCosmosWorkflow()).clauseLibrary(treatyId, referenceId);
   }
   if (!results) {
-    return findLocalSeedDocument(referenceId, "ClauseLibrary");
+    const library = await findLocalSeedDocument(referenceId, "ClauseLibrary");
+    return library ? normalizeClauseLibrary(library) : null;
   }
   for (const name of [
     `terms-drafting/config/${referenceId}.json`,
     `config/${referenceId}.json`,
   ]) {
     const candidate = await tryDownloadJson(results, name);
-    if (candidate?.docType === "ClauseLibrary") return candidate;
+    if (candidate?.docType === "ClauseLibrary") return normalizeClauseLibrary(candidate);
   }
-  return process.env.DATA_PROVIDER === "json"
-    ? findLocalSeedDocument(referenceId, "ClauseLibrary")
-    : null;
+  if (process.env.DATA_PROVIDER !== "json") return null;
+  const library = await findLocalSeedDocument(referenceId, "ClauseLibrary");
+  return library ? normalizeClauseLibrary(library) : null;
 }
 
 async function persistReconstructionPointer(results, referenceId, result, blobName) {
@@ -2902,12 +2923,12 @@ async function persistReconstructionPointer(results, referenceId, result, blobNa
   );
 }
 
-async function sendPendingStage(response, referenceId, actor, stage) {
+async function sendPendingStage(response, referenceId, actor, stage, messageId) {
   if (!process.env.STORAGE_BLOB_ENDPOINT) return false;
   const { submissions, results } = getBackend();
   const draft = await tryDownloadJson(submissions, draftBlobName(referenceId));
   if (!draft || !canAccessSubmission(draft, actor)) return false;
-  await assertNoBlockedWorkflow(results, referenceId, undefined, { checkFailed: true });
+  await assertNoBlockedWorkflow(results, referenceId, messageId, { checkFailed: true });
   sendJson(response, 202, { status: "PENDING", submissionId: referenceId, stage });
   return true;
 }
@@ -3218,7 +3239,56 @@ async function handleGetTechnicalPricingResult(request, response, referenceId) {
     document: result,
     reference: result.resultId,
   });
-  sendJson(response, 200, result);
+  const defaults = await programmeParticipationDefaults(result);
+  sendJson(response, 200, { ...result, participationDefaults: defaults });
+}
+
+async function programmeParticipationDefaults(result) {
+  if (result.programmeParticipation) return {
+    ourLinePct: result.programmeParticipation.ourLinePct, placementRole: result.programmeParticipation.placementRole,
+  };
+  const template = process.env.DATA_PROVIDER === "cosmos"
+    ? await (await getCosmosWorkflow()).template(await (await getCosmosWorkflow()).programme({ treatyId: result.treatyId }), "TermsDraftingRequest")
+    : await findLocalSeedDocument(`tdr-${result.treatyId}-v1`, "TermsDraftingRequest");
+  return { ourLinePct: template?.ourProposedWrittenLinePct ?? authorityMatrix.participationDefaults.ourLinePct,
+    placementRole: authorityMatrix.participationDefaults.placementRole };
+}
+
+async function handleProgrammeParticipation(request, response, resultId) {
+  const user = requireBindRole(request, "Underwriter");
+  const input = await readJsonBody(request);
+  const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
+  const result = results ? await findTechnicalPricingResult(results, resultId) : await findLocalDocument(resultId, "TechnicalPricingResult");
+  if (!result) throw new BindError(404, "The pricing result was not found.");
+  const latest = results ? await findTechnicalPricingResult(results, result.requestId) : await findLocalDocument(result.requestId, "TechnicalPricingResult");
+  if (latest && latest.resultId !== resultId) throw new BindError(409, "Pricing changed. Refresh before saving our line.");
+  if (result.termsDraftingRequestRef) {
+    const defaults = await programmeParticipationDefaults(result);
+    if (input.ourLinePct !== defaults.ourLinePct || input.placementRole !== defaults.placementRole) {
+      throw new BindError(409, "Programme participation is locked once Terms Drafting starts. Reprice to change the line.");
+    }
+  }
+  let saved;
+  try { saved = recordProgrammeParticipation({ result, input, actor: user }); }
+  catch (error) { if (!(error instanceof TypeError)) throw error; throw new BindError(400, error.message); }
+  if (!saved.unchanged) {
+    validateContract("technical-pricing-result", saved.updated);
+    const name = `technical-pricing/${result.treatyId}/results/${saved.updated.resultVersion}-${saved.updated.resultId}.json`;
+    if (results) await uploadJson(results, name, saved.updated, { conditions: { ifNoneMatch: "*" } });
+    else await persistLocalReconstructionDocument(saved.updated);
+    if (process.env.DATA_PROVIDER === "cosmos") await (await getCosmosWorkflow()).save(saved.updated, "technical-pricing-result");
+    const source = results ? await findTechnicalPricingRequest(results, result.requestId) : await findLocalDocument(result.requestId, "TechnicalPricingRequest");
+    if (results) await Promise.all([
+      persistPricingPointer(results, result.treatyId, saved.updated, name),
+      persistPricingPointer(results, source?.submissionId, saved.updated, name),
+    ]);
+    await publishGovernanceEvent(createAuditEvent({
+      eventId: `participation-${saved.updated.resultId}`, treatyId: result.treatyId,
+      correlationId: result.correlationId, type: "ProgrammeParticipationRecorded",
+      actor: { type: "user", userId: user.userId }, payload: { participation: saved.updated.programmeParticipation, authenticatedActor: user },
+    }));
+  }
+  sendJson(response, 200, saved.updated);
 }
 
 export async function resumePendingPricingResult(results, referenceId, publish = publishLiveStage) {
@@ -3322,8 +3392,9 @@ async function handlePricingLayerDecision(
   resultId,
   layerName,
 ) {
+  const identity = requireBindRole(request, "Underwriter");
   const sessionActor = parseActor(request);
-  const actor = reconstructionAuditActor(request, sessionActor);
+  const actor = { ...identity, email: identity.upn };
   const input = await readJsonBody(request);
   const useBlobStorage = Boolean(process.env.STORAGE_BLOB_ENDPOINT);
   const results = useBlobStorage ? getBackend().results : null;
@@ -3331,6 +3402,9 @@ async function handlePricingLayerDecision(
     ? await findTechnicalPricingResult(results, resultId)
     : await findLocalDocument(resultId, "TechnicalPricingResult");
   if (!result) throw new ApiError(404, "The technical pricing result was not found.");
+  if (!input.programmeParticipation && !result.programmeParticipation) {
+    throw new BindError(400, "Confirm our programme line and Lead/Follow with the pricing decision.");
+  }
   const sourcePricingRequest = useBlobStorage
     ? await findTechnicalPricingRequest(results, result.requestId)
     : await findLocalDocument(result.requestId, "TechnicalPricingRequest");
@@ -3509,23 +3583,83 @@ async function handlePricingLayerDecision(
   sendJson(response, 200, updated);
 }
 
+async function bindRepository(results) {
+  validateContract("delegated-authority-matrix", authorityMatrix);
+  return new BindRepository({
+    container: process.env.DATA_PROVIDER === "cosmos" ? (await getCosmosWorkflow()).container : null,
+    blobs: process.env.DATA_PROVIDER === "cosmos" ? null : results,
+    directory: process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+  });
+}
+
+function bindAudit(state, type, user, payload = {}) {
+  return createAuditEvent({
+    eventId: `${state.id}-r${state.revision}-${type}`,
+    treatyId: state.treatyId, correlationId: state.currentDraft.correlationId,
+    type, actor: { type: "user", userId: user.userId },
+    payload: { requestedBy: state.requestedBy, requestedAt: state.requestedAt,
+      approvedBy: state.decision?.action === "APPROVE" ? state.decision.decidedBy : null,
+      ...payload },
+  });
+}
+
+async function flushBindAudit(state) {
+  const { worker } = await getGovernanceRuntime();
+  await worker.load(state.treatyId);
+  for (const event of state.auditEvents) {
+    if (!worker.state(state.treatyId).checkpoint.processedEventIds.includes(event.eventId)) {
+      await publishGovernanceEvent(event);
+    }
+  }
+}
+
+async function termsMutation(draft, results, user, events = []) {
+  const repository = await bindRepository(results);
+  const saved = await repository.readState(bindStateId(draft.requestId), draft.partitionKey);
+  if (saved?.document.status === "BOUND") throw new BindError(403, "Bound pricing and terms are read-only. An administrator must reset this demo treaty first.");
+  if (saved && saved.document.currentDraft.id !== draft.id) throw new BindError(409, "The contract changed. Refresh before editing.");
+  return { repository, saved, state: saved?.document ?? initialBindState(draft), user, events };
+}
+
+async function commitTermsMutation(draft, mutation) {
+  const { repository, saved, state, user, events } = mutation;
+  const next = { ...state, revision: state.revision + 1, currentDraft: draft,
+    status: "UNDERWRITING", requestedBy: null, requestedAt: null, boundSnapshot: null };
+  let approval = null;
+  if (state.status === "PENDING_FOUR_EYES" && state.currentApprovalId) {
+    const previous = await repository.readApproval(state.currentApprovalId, draft.partitionKey);
+    if (!previous || previous.status !== "PENDING") throw new BindError(409, "The pending approval changed. Refresh before editing.");
+    approval = { ...previous, status: "VOID", voidReason: "TERMS_CHANGED" };
+    next.auditEvents = [...next.auditEvents, bindAudit(next, "FourEyesVoided", user, {
+      approvalId: approval.id, reason: "Terms changed after the bind request.", requestedBy: previous.requestedBy,
+    })];
+  }
+  next.auditEvents = [...next.auditEvents, ...events.map(event => bindAudit(next, event.type, user, event.payload))];
+  await repository.commit(next, saved?.etag ?? null, approval);
+  await flushBindAudit(next);
+}
+
 export async function loadTermsDraft(referenceId, results) {
-  if (!results) return findLocalDocument(referenceId, "TermsDraft");
-  const draft = await findTermsDraft(results, referenceId);
+  const draft = results ? await findTermsDraft(results, referenceId) : await findLocalDocument(referenceId, "TermsDraft");
   if (
     !draft ||
     typeof draft.requestId !== "string" ||
     draft.requestId === referenceId
   ) {
-    return draft;
+    if (!draft) return draft;
+    const saved = await (await bindRepository(results)).readState(bindStateId(draft.requestId), draft.partitionKey);
+    return saved?.document.currentDraft ?? draft;
   }
-  const requestDraft = await findTermsDraft(results, draft.requestId);
-  return requestDraft &&
+  const requestDraft = results ? await findTermsDraft(results, draft.requestId) : await findLocalDocument(draft.requestId, "TermsDraft");
+  const latest = requestDraft &&
     requestDraft.draftVersion.localeCompare(draft.draftVersion, "en", { numeric: true }) > 0
     ? requestDraft : draft;
+  const saved = await (await bindRepository(results)).readState(bindStateId(latest.requestId), latest.partitionKey);
+  return saved?.document.currentDraft ?? latest;
 }
 
-export async function persistTermsDraft(draft, results, submissionId) {
+export async function persistTermsDraft(draft, results, submissionId, mutation) {
+  if (mutation) await commitTermsMutation(draft, mutation);
   if (process.env.DATA_PROVIDER === "cosmos") {
     await (await getCosmosWorkflow()).save(draft, "terms-draft");
   }
@@ -3584,6 +3718,7 @@ async function handleGetTermsDraft(request, response, referenceId) {
     ? getBackend().results
     : null;
   let draft = await loadTermsDraft(referenceId, results);
+  let termsMessageId;
   if (!draft && process.env.DATA_PROVIDER === "json") {
     const termsRequest = results
       ? await findTermsDraftingRequestForReference(results, referenceId)
@@ -3595,12 +3730,12 @@ async function handleGetTermsDraft(request, response, referenceId) {
   if (!draft && process.env.DATA_PROVIDER === "cosmos" && results) {
     const termsRequest = await findTermsDraftingRequestForReference(results, referenceId);
     if (termsRequest) {
-      await publishLiveStage(termsRequest, "terms-drafting",
+      termsMessageId = await publishLiveStage(termsRequest, "terms-drafting",
         `terms-drafting/${termsRequest.treatyId}/${termsRequest.requestId}.json`);
     }
   }
   if (!draft) {
-    if (await sendPendingStage(response, referenceId, actor, "terms-drafting")) return;
+    if (await sendPendingStage(response, referenceId, actor, "terms-drafting", termsMessageId)) return;
     throw new ApiError(404, "No terms draft was found.");
   }
   validateContract("terms-draft", draft);
@@ -3637,13 +3772,27 @@ async function handleResolveTermsEscalation(
   draftId,
   requestedEscalationKey,
 ) {
-  const actor = termsActor(parseActor(request));
+  const identity = authenticatedBindUser(request);
   const input = await readJsonBody(request);
   const results = process.env.STORAGE_BLOB_ENDPOINT
     ? getBackend().results
     : null;
   const draft = await loadTermsDraft(draftId, results);
   if (!draft) throw new ApiError(404, "The terms draft was not found.");
+  const escalation = draft.escalations.find(item => [
+    item.rule, item.layer ?? "", item.clauseId ?? "", item.parameter ?? "",
+  ].join(":") === requestedEscalationKey);
+  if (!escalation) throw new BindError(404, "The terms referral was not found.");
+  if (escalation.rule === "rate_below_technical_authority") {
+    throw new BindError(403, "Senior authority decisions must use the assigned four-eyes bind request.");
+  }
+  const legal = escalation.rule === "non_standard_clause" || /legal/i.test(escalation.requiredAction ?? "");
+  if (legal && (identity.roles.includes("SeniorUnderwriter") || !identity.roles.includes("GroupLegal"))) {
+    throw new BindError(403, "Only existing GroupLegal authority may approve a Legal referral. A SeniorUnderwriter cannot do so.");
+  }
+  if (!legal) throw new BindError(409, "Underwriter wording sign-off is recorded by Approve to bind, not a manual approval.");
+  const actor = { ...identity, email: identity.upn, role: "GroupLegal" };
+  const mutation = await termsMutation(draft, results, identity);
   await assertGovernanceCanProceed(draft.treatyId);
   const library = await findClauseLibrary(
     results,
@@ -3664,7 +3813,7 @@ async function handleResolveTermsEscalation(
     throw new ApiError(409, error.message);
   }
   validateContract("terms-draft", updated);
-  await persistTermsDraft(updated, results);
+  await persistTermsDraft(updated, results, undefined, mutation);
   const resolvedEscalation = draft.escalations.find(
     (escalation) => [
       escalation.rule,
@@ -3696,13 +3845,21 @@ async function handleResolveTermsEscalation(
 }
 
 async function handleEditTermsDraft(request, response, draftId) {
-  const actor = termsActor(parseActor(request));
+  const identity = requireBindRole(request, "Underwriter");
+  const sessionActor = termsActor(parseActor(request));
+  const actor = { ...sessionActor, ...reconstructionAuditActor(request, sessionActor) };
   const input = await readJsonBody(request);
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+    Object.keys(input).some(key => !["clauses", "subjectivities", "contractFields", "reason"].includes(key))) {
+    throw new ApiError(400, "Only contract wording and editable details may be changed here; pricing and approvals are protected.");
+  }
   const results = process.env.STORAGE_BLOB_ENDPOINT
     ? getBackend().results
     : null;
   const draft = await loadTermsDraft(draftId, results);
   if (!draft) throw new ApiError(404, "The terms draft was not found.");
+  if (draft.id !== draftId) throw new ApiError(409, "The draft has changed. Refresh before editing.");
+  const mutation = await termsMutation(draft, results, identity);
   await assertGovernanceCanProceed(draft.treatyId);
   let updated;
   try {
@@ -3710,6 +3867,7 @@ async function handleEditTermsDraft(request, response, draftId) {
       draft,
       clauses: input.clauses,
       subjectivities: input.subjectivities,
+      contractFields: input.contractFields,
       reason: input.reason,
       actor,
     }));
@@ -3717,17 +3875,27 @@ async function handleEditTermsDraft(request, response, draftId) {
     throw new ApiError(400, error.message);
   }
   validateContract("terms-draft", updated);
-  await persistTermsDraft(updated, results);
+  if (updated.contractFields?.inception || updated.contractFields?.expiry) {
+    const sources = await contractPreviewSources(updated, results);
+    const effective = buildContractPreview({ draft: updated, ...sources, organization });
+    if (effective.schedule.inception && effective.schedule.expiry &&
+      new Date(effective.schedule.expiry) <= new Date(effective.schedule.inception)) {
+      throw new ApiError(400, "Expiry must be after inception.");
+    }
+  }
+  await persistTermsDraft(updated, results, undefined, mutation);
   await publishGovernanceEvent(
     createAuditEvent({
       treatyId: updated.treatyId,
       correlationId: updated.correlationId,
       type: "TermsDraftEdited",
-      actor: governanceActor(actor),
+      actor: governanceActor(sessionActor),
       payload: {
         reason: input.reason,
         clauseCount: updated.clauses.length,
         subjectivityCount: updated.subjectivities.length,
+        authenticatedActor: { userId: actor.userId, email: actor.email },
+        contractFields: input.contractFields ?? {},
       },
       inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
       outputs: [{ ref: updated.id, hash: hashCanonicalJson(updated) }],
@@ -3736,89 +3904,34 @@ async function handleEditTermsDraft(request, response, draftId) {
   sendJson(response, 200, updated);
 }
 
-async function handleReleaseTermsDraft(request, response, draftId) {
-  const actor = termsActor(parseActor(request));
-  const results = process.env.STORAGE_BLOB_ENDPOINT
-    ? getBackend().results
-    : null;
+async function handleSaveContractLetterhead(request, response, draftId) {
+  requireBindRole(request, "Underwriter");
+  const sessionActor = parseActor(request);
+  const actor = reconstructionAuditActor(request, sessionActor);
+  const input = await readJsonBody(request);
+  if (typeof input?.reason !== "string" || !input.reason.trim()) {
+    throw new ApiError(400, "A reason is required to change organisation letterhead defaults.");
+  }
+  const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
   const draft = await loadTermsDraft(draftId, results);
   if (!draft) throw new ApiError(404, "The terms draft was not found.");
-  await ensureGovernedResult({
-    treatyId: draft.treatyId,
-    correlationId: draft.correlationId,
-    eventId: `governance-terms-${draft.id}`,
-    type: "TermsDraftCreated",
-    actor: {
-      type: "agent",
-      agent: "terms-drafting",
-      version: draft.provenance.agentVersion,
-      autonomyLevel: "L3",
-    },
-    agent: "terms-drafting",
-    payload: {
-      draftId: draft.id,
-      status: draft.status,
-      llmClauseWordingChanged: false,
-    },
-    versions: {
-      ClauseLibrary: draft.clauseLibraryVersion,
-      DraftingRules: draft.draftingRulesVersion,
-    },
-    document: draft,
-    reference: draft.id,
-  });
-  const requestedAt = new Date().toISOString();
-  const releaseRequest = await publishGovernanceEvent(
-    createAuditEvent({
-      treatyId: draft.treatyId,
-      correlationId: draft.correlationId,
-      type: "TermsReleaseRequested",
-      actor: governanceActor(actor),
-      payload: {
-        draftId: draft.id,
-        status: draft.status,
-        reason: "Authenticated underwriter requested release.",
-      },
-      inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
-      timestamp: requestedAt,
-    }),
-  );
-  const { worker } = await getGovernanceRuntime();
-  const governanceState = worker.state(draft.treatyId);
-  const gate = governanceState.releaseGate.find(
-    (decision) => decision.eventId === releaseRequest.eventId,
-  );
-  if (gate?.decision !== "ALLOWED") {
-    const error = new ApiError(
-      409,
-      "Release blocked by Model Governance.",
-    );
-    error.governance = governanceState;
-    throw error;
-  }
-  let updated;
+  if (draft.id !== draftId) throw new ApiError(409, "The draft has changed. Refresh before updating defaults.");
+  const sources = await contractPreviewSources(draft, results);
+  const configuration = await loadContractLetterhead(organization, results, draft.provenance.timestamps.completedAt);
+  const preview = buildContractPreview({ draft, ...sources, organization: configuration });
+  let saved;
   try {
-    ({ updated } = releaseTermsDraft({ draft, actor }));
+    saved = await saveContractLetterhead({ draft, letterhead: preview.letterhead, actor, reason: input.reason, results });
   } catch (error) {
-    throw new ApiError(409, error.message);
+    if (!(error instanceof TypeError)) throw error;
+    throw new ApiError(400, error.message);
   }
-  validateContract("terms-draft", updated);
-  await persistTermsDraft(updated, results);
-  await publishGovernanceEvent(
-    createAuditEvent({
-      treatyId: updated.treatyId,
-      correlationId: updated.correlationId,
-      type: "TermsReleased",
-      actor: governanceActor(actor),
-      payload: {
-        draftId: updated.id,
-        releasedBy: actor.email,
-      },
-      inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
-      outputs: [{ ref: updated.id, hash: hashCanonicalJson(updated) }],
-    }),
-  );
-  sendJson(response, 200, updated);
+  sendJson(response, 200, { draftId: saved.draftId, savedAt: saved.savedAt });
+}
+
+async function handleReleaseTermsDraft(request, response, draftId) {
+  requireBindRole(request, "Underwriter");
+  throw new BindError(409, `Use Approve to bind on contract ${draftId}; the separate release action has been retired.`);
 }
 
 async function handleGetTermsDocument(request, response, draftId) {
@@ -3895,6 +4008,236 @@ export async function contractPreviewSources(draft, results) {
   return { terms, rules, library, request: sourceRequest };
 }
 
+function bindStateSummary(state) {
+  return state ? { id: state.id, partitionKey: state.partitionKey, status: state.status, revision: state.revision,
+    currentApprovalId: state.currentApprovalId, requestedBy: state.requestedBy, requestedAt: state.requestedAt,
+    decision: state.decision } : null;
+}
+
+function bindPreview(preview, state, approval, referrals = []) {
+  const reviews = preview.reviews.map(item => state?.requestedBy &&
+    !referrals.some(referral => referral.key === item.key) &&
+    (item.rule !== "rate_below_technical_authority" || state.status === "BOUND")
+    ? { ...item, open: false, status: "Approved" } : item);
+  return {
+    ...preview, approved: state?.status === "BOUND", binding: bindStateSummary(state),
+    fourEyesApproved: approval?.status === "APPROVED",
+    reviews,
+    deviations: preview.deviations.map(item => {
+      const review = reviews.find(referral => item.type === `Escalation: ${referral.rule.replaceAll("_", " ")}` &&
+        item.item === (referral.layer ?? referral.clauseId ?? referral.parameter ?? referral.rule));
+      return review ? { ...item, status: review.status } : item;
+    }),
+  };
+}
+
+async function bindInputs(draft, results) {
+  const sources = await contractPreviewSources(draft, results);
+  if (!sources.library || !sources.request?.technicalPricingResultId) {
+    throw new BindError(409, "The pinned clause library and confirmed pricing reference are required before binding.");
+  }
+  const original = results ? await findTechnicalPricingResult(results, sources.request.technicalPricingResultId)
+    : await findLocalDocument(sources.request.technicalPricingResultId, "TechnicalPricingResult");
+  if (!original) throw new BindError(409, "The confirmed pricing decision was not found. Return to pricing.");
+  const latest = results ? await findTechnicalPricingResult(results, original.requestId)
+    : await findLocalDocument(original.requestId, "TechnicalPricingResult");
+  const pricing = latest?.requestId === original.requestId ? latest : original;
+  const participation = pricing.programmeParticipation;
+  const metrics = participationMetrics(pricing.layers, pricing.underwriterDecision?.layers ?? [],
+    participation?.ourLinePct ?? draft.ourProposedWrittenLinePct);
+  const preview = {
+    ...buildContractPreview({ draft, ...sources,
+      organization: await loadContractLetterhead(organization, results, draft.provenance.timestamps.completedAt) }),
+    broker: typeof sources.terms?.broker === "string" ? sources.terms.broker : sources.terms?.broker?.name ?? "",
+    ...(participation ? { participation } : {}),
+  };
+  if (preview.schedule.currency !== "EUR") {
+    throw new BindError(409, "Delegated authority is configured in EUR. Binding requires an EUR contract; no currency conversion is configured.");
+  }
+  const referrals = legalReferrals(draft, sources.library);
+  return { ...sources, pricing, preview, metrics, referrals, participation,
+    snapshot: participation ? bindSnapshot({ draft, pricing, preview, library: sources.library }) : null };
+}
+
+async function bindReleaseGate(draft, user) {
+  const { worker, register } = await getGovernanceRuntime();
+  const prompt = draft.provenance.llm.promptVersion;
+  if (!register.promptVersions.some(item => item.agent === "terms-drafting" && item.promptVersion === prompt)) {
+    throw new BindError(409, `GOV-002: Terms prompt version ${prompt} is not approved.`);
+  }
+  await ensureGovernedResult({
+    treatyId: draft.treatyId, correlationId: draft.correlationId, eventId: `governance-terms-${draft.id}`,
+    type: "TermsDraftCreated", actor: { type: "agent", agent: "terms-drafting",
+      version: draft.provenance.agentVersion, autonomyLevel: "L3" }, agent: "terms-drafting",
+    payload: { draftId: draft.id, status: draft.status, llmClauseWordingChanged: false },
+    versions: { ClauseLibrary: draft.clauseLibraryVersion, DraftingRules: draft.draftingRulesVersion },
+    document: draft, reference: draft.id,
+  });
+  const event = await publishGovernanceEvent(createAuditEvent({
+    treatyId: draft.treatyId, correlationId: draft.correlationId, type: "TermsReleaseRequested",
+    actor: { type: "user", userId: user.userId }, inputs: [{ ref: draft.id, hash: hashCanonicalJson(draft) }],
+    payload: { draftId: draft.id, authenticatedActor: user, purpose: "ApproveToBind",
+      promptVersion: prompt, authorityVersion: authorityMatrix.version },
+  }));
+  const governance = worker.state(draft.treatyId);
+  if (governance.status !== "GREEN" || governance.releaseGate.find(item => item.eventId === event.eventId)?.decision !== "ALLOWED") {
+    const error = new BindError(409, "GOV-011: Bind is blocked until Model Governance is GREEN.");
+    error.governance = governance;
+    throw error;
+  }
+}
+
+async function handleBindApi(request, response, pathname) {
+  const participationMatch = /^\/api\/technical-pricing\/([^/]+)\/participation$/.exec(pathname);
+  if (participationMatch && request.method === "PUT") {
+    await handleProgrammeParticipation(request, response, participationMatch[1]);
+    return true;
+  }
+  const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
+  if (pathname === "/api/auth/principal" && request.method === "GET") {
+    const user = authenticatedBindUser(request);
+    const profileId = authorityMatrix.profiles.find(item => normalizeUpn(item.upn) === normalizeUpn(user.upn))?.profileId;
+    sendJson(response, 200, { ...user, profileId, canResetDemo: process.env.DEMO_MODE === "true" &&
+      authorityMatrix.demoResetAdministratorUpns.some(upn => normalizeUpn(upn) === normalizeUpn(user.upn)) });
+    return true;
+  }
+  if (pathname === "/api/bind-approvals" && request.method === "GET") {
+    const user = requireBindRole(request, "SeniorUnderwriter");
+    const continuation = new URL(request.url ?? pathname, "http://localhost").searchParams.get("continuation") ?? undefined;
+    sendJson(response, 200, await (await bindRepository(results)).pendingApprovals(user.upn, continuation));
+    return true;
+  }
+  const decisionMatch = /^\/api\/bind-approvals\/([A-Za-z0-9._-]+)$/.exec(pathname);
+  if (decisionMatch && ["GET", "POST"].includes(request.method)) {
+    const user = requireBindRole(request, "SeniorUnderwriter");
+    const input = request.method === "POST" ? await readJsonBody(request) : {};
+    const partitionKey = input.partitionKey ?? new URL(request.url ?? pathname, "http://localhost").searchParams.get("partitionKey");
+    if (typeof partitionKey !== "string" || !partitionKey || partitionKey.length > 2048) throw new BindError(400, "The approval partition key is required.");
+    const repository = await bindRepository(results);
+    const approval = await repository.readApproval(decisionMatch[1], partitionKey);
+    if (!approval) throw new BindError(404, "The bind approval was not found.");
+    if (normalizeUpn(user.upn) !== normalizeUpn(approval.assignedApprover.upn) ||
+      normalizeUpn(user.upn) === normalizeUpn(approval.requestedBy.upn)) throw new BindError(403, "Only the assigned, different SeniorUnderwriter may review this request.");
+    const saved = await repository.readState(approval.stateId, partitionKey);
+    if (!saved) throw new BindError(409, "The treaty bind state was not found.");
+    if (request.method === "GET") {
+      const snapshotState = { ...saved.document, currentApprovalId: approval.id,
+        requestedBy: approval.requestedBy, requestedAt: approval.requestedAt, decision: approval.decision,
+        status: saved.document.currentApprovalId === approval.id ? saved.document.status : "UNDERWRITING" };
+      sendJson(response, 200, { approval, state: bindStateSummary(saved.document),
+        preview: bindPreview(approval.snapshot.preview, snapshotState, approval) });
+      return true;
+    }
+    if (Object.keys(input).some(key => !["partitionKey", "action", "comment"].includes(key))) throw new BindError(400, "Only an action and comment may be submitted.");
+    const validation = decideBind({ state: saved.document, approval, snapshot: approval.snapshot,
+      user, action: input.action, comment: input.comment });
+    if (validation.unchanged) {
+      await flushBindAudit(saved.document);
+      sendJson(response, 200, { approval, state: bindStateSummary(saved.document) });
+      return true;
+    }
+    const current = await bindInputs(saved.document.currentDraft, results);
+    if (!current.snapshot || termsSnapshotHash(current.snapshot) !== approval.termsHash) {
+      const voided = { ...approval, status: "VOID", voidReason: "TERMS_CHANGED" };
+      const next = { ...saved.document, revision: saved.document.revision + 1, status: "UNDERWRITING" };
+      next.auditEvents = [...next.auditEvents, bindAudit(next, "FourEyesVoided", user, { approvalId: approval.id, reason: "Terms changed." })];
+      await repository.commit(next, saved.etag, voided);
+      await flushBindAudit(next);
+      throw new BindError(409, "The terms changed. The approval is void and must be requested again.");
+    }
+    const decided = decideBind({ state: saved.document, approval, snapshot: current.snapshot, user, action: input.action, comment: input.comment });
+    if (input.action === "APPROVE") await bindReleaseGate(saved.document.currentDraft, user);
+    const payload = { approvalId: approval.id, termsHash: approval.termsHash, requestedBy: approval.requestedBy,
+      approver: user, comment: input.comment.trim(), breaches: approval.breaches };
+    decided.state.auditEvents = [...decided.state.auditEvents,
+      bindAudit(decided.state, input.action === "APPROVE" ? "FourEyesApproved" : "FourEyesRejected", user, payload),
+      ...(input.action === "APPROVE" ? [bindAudit(decided.state, "TreatyBound", user, payload)] : [])];
+    await repository.commit(decided.state, saved.etag, decided.approval);
+    await flushBindAudit(decided.state);
+    sendJson(response, 200, { approval: decided.approval, state: bindStateSummary(decided.state) });
+    return true;
+  }
+  const match = /^\/api\/terms-drafts\/([^/]+)\/(bind|replace-house-standard|reset-demo)$/.exec(pathname);
+  if (!match) return false;
+  const user = match[2] === "reset-demo" ? authenticatedBindUser(request) :
+    request.method === "GET" ? authenticatedBindUser(request) : requireBindRole(request, "Underwriter");
+  const draft = await loadTermsDraft(match[1], results);
+  if (!draft) throw new BindError(404, "The terms draft was not found.");
+  const repository = await bindRepository(results);
+  const saved = await repository.readState(bindStateId(draft.requestId), draft.partitionKey);
+  const state = saved?.document ?? initialBindState(draft);
+  const currentApproval = state.currentApprovalId ? await repository.readApproval(state.currentApprovalId, draft.partitionKey) : null;
+  if (match[2] === "bind" && request.method === "GET") {
+    const context = await bindInputs(draft, results);
+    let breaches = [];
+    if (context.referrals.length === 0) {
+      const authority = user.roles.includes("Underwriter") ? delegatedAuthority(user) : null;
+      breaches = authority ? authorityBreaches(context.metrics, authority) : currentApproval?.breaches ?? [];
+    }
+    sendJson(response, 200, { state: bindStateSummary(saved?.document), metrics: context.metrics,
+      participation: context.participation ?? null, participationRequired: !context.participation,
+      breaches,
+      referrals: context.referrals, assignedApprover: currentApproval?.assignedApprover ?? configuredApprover(), approval: currentApproval,
+      termsHash: context.snapshot ? termsSnapshotHash(context.snapshot) : null, user,
+      canRequest: user.roles.includes("Underwriter"), canReset: canResetDemo(user, draft.treatyId),
+    });
+    return true;
+  }
+  if (request.method !== "POST") throw new BindError(405, "Use POST for this bind action.");
+  if (match[2] === "replace-house-standard") {
+    if (draft.id !== match[1]) throw new BindError(409, "The draft changed. Refresh before replacing a clause.");
+    const input = await readJsonBody(request);
+    if (typeof input.clauseId !== "string") throw new BindError(400, "Select a clause to replace.");
+    const mutation = await termsMutation(draft, results, user);
+    const sources = await contractPreviewSources(draft, results);
+    let replaced;
+    try { replaced = replaceWithHouseStandard({ draft, clauseId: input.clauseId, clauseLibrary: sources.library, user }); }
+    catch (error) { if (!(error instanceof TypeError)) throw error; throw new BindError(409, error.message); }
+    const payload = { user, fromClauseId: input.clauseId, toClauseId: replaced.alternative.clauseId,
+      toVersion: replaced.alternative.version, status: "RESOLVED_BY_STANDARD_CLAUSE", time: new Date().toISOString() };
+    mutation.events.push({ type: "ClauseReplacedWithStandard", payload }, { type: "ReferralResolved", payload });
+    await persistTermsDraft(replaced.updated, results, undefined, mutation);
+    sendJson(response, 200, replaced.updated);
+    return true;
+  }
+  if (match[2] === "reset-demo") {
+    if (!canResetDemo(user, draft.treatyId)) throw new BindError(403, "This account cannot reset this demo treaty.");
+    let approval = null;
+    if (currentApproval?.status === "PENDING") approval = { ...currentApproval, status: "VOID", voidReason: "DEMO_RESET" };
+    const reset = resetTermsForDemo(draft);
+    const next = { ...state, revision: state.revision + 1, currentDraft: reset, status: "UNDERWRITING",
+      currentApprovalId: null, requestedBy: null, requestedAt: null, decision: null, boundSnapshot: null };
+    next.auditEvents = [...next.auditEvents, bindAudit(next, "DemoTreatyReset", user, {
+      voidedApprovalId: approval?.id ?? null, previousStatus: state.status,
+    })];
+    await repository.commit(next, saved?.etag ?? null, approval);
+    await flushBindAudit(next);
+    await persistTermsDraft(reset, results);
+    sendJson(response, 200, { state: bindStateSummary(next) });
+    return true;
+  }
+  const input = await readJsonBody(request);
+  if (state.status === "BOUND" || state.status === "PENDING_FOUR_EYES") {
+    await flushBindAudit(state);
+    sendJson(response, 200, { state: bindStateSummary(state), approval: currentApproval });
+    return true;
+  }
+  const context = await bindInputs(draft, results);
+  if (!context.snapshot) throw new BindError(409, "Confirm our programme line in pricing before requesting a bind.");
+  if (input.termsHash !== termsSnapshotHash(context.snapshot)) throw new BindError(409, "The displayed terms changed. Refresh and review before binding.");
+  if (context.referrals.length) throw new BindError(409, `Open Legal referral: ${context.referrals.map(item => item.clauseId).join(", ")}`);
+  const proposed = requestBind({ state, snapshot: context.snapshot, user });
+  await bindReleaseGate(draft, user);
+  const payload = { termsHash: termsSnapshotHash(context.snapshot), metrics: context.metrics,
+    requestedBy: user, assignedApprover: proposed.approval?.assignedApprover ?? null, breaches: proposed.breaches };
+  proposed.state.auditEvents = [...proposed.state.auditEvents,
+    bindAudit(proposed.state, proposed.approval ? "FourEyesRequested" : "TreatyBound", user, payload)];
+  await repository.commit(proposed.state, saved?.etag ?? null, proposed.approval, Boolean(proposed.approval));
+  await flushBindAudit(proposed.state);
+  sendJson(response, 200, { state: bindStateSummary(proposed.state), approval: proposed.approval });
+  return true;
+}
+
 async function handleGetContractPreview(request, response, referenceId) {
   parseActor(request);
   const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
@@ -3903,12 +4246,17 @@ async function handleGetContractPreview(request, response, referenceId) {
   const sources = await contractPreviewSources(draft, results);
   let preview;
   try {
-    preview = buildContractPreview({ draft, ...sources, organization });
+    preview = buildContractPreview({
+      draft, ...sources, organization: await loadContractLetterhead(organization, results, draft.provenance.timestamps.completedAt),
+    });
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
     throw new ApiError(409, error.message);
   }
-  sendJson(response, 200, preview);
+  const repository = await bindRepository(results);
+  const state = (await repository.readState(bindStateId(draft.requestId), draft.partitionKey))?.document;
+  const approval = state?.currentApprovalId ? await repository.readApproval(state.currentApprovalId, draft.partitionKey) : null;
+  sendJson(response, 200, bindPreview(preview, state, approval, sources.library ? legalReferrals(draft, sources.library) : []));
 }
 
 function governanceResponse(state, policies) {
@@ -4185,14 +4533,15 @@ const handleBrokerQuery = createBrokerQueryApi({
     const { submissions, results } = getBackend();
     const draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
     if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
-    const [files, intake, job, brief, reconstruction] = await Promise.all([
+    const [files, intake, job, brief, reconstruction, termsDraft] = await Promise.all([
       listSubmissionFiles(submissions, submissionId),
       readLatestIntakeResult(results, submissionId),
       tryDownloadJson(submissions, `.intake/jobs/${submissionId}.json`),
       loadSubmissionBrief(submissionId),
       findReconstructionResult(results, submissionId),
+      loadTermsDraft(submissionId, results),
     ]);
-    return { draft, files, intake, email: job?.bundle, brief, reconstruction };
+    return { draft, files, intake, email: job?.bundle, brief, reconstruction, termsDraft };
   },
   readCache(submissionId, hash) {
     return tryDownloadJson(getBackend().submissions, `${submissionId}/broker-query/${hash}.json`);
@@ -4244,6 +4593,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleBindApi(request, response, pathname)) return true;
     if (await handleBrokerQuery(request, response, pathname)) return true;
     if (await handleIntakePoll(request, response, pathname)) return true;
     if (await emailIntake.handle(request, response, pathname)) return true;
@@ -4434,9 +4784,14 @@ export async function handleSubmissionApi(request, response, pathname) {
         response,
         decodeURIComponent(match[1]),
       );
-      return;
+      return true;
     }
 
+    match = /^\/api\/terms-drafts\/([^/]+)\/letterhead-defaults$/.exec(pathname);
+    if (match && request.method === "POST") {
+      await handleSaveContractLetterhead(request, response, decodeURIComponent(match[1]));
+      return true;
+    }
     match = /^\/api\/terms-drafts\/([^/]+)\/release$/.exec(pathname);
     if (request.method === "POST" && match) {
       await handleReleaseTermsDraft(request, response, match[1]);
@@ -4481,10 +4836,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     return false;
   } catch (error) {
-    const status = error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
+    const status = error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
       : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError || error instanceof DecisionAttributionError ? error.statusCode : 500;
     const message =
-      error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError
+      error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

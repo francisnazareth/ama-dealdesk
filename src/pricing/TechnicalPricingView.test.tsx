@@ -10,7 +10,7 @@ import type { PricingLayer, PricedTechnicalPricingResult } from "./types";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 vi.mock("./pricingService", () => ({
-  pricingService: { getResult: vi.fn(), quoteLayer: vi.fn() },
+  pricingService: { getResult: vi.fn(), quoteLayer: vi.fn(), saveParticipation: vi.fn() },
 }));
 
 function layer(): PricingLayer {
@@ -44,6 +44,7 @@ function result(layers = [layer()]): PricedTechnicalPricingResult {
     programme: { technicalPremium: 4_500_000, proposedPremium: 4_200_000, adequacyRatio: .9333 },
     rateChangeVsPrior: [], sensitivities: [], flags: [], narrative: "Engine explanation.",
     underwriterDecision: null, auditEvents: [],
+    participationDefaults: { ourLinePct: .4, placementRole: "Lead" },
     provenance: {
       agentVersion: "1", engineVersion: "1", assumptionsVersion: "test.2",
       narrative: { llmDeployment: "test", promptVersion: "1" },
@@ -172,17 +173,17 @@ describe("visible technical pricing calculation", () => {
     expect(container.textContent).toContain("Engine suggestion – not yet confirmed");
     expect(button("Continue to terms").disabled).toBe(true);
     await setInput('input[type="range"]', "31.25");
-    expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("31.25");
+    expect(container.querySelector<HTMLInputElement>('.quoted-rate-input input')?.value).toBe("31.25");
     expect(container.querySelector(".quoted-readouts")?.textContent).toContain("£4,687,500.00");
-    await setInput('input[type="number"]', "32.50");
+    await setInput('.quoted-rate-input input', "32.50");
     expect(container.querySelector<HTMLInputElement>('input[type="range"]')?.value).toBe("32.5");
     expect(container.querySelector(".quoted-summary")?.textContent).toContain("£4,875,000.00");
     expect(button("Confirm quoted rate").disabled).toBe(true);
     await setInput("textarea", "Commercial margin reviewed.");
     expect(button("Confirm quoted rate").disabled).toBe(false);
     await act(async () => button("Accept broker's rate").click());
-    expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("28.00");
-    expect(container.textContent).toContain("Needs senior underwriter approval");
+    expect(container.querySelector<HTMLInputElement>('.quoted-rate-input input')?.value).toBe("28.00");
+    expect(container.textContent).toContain("Requires four-eyes approval");
   });
 
   it("saves only on human confirmation and blocks double-submit without auto-navigation", async () => {
@@ -195,6 +196,8 @@ describe("visible technical pricing calculation", () => {
     };
     vi.mocked(pricingService.quoteLayer).mockResolvedValue({
       ...priced, underwriterDecision: { status: "COMPLETE", layers: [recorded], completedAt: recorded.decidedAt },
+      programmeParticipation: { ourLinePct: .4, placementRole: "Lead", decidedAt: recorded.decidedAt,
+        decidedBy: { userId: "actual-oid", upn: recorded.decidedBy, displayName: "Actual Principal", roles: ["Underwriter"] } },
       termsDraftingRequestRef: "terms-request",
     });
     await render(priced);
@@ -202,14 +205,14 @@ describe("visible technical pricing calculation", () => {
     await act(async () => { button("Confirm quoted rate").click(); button("Confirm quoted rate").click(); });
     expect(pricingService.quoteLayer).toHaveBeenCalledTimes(1);
     expect(pricingService.quoteLayer).toHaveBeenCalledWith("pricing-test", "Primary layer",
-      { quotedRol: .3, decision: "COUNTER_OFFER", reason: "" });
+      { quotedRol: .3, decision: "COUNTER_OFFER", reason: "", programmeParticipation: { ourLinePct: .4, placementRole: "Lead" } });
     expect(button("Continue to terms").disabled).toBe(false);
     expect(container.querySelector(".quoted-summary")?.textContent).toContain("0 layers unconfirmed");
   });
 
   it("defaults non-counter layers to broker terms and requires a reason for declining", async () => {
     await render(result([{ ...layer(), recommendation: "ACCEPT", counterOfferRateOnLine: null, proposedRateOnLine: .32 }]));
-    expect(container.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("32.00");
+    expect(container.querySelector<HTMLInputElement>('.quoted-rate-input input')?.value).toBe("32.00");
     expect(button("Use engine suggestion").disabled).toBe(true);
     expect(button("Confirm quoted rate").disabled).toBe(false);
     await act(async () => button("Decline layer").click());

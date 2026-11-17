@@ -37,6 +37,6 @@ class TermsDraft(ContractModel):
     documentHash: str | str | None | str | str = None
     documentId: str | str | None | str | str = None
     provenance: dict[str, Any] | None = None
-    releasedAt: None | None | None | None | str = None
+    releasedAt: None | str = None
     supersedesDraftId: str | None = None
     modelGovernanceRequestRef: str | None = None

@@ -10,12 +10,12 @@ import {
 
 const seed = join(process.cwd(), "model-governance-seed");
 
-async function fixture() {
+async function fixture(directory = seed) {
   const [register, policies, events, expected] = await Promise.all([
-    readFile(join(seed, "86_approved_register.json"), "utf8").then(JSON.parse),
-    readFile(join(seed, "85_governance_policies.json"), "utf8").then(JSON.parse),
-    loadAuditEvents(join(seed, "87_event_stream.jsonl")),
-    readFile(join(seed, "99_expected_governance_result.json"), "utf8").then(JSON.parse),
+    readFile(join(directory, "86_approved_register.json"), "utf8").then(JSON.parse),
+    readFile(join(directory, "85_governance_policies.json"), "utf8").then(JSON.parse),
+    loadAuditEvents(join(directory, "87_event_stream.jsonl")),
+    readFile(join(directory, "99_expected_governance_result.json"), "utf8").then(JSON.parse),
   ]);
   return { register, policies, events, expected };
 }
@@ -26,7 +26,7 @@ describe("model governance workflow", () => {
     const approved = createAuditEvent({
       treatyId: "TR-2027-RMV-001", correlationId: "bi-approval-test",
       timestamp: "2026-11-09T19:00:00Z", type: "PricingBiAdjustmentApproved",
-      actor: { type: "user", userId: "uw.anna.keller" },
+      actor: { type: "user", userId: "uw.charlotte.waltson" },
       payload: { reason: "Additional BI treatment supported by evidence.", requiredRole: "Underwriter" },
     });
     expect(new GovernanceEngine(register, policies).process(approved)).toEqual([]);
@@ -40,8 +40,9 @@ describe("model governance workflow", () => {
       );
     }
   });
-  it("matches the golden replay exactly", async () => {
-    const { register, policies, events, expected } = await fixture();
+  it.each([seed, join("sample-documents", "agravis", "agravis-seed-data"),
+    join("sample-documents", "nordmarsch-inputs", "nordmarsch-seed-data")])("matches the golden replay exactly: %s", async directory => {
+    const { register, policies, events, expected } = await fixture(directory);
     const engine = await replayGovernance(events, register, policies);
     expect(engine.findings).toEqual(expected.findings);
     expect(engine.statusTimeline).toEqual(expected.statusTimeline);

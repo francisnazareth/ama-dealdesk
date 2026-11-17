@@ -415,7 +415,7 @@ export class GovernanceEngine {
       }
     }
     if (
-      event.type === "TermsReleased" &&
+      ["TermsReleased", "TreatyBound"].includes(event.type) &&
       (!this.releaseGate.length ||
         this.releaseGate[this.releaseGate.length - 1].decision !== "ALLOWED")
     ) {
@@ -535,7 +535,7 @@ export class GovernanceEngine {
       findings: this.findings,
       statusTimeline: this.statusTimeline,
       releaseGate: this.releaseGate,
-      governanceRecord: this.events.some((event) => event.type === "TermsReleased")
+      governanceRecord: this.events.some((event) => ["TermsReleased", "TreatyBound"].includes(event.type))
         ? this.record()
         : null,
       doraIncidents: this.findings.filter(

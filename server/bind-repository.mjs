@@ -1,0 +1,164 @@
+import { mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { validateContract } from "./contract-validator.mjs";
+import { approvalStateId } from "./bind-workflow.mjs";
+import { BindError, normalizeUpn } from "./bind-authority.mjs";
+
+const missing = error => error.code === "ENOENT" || error.code === 404 || error.statusCode === 404;
+const systemFields = new Set(["_etag", "_rid", "_self", "_attachments", "_ts"]);
+const clean = value => Object.fromEntries(Object.entries(value).filter(([key]) => !systemFields.has(key)));
+const validId = id => {
+  if (!/^bind-[A-Za-z0-9._-]{1,250}$/.test(id)) throw new BindError(400, "The bind state ID is invalid.");
+  return id;
+};
+const conflict = () => new BindError(409, "The treaty or approval changed. Refresh before trying again.");
+
+export class BindRepository {
+  constructor({ container = null, blobs = null, directory = join("data", "runs") } = {}) {
+    this.container = container;
+    this.blobs = blobs;
+    this.directory = join(directory, "binding");
+  }
+
+  async journal(id) {
+    validId(id);
+    try {
+      if (this.blobs) {
+        const response = await this.blobs.getBlobClient(`binding/${id}.json`).download();
+        const parts = [];
+        for await (const part of response.readableStreamBody) parts.push(Buffer.from(part));
+        if (!response.etag) throw new BindError(503, "The bind store did not provide a concurrency token.");
+        return { ...JSON.parse(Buffer.concat(parts).toString("utf8")), etag: response.etag };
+      }
+      const journal = JSON.parse(await readFile(join(this.directory, `${id}.json`), "utf8"));
+      return { ...journal, etag: String(journal.state.revision) };
+    } catch (error) {
+      if (!missing(error)) throw error;
+      return null;
+    }
+  }
+
+  async readState(id, partitionKey) {
+    validId(id);
+    if (this.container) {
+      try {
+        const { resource } = await this.container.item(id, partitionKey).read();
+        if (!resource) return null;
+        if (!resource._etag) throw new BindError(503, "The bind store did not provide a concurrency token.");
+        return { document: clean(resource), etag: resource._etag };
+      } catch (error) { if (!missing(error)) throw error; return null; }
+    }
+    const journal = await this.journal(id);
+    return journal?.state.partitionKey === partitionKey ? { document: journal.state, etag: journal.etag } : null;
+  }
+
+  async readApproval(id, partitionKey) {
+    const stateId = approvalStateId(id);
+    if (this.container) {
+      try {
+        const { resource } = await this.container.item(id, partitionKey).read();
+        return resource?.docType === "BindApproval" ? clean(resource) : null;
+      } catch (error) { if (!missing(error)) throw error; return null; }
+    }
+    const journal = await this.journal(stateId);
+    return journal?.state.partitionKey === partitionKey ? journal.approvals[id] ?? null : null;
+  }
+
+  async commit(state, expectedEtag, approval = null, createApproval = false) {
+    validId(state.id);
+    validateContract("treaty-bind-state", state);
+    validateContract("terms-draft", state.currentDraft);
+    if (approval) validateContract("bind-approval", approval);
+    if (this.container) {
+      const operations = [{ operationType: expectedEtag ? "Replace" : "Create", resourceBody: state,
+        ...(expectedEtag ? { id: state.id, ifMatch: expectedEtag } : {}) }];
+      if (approval) operations.push({ operationType: createApproval ? "Create" : "Replace",
+        resourceBody: approval, ...(!createApproval ? { id: approval.id } : {}) });
+      const documents = [state, ...(approval ? [approval] : [])];
+      if (Buffer.byteLength(JSON.stringify(operations)) > 1_800_000) {
+        throw new BindError(409, "The atomic bind write exceeds the safe Cosmos batch size.");
+      }
+      for (const document of documents) {
+        if (Buffer.byteLength(JSON.stringify(document)) > 1_800_000) throw new BindError(409, "The bind audit record exceeds the safe Cosmos document size.");
+      }
+      let response;
+      try { response = await this.container.items.batch(operations, state.partitionKey); }
+      catch (error) {
+        if ([409, 412, 424].includes(error.code) || [409, 412, 424].includes(error.statusCode)) throw conflict();
+        throw error;
+      }
+      if (response.code >= 400 || response.result?.some(item => item.statusCode >= 400)) {
+        if ([409, 412, 424].includes(response.code) || response.result?.some(item => [409, 412, 424].includes(item.statusCode))) throw conflict();
+        throw new BindError(503, `The atomic bind write failed (HTTP ${response.code}).`);
+      }
+      return;
+    }
+    if (this.blobs) {
+      const journal = await this.journal(state.id);
+      if ((journal?.etag ?? null) !== (expectedEtag ?? null)) throw conflict();
+      const approvals = { ...journal?.approvals, ...(approval ? { [approval.id]: approval } : {}) };
+      try {
+        await this.blobs.getBlockBlobClient(`binding/${state.id}.json`).uploadData(Buffer.from(JSON.stringify({ state, approvals })), {
+          blobHTTPHeaders: { blobContentType: "application/json" },
+          conditions: expectedEtag ? { ifMatch: expectedEtag } : { ifNoneMatch: "*" },
+        });
+      } catch (error) {
+        if ([409, 412].includes(error.statusCode)) throw conflict();
+        throw error;
+      }
+      return;
+    }
+    await mkdir(this.directory, { recursive: true });
+    const lockPath = join(this.directory, `${state.id}.lock`);
+    let lock;
+    try { lock = await open(lockPath, "wx"); }
+    catch (error) { if (error.code === "EEXIST") throw conflict(); throw error; }
+    const temporary = join(this.directory, `${state.id}.${randomUUID()}.tmp`);
+    try {
+      const journal = await this.journal(state.id);
+      if ((journal?.etag ?? null) !== (expectedEtag ?? null)) throw conflict();
+      const approvals = { ...journal?.approvals, ...(approval ? { [approval.id]: approval } : {}) };
+      await writeFile(temporary, JSON.stringify({ state, approvals }));
+      await rename(temporary, join(this.directory, `${state.id}.json`));
+    } finally {
+      await lock.close();
+      await rm(lockPath);
+      await rm(temporary, { force: true });
+    }
+  }
+
+  async pendingApprovals(upn, continuation = undefined) {
+    if (this.container) {
+      const response = await this.container.items.query({
+        query: "SELECT * FROM c WHERE c.docType = @type AND c.status = @status AND c.assignedApprover.normalizedUpn = @upn",
+        parameters: [{ name: "@type", value: "BindApproval" }, { name: "@status", value: "PENDING" },
+          { name: "@upn", value: normalizeUpn(upn) }],
+      }, { maxItemCount: 20, ...(continuation ? { continuationToken: continuation } : {}) }).fetchNext();
+      return { approvals: response.resources.map(clean), continuation: response.continuationToken ?? null };
+    }
+    const approvals = [];
+    if (this.blobs) {
+      for await (const blob of this.blobs.listBlobsFlat({ prefix: "binding/" })) {
+        if (!blob.name.endsWith(".json")) continue;
+        const id = blob.name.slice("binding/".length, -".json".length);
+        const journal = await this.journal(id);
+        approvals.push(...Object.values(journal?.approvals ?? {}));
+      }
+    } else {
+      let files;
+      try { files = await readdir(this.directory); }
+      catch (error) { if (!missing(error)) throw error; files = []; }
+      for (const file of files.filter(name => name.endsWith(".json"))) {
+        const journal = await this.journal(file.slice(0, -".json".length));
+        approvals.push(...Object.values(journal?.approvals ?? {}));
+      }
+    }
+    const pending = approvals.filter(item => item.status === "PENDING" &&
+      normalizeUpn(item.assignedApprover.upn) === normalizeUpn(upn))
+      .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
+    const offset = continuation === undefined ? 0 : Number(continuation);
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new BindError(400, "Invalid approval continuation.");
+    return { approvals: pending.slice(offset, offset + 20), continuation: pending.length > offset + 20 ? String(offset + 20) : null };
+  }
+}

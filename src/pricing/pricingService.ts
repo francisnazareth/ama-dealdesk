@@ -25,6 +25,11 @@ async function responseJson<T>(response: Response): Promise<T> {
 }
 
 export const pricingService = {
+  async saveParticipation(resultId: string, input: { ourLinePct: number; placementRole: "Lead" | "Follow" }): Promise<TechnicalPricingResult> {
+    return responseJson<TechnicalPricingResult>(await fetch(`/api/technical-pricing/${encodeURIComponent(resultId)}/participation`, {
+      method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(input),
+    }));
+  },
   async getResult(referenceId: string): Promise<TechnicalPricingResult | null> {
     const response = await fetch(
       `/api/technical-pricing/${encodeURIComponent(referenceId)}`,

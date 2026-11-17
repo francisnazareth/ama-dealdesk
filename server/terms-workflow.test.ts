@@ -7,11 +7,22 @@ import {
   materializeTermsDraft,
   releaseTermsDraft,
   resolveTermsEscalation,
+  unresolvedEscalations,
 } from "./terms-workflow.mjs";
 import { validateContract } from "./contract-validator.mjs";
 
 const library = {
   clauses: [
+    {
+      clauseId: "CL-EXC-021",
+      version: "1.0",
+      title: "Non-standard terrorism exclusion",
+      category: "exclusion",
+      status: "approved",
+      standard: false,
+      variantOf: "CL-EXC-020",
+      text: "Broker wording.",
+    },
     {
       clauseId: "CL-EXC-020",
       version: "2.1",
@@ -85,6 +96,84 @@ function draft() {
 }
 
 describe("terms drafting L3 workflow", () => {
+  const completeDraft = () => {
+    const read = (file: string) => JSON.parse(readFileSync(resolve("terms-drafting-seed", file), "utf8"));
+    return materializeTermsDraft(read("70_terms_drafting_request.json"), read("97_expected_terms_draft.json"), "sha256:test");
+  };
+
+  it("persists contract details in the versioned content hash, audit and contract without changing pricing", () => {
+    const original = completeDraft();
+    original.subjectivities.push({ ...original.subjectivities[0], text: "Second condition sharing the source." });
+    const before = structuredClone(original);
+    const { updated } = editTermsDraft({
+      draft: original, clauses: original.clauses,
+      subjectivities: original.subjectivities.map((item, index) => ({
+        ...item, text: index === original.subjectivities.length - 1 ? "Only the second condition is changed." : item.text,
+      })),
+      contractFields: { contractType: "Excess of loss", territory: "Reviewed territory" },
+      actor: { userId: "reviewer-id", email: "reviewer@example.test" },
+      reason: "Complete the reviewed schedule.",
+    });
+    expect(updated.documentHash).not.toBe(original.documentHash);
+    expect(updated.contractFields).toEqual({ contractType: "Excess of loss", territory: "Reviewed territory" });
+    expect(updated.layers).toEqual(before.layers);
+    expect(updated.premium).toEqual(before.premium);
+    expect(updated.subjectivities[0]).toEqual(original.subjectivities[0]);
+    expect(updated.subjectivities.at(-1)?.text).toBe("Only the second condition is changed.");
+    expect(updated.auditEvents.at(-1)?.details).toMatchObject({
+      decidedBy: "reviewer@example.test", decidedByUserId: "reviewer-id",
+      reason: "Complete the reviewed schedule.",
+      contractFieldChanges: expect.arrayContaining([{ field: "contractType", before: null, after: "Excess of loss" }]),
+    });
+    expect(() => validateContract("terms-draft", updated)).not.toThrow();
+    expect(original).toEqual(before);
+  });
+
+  it.each([
+    { quotedRol: ".1" }, { depositPremium: "1" }, { approvals: "approved" },
+    { logoPath: "https://example.test/logo.png" }, { logoPath: "/assets/../private.png" },
+    { inception: "2027-02-30" }, { underwritingYear: "invalid" },
+    { inception: "2028-01-01", expiry: "2027-12-31" },
+  ])("rejects protected or invalid document details: %j", contractFields => {
+    const original = completeDraft();
+    expect(() => editTermsDraft({
+      draft: original, clauses: original.clauses, subjectivities: original.subjectivities,
+      contractFields, actor: { email: "reviewer@example.test" }, reason: "Invalid edit.",
+    })).toThrow();
+  });
+
+  it.each(["TreatyUnderwriter", "GroupLegal"])("requires both wording sign-offs when %s reviews first and reopens them on revision", firstRole => {
+    const original = completeDraft();
+    original.escalations = [];
+    original.approvals = [];
+    const { updated: edited } = editTermsDraft({
+      draft: original, clauses: original.clauses, subjectivities: original.subjectivities,
+      contractFields: { law: "Test-only legal wording." },
+      actor: { email: "editor@example.test" }, reason: "Enter reviewed draft wording.",
+    });
+    const key = escalationKey(edited.escalations[0]);
+    const { updated: first } = resolveTermsEscalation({
+      draft: edited, escalationKey: key, input: { action: "APPROVE", reason: "First review." },
+      actor: { role: firstRole, email: "first@example.test" }, clauseLibrary: library,
+    });
+    expect(unresolvedEscalations(first)).toHaveLength(1);
+    expect(() => releaseTermsDraft({ draft: first, actor: { email: "release@example.test" } })).toThrow();
+    const { updated: approved } = resolveTermsEscalation({
+      draft: first, escalationKey: key, input: { action: "APPROVE", reason: "Second review." },
+      actor: { role: firstRole === "GroupLegal" ? "TreatyUnderwriter" : "GroupLegal", email: "second@example.test" },
+      clauseLibrary: library,
+    });
+    expect(unresolvedEscalations(approved)).toHaveLength(0);
+    expect(approved.status).toBe("READY_FOR_RELEASE");
+    const { updated: revised } = editTermsDraft({
+      draft: approved, clauses: approved.clauses, subjectivities: approved.subjectivities,
+      contractFields: { law: "Revised test-only wording." },
+      actor: { email: "editor@example.test" }, reason: "Revise the approved draft wording.",
+    });
+    expect(unresolvedEscalations(revised)).toHaveLength(1);
+    expect(revised.approvals).toHaveLength(0);
+    expect(approved.approvals).toHaveLength(2);
+  });
   it("uses the confirmed quoted premium without rounding it back to the broker premium", () => {
     const request = JSON.parse(readFileSync(resolve("terms-drafting-seed/70_terms_drafting_request.json"), "utf8"));
     const expected = JSON.parse(readFileSync(resolve("terms-drafting-seed/97_expected_terms_draft.json"), "utf8"));
@@ -192,6 +281,7 @@ describe("terms drafting L3 workflow", () => {
 
   it("rejects the non-standard clause and creates draft v0.2", () => {
     const value = draft();
+    delete value.escalations[1].standardAlternative;
     const { updated } = resolveTermsEscalation({
       draft: value,
       escalationKey: escalationKey(value.escalations[1]),
@@ -212,6 +302,31 @@ describe("terms drafting L3 workflow", () => {
     expect(updated.clauses.map((clause) => clause.clauseId)).toEqual([
       "CL-EXC-020",
     ]);
+    expect(updated.clauses[0]).toMatchObject({
+      version: "2.1", text: "Approved standard wording.", replaces: "CL-EXC-021", source: "replacement",
+    });
+    expect(updated.escalations.some(item => item.rule === "non_standard_clause")).toBe(false);
+    expect(updated.changesVsSlip).toContainEqual(expect.objectContaining({
+      target: "CL-EXC-021 clause", fromValue: "CL-EXC-021", toValue: "CL-EXC-020",
+    }));
+    expect(value.clauses[0].text).toBe("Broker wording.");
+  });
+
+  it("does not duplicate an existing house standard or overwrite different wording", () => {
+    const value = draft();
+    value.clauses.push({
+      clauseId: "CL-EXC-020", version: "2.1", source: "mandatory",
+      title: "Standard terrorism exclusion", text: "Approved standard wording.",
+    });
+    const replace = () => resolveTermsEscalation({
+      draft: value, escalationKey: escalationKey(value.escalations[1]),
+      input: { action: "REJECT", reason: "Use the house standard.", alternativeClauseId: "CL-EXC-020" },
+      actor: { email: "reviewer@example.test", role: "TreatyUnderwriter" }, clauseLibrary: library,
+    });
+    expect(replace().updated.clauses.map(clause => clause.clauseId)).toEqual(["CL-EXC-020"]);
+    value.clauses[1].text = "Separately edited wording.";
+    expect(replace).toThrow("already selected with different wording");
+    expect(value.clauses[1].text).toBe("Separately edited wording.");
   });
 
   it("blocks release until all escalations resolve", () => {

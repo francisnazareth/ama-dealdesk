@@ -243,10 +243,12 @@ export function TechnicalPricingView({
   treaty,
   user,
   onReadyForTerms,
+  readOnly = false,
 }: {
   treaty: TreatySubmission;
   user: DemoUser;
   onReadyForTerms?: () => void;
+  readOnly?: boolean;
 }) {
   const [result, setResult] = useState<TechnicalPricingResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -423,7 +425,7 @@ export function TechnicalPricingView({
           </div>
 
           <QuotedPricingDecisions key={result.requestId} result={result}
-            currency={currency ?? "EUR"} onUpdated={setResult} onReadyForTerms={onReadyForTerms} />
+            currency={currency ?? "EUR"} onUpdated={setResult} onReadyForTerms={onReadyForTerms} readOnly={readOnly} />
 
           <PricingCalculationTable layers={result.layers} currency={currency} assumptionsVersion={result.assumptionsVersion} />
 

@@ -7,6 +7,7 @@ import { handleSubmissionApi } from "./submission-api.mjs";
 import { validateContract } from "./contract-validator.mjs";
 import { buildTermsDraftingRequest } from "./pricing-workflow.mjs";
 import { createAuditEvent, GovernanceEngine, hashCanonicalJson } from "./governance-workflow.mjs";
+import { authorityMatrix } from "./bind-authority.mjs";
 
 const cloud = vi.hoisted(() => ({
   blobs: new Map<string, unknown>(), send: vi.fn(), workflow: vi.fn(),
@@ -84,6 +85,14 @@ describe("BI approval HTTP and queued rerun", () => {
   const session = JSON.stringify({ userId: "usr-underwriter", email: "maya.chen@alpenkreuz.ch" });
 
   async function call(method: string, path: string, body?: unknown, serializedSession: string | null = session, identity?: string) {
+    const quotedDecision = path.endsWith("/decision") && path.includes("/layers/");
+    if (quotedDecision && body && typeof body === "object" && !Array.isArray(body)) {
+      body = { programmeParticipation: { ourLinePct: .4, placementRole: "Lead" }, ...body };
+    }
+    if (quotedDecision && !identity && !process.env.WEBSITE_INSTANCE_ID) identity = Buffer.from(JSON.stringify({ claims: [
+      { typ: "oid", val: "actual-underwriter" }, { typ: "preferred_username", val: authorityMatrix.profiles[0].upn },
+      { typ: "name", val: "Actual Underwriter" }, { typ: "roles", val: "Underwriter" },
+    ] })).toString("base64");
     const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
       method, headers: { ...(serializedSession ? { "x-atlas-demo-session": serializedSession } : {}),
         ...(identity ? { "x-ms-client-principal": identity } : {}) },
@@ -145,6 +154,7 @@ describe("BI approval HTTP and queued rerun", () => {
     vi.spyOn(workflow, "programme").mockResolvedValue({
       treatyId: String(source.treatyId), treatyLineageId: String(source.partitionKey),
     });
+    vi.spyOn(workflow, "template").mockResolvedValue(JSON.parse(await readFile(join(directory, "70_terms_drafting_request.json"), "utf8")));
     vi.spyOn(workflow, "governanceConfiguration").mockResolvedValue({ register: {}, policies: {}, config: {} });
     cloud.workflow.mockReturnValue(workflow);
     const at = "2026-11-09T19:00:00Z";
@@ -178,7 +188,7 @@ describe("BI approval HTTP and queued rerun", () => {
       readFile(join(seed, "86_approved_register.json"), "utf8").then(JSON.parse),
       readFile(join(seed, "85_governance_policies.json"), "utf8").then(JSON.parse),
     ]);
-    const reviewer = { userId: "entra-reviewer", email: "reviewer@example.test" };
+    const reviewer = { userId: "entra-reviewer", email: authorityMatrix.profiles[0].upn };
     const reason = "Reviewed against the underlying submission records.";
     const result = {
       resultId: "exposure-review-v2", treatyId: source.treatyId, supersedesResultId: "exposure-v1",
@@ -200,6 +210,7 @@ describe("BI approval HTTP and queued rerun", () => {
     expect(engine.state(source.treatyId).status).toBe("RED");
     const identity = Buffer.from(JSON.stringify({ claims: [
       { typ: "oid", val: reviewer.userId }, { typ: "preferred_username", val: reviewer.email },
+      { typ: "name", val: "Actual Underwriter" }, { typ: "roles", val: "Underwriter" },
     ] })).toString("base64");
     const url = "/api/technical-pricing/blocked-result/bi-adjustment";
     expect((await call("GET", url, undefined, session)).status).toBe(409);
@@ -422,6 +433,45 @@ describe("BI approval HTTP and queued rerun", () => {
   const quotePath = (resultId: string, layer: string) =>
     `/api/technical-pricing/${encodeURIComponent(resultId)}/layers/${encodeURIComponent(layer)}/decision`;
 
+  it("waits for the current Terms request instead of surfacing the superseded BI block", async () => {
+    const originalRequestId = source.requestId;
+    const biApproval = await call("POST", "/api/technical-pricing/blocked-result/bi-adjustment", await approvalInput());
+    expect(biApproval.status, JSON.stringify(biApproval.data)).toBe(202);
+    const approvedRequest = runtime.get(String(biApproval.data.requestId));
+    if (!approvedRequest) throw new Error("The approved BI pricing request was not persisted.");
+    source = approvedRequest;
+    const priced = await quotedPricingFixture(true);
+    const layer = priced.layers[0];
+    cloud.blobs.set(`orchestration/${source.submissionId}/original-bi-block.json`, {
+      state: "blocked", nextAgent: "technical-pricing", requestId: originalRequestId,
+      reason: blocked.blockedReasons[0],
+    });
+    const confirmed = await call("POST", quotePath(priced.resultId, layer.layer), {
+      quotedRol: layer.technicalRateOnLine * 1.01, decision: "COUNTER_OFFER",
+      reason: "Commercial margin reviewed and confirmed.",
+    });
+    expect(confirmed.status, JSON.stringify(confirmed.data)).toBe(200);
+    expect(confirmed.data).toMatchObject({ underwriterDecision: { status: "COMPLETE" } });
+    const originalPricing = structuredClone(confirmed.data);
+    const termsEnvelope = JSON.parse(cloud.send.mock.calls.at(-1)![0].body.toString("utf8"));
+    const currentStatePath = `orchestration/${source.submissionId}/${termsEnvelope.messageId}.json`;
+    cloud.blobs.set(currentStatePath, { state: "running", nextAgent: "terms-drafting" });
+    const response = await call("GET", `/api/terms-drafts/${source.submissionId}`);
+    expect(response.status, JSON.stringify(response.data)).toBe(202);
+    expect(response.data).toMatchObject({ status: "PENDING", stage: "terms-drafting" });
+    expect(cloud.blobs.get(`orchestration/${source.submissionId}/original-bi-block.json`))
+      .toMatchObject({ state: "blocked", reason: blocked.blockedReasons[0] });
+    expect([...cloud.blobs.values()]).toContainEqual(originalPricing);
+    cloud.send.mockClear();
+    cloud.blobs.set(currentStatePath, { state: "blocked", reason: "Current clause library is missing." });
+    const currentBlock = await call("GET", `/api/terms-drafts/${source.submissionId}`);
+    expect(currentBlock).toMatchObject({ status: 409, data: { error: "Current clause library is missing." } });
+    expect(cloud.send).not.toHaveBeenCalled();
+    cloud.blobs.set(currentStatePath, { state: "failed", reason: "Current Terms execution failed." });
+    const currentFailure = await call("GET", `/api/terms-drafts/${source.submissionId}`);
+    expect(currentFailure).toMatchObject({ status: 503, data: { error: "Current Terms execution failed." } });
+  });
+
   it("quoted pricing API validates rates and reasons, recomputes figures, and retries idempotently", async () => {
     const priced = await quotedPricingFixture();
     const layer = priced.layers[0];
@@ -477,7 +527,10 @@ describe("BI approval HTTP and queued rerun", () => {
     expect((await call("POST", path, input)).status).toBe(401);
     const identity = Buffer.from(JSON.stringify({ claims: [
       { typ: "oid", val: "actual-underwriter" }, { typ: "preferred_username", val: "actual@alpenkreuz.ch" },
+      { typ: "name", val: "Actual Underwriter" }, { typ: "roles", val: "Underwriter" },
     ] })).toString("base64");
+    cloud.blobs.set(`${source.submissionId}/draft.json`, { submissionId: source.submissionId,
+      createdBy: { userId: "actual-underwriter", email: "actual@alpenkreuz.ch" } });
     const response = await call("POST", path, input, session, identity);
     expect(response.status, JSON.stringify(response.data)).toBe(200);
     expect(response.data).toMatchObject({ underwriterDecision: { status: "COMPLETE", layers: [{

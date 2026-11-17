@@ -78,7 +78,7 @@ function InputCardContent<T>({
         options={data !== undefined ? [{ value: "file", label: "File" }, { value: "visualise", label: "Visualise" }] : [{ value: "file", label: "File" }]} />
       <div role="tabpanel" className="triangle-card-panel" id={`${id}-panel`} aria-labelledby={`${id}-${selectedTab}`}>
         {selectedTab === "file" ? <>{summary}
-          {preview.loading && <div className={`triangle-loading ${waitForExtraction ? "input-reading-skeleton" : ""}`} role="status">{waitForExtraction ? "Reading slip\u2026" : "Preparing preview..."}</div>}
+          {preview.loading && (!waitForExtraction || ready) && <div className="triangle-loading" role="status">Preparing preview...</div>}
           {preview.error && <p role="alert" className="submission-inline-error">Preview unavailable: {preview.error}</p>}
         </> : data !== undefined && <>
           <div className="input-compact-chart">{renderCompact(data, open)}</div>

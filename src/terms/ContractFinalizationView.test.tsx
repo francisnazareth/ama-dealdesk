@@ -1,5 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Simulate } from "react-dom/test-utils";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,12 +8,26 @@ import { treaties } from "../data";
 import { demoUsers } from "../auth";
 import { ContractFinalizationView } from "./ContractFinalizationView";
 import { termsService } from "./termsService";
+import { bindService } from "../bind/bindService";
+import type { BindContext, BindState, BindUser } from "../bind/types";
 import { termsEscalationKey, type ContractPreviewData, type TermsDraft } from "./types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-vi.mock("./termsService", () => ({ termsService: { getPreview: vi.fn(), saveContent: vi.fn() } }));
+vi.mock("./termsService", () => ({ termsService: { getPreview: vi.fn(), saveContent: vi.fn(), saveLetterheadDefaults: vi.fn() } }));
 vi.mock("./contractExport", () => ({ exportContractWord: vi.fn() }));
+vi.mock("../bind/bindService", () => ({ bindService: { context: vi.fn(), request: vi.fn(), replace: vi.fn(), reset: vi.fn() } }));
 const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8"));
+const signedIn: BindUser = { userId: "uw-object", upn: "uw@example.test", displayName: "Actual Underwriter", roles: ["Underwriter"] };
+const reviewer: BindUser = { userId: "su-object", upn: "senior@example.test", displayName: "Actual Senior", roles: ["SeniorUnderwriter"] };
+const pendingState: BindState = { id: "bind-request", partitionKey: "treaty", revision: 1, status: "PENDING_FOUR_EYES",
+  requestedBy: signedIn, requestedAt: "2026-11-17T10:00:00Z", currentApprovalId: "bind-request-approval-1", decision: null };
+function bindContext(): BindContext {
+  return { state: null, metrics: { ourLinePct: .4, exposureEur: 78_000_000, premiumShareEur: 5_913_000, layers: [] },
+    participation: { ourLinePct: .4, placementRole: "Follow", decidedBy: signedIn, decidedAt: "2026-11-17T10:00:00Z" },
+    participationRequired: false, breaches: [], referrals: [],
+    assignedApprover: { role: "SeniorUnderwriter", displayName: "Configured Approver", upn: reviewer.upn },
+    approval: null, termsHash: "sha256:saved-terms", user: signedIn, canRequest: true, canReset: false };
+}
 
 function preview(): ContractPreviewData {
   const request = read("terms-drafting-seed/70_terms_drafting_request.json");
@@ -59,6 +74,7 @@ describe("contract document preview", () => {
   let container: HTMLDivElement, root: Root;
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(bindService.context).mockResolvedValue(bindContext());
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -79,6 +95,12 @@ describe("contract document preview", () => {
     const found = [...container.querySelectorAll("button")].find(item => item.textContent?.trim() === label);
     if (!found) throw new Error(`Missing button ${label}`);
     return found;
+  }
+  async function fill(label: string, value: string) {
+    const field = [...container.querySelectorAll("label")].find(item => item.textContent?.startsWith(label))
+      ?.querySelector("input, textarea");
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) throw new Error(`Missing field ${label}`);
+    await act(async () => { field.value = value; Simulate.change(field); });
   }
 
   it("defaults to a clean document and renders every subjectivity and selected clause exactly once", async () => {
@@ -103,7 +125,10 @@ describe("contract document preview", () => {
     const data = await render();
     await act(async () => button("Edit").click());
     expect(container.querySelector(".contract-edit-mode")).not.toBeNull();
-    expect(container.querySelectorAll(".contract-edit-control")).toHaveLength(data.clauses.length + data.draft.subjectivities.length);
+    expect(container.querySelectorAll("button.contract-edit-control")).toHaveLength(data.clauses.length + data.draft.subjectivities.length + 8);
+    expect(button("Edit schedule")).toBeDefined();
+    expect(button("Edit law and jurisdiction")).toBeDefined();
+    expect(container.querySelectorAll(".contract-layers-table input")).toHaveLength(0);
     await act(async () => button("Print / Save as PDF").click());
     expect(print).toHaveBeenCalledOnce();
     expect(termsService.saveContent).not.toHaveBeenCalled();
@@ -132,5 +157,116 @@ describe("contract document preview", () => {
     expect(container.querySelector("address")?.textContent).toContain("1 Example Square");
     await act(async () => image.dispatchEvent(new Event("error")));
     expect(container.querySelector(".contract-letterhead-brand")?.textContent).toBe("Example Re");
+  });
+
+  it("saves a missing schedule fact with a reason and displays the reloaded saved version", async () => {
+    const data = await render();
+    const next = structuredClone(data);
+    next.draft = { ...next.draft, id: "edited-draft", draftVersion: "0.2", contractFields: { contractType: "Excess of loss" } };
+    next.schedule.contractType = "Excess of loss";
+    vi.mocked(termsService.saveContent).mockResolvedValue(next.draft);
+    vi.mocked(termsService.getPreview).mockResolvedValueOnce(next);
+    await act(async () => button("Edit").click());
+    await act(async () => button("Edit schedule").click());
+    await fill("Contract type", "Excess of loss");
+    await fill("Reason for edit", "Complete the contract type from reviewed source wording.");
+    await act(async () => button("Save section").click());
+    expect(termsService.saveContent).toHaveBeenCalledWith(data.draft.id, {
+      clauses: data.draft.clauses.map(({ clauseId, title, text }) => ({ clauseId, title, text })),
+      subjectivities: data.draft.subjectivities,
+      contractFields: { contractType: "Excess of loss" },
+      reason: "Complete the contract type from reviewed source wording.",
+    });
+    expect(container.querySelector(".contract-title")?.textContent).toContain("Excess of loss Reinsurance Contract");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(termsService.saveLetterheadDefaults).not.toHaveBeenCalled();
+  });
+
+  it("edits only the selected subjectivity when multiple conditions have the same source", async () => {
+    const data = await render();
+    vi.mocked(termsService.saveContent).mockResolvedValue(data.draft);
+    await act(async () => button("Edit").click());
+    const rows = container.querySelectorAll(".contract-subjectivities li");
+    await act(async () => rows[rows.length - 1].querySelector("button")!.click());
+    await fill("Section content", "Amended second condition from the same source.");
+    await fill("Reason for edit", "Clarify this specific condition.");
+    await act(async () => button("Save section").click());
+    const payload = vi.mocked(termsService.saveContent).mock.calls[0][1];
+    expect(payload.subjectivities[0]).toEqual(data.draft.subjectivities[0]);
+    expect(payload.subjectivities.at(-1)?.text).toBe("Amended second condition from the same source.");
+  });
+
+  it("keeps a successful letterhead edit and explicitly offers retry if organisation defaults fail", async () => {
+    const data = await render();
+    const next = structuredClone(data);
+    next.draft = { ...next.draft, id: "letterhead-edit", contractFields: { legalName: "Example Re AG" } };
+    next.letterhead.legalName = "Example Re AG";
+    vi.mocked(termsService.saveContent).mockResolvedValue(next.draft);
+    vi.mocked(termsService.getPreview).mockResolvedValueOnce(next);
+    vi.mocked(termsService.saveLetterheadDefaults).mockRejectedValueOnce(new Error("Settings storage unavailable."));
+    await act(async () => button("Edit").click());
+    await act(async () => button("Edit letterhead").click());
+    await fill("Reinsurer legal name", "Example Re AG");
+    await fill("Reason for edit", "Use the reviewed legal entity.");
+    await act(async () => button("Save section").click());
+    expect(container.querySelector("address")?.textContent).toContain("Example Re AG");
+    expect(container.textContent).toContain("contract was saved, but organisation defaults were not updated");
+    vi.mocked(termsService.saveLetterheadDefaults).mockResolvedValueOnce(undefined);
+    await act(async () => button("Retry letterhead defaults").click());
+    expect(termsService.saveContent).toHaveBeenCalledOnce();
+    expect(termsService.saveLetterheadDefaults).toHaveBeenLastCalledWith(next.draft.id, "Use the reviewed legal entity.");
+    expect(container.textContent).toContain("Organisation letterhead defaults saved for future contracts.");
+  });
+
+  it("blocks binding for Legal and uses the library-provided house-standard action", async () => {
+    const data = preview();
+    data.clauses[0].houseStandardEquivalent = "CL-HOUSE-009";
+    data.clauses[0].houseStandardVersion = "3.2";
+    const context = bindContext();
+    context.referrals = [{ key: "legal", clauseId: data.clauses[0].clauseId, rule: "non_standard_clause", status: "OPEN" }];
+    vi.mocked(bindService.context).mockResolvedValue(context);
+    await render(data);
+    expect(button("Approve to bind").disabled).toBe(true);
+    expect(container.textContent).toContain(`Open Legal referral: ${data.clauses[0].clauseId}`);
+    vi.mocked(bindService.replace).mockResolvedValue(data.draft);
+    await act(async () => button("Replace with house standard CL-HOUSE-009 v3.2").click());
+    expect(bindService.replace).toHaveBeenCalledWith(data.draft.id, data.clauses[0].clauseId);
+    expect(bindService.request).not.toHaveBeenCalled();
+  });
+
+  it("submits only the saved hash and displays the configured pending approver with computed metrics", async () => {
+    const context = bindContext();
+    const pending = { ...context, state: pendingState };
+    vi.mocked(bindService.context).mockResolvedValueOnce(context).mockResolvedValue(pending);
+    vi.mocked(bindService.request).mockResolvedValue({ state: pendingState, approval: null });
+    const data = await render();
+    const footer = container.querySelector(".contract-bind-footer")!;
+    expect(footer.textContent).toContain("Our line 40%");
+    expect(footer.textContent).toContain("€78,000,000");
+    expect(footer.textContent).toContain("€5,913,000");
+    await act(async () => button("Approve to bind").click());
+    expect(bindService.request).toHaveBeenCalledWith(data.draft.id, "sha256:saved-terms");
+    expect(container.textContent).toContain("Pending four-eyes approval");
+    expect(container.textContent).toContain("Configured Approver (Senior Underwriter)");
+    expect(button("Approve to bind").disabled).toBe(true);
+  });
+
+  it("shows the BOUND watermark and actual human identities, and disables bound editing", async () => {
+    const data = preview();
+    data.binding = { ...pendingState, status: "BOUND",
+      decision: { action: "APPROVE", decidedBy: reviewer, decidedAt: "2026-11-17T11:00:00Z", comment: "Independent review complete." } };
+    data.fourEyesApproved = true;
+    data.approved = true;
+    data.reviews = [];
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding });
+    await render(data);
+    expect(container.querySelector(".contract-watermark")?.textContent).toBe("BOUND");
+    expect(container.textContent).toContain("four-eyes approved by Actual Senior");
+    expect(container.textContent).toContain("Actual Underwriter");
+    expect(container.textContent).toContain("senior@example.test");
+    expect(container.textContent).toContain("Independent review complete.");
+    expect(button("Edit").disabled).toBe(true);
+    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Export Word").disabled).toBe(false);
   });
 });

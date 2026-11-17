@@ -29,7 +29,7 @@
       "message": "lossHistory confidence 0.88 below 0.9; human review required",
       "state": "ACKNOWLEDGED",
       "key": "lossHistory",
-      "acknowledgedBy": "uw.anna.keller",
+      "acknowledgedBy": "uw.charlotte.waltson",
       "acknowledgedAt": "2026-11-05T12:20:00Z",
       "reason": "AY2019 gap backfilled from our prior-year records by Exposure Reconstruction; reviewed."
     },
@@ -55,7 +55,7 @@
       "eventId": "evt-025",
       "eventType": "TermsEscalationResolved",
       "timestamp": "2026-11-08T11:30:00Z",
-      "message": "Anna Keller (Underwriter) resolved an escalation that requires role SeniorUnderwriter",
+      "message": "Charlotte Waltson (Underwriter) resolved an escalation that requires role SeniorUnderwriter",
       "state": "CLEARED",
       "key": null,
       "clearedByEventId": "evt-028",
@@ -215,8 +215,8 @@
     "humanDecisions": 20,
     "humanDecisionsByUser": {
       "legal.sofia.meier": 1,
-      "uw.anna.keller": 18,
-      "uw.markus.brunner": 1
+      "uw.charlotte.waltson": 18,
+      "uw.kian.lambert": 1
     },
     "findingsBySeverity": {
       "INFO": 1,

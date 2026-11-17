@@ -35,7 +35,7 @@ async function fixture(confirmation = false) {
   const readResult = vi.fn(async () => structuredClone(result));
   const context = {
     worker: { load: async () => engine, state: (treatyId: string) => engine.state(treatyId) },
-    publish, readResult, identity, actor: { type: "user", userId: "uw.anna.keller" },
+    publish, readResult, identity, actor: { type: "user", userId: "uw.charlotte.waltson" },
   };
   return { context, engine, result, original };
 }

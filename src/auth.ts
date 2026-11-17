@@ -6,14 +6,14 @@ export const DEMO_PASSWORD = "atlas-demo";
 export const SESSION_STORAGE_KEY = "atlas.demo.session";
 const isCompanyEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test(email) &&
   email.toLowerCase().endsWith(`@${organization.emailDomain.toLowerCase()}`);
-const roles: DemoUser["role"][] = ["Treaty Underwriter", "Underwriting Manager", "Pricing Actuary",
+const roles: DemoUser["role"][] = ["Treaty Underwriter", "Underwriting Manager", "Senior Underwriter", "Pricing Actuary",
   "Model Risk Reviewer", "Compliance Reviewer", "Platform Administrator"];
 
 export const demoUsers: DemoUser[] = [
   ...organization.users.map(user => {
     const role = roles.find(role => role === user.role);
     if (!role) throw new Error(`Unknown configured role for ${user.id}.`);
-    return { id: user.id, name: user.name, email: `${user.localPart}@${organization.emailDomain}`, role, initials: user.initials };
+    return { id: user.id, name: user.name, email: user.upn ?? `${user.localPart}@${organization.emailDomain}`, role, initials: user.initials };
   }),
   ...underwriters.filter(user => user.id !== "usr-underwriter").map(user => ({
     ...user, role: "Treaty Underwriter" as const,

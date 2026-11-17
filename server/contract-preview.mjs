@@ -1,4 +1,5 @@
 import { escalationKey } from "./terms-workflow.mjs";
+import { getHouseStandardClause } from "./clause-library.mjs";
 
 const text = (value) => typeof value === "string" && value.trim() ? value.trim() : null;
 const amount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -19,6 +20,7 @@ function reviewStatus(draft, escalation) {
   const legal = approvals.some(item => /legal/i.test(item.actorRole));
   const underwriter = approvals.some(item => /underwriter/i.test(item.actorRole));
   if (needsLegal && !legal) return underwriter ? "Awaiting Legal sign-off" : "Awaiting underwriter and Legal";
+  if (escalation.rule === "contract_wording_edited" && !underwriter) return "Awaiting underwriter review";
   if (escalation.rule === "rate_below_technical_authority" && !approvals.some(item => item.actorRole === "SeniorUnderwriter")) {
     return "Awaiting senior underwriter";
   }
@@ -54,17 +56,23 @@ export function buildContractPreview({ draft, terms = null, rules = null, librar
     };
   });
   const depositPremiumTotal = layers.reduce((sum, layer) => sum + layer.depositPremium, 0);
+  const fields = draft.contractFields ?? {};
   const letterhead = organization.contractLetterhead ?? {};
-  const logoPath = text(letterhead.logoPath);
+  const logoPath = text(fields.logoPath ?? letterhead.logoPath);
   if (logoPath && (!logoPath.startsWith("/") || logoPath.startsWith("//") || logoPath.includes("\\"))) {
     throw new TypeError("The reinsurer logo must use a local, root-relative asset path.");
   }
-  const clauses = draft.clauses.map(clause => ({ ...clause, group: clauseGroup(clause, library) }));
+  const clauses = draft.clauses.map(clause => {
+    const equivalent = library ? getHouseStandardClause(library, clause.clauseId, clause.version) : null;
+    return { ...clause, group: clauseGroup(clause, library),
+      ...(equivalent ? { houseStandardEquivalent: equivalent.clauseId, houseStandardVersion: equivalent.version } : {}) };
+  });
   const reviews = draft.escalations.map(escalation => {
     const status = reviewStatus(draft, escalation);
     return {
       ...escalation,
       key: escalationKey(escalation),
+      needsLegal: escalation.rule === "non_standard_clause" || /legal/i.test(escalation.requiredAction ?? ""),
       status,
       open: status !== "Approved",
       detail: [
@@ -77,7 +85,7 @@ export function buildContractPreview({ draft, terms = null, rules = null, librar
   });
   const deviations = [
     ...reviews.map(item => ({
-      item: item.layer ?? item.clauseId ?? item.rule,
+      item: item.layer ?? item.clauseId ?? item.parameter ?? item.rule,
       type: `Escalation: ${item.rule.replaceAll("_", " ")}`,
       detail: item.detail, status: item.status,
     })),
@@ -97,31 +105,32 @@ export function buildContractPreview({ draft, terms = null, rules = null, librar
     draft,
     letterhead: {
       name: text(organization.name),
-      legalName: text(letterhead.legalName),
-      addressLines: Array.isArray(letterhead.addressLines) ? letterhead.addressLines.filter(line => text(line)) : [],
+      legalName: text(fields.legalName ?? letterhead.legalName),
+      addressLines: fields.address ? fields.address.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+        : Array.isArray(letterhead.addressLines) ? letterhead.addressLines.filter(line => text(line)) : [],
       logoPath,
     },
     schedule: {
-      contractType: text(terms?.contractType),
-      programmeName: text(terms?.programmeName),
-      underwritingYear: terms?.underwritingYear ?? null,
-      reinsured: [terms?.cedent?.name, terms?.cedent?.division, terms?.cedent?.city, terms?.cedent?.country].filter(Boolean).join(", ") || null,
-      inception: text(terms?.period?.inception),
-      expiry: text(terms?.period?.expiry),
-      basis: text(terms?.period?.basis)?.replaceAll("_", " ") ?? null,
-      territory: text(terms?.territory),
-      perils: text(terms?.perils),
+      contractType: text(fields.contractType ?? terms?.contractType),
+      programmeName: text(fields.programmeName ?? terms?.programmeName),
+      underwritingYear: fields.underwritingYear ? Number(fields.underwritingYear) : terms?.underwritingYear ?? null,
+      reinsured: text(fields.reinsured) ?? ([terms?.cedent?.name, terms?.cedent?.division, terms?.cedent?.city, terms?.cedent?.country].filter(Boolean).join(", ") || null),
+      inception: text(fields.inception ?? terms?.period?.inception),
+      expiry: text(fields.expiry ?? terms?.period?.expiry),
+      basis: text(fields.basis) ?? text(terms?.period?.basis)?.replaceAll("_", " ") ?? null,
+      territory: text(fields.territory ?? terms?.territory),
+      perils: text(fields.perils ?? terms?.perils),
       currency: text(terms?.currency),
-      interest: text(terms?.interest),
+      interest: text(fields.interest ?? terms?.interest),
     },
     layers, clauses, reviews, deviations,
     premium: {
       depositPremiumTotal, gnpiEstimate, minimumAndDepositPct,
       minimumAndDeposit: minimumAndDepositPct == null ? null : minimumAndDepositPct * depositPremiumTotal,
       brokeragePct: amount(terms?.brokeragePct),
-      instalments: text(terms?.instalments),
-      paymentTerms: text(terms?.paymentTerms),
-      adjustment: text(terms?.premiumAdjustmentTerms),
+      instalments: text(fields.instalments ?? terms?.instalments),
+      paymentTerms: text(fields.paymentTerms ?? terms?.paymentTerms),
+      adjustment: text(fields.adjustment ?? terms?.premiumAdjustmentTerms),
     },
     preparedBy: text(request?.output?.author) ?? `Terms Drafting Agent v${draft.provenance.agentVersion}`,
     underwriters: [...new Set((request?.layerDecisions ?? []).map(item => item.decidedBy).filter(Boolean))],

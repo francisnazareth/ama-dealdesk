@@ -74,9 +74,12 @@ export interface QuotedLayerInput {
   quotedRol: number;
   decision: "ACCEPT_BROKER_TERMS" | "COUNTER_OFFER" | "DECLINE";
   reason: string;
+  programmeParticipation?: { ourLinePct: number; placementRole: "Lead" | "Follow" };
 }
 
 export interface PricedTechnicalPricingResult {
+  programmeParticipation?: import("../bind/types").ProgrammeParticipation;
+  participationDefaults?: { ourLinePct: number; placementRole: "Lead" | "Follow" };
   id: string;
   docType: "TechnicalPricingResult";
   partitionKey: string;

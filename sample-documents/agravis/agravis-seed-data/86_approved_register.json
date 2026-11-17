@@ -209,18 +209,22 @@
   ],
   "users": [
     {
-      "userId": "uw.anna.keller",
-      "name": "Anna Keller",
+      "userId": "uw.charlotte.waltson",
+      "name": "Charlotte Waltson",
       "roles": [
         "Underwriter"
       ]
     },
     {
+      "userId": "uw.kian.lambert",
+      "name": "Kian Lambert",
+      "roles": ["SeniorUnderwriter"]
+    },
+    {
       "userId": "uw.markus.brunner",
       "name": "Markus Brunner",
       "roles": [
-        "Underwriter",
-        "SeniorUnderwriter"
+        "Underwriter"
       ]
     },
     {

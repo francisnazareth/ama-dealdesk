@@ -25,6 +25,59 @@ For CI build diagnosis, use `npx tsc -b --force` to bypass local incremental
 results. The Node/Vite declarations must not import browser-only source types
 or React components into `tsconfig.node.json`.
 
+### Four-eyes bind control
+
+On Pricing, confirm **Our line %** and **Lead / Follow** with the quoted rates.
+Defaults come from the treaty request and the versioned
+`appsettings/authority-matrix.v2026.11.json`; the default does not silently replace
+an existing treaty line. Exposure is the sum of layer limits times our line;
+premium share uses the confirmed quoted premiums, not technical premiums.
+
+On the contract screen, **Approve to bind** is the underwriter's wording sign-off
+and bind request. Open Legal referrals block it. Delegated-authority checks and
+authority-breach displays wait until every Legal referral is clear.
+**Replace with house standard**
+uses the clause-library mapping, preserves the approved wording, records the slip
+deviation and adds a broker-query item; it does not send an email. Senior
+Underwriter authority never substitutes for Legal authority.
+
+The server checks GOV-002's approved Terms prompt and GOV-011's GREEN release gate
+before binding. A programme line above EUR 50m or quoted/technical below 0.95
+creates a hashed, pending four-eyes request for the configured Senior Underwriter.
+Within authority it binds directly. Agents cannot bind. The approver lands on
+**Awaiting my approval** (`/approvals`), sees the saved read-only contract and must
+provide an approval or rejection comment. Self-approval and client-supplied roles
+are rejected. Changed terms void a pending approval and require a new request.
+The old manual co-approver modal and separate release action are retired.
+The configured authority is EUR-only; other contract currencies block binding
+rather than comparing unconverted amounts with an EUR limit.
+
+**Required Entra setup:** on the existing Easy Auth application registration,
+define app roles `Underwriter` and `SeniorUnderwriter` (the only new role). Assign
+Charlotte's account `Underwriter` and Kian's account `SeniorUnderwriter` through
+the Enterprise Application, then sign out and in to refresh the role claims.
+Easy Auth must authenticate the request and supply `X-MS-CLIENT-PRINCIPAL`.
+Names, UPNs and acting roles come from that principal, not the demo profile
+selector or routing configuration. The demo password never grants bind authority.
+No tenant role assignments are performed by loading this configuration.
+
+With `DEMO_MODE=true`, the configured reset administrator can choose **Reset demo
+treaty** on configured demo treaties. Reset returns the bind state to
+`UNDERWRITING`, voids pending requests and records an audit event; it does not add
+an administrator app role or remove the approval history. Bind state, snapshots
+and audit-outbox events use Cosmos transactional batches in Cosmos mode, Blob
+ETag journals in Blob-only mode, or atomic local journals for the JSON provider.
+Governance seed ownership belongs to Charlotte; Kian is the Senior reviewer.
+The deliberately unauthorized review remains an Underwriter negative golden case.
+
+Focused checks:
+```powershell
+npx vitest run server\bind-workflow.test.ts server\bind-api.test.ts server\pricing-workflow.test.ts server\governance-workflow.test.ts src\bind\ApprovalsView.test.tsx src\terms\ContractFinalizationView.test.tsx src\pricing\TechnicalPricingView.test.tsx src\workflow\App.workflow.test.tsx
+npm run contracts:check
+npm run test:contracts
+npx tsc -b --force
+```
+
 ### Draft broker queries
 
 On screen 1, choose **Draft Email** in the **Continue to Exposure Reconstruction?**
@@ -837,8 +890,11 @@ in the exception total and shown separately when present. Queue links resume
 the relevant existing workflow step without repeating approvals. The queue
 shows the ten most recently updated rows by default. Click Updated, Gross premium,
 Confidence or Owner to toggle ascending/descending order; unavailable values stay
-last. Sorting applies before the ten-row limit. View all, loading/error/retry
-states and mobile row cards remain available; the workflow strip appears only for an empty queue.
+last. Sorting applies before the ten-row limit. The queue-header Refresh button
+reloads the dashboard without resetting filters or sorting and is disabled while
+loading. The footer offers View all when more than ten submissions match.
+Loading/error/retry states and mobile row cards remain available; the workflow
+strip appears only for an empty queue.
 
 Owner is a work assignment, separate from the immutable upload creator. New
 submissions default to **Unassigned**; existing saved assignments are retained.
@@ -1184,6 +1240,12 @@ remain intact. The UI polls the queued rerun automatically; retries reuse the
 approved request after queue failures. Stale/conflicting approvals and governance
 holds stop explicitly. Approval does not accept layer recommendations or release
 terms; those later reviews still apply.
+
+While a submitted Terms request is still running, the Terms endpoint returns
+pending and checks that request's worker state, not superseded pricing/BI jobs.
+Historical failures remain recorded without blocking the new draft; a block or
+failure on the current Terms request still surfaces explicitly. The screen polls
+for the draft without requiring pricing decisions or BI approval to be repeated.
 
 Reconstruction decisions retain the authenticated Entra reviewer in their audit
 records, separately from the configured governance identity. Historical GOV-007
@@ -1555,8 +1617,13 @@ returns an `ALLOWED` gate; Atlas does not send the document externally.
 #### Contract document preview
 
 **Preview contract** opens the saved draft in **Document** mode, including drafts
-with outstanding referrals. **Edit** reveals the existing audited clause and
-subjectivity editors; released drafts remain read-only. The recipient's
+with outstanding referrals. **Edit** reveals section editors for letterhead,
+schedule, premium wording, missing loss definitions, additional conditions,
+security/subscription, law/jurisdiction and signing details, plus individual
+clause and subjectivity editors. Every save requires a reason and creates a new
+audited draft version; released drafts remain read-only. Confirmed rates, limits,
+financial source inputs, calculated premiums, signatures and approval records
+cannot be overwritten by these editors. The recipient's
 **Prepared for** label and preview controls are outside the contract.
 
 The A4-style preview contains Articles 1–8, every saved subjectivity, a signing
@@ -1578,6 +1645,25 @@ Configure letterhead in `appsettings/organization.json` under `contractLetterhea
 `/assets/reinsurer-logo.svg` (place the file under `public/assets`). The configured
 organisation name is the logo fallback. No legal entity or address is fabricated
 from the trading name.
+The configured Alpenkreuz Re defaults use the supplied logo and contact details.
+Letterhead edits default to also updating organisation defaults for future
+contracts; uncheck the option for a draft-only change. Defaults are stored as
+immutable, attributed snapshots in the results container under
+`contract-letterhead/`, or the equivalent directory under `DATA_RUNS_DIR` locally.
+If updating defaults fails after the draft is saved, the UI says so and offers
+**Retry letterhead defaults** without saving the draft a second time.
+
+Manual details reopen underwriter review; manual legal wording and clause edits
+require both underwriter and Legal review. Editing again invalidates approvals
+for the changed section, without clearing unrelated pricing approvals.
+Legal authority is not granted by work-item ownership or by creating an Entra
+user; the signed-in user still needs an explicitly configured approval role.
+There is not yet a configured Legal profile/action in the workbench, so adding
+the Legal reviewer workflow remains a separate setup task.
+**Export Word** is disabled while document reviews remain open; the UI lists
+those blockers. Export uses the same saved preview data, including manual edits,
+quoted-rate-derived amounts, currency and letterhead. Exporting does not require
+release or send anything externally; an unreleased export is labelled DRAFT.
 
 **Print / Save as PDF** prints only the document, even from Edit mode, with A4
 margins, article page breaks, unsplit table rows, and paged UMR/treaty/version/date
@@ -1643,6 +1729,8 @@ to keep its proportional tower and layer details readable. Removing a file clear
 - **Broker slip:** the agent's hash-verified extracted terms, not browser-side Word
   parsing, drive the tower, expiring comparison and key-terms views. Expiring terms
   are selected from the matching programme, never an unrelated treaty.
+  During extraction, the file summary shows the live processing status without
+  a duplicate reading placeholder or shaded stripes.
   The compact preview uses a to-scale tower with hatched additional limit, layer
   premium details and the uploaded model's 100/250-year OEP markers and AAL note.
   Missing model data is explicitly labelled. Pure calculations and focused tests

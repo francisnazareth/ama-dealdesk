@@ -72,13 +72,13 @@
   ],
   "changesVsSlip": [
     {
-      "basis": "Underwriter EDIT (uw.anna.keller); technical ROL 23.97%",
+      "basis": "Underwriter EDIT (uw.charlotte.waltson); technical ROL 23.97%",
       "fromValue": "18.00%",
       "target": "Layer 1 rate on line",
       "toValue": "22.50%"
     },
     {
-      "basis": "Underwriter ACCEPT_RECOMMENDATION (uw.anna.keller); technical ROL 10.56%",
+      "basis": "Underwriter ACCEPT_RECOMMENDATION (uw.charlotte.waltson); technical ROL 10.56%",
       "fromValue": "9.50%",
       "target": "Layer 2 rate on line",
       "toValue": "10.75%"

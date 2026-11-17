@@ -24,7 +24,7 @@
       "scope": "programme, DE-NW, DE-BY",
       "underwriterAction": "ACCEPT",
       "note": "Use bound records as prior-year baseline.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:02:00Z"
     },
     {
@@ -32,7 +32,7 @@
       "scope": "DE-BY",
       "underwriterAction": "ACCEPT",
       "note": "Growth explained by acquired agricultural book.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:05:00Z"
     },
     {
@@ -40,7 +40,7 @@
       "scope": "lob agricultural; DE-BY x agricultural",
       "underwriterAction": "QUERY_BROKER",
       "note": "Requested location split and modelling of acquired Bavaria agricultural book. Open.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:09:00Z"
     },
     {
@@ -48,7 +48,7 @@
       "scope": "Vendor B",
       "underwriterAction": "OVERRIDE",
       "note": "Gross up Vendor B pro rata for dropped locations.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:12:00Z"
     },
     {
@@ -56,7 +56,7 @@
       "scope": "OEP 1-in-100, AAL",
       "underwriterAction": "ACCEPT",
       "note": "Driven by Vendor A flood module 3.0 and exposure growth.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:15:00Z"
     },
     {
@@ -64,7 +64,7 @@
       "scope": "Vendor A, Vendor B",
       "underwriterAction": "ACCEPT",
       "note": "Versions approved by Model Governance (MG-2026-044).",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:16:00Z"
     },
     {
@@ -72,7 +72,7 @@
       "scope": "Layer 4",
       "underwriterAction": "ACCEPT",
       "note": "Limit 250m xs 350m accepted for pricing.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:18:00Z"
     },
     {
@@ -80,7 +80,7 @@
       "scope": "Flood, June 2024",
       "underwriterAction": "ACCEPT",
       "note": "Price on developed ultimate.",
-      "resolvedBy": "uw.anna.keller",
+      "resolvedBy": "uw.charlotte.waltson",
       "resolvedAt": "2026-11-07T14:20:00Z"
     }
   ],

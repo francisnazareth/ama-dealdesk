@@ -16,8 +16,24 @@ schema. Generated TypeScript and Pydantic models are checked in for consumers
 that do not run the generator. CI runs `npm run contracts:check` and
 `npm run test:contracts`.
 
+The v1.12.0 contracts add programme participation to pricing, independent Legal
+referral resolutions to TermsDraft, and `DelegatedAuthorityMatrix`,
+`TreatyBindState` and `BindApproval`. Regenerate with
+`npm run contracts:generate:bind`. Bind state and approval snapshots are committed
+together in the treaty partition with optimistic concurrency; prior approval
+documents remain available as immutable decision history after completion.
+The canonical bind state owns the current draft once created. An edit voids a
+pending approval rather than changing the approved snapshot.
+
 Breaking changes require a new schema directory and contract version. Do not
 silently change the meaning of an existing version.
+
+The v1.11.0 `TermsDraft` adds optional, allowlisted `contractFields` for audited
+manual document details, plus field-change audit entries. Pricing, signatures
+and approval records are not editable contract fields. Existing source document
+schema revisions remain accepted. After changing the document-field definitions,
+run `npm run contracts:generate:contract-details`, `npm run contracts:check` and
+`npm run test:contracts`.
 
 Cosmos storage does not replace these schemas. The backward-compatible v1.0
 envelope also supports `technical.pricing.requested` and

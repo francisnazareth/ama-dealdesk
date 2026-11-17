@@ -14,10 +14,10 @@ class TermsDraftingDocumentRequestLayerDecisionsItem(ContractModel):
     proposedRateOnLine: float
     technicalRateOnLine: float
     recommendation: str
-    counterOfferRateOnLine: float | float | None | None
+    counterOfferRateOnLine: float | float | None
     underwriterAction: str
     agreedRateOnLine: float
-    reason: str | None | None | None
+    reason: str | None
     decidedBy: str
     decidedAt: str
     quotedPremium: float | None = None

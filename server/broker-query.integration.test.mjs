@@ -94,7 +94,8 @@ beforeEach(() => {
   vi.stubEnv("ATLAS_COMPANY_NAME", "Configured Re");
   vi.spyOn(console, "warn").mockImplementation(() => {});
   state.blobs.set("submissions/SUB-real-api/draft.json", {
-    submissionId: "SUB-real-api", source: "email", status: "draft", createdBy: actor,
+    submissionId: "SUB-real-api", source: "email", status: "draft",
+    createdBy: { userId: "actual-entra-id", email: "entra@example.test" },
     treatyDetails: { cedent: "Test Treaty", umr: "B1234", quoteDeadline: "2026-12-11" },
     sender: { displayName: "Alex Broker", address: "alex@example.test" },
   });
@@ -158,12 +159,19 @@ describe("registered broker-query API with submission storage", () => {
     expect(fetcher.mock.calls.map(call => call[0])).toEqual(["https://graph.microsoft.com/v1.0/me/messages"]);
   });
 
-  it("retains submission access checks before draft generation", async () => {
+  it("authorizes the actual Entra owner, never the client-supplied demo identity", async () => {
+    const outsider = Buffer.from(JSON.stringify({ claims: [
+      { typ: "oid", val: "outsider" }, { typ: "preferred_username", val: "outsider@example.test" },
+      { typ: "name", val: "Different User" },
+    ] })).toString("base64");
     const response = await call("draft", { timeZone: "UTC" }, {
-      ...headers, "x-atlas-demo-session": JSON.stringify({ userId: "outsider", email: "outsider@alpenkreuz.ch" }),
+      ...headers, "x-ms-client-principal": outsider,
     });
     expect(response.status).toBe(404);
     expect(state.published).toHaveLength(0);
     expect([...state.blobs.keys()].some(name => name.includes("/broker-query/"))).toBe(false);
+    expect((await call("draft", { timeZone: "UTC" }, {
+      ...headers, "x-atlas-demo-session": JSON.stringify({ userId: "outsider", email: "outsider@alpenkreuz.ch" }),
+    })).status).toBe(200);
   });
 });

@@ -48,10 +48,10 @@ def _policy_ids(governor: Governor) -> set[str]:
 @pytest.mark.parametrize(
     ("user_id", "reason", "valid"),
     [
-        ("uw.anna.keller", "Separate BI exposure verified.", True),
+        ("uw.charlotte.waltson", "Separate BI exposure verified.", True),
         ("unknown", "Separate BI exposure verified.", False),
         ("mrm.lukas.huber", "Separate BI exposure verified.", False),
-        ("uw.anna.keller", "", False),
+        ("uw.charlotte.waltson", "", False),
     ],
 )
 def test_bi_adjustment_requires_named_underwriter_and_rationale(

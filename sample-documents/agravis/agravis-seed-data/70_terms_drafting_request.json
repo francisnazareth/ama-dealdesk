@@ -53,7 +53,7 @@
       "underwriterAction": "EDIT",
       "agreedRateOnLine": 0.3,
       "reason": "Broker will not support the 31.75% counter; keeping 30.00% given the margin on Layers 2 to 4 (programme adequacy 1.19) and subjectivities on geocodes and survey.",
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-10T12:40:00Z"
     },
     {
@@ -65,7 +65,7 @@
       "underwriterAction": "ACCEPT_RECOMMENDATION",
       "agreedRateOnLine": 0.13,
       "reason": null,
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-10T12:42:00Z"
     },
     {
@@ -77,7 +77,7 @@
       "underwriterAction": "ACCEPT_RECOMMENDATION",
       "agreedRateOnLine": 0.06,
       "reason": null,
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-10T12:43:00Z"
     },
     {
@@ -89,7 +89,7 @@
       "underwriterAction": "ACCEPT_RECOMMENDATION",
       "agreedRateOnLine": 0.028,
       "reason": null,
-      "decidedBy": "uw.anna.keller",
+      "decidedBy": "uw.charlotte.waltson",
       "decidedAt": "2026-11-10T12:44:00Z"
     }
   ],

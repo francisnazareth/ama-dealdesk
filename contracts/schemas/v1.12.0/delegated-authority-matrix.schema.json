@@ -1,0 +1,156 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "docType": {
+      "const": "DelegatedAuthorityMatrix"
+    },
+    "schemaVersion": {
+      "const": "1.12.0"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "effectiveFrom": {
+      "type": "string",
+      "format": "date"
+    },
+    "authorities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "const": "Underwriter"
+          },
+          "upn": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxLinePerProgrammeEur": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minAdequacyRatio": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "role",
+          "maxLinePerProgrammeEur",
+          "minAdequacyRatio"
+        ]
+      }
+    },
+    "approvers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "const": "SeniorUnderwriter"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "upn": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "role",
+          "displayName",
+          "upn"
+        ]
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "upn": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "governanceUserId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "upn",
+          "profileId",
+          "governanceUserId"
+        ]
+      }
+    },
+    "demoResetAdministratorUpns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "demoTreatyIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "participationDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ourLinePct": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "placementRole": {
+          "enum": [
+            "Lead",
+            "Follow"
+          ]
+        }
+      },
+      "required": [
+        "ourLinePct",
+        "placementRole"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "docType",
+    "schemaVersion",
+    "version",
+    "effectiveFrom",
+    "authorities",
+    "approvers",
+    "profiles",
+    "demoResetAdministratorUpns",
+    "demoTreatyIds",
+    "participationDefaults"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/schemas/v1.12.0/delegated-authority-matrix.schema.json",
+  "title": "DelegatedAuthorityMatrix"
+}

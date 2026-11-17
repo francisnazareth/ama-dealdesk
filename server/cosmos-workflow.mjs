@@ -207,7 +207,7 @@ export class CosmosWorkflow {
   }
 
   async clauseLibrary(treatyId, referenceId) {
-    return this.source(await this.programme({ treatyId }), referenceId, "ClauseLibrary");
+    return normalizeClauseLibrary(await this.source(await this.programme({ treatyId }), referenceId, "ClauseLibrary"));
   }
 
   async governanceConfiguration() {
@@ -270,3 +270,4 @@ export function stageEnvelope(request, { nextAgent, blobUrl, blobSha256 }) {
   validateContract("agent-message-envelope", envelope);
   return envelope;
 }
+import { normalizeClauseLibrary } from "./clause-library.mjs";
