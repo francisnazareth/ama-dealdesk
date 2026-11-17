@@ -144,6 +144,20 @@ describe("trusted four-eyes bind controls", () => {
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 
+  it.each(["local", "blob"])("returns null for missing %s bind records even without a partition key", async provider => {
+    const directory = await mkdtemp(join(tmpdir(), "atlas-bind-missing-"));
+    try {
+      const blobs = provider === "blob" ? { getBlobClient: () => ({ download: async () => {
+        throw Object.assign(new Error("Missing blob"), { statusCode: 404 });
+      } }) } : null;
+      const repository = new BindRepository({ directory, blobs });
+      for (const partitionKey of [undefined, "treaty"]) {
+        await expect(repository.readState("bind-missing", partitionKey)).resolves.toBeNull();
+        await expect(repository.readApproval("bind-missing-approval-1", partitionKey)).resolves.toBeNull();
+      }
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
   it("conditionally commits state and approval in one Cosmos partition and reports batch conflicts", async () => {
     const { state, snapshot } = await fixture();
     const pending = requestBind({ state, snapshot, user: requester });

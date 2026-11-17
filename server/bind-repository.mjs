@@ -50,7 +50,8 @@ export class BindRepository {
       } catch (error) { if (!missing(error)) throw error; return null; }
     }
     const journal = await this.journal(id);
-    return journal?.state.partitionKey === partitionKey ? { document: journal.state, etag: journal.etag } : null;
+    if (!journal) return null;
+    return journal.state.partitionKey === partitionKey ? { document: journal.state, etag: journal.etag } : null;
   }
 
   async readApproval(id, partitionKey) {
@@ -62,7 +63,8 @@ export class BindRepository {
       } catch (error) { if (!missing(error)) throw error; return null; }
     }
     const journal = await this.journal(stateId);
-    return journal?.state.partitionKey === partitionKey ? journal.approvals[id] ?? null : null;
+    if (!journal) return null;
+    return journal.state.partitionKey === partitionKey ? journal.approvals[id] ?? null : null;
   }
 
   async commit(state, expectedEtag, approval = null, createApproval = false) {
