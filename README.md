@@ -1484,6 +1484,19 @@ ones rejected. A racing HTTP 409 is skipped only after an exact read-back match.
 There is no upsert, overwrite, or cross-partition transaction; a network failure
 can leave a partial import, which can safely be rerun against unchanged inputs.
 
+The deployment image explicitly enables `--migrate-seeds` for the approved
+Charlotte/Kian fixture migration in
+[reference-seed-migrations.v2026.11.json](appsettings/reference-seed-migrations.v2026.11.json).
+Only the nine listed reference records can change, and only when their original
+source-byte and canonical document hashes and the new source hash match the
+allowlist. Every replacement uses an ETag-conditional Cosmos transaction that
+also creates a `TreatyReferenceMigration` audit containing the complete previous
+envelope, migration version, time and importing managed identity's client ID.
+Unexpected differences still block deployment before any import writes.
+Repeating a successful migration skips the already-current records. Live
+submissions, decisions, bind approvals and existing audits are not reset or
+changed. Ordinary imports without this flag remain strictly create-only.
+
 Node API (`server\treaty-reference-data.mjs`):
 `getReferenceRepository()` returns a singleton-client-backed repository.
 `readById(scenarioId, id)` requires scenario scope.

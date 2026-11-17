@@ -11,6 +11,7 @@ import {
   MAX_ITEM_BYTES,
   MAX_VALIDATION_ERRORS,
   preflightEnvelopes,
+  referenceDocumentSha256,
   REPOSITORY_ROOT,
   RETIRED_WESERSTEIN_SEED,
   summarizeReferenceData,
@@ -73,7 +74,97 @@ function fakeContainer(initial: Envelope[] = []) {
   return { container, stored, read, create, query, replace, remove };
 }
 
+async function seedMigrationFixture() {
+  const previous = await envelope();
+  const current = await envelope({ ...source, extensions: { ...source.extensions, agravis: ["updated"] } });
+  const migration = { id: "approved-demo-update", version: "2026.11.1", records: [{
+    scenarioId: current.partitionKey, id: current.id, fileName: current.source.fileName,
+    fromSourceSha256: previous.source.sha256,
+    fromDocumentSha256: referenceDocumentSha256(previous.document),
+    toSourceSha256: current.source.sha256,
+  }] };
+  const fake = fakeContainer([previous]);
+  const audits: Record<string, unknown>[] = [];
+  const batch = vi.fn(async (operations: [
+    { resourceBody: Record<string, unknown> },
+    { resourceBody: Envelope },
+  ], partitionKey: string) => {
+    audits.push(operations[0].resourceBody);
+    const updated = operations[1].resourceBody;
+    fake.stored.set(JSON.stringify([partitionKey, updated.id]), structuredClone(updated));
+    return { code: 200, result: [{ statusCode: 201 }, { statusCode: 200 }] };
+  });
+  const repository = new TreatyReferenceRepository({
+    ...fake.container, items: { ...fake.container.items, batch },
+  });
+  return { ...fake, previous, current, migration, audits, batch, repository,
+    options: { migration, migrationClientId: "import-managed-identity", verify: true } };
+}
+
 describe("source-preserving reference catalog", () => {
+  it("migrates only approved seeds atomically, retaining the original and skipping repeat runs", async () => {
+    const fixture = await seedMigrationFixture();
+    const { repository, previous, current, migration, options, batch, audits } = fixture;
+    expect((await repository.import([current], options)).scenarios["property-rmv"])
+      .toEqual({ created: 0, skipped: 0, verified: 1, migrated: 1 });
+    expect(batch).toHaveBeenCalledExactlyOnceWith([
+      { operationType: "Create", resourceBody: expect.objectContaining({
+        docType: "TreatyReferenceMigration", migrationId: migration.id,
+        migrationVersion: migration.version, previous,
+        migratedAt: expect.any(String), performedBy: { clientId: options.migrationClientId },
+        target: { id: current.id, sourceSha256: current.source.sha256 },
+      }) },
+      { operationType: "Replace", id: current.id, resourceBody: current, ifMatch: "test" },
+    ], current.partitionKey);
+    expect((await repository.import([current], options)).scenarios["property-rmv"])
+      .toEqual({ created: 0, skipped: 1, verified: 1 });
+    expect(audits).toHaveLength(1);
+    expect(audits[0].previous).toEqual(previous);
+    expect(fixture.replace).not.toHaveBeenCalled();
+    expect(fixture.remove).not.toHaveBeenCalled();
+    expect(fixture.query).not.toHaveBeenCalled();
+  });
+
+  it.each(["source hash", "document", "target hash", "envelope identity"])(
+    "rejects an unapproved seed %s before any writes", async change => {
+      const fixture = await seedMigrationFixture();
+      const { previous, current, migration, repository, options, stored } = fixture;
+      const unexpected = structuredClone(previous);
+      if (change === "source hash") unexpected.source.sha256 = "f".repeat(64);
+      if (change === "document") unexpected.document.extensions.agravis = ["unexpected edit"];
+      if (change === "target hash") migration.records[0].toSourceSha256 = "f".repeat(64);
+      if (change === "envelope identity") unexpected.docType = "LiveSubmission";
+      stored.set(JSON.stringify([previous.partitionKey, previous.id]), unexpected);
+      const fresh = await envelope({ ...source, id: "new-reference" });
+      await expect(repository.import([fresh, current], options)).rejects.toThrow("Immutable reference conflict");
+      expect(fixture.create).not.toHaveBeenCalled();
+      expect(fixture.batch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("requires a migration identity and ETag, and surfaces atomic write failures", async () => {
+    const fixture = await seedMigrationFixture();
+    const { repository, current, options, previous } = fixture;
+    await expect(repository.import([current], { migration: fixture.migration }))
+      .rejects.toThrow("identity client id");
+    fixture.read.mockResolvedValueOnce({ resource: { ...previous, _etag: "", _ts: 1 } });
+    await expect(repository.import([current], options)).rejects.toThrow("Missing concurrency token");
+    expect(fixture.batch).not.toHaveBeenCalled();
+    fixture.batch.mockResolvedValueOnce({ code: 207, result: [{ statusCode: 424 }, { statusCode: 412 }] });
+    await expect(repository.import([current], options)).rejects.toThrow("Atomic seed migration failed");
+    expect(await repository.readById(current.partitionKey, current.id)).toMatchObject(previous);
+    expect(fixture.audits).toHaveLength(0);
+  });
+
+  it("ties every allowlisted migration target to the checked-in canonical catalog", async () => {
+    const migration = JSON.parse(await readFile(join(REPOSITORY_ROOT, "appsettings", "reference-seed-migrations.v2026.11.json"), "utf8"));
+    const current = (await collectReferenceData()).envelopes;
+    for (const record of migration.records) {
+      expect(current.find(item => item.partitionKey === record.scenarioId && item.id === record.id)?.source)
+        .toEqual({ fileName: record.fileName, sha256: record.toSourceSha256 });
+    }
+  });
+
   it("plans and refreshes only the complete canonical demo, idempotently and with ETags", async () => {
     const current = (await collectReferenceData({ scenarios: ["agri-nordmarsch"] })).envelopes;
     const prior = structuredClone(current);
@@ -139,10 +230,10 @@ describe("source-preserving reference catalog", () => {
     expect(Object.keys(report.scenarios["property-rmv"].sources)).toHaveLength(4);
   });
 
-  it("executes dry-run with no endpoint or Cosmos calls, even with --verify", () => {
+  it.each([{ args: [] }, { args: ["--migrate-seeds"] }])("executes dry-run $args with no endpoint or Cosmos calls, even with --verify", ({ args }) => {
     const output = execFileSync(process.execPath, [
       join(REPOSITORY_ROOT, "scripts", "import-treaty-reference-data.mjs"),
-      "--dry-run", "--verify",
+      "--dry-run", "--verify", ...args,
     ], { cwd: REPOSITORY_ROOT, env: { ...process.env, COSMOS_ENDPOINT: "" }, encoding: "utf8" });
     const report = JSON.parse(output);
     expect(report.mode).toBe("dry-run (no Cosmos calls)");

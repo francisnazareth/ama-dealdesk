@@ -37,7 +37,8 @@ export function releasePlan(files, sha, baseline) {
     } else if (/^(scripts\/|server\/|src\/|public\/|audio\/|appsettings\/)/.test(path)
       || /^(server\.mjs|index\.html|vite\.config\.ts|tsconfig.*\.json|eslint\.config\.js)$/.test(path)) {
       plan.node = plan.web = true;
-      if (["server/treaty-reference-data.mjs", "scripts/import-treaty-reference-data.mjs", "scripts/reference-data.Dockerfile"].includes(path)) {
+      if (path.startsWith("appsettings/reference-seed-migrations.") ||
+          ["server/treaty-reference-data.mjs", "scripts/import-treaty-reference-data.mjs", "scripts/reference-data.Dockerfile"].includes(path)) {
         plan.reference = true;
       }
       if (path === "scripts/export-search-settings.py") plan.intake = true;

@@ -294,6 +294,50 @@ function assertSourceUnchanged(existing, expected) {
   }
 }
 
+export function referenceDocumentSha256(document) {
+  const canonical = value => Array.isArray(value) ? value.map(canonical) :
+    value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort()
+      .map(key => [key, canonical(value[key])])) : value;
+  return createHash("sha256").update(JSON.stringify(canonical(document))).digest("hex");
+}
+
+function prepareSeedMigration(existing, expected, migration, clientId) {
+  const matches = migration?.records?.filter(record =>
+    record.scenarioId === expected.partitionKey && record.id === expected.id &&
+    record.fileName === expected.source.fileName &&
+    record.fromSourceSha256 === existing.source?.sha256 &&
+    record.fromDocumentSha256 === referenceDocumentSha256(existing.document) &&
+    record.toSourceSha256 === expected.source.sha256);
+  if (matches?.length !== 1) assertExact(existing, expected);
+  assertExact({
+    ...withoutSystemFields(existing),
+    source: expected.source, document: expected.document, validation: expected.validation,
+  }, expected);
+  if (!isDeepStrictEqual(existing.source, {
+    fileName: expected.source.fileName, sha256: matches[0].fromSourceSha256,
+  })) throw new Error(`Immutable source conflict: ${expected.partitionKey}/${expected.id}`);
+  requireString(migration.id, "Seed migration id");
+  requireString(migration.version, "Seed migration version");
+  requireString(clientId, "Seed migration identity client id");
+  if (!existing._etag) throw new Error(`Missing concurrency token for ${expected.id}`);
+  const audit = {
+    id: `seed-migration-${migration.id}-${existing.source.sha256}`,
+    partitionKey: expected.partitionKey,
+    docType: "TreatyReferenceMigration",
+    schemaVersion: "1.0.0",
+    migrationId: migration.id,
+    migrationVersion: migration.version,
+    migratedAt: new Date().toISOString(),
+    performedBy: { clientId },
+    target: { id: expected.id, sourceSha256: expected.source.sha256 },
+    previous: withoutSystemFields(existing),
+  };
+  if (Buffer.byteLength(JSON.stringify(audit), "utf8") > MAX_ITEM_BYTES) {
+    throw new Error(`Seed migration audit too large: ${expected.id}`);
+  }
+  return { envelope: expected, etag: existing._etag, audit };
+}
+
 export class TreatyReferenceRepository {
   constructor(container) {
     this.container = container;
@@ -340,16 +384,17 @@ export class TreatyReferenceRepository {
     return resources;
   }
 
-  async import(envelopes, { verify = false } = {}) {
+  async import(envelopes, { verify = false, migration, migrationClientId } = {}) {
     const batch = preflightEnvelopes(envelopes);
     const pending = [];
+    const migrations = [];
     const counts = {};
     for (const envelope of batch.envelopes) {
       const count = counts[envelope.partitionKey] ??= { created: 0, skipped: 0, verified: 0 };
       const existing = await this.readById(envelope.partitionKey, envelope.id);
       if (existing) {
-        assertExact(existing, envelope);
-        count.skipped++;
+        if (isDeepStrictEqual(withoutSystemFields(existing), envelope)) count.skipped++;
+        else migrations.push(prepareSeedMigration(existing, envelope, migration, migrationClientId));
       } else {
         pending.push(envelope);
       }
@@ -365,6 +410,19 @@ export class TreatyReferenceRepository {
         assertExact(await this.readById(envelope.partitionKey, envelope.id), envelope);
         count.skipped++;
       }
+    }
+    for (const { envelope, etag, audit } of migrations) {
+      const response = await this.container.items.batch([
+        { operationType: "Create", resourceBody: audit },
+        { operationType: "Replace", id: envelope.id, resourceBody: envelope, ifMatch: etag },
+      ], envelope.partitionKey);
+      if (!(response.code >= 200 && response.code < 300) || response.result?.length !== 2 ||
+          response.result.some(item => !(item.statusCode >= 200 && item.statusCode < 300))) {
+        const status = response.result?.find(item => item.statusCode >= 400 && item.statusCode !== 424)?.statusCode ?? response.code;
+        throw new Error(`Atomic seed migration failed for ${envelope.partitionKey}/${envelope.id} (HTTP ${status}).`);
+      }
+      const count = counts[envelope.partitionKey];
+      count.migrated = (count.migrated ?? 0) + 1;
     }
     if (verify) {
       for (const envelope of batch.envelopes) {

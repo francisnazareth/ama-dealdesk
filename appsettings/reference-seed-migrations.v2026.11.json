@@ -1,0 +1,79 @@
+{
+  "version": "2026.11.1",
+  "id": "four-eyes-demo-identities-2026-11",
+  "baselineCommit": "4c49f36788864f4c8b5c617fd1e17ba7d125a05b",
+  "records": [
+    {
+      "scenarioId": "property-rmv",
+      "id": "tpr-TR-2027-RMV-001-v1",
+      "fileName": "technical-pricing-seed/50_technical_pricing_request.json",
+      "fromSourceSha256": "7f20f749bbd27d80b2473e9a1aa83d4c2965c83bb84794f79f5fa3c5b4180fcf",
+      "fromDocumentSha256": "044079915791b8df3a458a3f328e9780a429753016f0a9e8ebbd8ec3f9cd679a",
+      "toSourceSha256": "bfee9239fc330f09b42a1603e11be976898769893d1463c0acc738316c67a94d"
+    },
+    {
+      "scenarioId": "property-rmv",
+      "id": "tdr-TR-2027-RMV-001-v1",
+      "fileName": "terms-drafting-seed/70_terms_drafting_request.json",
+      "fromSourceSha256": "92b8c3d84d18d86ba0e8dab37de2a56804c85815ffd653b9a4b93158cc5de8d5",
+      "fromDocumentSha256": "177e8b8cf363c96bf4b6c38c950ce3644e4a3ca28dc55b1aa1c99b37d7134303",
+      "toSourceSha256": "dec533577681e83018aa4fca88f62d8da675807b1c96d090153eb49bb75013e1"
+    },
+    {
+      "scenarioId": "property-rmv",
+      "id": "approved-register-v2026.11",
+      "fileName": "model-governance-seed/86_approved_register.json",
+      "fromSourceSha256": "2772ce5e767f0c55a746dc13389146bf7d76cb21e150438d3495a4922a59b843",
+      "fromDocumentSha256": "34cdff368359528735658dbb922a9a485590bc4cddd4f4b546ecf0ad81b4531b",
+      "toSourceSha256": "f9e9c7901bcaf008adb30f509304000c5b0f71651b7961a94b625671562b3587"
+    },
+    {
+      "scenarioId": "agri-agravis",
+      "id": "tpr-TR-2027-RMV-AGR-001-v1",
+      "fileName": "sample-documents/agravis/agravis-seed-data/50_technical_pricing_request.json",
+      "fromSourceSha256": "d05ff460ad976f2f88c563ce24c649e3da98a972e85835debc63ce595391746d",
+      "fromDocumentSha256": "38629cd847a3abed323bd99eb0f2a4f5b876037b9c91f71f1f19c18ca9dc35a7",
+      "toSourceSha256": "59c77c2bb65a3655b09108b042399fc0442315f0052eb1a1185f56f9b454d6f1"
+    },
+    {
+      "scenarioId": "agri-agravis",
+      "id": "tdr-TR-2027-RMV-AGR-001-v1",
+      "fileName": "sample-documents/agravis/agravis-seed-data/70_terms_drafting_request.json",
+      "fromSourceSha256": "fea6a540c89d74343eaee4131d39b15a13bac2187b25d6573309681899f17e51",
+      "fromDocumentSha256": "52c596b1aa59d3c304bf01b529fe4320369106584075d281195d45b0b014f49b",
+      "toSourceSha256": "16d2d0dcb19a540255a4057132bbadbe6b911c38dc754cc18f58c749011e44f0"
+    },
+    {
+      "scenarioId": "agri-agravis",
+      "id": "approved-register-v2026.11b",
+      "fileName": "sample-documents/agravis/agravis-seed-data/86_approved_register.json",
+      "fromSourceSha256": "b282536d15976d962227205ebf1ca57de73fa2cb1e8eb391a6d85047bdc88dbc",
+      "fromDocumentSha256": "dbbdce12764ce56be33b094234ebaa408b741947f77ca43a607059818144b104",
+      "toSourceSha256": "0c874aed29457450f46acf9559c0f7fbb8c99b83a40fa1dd5f6fc80d27650d18"
+    },
+    {
+      "scenarioId": "agri-nordmarsch",
+      "id": "tpr-TR-2027-WSV-AGR-001-v1",
+      "fileName": "sample-documents/nordmarsch-inputs/nordmarsch-seed-data/50_technical_pricing_request.json",
+      "fromSourceSha256": "56d85c0d1658f5acd777a30cc19bb34daf63c599d6a7b7b079e56f02f64e9d15",
+      "fromDocumentSha256": "1c12879221cd862bc85ec891c4b8bf23d6fa60f2950f337134d337d129455755",
+      "toSourceSha256": "65227f0d8037523b8bc066e314850748211e57c050e26d91b8d710aa583655a6"
+    },
+    {
+      "scenarioId": "agri-nordmarsch",
+      "id": "tdr-TR-2027-WSV-AGR-001-v1",
+      "fileName": "sample-documents/nordmarsch-inputs/nordmarsch-seed-data/70_terms_drafting_request.json",
+      "fromSourceSha256": "731987e132fc825dfb9436c974e05d12bb93baf883c356430acd57300717df86",
+      "fromDocumentSha256": "4191cd680409091434fa0438024b87c1288d3de2cc35b57e51a0070fab87f3da",
+      "toSourceSha256": "67fe359c575f140e16568fcc15fee1c46901f62cab828fb9a2c6af3ced1d635a"
+    },
+    {
+      "scenarioId": "agri-nordmarsch",
+      "id": "approved-register-v2026.11b",
+      "fileName": "sample-documents/nordmarsch-inputs/nordmarsch-seed-data/86_approved_register.json",
+      "fromSourceSha256": "b282536d15976d962227205ebf1ca57de73fa2cb1e8eb391a6d85047bdc88dbc",
+      "fromDocumentSha256": "dbbdce12764ce56be33b094234ebaa408b741947f77ca43a607059818144b104",
+      "toSourceSha256": "0c874aed29457450f46acf9559c0f7fbb8c99b83a40fa1dd5f6fc80d27650d18"
+    }
+  ]
+}

@@ -43,6 +43,11 @@ describe("change-aware releases", () => {
       .toMatchObject({ web: true, orchestrator: true, reference: true, intake: false });
   });
 
+  it("rebuilds the reference image when its approved seed migration changes", () => {
+    expect(releasePlan(["appsettings/reference-seed-migrations.v2026.11.json"], current, baseline))
+      .toMatchObject({ node: true, web: true, reference: true, intake: false, orchestrator: false, frontend_only: false });
+  });
+
   it("does not ignore Markdown runtime prompts inside a Python service", () => {
     expect(releasePlan(["services/orchestrator/src/orchestrator/prompts/agent.md"], current, baseline))
       .toMatchObject({ orchestrator: true, deploy: true });
