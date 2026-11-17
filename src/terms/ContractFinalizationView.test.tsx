@@ -24,7 +24,7 @@ const pendingState: BindState = { id: "bind-request", partitionKey: "treaty", re
 function bindContext(): BindContext {
   return { state: null, metrics: { ourLinePct: .4, exposureEur: 78_000_000, premiumShareEur: 5_913_000, layers: [] },
     participation: { ourLinePct: .4, placementRole: "Follow", decidedBy: signedIn, decidedAt: "2026-11-17T10:00:00Z" },
-    participationRequired: false, breaches: [], referrals: [],
+    participationRequired: false, readinessError: null, breaches: [], referrals: [],
     assignedApprover: { role: "SeniorUnderwriter", displayName: "Configured Approver", upn: reviewer.upn },
     approval: null, termsHash: "sha256:saved-terms", user: signedIn, canRequest: true, canReset: false };
 }
@@ -84,10 +84,10 @@ describe("contract document preview", () => {
     container.remove();
     vi.restoreAllMocks();
   });
-  async function render(data = preview()) {
+  async function render(data = preview(), readOnly = false) {
     vi.mocked(termsService.getPreview).mockResolvedValue(data);
     await act(async () => root.render(
-      <ContractFinalizationView treaty={treaties[0]} user={demoUsers[0]} onBackToTerms={vi.fn()} />,
+      <ContractFinalizationView treaty={treaties[0]} user={demoUsers[0]} onBackToTerms={vi.fn()} readOnly={readOnly} />,
     ));
     return data;
   }
@@ -232,6 +232,60 @@ describe("contract document preview", () => {
     await act(async () => button("Replace with house standard CL-HOUSE-009 v3.2").click());
     expect(bindService.replace).toHaveBeenCalledWith(data.draft.id, data.clauses[0].clauseId);
     expect(bindService.request).not.toHaveBeenCalled();
+  });
+
+  it("keeps audited Legal replacement available while pricing blocks binding, including after reload", async () => {
+    const data = preview();
+    const clause = data.clauses.find(item => item.clauseId === "CL-EXC-021")!;
+    clause.houseStandardEquivalent = "CL-EXC-020";
+    clause.houseStandardVersion = "1.0";
+    const context: BindContext = { ...bindContext(), metrics: null, termsHash: null,
+      readinessError: "A confirmed quoted rate, limit and technical rate are required for Layer 1.",
+      referrals: [{ key: "legal", clauseId: clause.clauseId, rule: "non_standard_clause", status: "OPEN" }] };
+    vi.mocked(bindService.context).mockResolvedValueOnce(context).mockResolvedValue({ ...context, referrals: [] });
+    await render(data);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(context.readinessError);
+    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Replace with house standard CL-EXC-020 v1.0").disabled).toBe(false);
+    expect(container.querySelector(".contract-bind-footer")?.textContent).not.toContain("€");
+    const updated = structuredClone(data);
+    updated.draft.id = "house-standard-draft-v2";
+    updated.clauses = updated.clauses.filter(item => item.clauseId !== clause.clauseId);
+    vi.mocked(termsService.getPreview).mockResolvedValue(updated);
+    vi.mocked(bindService.replace).mockResolvedValue(updated.draft);
+    await act(async () => button("Replace with house standard CL-EXC-020 v1.0").click());
+    expect(bindService.replace).toHaveBeenCalledWith(data.draft.id, "CL-EXC-021");
+    expect(container.querySelector('[aria-label="Open Legal referrals"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(context.readinessError);
+    expect(button("Approve to bind").disabled).toBe(true);
+    expect(termsService.saveContent).not.toHaveBeenCalled();
+    expect(bindService.request).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("does not grant Legal replacement from the demo profile when readOnly is %s", async readOnly => {
+    const data = preview();
+    data.clauses[0].houseStandardEquivalent = "CL-HOUSE-009";
+    data.clauses[0].houseStandardVersion = "3.2";
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), canRequest: readOnly,
+      metrics: null, termsHash: null, readinessError: "Pricing is incomplete.",
+      referrals: [{ key: "legal", clauseId: data.clauses[0].clauseId, rule: "non_standard_clause", status: "OPEN" }] });
+    await render(data, readOnly);
+    expect(container.querySelector('[aria-label="Open Legal referrals"]')?.textContent).toContain(data.clauses[0].clauseId);
+    expect(container.textContent).not.toContain("Replace with house standard");
+    expect(button("Approve to bind").disabled).toBe(true);
+    expect(button("Edit").disabled).toBe(true);
+  });
+
+  it("fails closed on a bind-context failure and offers a retry without hiding the disabled bind action", async () => {
+    vi.mocked(bindService.context).mockRejectedValueOnce(new Error("Bind review storage is unavailable."));
+    await render();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Bind review storage is unavailable.");
+    expect(button("Edit").disabled).toBe(true);
+    expect(button("Approve to bind").disabled).toBe(true);
+    await act(async () => button("Retry bind controls").click());
+    expect(bindService.context).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(button("Approve to bind").disabled).toBe(false);
   });
 
   it("submits only the saved hash and displays the configured pending approver with computed metrics", async () => {

@@ -221,6 +221,7 @@ export function ContractFinalizationView({
       if (action === "replace" && clauseId) await bindService.replace(draft.id, clauseId);
       else if (action === "reset") await bindService.reset(draft.id);
       else {
+        if (binding.readinessError) throw new Error(binding.readinessError);
         if (!binding.termsHash) throw new Error("Refresh and confirm programme participation before binding.");
         await bindService.request(draft.id, binding.termsHash);
       }
@@ -232,7 +233,7 @@ export function ContractFinalizationView({
     } finally { bindInFlight.current = false; setBindingBusy(false); }
   };
   const bound = preview?.binding?.status === "BOUND";
-  const canEdit = !readOnly && !bound && draft?.status !== "RELEASED" && binding?.canRequest !== false && !bindingBusy;
+  const canEdit = !readOnly && !bound && draft?.status !== "RELEASED" && Boolean(binding?.canRequest) && !bindingBusy;
   const bindMoney = (value: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
 
   const exportWord = async () => {
@@ -294,7 +295,11 @@ export function ContractFinalizationView({
         </div>
       </div>
       {error && <div className="inline-error"><AlertTriangle size={16} /> {error}</div>}
-      {bindError && <p className="inline-error" role="alert">{bindError}</p>}
+      {bindError && <div className="inline-error" role="alert">
+        <span>{bindError}</span>
+        <button className="button secondary" disabled={bindingBusy || saving} onClick={() => void load()}>Retry bind controls</button>
+      </div>}
+      {binding?.readinessError && <p className="inline-error" role="alert">Binding blocked: {binding.readinessError}</p>}
       {binding?.state?.status === "PENDING_FOUR_EYES" && <section className="bind-banner bind-pending" role="status">
         <strong>Above your delegated authority. Pending four-eyes approval – {binding.assignedApprover.displayName} (Senior Underwriter)</strong>
         <ul>{binding.approval?.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>
@@ -332,19 +337,21 @@ export function ContractFinalizationView({
       <div className="contract-document-background">
         {preview && <ContractDocument data={preview} editable={mode === "edit" && canEdit} onEditClause={beginClauseEdit} onEditSubjectivity={beginSubjectivityEdit} onEditSection={beginSectionEdit} />}
       </div>
-      {binding && <footer className="contract-bind-footer">
-        <div><strong>Our line {(binding.metrics.ourLinePct * 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%
+      <footer className="contract-bind-footer">
+        <div>{binding?.metrics ? <strong>Our line {(binding.metrics.ourLinePct * 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%
           {" · "}Exposure {bindMoney(binding.metrics.exposureEur)}{" · "}Premium share {bindMoney(binding.metrics.premiumShareEur)}</strong>
-          {binding.participationRequired && <p>Confirm the saved programme participation in Pricing before binding.</p>}
-          {binding.referrals.length > 0 && <p>Open Legal referral: {binding.referrals.map(item => item.clauseId).join(", ")}</p>}
-          {binding.state?.status !== "PENDING_FOUR_EYES" && binding.breaches.length > 0 &&
+          : <strong>Binding checks need attention. Resolve the validation error above before binding.</strong>}
+          {binding?.participationRequired && <p>Confirm the saved programme participation in Pricing before binding.</p>}
+          {binding && binding.referrals.length > 0 && <p>Open Legal referral: {binding.referrals.map(item => item.clauseId).join(", ")}</p>}
+          {binding && binding.state?.status !== "PENDING_FOUR_EYES" && binding.breaches.length > 0 &&
             <ul>{binding.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
         </div>
-        {binding.canReset && <button className="button secondary" disabled={bindingBusy || saving} onClick={() => void performBindAction("reset")}>Reset demo treaty</button>}
-        <button className="button primary" disabled={readOnly || !binding.canRequest || bindingBusy || saving || !binding.termsHash ||
+        {binding?.canReset && <button className="button secondary" disabled={bindingBusy || saving} onClick={() => void performBindAction("reset")}>Reset demo treaty</button>}
+        <button className="button primary" disabled={!binding || readOnly || !binding.canRequest || bindingBusy || saving || !binding.metrics ||
+          Boolean(binding.readinessError) || !binding.termsHash ||
           binding.participationRequired || binding.referrals.length > 0 || binding.state?.status === "PENDING_FOUR_EYES" || bound}
           onClick={() => void performBindAction("bind")}>{bindingBusy ? "Saving..." : "Approve to bind"}</button>
-      </footer>}
+      </footer>
       {editing && (
         <div className="modal-backdrop" role="presentation">
           <section className="modal contract-edit-modal" role="dialog" aria-modal="true" aria-labelledby="contract-edit-title">

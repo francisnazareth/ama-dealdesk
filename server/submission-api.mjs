@@ -3302,6 +3302,7 @@ async function handleProgrammeParticipation(request, response, resultId) {
     if (results) await Promise.all([
       persistPricingPointer(results, result.treatyId, saved.updated, name),
       persistPricingPointer(results, source?.submissionId, saved.updated, name),
+      persistPricingPointer(results, saved.updated.requestId, saved.updated, name),
     ]);
   }
   const eventId = `participation-${saved.updated.resultId}`;
@@ -3551,6 +3552,7 @@ async function handlePricingLayerDecision(
     await Promise.all([
       persistPricingPointer(results, updated.treatyId, updated, resultBlobName),
       persistPricingPointer(results, submissionId, updated, resultBlobName),
+      persistPricingPointer(results, updated.requestId, updated, resultBlobName),
     ]);
   }
   if (termsHandoff) {
@@ -4065,32 +4067,43 @@ function bindPreview(preview, state, approval, referrals = []) {
   };
 }
 
-async function bindInputs(draft, results) {
+async function bindInputs(draft, results, { allowBlocked = false } = {}) {
   const sources = await contractPreviewSources(draft, results);
-  if (!sources.library || !sources.request?.technicalPricingResultId) {
-    throw new BindError(409, "The pinned clause library and confirmed pricing reference are required before binding.");
+  if (!sources.library) {
+    throw new BindError(409, "The pinned clause library is required for contract review.");
   }
-  const original = results ? await findTechnicalPricingResult(results, sources.request.technicalPricingResultId)
-    : await findLocalDocument(sources.request.technicalPricingResultId, "TechnicalPricingResult");
-  if (!original) throw new BindError(409, "The confirmed pricing decision was not found. Return to pricing.");
-  const latest = results ? await findTechnicalPricingResult(results, original.requestId)
-    : await findLocalDocument(original.requestId, "TechnicalPricingResult");
-  const pricing = latest?.requestId === original.requestId ? latest : original;
-  const participation = pricing.programmeParticipation;
-  const metrics = participationMetrics(pricing.layers, pricing.underwriterDecision?.layers ?? [],
-    participation?.ourLinePct ?? draft.ourProposedWrittenLinePct);
   const preview = {
     ...buildContractPreview({ draft, ...sources,
       organization: await loadContractLetterhead(organization, results, draft.provenance.timestamps.completedAt) }),
     broker: typeof sources.terms?.broker === "string" ? sources.terms.broker : sources.terms?.broker?.name ?? "",
-    ...(participation ? { participation } : {}),
   };
-  if (preview.schedule.currency !== "EUR") {
-    throw new BindError(409, "Delegated authority is configured in EUR. Binding requires an EUR contract; no currency conversion is configured.");
-  }
   const referrals = legalReferrals(draft, sources.library);
-  return { ...sources, pricing, preview, metrics, referrals, participation,
-    snapshot: participation ? bindSnapshot({ draft, pricing, preview, library: sources.library }) : null };
+  let pricing = null;
+  try {
+    if (!sources.request?.technicalPricingResultId) {
+      throw new BindError(409, "The confirmed pricing reference is required before binding.");
+    }
+    const original = results ? await findTechnicalPricingResult(results, sources.request.technicalPricingResultId)
+      : await findLocalDocument(sources.request.technicalPricingResultId, "TechnicalPricingResult");
+    if (!original) throw new BindError(409, "The confirmed pricing decision was not found. Return to pricing.");
+    const latest = results ? await findTechnicalPricingResult(results, original.requestId)
+      : await findLocalDocument(original.requestId, "TechnicalPricingResult");
+    // Legacy request pointers can still reference the earlier, unconfirmed engine result.
+    pricing = latest?.requestId === original.requestId && latest.resultVersion >= original.resultVersion ? latest : original;
+    const participation = pricing.programmeParticipation;
+    const metrics = participationMetrics(pricing.layers, pricing.underwriterDecision?.layers ?? [],
+      participation?.ourLinePct ?? draft.ourProposedWrittenLinePct);
+    if (preview.schedule.currency !== "EUR") {
+      throw new BindError(409, "Delegated authority is configured in EUR. Binding requires an EUR contract; no currency conversion is configured.");
+    }
+    const document = { ...preview, ...(participation ? { participation } : {}) };
+    return { ...sources, pricing, preview: document, metrics, referrals, participation, readinessError: null,
+      snapshot: participation ? bindSnapshot({ draft, pricing, preview: document, library: sources.library }) : null };
+  } catch (error) {
+    if (!allowBlocked || !(error instanceof BindError) || ![400, 409].includes(error.status)) throw error;
+    return { ...sources, pricing, preview, metrics: null, referrals,
+      participation: pricing?.programmeParticipation ?? null, snapshot: null, readinessError: error.message };
+  }
 }
 
 async function bindReleaseGate(draft, user) {
@@ -4202,15 +4215,15 @@ async function handleBindApi(request, response, pathname) {
   const state = saved?.document ?? initialBindState(draft);
   const currentApproval = state.currentApprovalId ? await repository.readApproval(state.currentApprovalId, draft.partitionKey) : null;
   if (match[2] === "bind" && request.method === "GET") {
-    const context = await bindInputs(draft, results);
+    const context = await bindInputs(draft, results, { allowBlocked: true });
     let breaches = [];
-    if (context.referrals.length === 0) {
+    if (context.metrics && context.referrals.length === 0) {
       const authority = user.roles.includes("Underwriter") ? delegatedAuthority(user) : null;
       breaches = authority ? authorityBreaches(context.metrics, authority) : currentApproval?.breaches ?? [];
     }
     sendJson(response, 200, { state: bindStateSummary(saved?.document), metrics: context.metrics,
       participation: context.participation ?? null, participationRequired: !context.participation,
-      breaches,
+      readinessError: context.readinessError, breaches,
       referrals: context.referrals, assignedApprover: currentApproval?.assignedApprover ?? configuredApprover(), approval: currentApproval,
       termsHash: context.snapshot ? termsSnapshotHash(context.snapshot) : null, user,
       canRequest: user.roles.includes("Underwriter"), canReset: canResetDemo(user, draft.treatyId),

@@ -474,6 +474,8 @@ describe("BI approval HTTP and queued rerun", () => {
 
   it("quoted pricing API validates rates and reasons, recomputes figures, and retries idempotently", async () => {
     const priced = await quotedPricingFixture();
+    cloud.blobs.set(`technical-pricing/${priced.requestId}/latest.json`,
+      cloud.blobs.get(`technical-pricing/${source.submissionId}/latest.json`));
     const layer = priced.layers[0];
     const path = quotePath(priced.resultId, layer.layer);
     for (const quotedRol of [0, -1, null]) {
@@ -493,6 +495,10 @@ describe("BI approval HTTP and queued rerun", () => {
     expect(retry.data).toEqual(first.data);
     expect(cloud.events.filter(item => item.type === "LayerDecisionRecorded")).toHaveLength(1);
     expect((await call("POST", path, { ...input, quotedRol: input.quotedRol + .01 })).status).toBe(409);
+    const latest = await call("GET", `/api/technical-pricing/${priced.requestId}`);
+    expect(latest.status, JSON.stringify(latest.data)).toBe(200);
+    expect(latest.data.resultId).toBe(first.data.resultId);
+    expect(latest.data.underwriterDecision).toEqual(first.data.underwriterDecision);
   });
 
   it("quoted pricing API enforces the 0.95 escalation boundary and routes quoted rates into Terms", async () => {

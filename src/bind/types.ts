@@ -65,7 +65,8 @@ export interface BindApproval {
 }
 export interface BindContext {
   state: BindState | null;
-  metrics: BindMetrics;
+  metrics: BindMetrics | null;
+  readinessError: string | null;
   participation: ProgrammeParticipation | null;
   participationRequired: boolean;
   breaches: AuthorityBreach[];

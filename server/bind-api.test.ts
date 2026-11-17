@@ -228,6 +228,48 @@ describe("four-eyes HTTP workflow", () => {
       const heldBind = await call("POST", `/api/terms-drafts/${heldStandard.data.id}/bind`, underwriter, { termsHash: heldContext.data.termsHash });
       expect(heldBind.status, JSON.stringify(heldBind.data)).toBe(409);
       expect(heldBind.data.error).toContain("GREEN");
+      const incomplete = await fixture("missing-quote");
+      incomplete.pricing.underwriterDecision.layers = incomplete.pricing.underwriterDecision.layers
+        .filter(item => item.layer !== incomplete.pricing.layers[0].layer);
+      incomplete.pricing.underwriterDecision.status = "IN_PROGRESS";
+      await save(incomplete.pricing);
+      authorityCheck.mockClear();
+      const blockedContext = await call("GET", `/api/terms-drafts/${incomplete.draft.id}/bind`);
+      const pricingError = `A confirmed quoted rate, limit and technical rate are required for ${incomplete.pricing.layers[0].layer}.`;
+      expect(blockedContext.status, JSON.stringify(blockedContext.data)).toBe(200);
+      expect(blockedContext.data).toMatchObject({
+        metrics: null, termsHash: null, readinessError: pricingError, breaches: [], canRequest: true,
+        referrals: expect.arrayContaining([expect.objectContaining({ clauseId: "CL-EXC-021" })]),
+      });
+      expect(authorityCheck).not.toHaveBeenCalled();
+      expect((await call("POST", `/api/terms-drafts/${incomplete.draft.id}/replace-house-standard`,
+        entraSupervisor, { clauseId: "CL-EXC-021" })).status).toBe(403);
+      const incompleteStandard = await call("POST", `/api/terms-drafts/${incomplete.draft.id}/replace-house-standard`,
+        entraUnderwriter, { clauseId: "CL-EXC-021" });
+      expect(incompleteStandard.status, JSON.stringify(incompleteStandard.data)).toBe(200);
+      expect(incompleteStandard.data.referralResolutions[0]).toMatchObject({
+        fromClauseId: "CL-EXC-021", toClauseId: "CL-EXC-020", resolvedBy: underwriter,
+        status: "RESOLVED_BY_STANDARD_CLAUSE",
+      });
+      const stillBlocked = await call("GET", `/api/terms-drafts/${incompleteStandard.data.id}/bind`);
+      expect(stillBlocked.data).toMatchObject({ referrals: [], readinessError: pricingError, metrics: null, termsHash: null });
+      const blockedBind = await call("POST", `/api/terms-drafts/${incompleteStandard.data.id}/bind`,
+        entraUnderwriter, { termsHash: "sha256:client-cannot-bypass-pricing" });
+      expect(blockedBind.status).toBe(409);
+      expect(blockedBind.data.error).toBe(pricingError);
+      const incompleteState = (await repository.readState(bindStateId(incomplete.draft.requestId), incomplete.draft.partitionKey)).document;
+      expect(incompleteState.status).toBe("UNDERWRITING");
+      expect(incompleteState.auditEvents.map(item => item.type)).toEqual(["ClauseReplacedWithStandard", "ReferralResolved"]);
+      const mismatched = await fixture("mismatched-pricing");
+      mismatched.draft.ourProposedWrittenLinePct = .2;
+      await save(mismatched.draft);
+      const mismatchedContext = await call("GET", `/api/terms-drafts/${mismatched.draft.id}/bind`);
+      expect(mismatchedContext.status, JSON.stringify(mismatchedContext.data)).toBe(200);
+      expect(mismatchedContext.data).toMatchObject({
+        metrics: null, termsHash: null,
+        readinessError: "Save the programme line with the pricing decisions and regenerate matching terms before binding.",
+        referrals: expect.arrayContaining([expect.objectContaining({ clauseId: "CL-EXC-021" })]),
+      });
       const currency = await fixture("currency");
       const nonEurTerms = await read("exposure-reconstruction-data-seed", "21_current_2027_treaty_terms_from_slip.json");
       nonEurTerms.id = "terms-bind-http-chf";
@@ -236,8 +278,11 @@ describe("four-eyes HTTP workflow", () => {
       currency.draft.provenance.inputRefs.treatyTerms.id = nonEurTerms.id;
       await save(currency.draft);
       const currencyContext = await call("GET", `/api/terms-drafts/${currency.draft.id}/bind`);
-      expect(currencyContext.status).toBe(409);
-      expect(currencyContext.data.error).toContain("no currency conversion");
+      expect(currencyContext.status).toBe(200);
+      expect(currencyContext.data.readinessError).toContain("no currency conversion");
+      expect(currencyContext.data.metrics).toBeNull();
+      expect(currencyContext.data.termsHash).toBeNull();
+      expect((await call("POST", `/api/terms-drafts/${currency.draft.id}/bind`, underwriter, {})).status).toBe(409);
     } finally { authorityCheck.mockRestore(); vi.unstubAllEnvs(); await rm(directory, { recursive: true, force: true }); }
   }, 15_000);
 });

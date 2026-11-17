@@ -40,6 +40,15 @@ authority-breach displays wait until every Legal referral is clear.
 uses the clause-library mapping, preserves the approved wording, records the slip
 deviation and adds a broker-query item; it does not send an email. Senior
 Underwriter authority never substitutes for Legal authority.
+Pricing or terms-validation failures remain visible as binding blockers without
+hiding Legal referrals or their mapped house-standard replacements. Binding
+stays disabled, with no terms hash or financial totals, until validation succeeds.
+Unavailable bind controls offer an explicit retry and do not permit editing.
+Bind validation never downgrades the immutable confirmed pricing version pinned
+by the Terms request to an older request-scoped pointer. Existing drafts with
+that stale pointer recover when reopened, without a reset or resubmission.
+Participation and quoted-rate saves update request-, submission- and treaty-scoped
+pricing pointers together.
 
 The server checks GOV-002's approved Terms prompt and GOV-011's GREEN release gate
 before binding. A programme line above EUR 50m or quoted/technical below 0.95
