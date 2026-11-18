@@ -180,7 +180,7 @@
     .video-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
     .slide-video { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s linear; }
     .video-status { position: absolute; bottom: 76px; left: 7vw; margin: 0; color: var(--muted); font-size: 12px; }
-    .promises-slide { --portrait-height: min(40vh, 432px); --portrait-width: min(30vh, 324px); }
+    .promises-slide { --portrait-height: min(40vh, 432px); --portrait-width: min(30vh, 324px); grid-template-rows: auto 1fr auto; }
     .promises-layout { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 2.8vw, 48px); min-height: 0; padding-bottom: 24px; align-content: start; }
     @media (min-width: 901px) {
       /* Reserve the controls' 22px bottom offset and 38px height. */
@@ -195,7 +195,7 @@
     .promise-person figcaption { margin-top: 12px; line-height: 1.35; }
     .promise-person strong { display: block; font-size: 18px; font-weight: 600; }
     .promise-person .person-role { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }
-    .promise-person .persona-note { margin: 8px 0 0; font-size: 11.5px; color: var(--muted); }
+    .promises-slide > .persona-note { margin: 0; font-size: 10px; color: var(--muted); }
     .promise-person blockquote { width: max-content; white-space: nowrap; margin: 12px 0 0; color: var(--lime); font-size: clamp(24px, 1.75vw, 32px); font-weight: 600; line-height: 1.15; letter-spacing: -.03em; }
     .lydia-quotes { display: grid; gap: 16px; min-width: 0; height: var(--portrait-height); align-content: center; align-self: start; }
     .lydia-quote { display: flex; align-items: center; gap: 16px; margin: 0; padding: 20px 24px; color: var(--text); font-size: clamp(18px, 1.35vw, 22px); line-height: 1.45; visibility: hidden; opacity: 0; transition: opacity .3s ease; }
@@ -335,6 +335,8 @@
     .post-list { display: grid; gap: 16px; margin: 0; padding-left: 22px; }
     .post-list li { padding-left: 4px; }
     .recommendation-line { font-size: clamp(28px,2.3vw,40px); line-height: 1.4; font-weight: 650; margin: 0; }
+    .pilot-criteria { gap: 4px; }
+    .post-demo-slide .pilot-criteria li { font-size: 14px; }
     .value-tiles { grid-template-columns: repeat(3,1fr); }
     .post-demo-slide .ask-line { color: var(--text); font-weight: 650; font-size: 18px; margin: 0; }
     .questions { margin-top: 24px; font-size: clamp(40px,4vw,64px); color: var(--lime); }
@@ -380,8 +382,6 @@
     }
     .chain-card strong { display: block; margin-top: 6px; font-size: clamp(15px, 1.5vw, 22px); }
     .chain-card b { display: block; margin-top: 4px; color: var(--cyan); font-size: 12px; font-weight: 600; }
-    #closer .chain-card { text-align: center; }
-    #closer .chain-card img { display: block; width: clamp(72px, 6vw, 112px); height: auto; aspect-ratio: 1; margin: 12px auto; border-radius: 12px; object-fit: contain; }
 
     .two-col {
       display: grid;
@@ -1027,8 +1027,34 @@
     .takeaway.decision-quality p { font-size: 18px; }
     .takeaway.compact { align-items: center; padding: 12px 18px; }
     .takeaway.compact h3 { margin: 0; font-size: 18px; }
-    #closer { padding-bottom: max(110px, 12vh); }
-    #closer h1 { max-width: 1100px; font-size: clamp(48px, 5vw, 80px); line-height: 1.04; }
+    #closer { padding: clamp(36px, 6vh, 72px) clamp(36px, 5vw, 88px) 90px; }
+    #closer .hero-content { display: grid; grid-template-rows: auto 1fr auto auto; gap: clamp(20px, 3vh, 36px); width: 100%; max-width: none; height: 100%; min-width: 0; min-height: 0; }
+    #closer .kicker { font-size: 14px; }
+    #closer h1 { max-width: none; margin: 0; font-size: clamp(24px, 2.6vw, 52px); line-height: 1.2; white-space: nowrap; }
+    #closer .chain { --chain-gap: clamp(30px, 3vw, 48px); grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--chain-gap); width: 100%; margin: 0; padding: 0; list-style: none; align-self: center; }
+    #closer .chain-card { display: grid; justify-items: center; align-content: start; padding: 20px 14px 52px; overflow: visible; border-width: 2px; background: linear-gradient(145deg, rgba(255,255,255,.07), rgba(255,255,255,.025)), var(--ink-2); text-align: center; }
+    #closer .chain-card:not(:last-child)::after { display: block; right: calc(-1 * var(--chain-gap) - 2px); width: var(--chain-gap); content: "→" / ""; font-size: 34px; font-weight: 650; line-height: 1; }
+    #closer .chain-role { font-size: 14px; }
+    #closer .chain-card strong { margin-top: 0; font-size: clamp(18px, 1.6vw, 26px); white-space: nowrap; }
+    #closer .chain-card b { margin-top: 8px; font-size: 14px; line-height: 1.4; }
+    #closer .chain-logo { display: grid; place-items: center; width: 96px; height: 96px; margin: 16px 0; border-radius: 14px; background: #fff; }
+    #closer .chain-logo svg { width: 80px; height: 80px; }
+    #closer .chain-card.current { border-color: var(--lime); }
+    #closer .chain-card .closing-position { position: absolute; bottom: 14px; padding: 4px 12px; border-radius: 999px; background: var(--lime); color: var(--ink); font-size: 14px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+    #closer .closing-recommendation { padding: 16px 20px; border-left: 4px solid var(--lime); border-radius: 0 14px 14px 0; background: var(--ink-2); }
+    #closer .closing-recommendation p { margin: 0 0 14px; font-size: clamp(16px, 1.4vw, 22px); line-height: 1.45; }
+    #closer .closing-targets, #closer .target-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+    #closer .closing-targets > span { color: var(--muted); font-weight: 650; }
+    #closer .target-chips { margin: 0; padding: 0; list-style: none; }
+    #closer .target-chips li { padding: 5px 12px; border: 1px solid var(--lime); border-radius: 999px; color: var(--lime); }
+    #closer .questions { justify-self: end; max-width: none; margin: 0; font-size: clamp(24px, 2.2vw, 40px); }
+    @media (max-width: 900px) {
+      #closer { overflow-y: auto; align-items: start; }
+      #closer .hero-content { height: auto; grid-template-rows: auto auto auto auto; gap: 28px; }
+      #closer h1 { white-space: normal; font-size: clamp(28px, 4vw, 36px); }
+      #closer .chain { grid-template-columns: 1fr; gap: 40px; }
+      #closer .chain-card:not(:last-child)::after { top: calc(100% + 2px); right: calc(50% - 20px); width: 40px; height: 36px; transform: rotate(90deg); }
+    }
 
     .decision-ring {
       position: relative;
@@ -1358,8 +1384,8 @@
       <div class="promises-layout">
         <div class="promise-customer">
           <figure class="promise-person promise-build" data-promise-step="1">
-            <div class="promise-portrait"><img class="lydia-portrait" src="../public/images/lydia-nordmarsch.png" alt="Lydia Brandt, Head of Risk at Nordmarsch Agrar eG" width="1024" height="1024"></div>
-            <figcaption><strong>Lydia Brandt</strong><span class="person-role">Head of Risk, Nordmarsch Agrar eG</span><p class="persona-note">Fictitious persona for demonstration</p></figcaption>
+            <div class="promise-portrait"><img class="lydia-portrait" src="../public/images/lydia-nordmarsch.png" alt="Head of Risk at Nordmarsch Agrar eG, farming cooperative" width="1024" height="1024"></div>
+            <figcaption><strong>Head of Risk, farming cooperative</strong><span class="person-role">Nordmarsch Agrar eG</span></figcaption>
           </figure>
           <div class="lydia-quotes" aria-live="polite">
             <blockquote class="lydia-quote promise-build" data-promise-step="1">
@@ -1374,14 +1400,14 @@
         </div>
         <div class="promise-insurer">
           <figure class="promise-person promise-build" id="wernerPromise" data-promise-step="2">
-            <div class="promise-portrait"><img src="westerstein-ceo-profile.png" alt="Werner Scholenberger, CEO of Weserstein Versicherung AG" width="1024" height="1024"></div>
+            <div class="promise-portrait"><img src="westerstein-ceo-profile.png" alt="CEO of Weserstein Versicherung AG, the insurer" width="1024" height="1024"></div>
             <blockquote>&ldquo;Trust is our business.&rdquo;</blockquote>
-            <figcaption><strong>Werner Scholenberger</strong><span class="person-role">CEO, Weserstein Versicherung AG</span><p class="persona-note">Fictitious persona for demonstration</p></figcaption>
+            <figcaption><strong>CEO, the insurer</strong><span class="person-role">Weserstein Versicherung AG</span></figcaption>
           </figure>
           <div class="trust-network promise-build" data-promise-step="2">
             <svg viewBox="0 0 400 500" role="img" aria-labelledby="trustTitle trustDescription">
               <title id="trustTitle">Weserstein Versicherung AG customer network</title>
-              <desc id="trustDescription">Fourteen customer company logos surround Weserstein Versicherung AG. Nordmarsch Agrar eG, Lydia's company, is highlighted in green and linked to her trust quote. Glowing pulses connect the customers to their insurer.</desc>
+              <desc id="trustDescription">Customer company logos surround Weserstein Versicherung AG. Only Nordmarsch Agrar eG, the farming cooperative, is labelled, highlighted in green and linked to the Head of Risk's trust quote. Glowing pulses connect the customers to their insurer.</desc>
               <g id="trustLinks" aria-hidden="true"></g>
               <g id="trustCompanies"></g>
               <g class="trust-centre">
@@ -1397,6 +1423,7 @@
           <path class="trust-flow" pathLength="100" style="--delay:2.2s"/>
         </svg>
       </div>
+      <p class="persona-note">Fictitious companies and personas for demonstration</p>
     </section>
 
     <section class="slide accumulation-slide" data-title="Westerstein's challenge">
@@ -1986,27 +2013,73 @@
     <section class="slide post-demo-slide" data-title="Recommendation" id="recommendation">
       <header class="slide-head"><div><div class="kicker">The decision</div><h2><span class="accent">Recommendation.</span></h2></div></header>
       <div class="post-body">
-        <div class="recommendation-line" data-animate>Approve a <atlas-placeholder label="90-day"></atlas-placeholder> pilot of Atlas Workbench for the <atlas-placeholder label="1/1 2027 agricultural cat"></atlas-placeholder> renewals.</div>
+        <div class="recommendation-line" data-animate>Approve a 90-day pilot of Atlas Workbench for the 1 July 2027 US and Europe Cat renewals.</div>
         <div class="post-tiles value-tiles" data-animate style="--delay:.1s">
           <article class="post-tile"><strong>~€250k a year</strong><h3>Pricing gap on one layer</h3><p>Illustrative Weserstein golden scenario: €247,954 technical / offered premium gap, not realised savings.</p></article>
-          <article class="post-tile"><atlas-placeholder label="hours saved per treaty"></atlas-placeholder><h3>From submission to quote-ready</h3></article>
-          <article class="post-tile"><atlas-placeholder label="100% decisions with recorded evidence and reason"></atlas-placeholder><h3>Decision traceability</h3></article>
+          <article class="post-tile"><strong>8 hours per treaty</strong><h3>Saved from submission to quote-ready</h3><p>Pilot target, measured against the current process.</p></article>
+          <article class="post-tile"><strong>100% of decisions</strong><h3>With recorded evidence</h3><p>Pilot target: evidence and reasoning recorded for every decision.</p></article>
         </div>
-        <p class="post-note">Success criteria: <atlas-placeholder label="3 measurable criteria"></atlas-placeholder></p>
+        <div>
+          <p class="post-note"><strong>Measurable pilot success criteria</strong></p>
+          <ol class="post-list pilot-criteria">
+            <li>End-to-end treaty processing time per treaty: save 8 hours against the current-process baseline.</li>
+            <li>Number of submissions quoted: at least 25% more than the baseline over a comparable renewal period.</li>
+            <li>Every decision is auditable end to end, with recorded evidence and reasoning.</li>
+          </ol>
+        </div>
         <p class="ask-line">Today: approve the pilot scope and nominate a business owner.</p>
       </div>
     </section>
 
     <section class="slide hero" data-title="Questions" id="closer">
       <div class="hero-content">
-        <div class="kicker" data-animate>The complete story</div>
-        <h1 data-animate style="--delay:.08s">One storm. Four companies. Five agents. <span class="accent">One accountable decision.</span></h1>
-        <div class="chain" data-animate style="--delay:.3s">
-          <div class="chain-card"><span>Protect</span><img src="../public/images/nm-logo.png" alt="Nordmarsch Agrar eG logo" width="112" height="112"><strong>Nordmarsch Agrar eG</strong><b>Customer certainty</b></div>
-          <div class="chain-card"><span>Stabilise</span><img src="../public/images/logo-weserstein.png" alt="Weserstein Versicherung AG logo" width="112" height="112"><strong>Weserstein Versicherung AG</strong><b>Balance-sheet resilience</b></div>
-          <div class="chain-card"><span>Structure</span><img src="wharfside-broker-logo.png" alt="Wharfside Re Brokers logo" width="112" height="112"><strong>Wharfside Re Brokers Ltd, London</strong><b>Efficient placement</b></div>
-          <div class="chain-card"><span>Decide</span><img src="alpenkreuz-re-logo.png" alt="Alpenkreuz Re logo" width="112" height="112"><strong>Alpenkreuz Re</strong><b>Disciplined capital</b></div>
+        <div>
+          <div class="kicker" data-animate>The complete story</div>
+          <h1 data-animate style="--delay:.08s">One storm. Four companies. <span class="accent">One accountable decision.</span></h1>
         </div>
+        <ol class="chain" aria-label="Insurance value chain" data-animate style="--delay:.18s">
+          <li class="chain-card">
+            <span class="chain-role">Protect</span>
+            <div class="chain-logo" aria-hidden="true"><svg viewBox="285 105 685 995" focusable="false"><image href="../public/images/nm-logo.png" width="1254" height="1254"/></svg></div>
+            <strong>Nordmarsch</strong><b>Customer certainty</b>
+          </li>
+          <li class="chain-card">
+            <span class="chain-role">Stabilise</span>
+            <div class="chain-logo" aria-hidden="true"><svg viewBox="295 230 665 820" focusable="false"><image href="../public/images/logo-weserstein.png" width="1254" height="1254"/></svg></div>
+            <strong>Weserstein</strong><b>Balance-sheet resilience</b>
+          </li>
+          <li class="chain-card">
+            <span class="chain-role">Structure</span>
+            <div class="chain-logo" aria-hidden="true">
+              <svg viewBox="335 205 365 475" focusable="false">
+                <defs>
+                  <!-- Remove the dark backing from the two cropped, non-transparent marks. -->
+                  <filter id="closing-mark" color-interpolation-filters="sRGB">
+                    <feColorMatrix type="luminanceToAlpha"/>
+                    <feComponentTransfer result="mark"><feFuncA type="linear" slope="3" intercept="-.9"/></feComponentTransfer>
+                    <feFlood flood-color="#102741"/>
+                    <feComposite in2="mark" operator="in"/>
+                  </filter>
+                </defs>
+                <image href="wharfside-broker-logo.png" width="1024" height="1024" filter="url(#closing-mark)"/>
+              </svg>
+            </div>
+            <strong>Wharfside Re</strong><b>Efficient placement</b>
+          </li>
+          <li class="chain-card current">
+            <span class="chain-role">Decide</span>
+            <div class="chain-logo" aria-hidden="true"><svg viewBox="110 80 175 180" focusable="false"><image href="alpenkreuz-re-logo.png" width="391" height="391" filter="url(#closing-mark)"/></svg></div>
+            <strong>Alpenkreuz Re</strong><b>Disciplined capital</b>
+            <span class="closing-position">You are here</span>
+          </li>
+        </ol>
+        <aside class="closing-recommendation" aria-label="Recommendation and pilot targets" data-animate style="--delay:.3s">
+          <p><strong>Recommendation:</strong> pilot Atlas Workbench from January 2027 on the mid-year renewal; scale for 1/1 2028.</p>
+          <div class="closing-targets">
+            <span>Pilot targets</span>
+            <ul class="target-chips" aria-label="Pilot targets"><li>−40% cycle time</li><li>+25% quoted per underwriter</li><li>100% auditable</li></ul>
+          </div>
+        </aside>
         <h2 class="questions" data-animate style="--delay:.4s">Questions?</h2>
       </div>
     </section>
@@ -2352,14 +2425,14 @@
         if (featured) group.id = "nordmarschCustomer";
         group.append(svgElement("rect", { x: x - 32, y: y - 34, width: 64, height: 62, rx: 10 }));
         group.append(svgElement("image", { href: `../public/images/${file}`, x: x - 27, y: y - 30, width: 54, height: 54, "aria-label": `${name} logo` }));
-        const label = svgElement("text", { x, y: y + (featured ? 41 : 46) });
-        label.textContent = featured ? "Nordmarsch" : name;
         if (featured) {
+          const label = svgElement("text", { x, y: y + 41 });
+          label.textContent = "Nordmarsch";
           const role = svgElement("tspan", { x, dy: 18 });
           role.textContent = "Agrar eG";
           label.append(role);
+          group.append(label);
         }
-        group.append(label);
         document.getElementById("trustCompanies").append(group);
       });
 

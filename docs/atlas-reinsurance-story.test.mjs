@@ -241,9 +241,18 @@ describe("presentation agenda", () => {
         "“Weserstein knows our business.”",
       ]);
       expect(slide.querySelector("#wernerPromise blockquote").textContent).toBe("“Trust is our business.”");
-      expect(slide.querySelector("#wernerPromise strong").textContent).toBe("Werner Scholenberger");
-      expect(slide.querySelectorAll(".persona-note")).toHaveLength(2);
+      expect([...slide.querySelectorAll(".promise-person strong")].map(role => role.textContent)).toEqual([
+        "Head of Risk, farming cooperative", "CEO, the insurer",
+      ]);
+      expect([...slide.querySelectorAll(".person-role")].map(company => company.textContent)).toEqual([
+        "Nordmarsch Agrar eG", "Weserstein Versicherung AG",
+      ]);
+      expect(slide.querySelectorAll(".persona-note")).toHaveLength(1);
+      expect(slide.lastElementChild.textContent).toBe("Fictitious companies and personas for demonstration");
+      expect(slide.querySelector(".promise-person .persona-note")).toBeNull();
+      expect(slide.textContent).not.toMatch(/Lydia|Werner|Fictitious persona for demonstration/);
       expect([...slide.querySelectorAll("img")].every(img => img.alt.length > 0)).toBe(true);
+      expect([...slide.querySelectorAll("img")].map(img => img.alt).join(" ")).not.toMatch(/Lydia|Werner/);
       expect(document.querySelector(".slide .hail-layer, .slide .hail-quote")).toBeNull();
     });
 
@@ -406,13 +415,28 @@ describe("standalone post-demo presentation", () => {
     expect(rows[6].children[1].textContent).toContain("RED finding (GOV-002)");
     expect(rows[6].lastElementChild.textContent).toBe("—");
     expect(document.querySelector("#simpleArchitecture .infrastructure-band").textContent).toContain("Repository: Sweden Central");
-    for (const id of ["decisionAuthority", "decisionRelease", "simpleArchitecture", "azureArchitecture", "designChoices", "trustControls", "evaluation"]) {
+    for (const id of ["decisionAuthority", "decisionRelease", "simpleArchitecture", "azureArchitecture", "designChoices", "trustControls", "evaluation", "recommendation"]) {
       expect(document.getElementById(id).querySelector("atlas-placeholder"), id).toBeNull();
     }
     expect(document.getElementById("trustControls").textContent).toContain("Entra ID SSO and role-based access.");
     expect(document.getElementById("trustControls").textContent).toContain("Decision and data residency in Switzerland.");
     expect(document.getElementById("trustControls").textContent).toContain("AI decision auditability, Responsible AI principles.");
-    expect(document.querySelector("#recommendation atlas-placeholder[label^='100%']")).not.toBeNull();
+  });
+
+  it("requests the July 2027 pilot with explicit targets and three measurable success criteria", () => {
+    const recommendation = document.getElementById("recommendation");
+    expect(recommendation.querySelector(".recommendation-line").textContent).toBe(
+      "Approve a 90-day pilot of Atlas Workbench for the 1 July 2027 US and Europe Cat renewals.",
+    );
+    expect([...recommendation.querySelectorAll(".post-tile strong")].map(metric => metric.textContent)).toEqual([
+      "~€250k a year", "8 hours per treaty", "100% of decisions",
+    ]);
+    expect([...recommendation.querySelectorAll(".post-tile p")].slice(1).every(note => note.textContent.startsWith("Pilot target"))).toBe(true);
+    expect([...recommendation.querySelectorAll(".pilot-criteria li")].map(criterion => criterion.textContent)).toEqual([
+      "End-to-end treaty processing time per treaty: save 8 hours against the current-process baseline.",
+      "Number of submissions quoted: at least 25% more than the baseline over a comparable renewal period.",
+      "Every decision is auditable end to end, with recorded evidence and reasoning.",
+    ]);
   });
 
   it("inventories every placeholder by slide in local development, including diagram notes and backup", () => {
@@ -450,7 +474,7 @@ describe("standalone post-demo presentation", () => {
     expect(document.getElementById("recommendation").textContent).toContain("not realised savings");
   });
 
-  it("navigates builds and the uncounted backup without changing main dots or progress", () => {
+  it("labels only Nordmarsch in the customer network and navigates builds and the uncounted backup", () => {
     dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
     dom.window.ResizeObserver = class { observe() {} disconnect() {} };
     Object.defineProperty(dom.window.HTMLElement.prototype, "offsetParent", { get() { return this.parentElement; } });
@@ -461,6 +485,12 @@ describe("standalone post-demo presentation", () => {
     dom.window.eval(document.getElementById("presentation-effects").textContent);
     const mainScript = [...document.querySelectorAll("script:not([id])")].find(script => script.textContent.includes("const mainSlides"));
     dom.window.eval(mainScript.textContent);
+    const network = document.getElementById("trustCompanies");
+    expect(network.querySelectorAll(".trust-company image")).toHaveLength(14);
+    expect(network.querySelectorAll("text")).toHaveLength(1);
+    expect(network.querySelector("#nordmarschCustomer text").textContent).toBe("NordmarschAgrar eG");
+    expect(network.querySelector(".trust-company:not(.featured) text")).toBeNull();
+    expect(document.querySelector(".trust-centre text").textContent).toBe("WesersteinVersicherung AG");
     const dots = document.getElementById("dots");
     const count = document.getElementById("slideCount");
     const next = document.getElementById("next");

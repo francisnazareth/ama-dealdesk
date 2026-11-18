@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import pricing from "../sample-documents/agravis/agravis-seed-data/95_expected_pricing_result.json";
 import terms from "../sample-documents/agravis/agravis-seed-data/97_expected_terms_draft.json";
-import { homeSubmission } from "./home-dashboard.mjs";
+import { homeExceptions, homeSubmission } from "./home-dashboard.mjs";
 
 const files = ["broker_slip", "exposure_schedule", "loss_triangles", "cat_model_outputs"]
   .map(documentType => ({ documentType, state: "ready" }));
@@ -17,6 +17,38 @@ const input = { draft, files, intake: { treatyDetailsConfirmed: true, overallCon
   pricing: { ...pricing, status: "PRICED" }, terms: null, governance: { status: "GREEN" } };
 
 describe("persisted Home summary", () => {
+  it("uses the saved programme title and cedent short name without repeating the year", () => {
+    const result = homeSubmission({ ...input, draft: { ...draft,
+      treatyDetails: { ...draft.treatyDetails, cedent: "Weserstein Versicherung AG (Agricultural Division), Bremen" },
+      submissionBrief: { status: "briefReady", submissionId: draft.submissionId, programme: { name: "Weserstein Agri 2027" } },
+    } });
+    expect(result).toMatchObject({ treatyName: "Weserstein Agri 2027", cedentShortName: "Weserstein" });
+    expect(homeSubmission({ ...input, draft: { ...draft, treatyDetails: {
+      ...draft.treatyDetails, programmeName: "Confirmed programme 2027", cedentShortName: "Rheinland",
+    } } })).toMatchObject({ treatyName: "Confirmed programme 2027", cedentShortName: "Rheinland" });
+  });
+  it("does not display another submission's brief or an unfinished programme title", () => {
+    for (const brief of [
+      { status: "processing", programme: { name: "Not ready" } },
+      { status: "briefReady", submissionId: "SUB-OTHER", programme: { name: "Other programme" } },
+    ]) {
+      expect(homeSubmission({ ...input, draft: { ...draft, submissionBrief: brief } }).treatyName)
+        .toBe("Rheinland Mutual Agri 2027");
+    }
+  });
+  it("provides one assigned unresolved-finding total for the card and sidebar, excluding governance holds", () => {
+    const row = { ownerId: "usr-underwriter", ownerName: "Charlotte Waltson",
+      exposureEscalations: 2, pricingEscalations: 3, termsEscalations: 1, releaseBlocked: true };
+    const rows = [row, { ...row, ownerId: null, ownerName: "CHARLOTTEW@CALDOVA27253403.ONMICROSOFT.COM", termsEscalations: 0 },
+      { ...row, ownerId: "other", ownerName: "Other owner", exposureEscalations: 99 }];
+    expect(homeExceptions(rows, { userId: "usr-underwriter", email: "CharlotteW@Caldova27253403.onmicrosoft.com" }))
+      .toEqual({ total: 11, exposure: 4, pricing: 6, terms: 1 });
+    expect(homeExceptions([], { userId: "usr-underwriter", email: "underwriter@example.test" }))
+      .toEqual({ total: 0, exposure: 0, pricing: 0, terms: 0 });
+    expect(homeExceptions([{ ...row, ownerId: null, ownerName: "Actual User" }], {
+      userId: "actual-oid", email: "actual@example.test", displayName: "Actual User (Insurer)",
+    }).total).toBe(6);
+  });
   it("does not infer an assignment from the creator and resolves saved directory owners", () => {
     expect(homeSubmission({ ...input, draft: { ...draft,
       treatyDetails: { ...draft.treatyDetails, assignedUnderwriter: "" } } }))

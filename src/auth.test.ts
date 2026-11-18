@@ -4,12 +4,21 @@ import {
   canRecordBindDecision,
   DEMO_PASSWORD,
   demoUsers,
+  principalDisplayName,
   restoreDemoSession,
   serializeDemoSession,
 } from "./auth";
 import underwriters from "./underwriters.json";
 
 describe("demo authentication", () => {
+  it.each([
+    ["Charlotte Waltson (Alpenkreuz Re)", "Charlotte Waltson"],
+    ["  Charlotte Waltson (Alpenkreuz Re)  ", "Charlotte Waltson"],
+    ["Charlotte (Charlie) Waltson", "Charlotte (Charlie) Waltson"],
+    ["Charlotte Waltson", "Charlotte Waltson"],
+  ])("formats the principal display name %s without changing internal parentheses", (name, expected) => {
+    expect(principalDisplayName(name)).toBe(expected);
+  });
   it("authenticates every configured account with any password", () => {
     for (const user of demoUsers) {
       expect(authenticateDemoUser(user.email.toUpperCase(), "anything")).toEqual(user);

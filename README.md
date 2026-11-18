@@ -156,7 +156,8 @@ Kian uses `/images/kian-photo.jpg`. Configured names and photos never grant role
 and the header continues to use the signed-in principal's display name.
 
 With `DEMO_MODE=true`, the configured reset administrator can choose **Reset demo
-treaty** on configured demo treaties. Reset returns the lifecycle to
+treaty** from the user/profile menu while viewing a configured demo treaty.
+The action requires confirmation and refreshes the current workspace. Reset returns the lifecycle to
 `DRAFT`, restores replaced non-standard clauses and their Legal referrals, voids
 pending requests and records an audit event. It also creates a new pricing-result
 revision with undecided layers and no Terms handoff, so either pricing path can be
@@ -987,16 +988,27 @@ workspace fixtures. Missing prices and confidence remain unavailable.
 
 The four keyboard-accessible summary cards filter the actionable queue.
 Review deadlines, distinct unbound January renewals, unresolved agent findings
-and release holds are calculated from saved state. Terms findings are included
+and release holds are calculated from saved state. The API's `exceptions` summary
+is the single count for both **Exceptions open** and the sidebar badge: unresolved
+exposure, pricing and terms findings assigned to the signed-in underwriter.
+Governance release holds remain a separate metric. Terms findings are included
 in the exception total and shown separately when present. Queue links resume
 the relevant existing workflow step without repeating approvals. The queue
 shows the ten most recently updated rows by default. Click Updated, Gross premium,
 Confidence or Owner to toggle ascending/descending order; unavailable values stay
 last. Sorting applies before the ten-row limit. The queue-header Refresh button
 reloads the dashboard without resetting filters or sorting and is disabled while
-loading. The footer offers View all when more than ten submissions match.
+loading. **Upload submission**, beside Refresh, opens the existing upload flow.
+Treaty links show the saved programme title above the cedent short name; long
+labels wrap rather than being truncated. The footer offers View all when more
+than ten submissions match.
 Loading/error/retry states and mobile row cards remain available; the workflow
 strip appears only for an empty queue.
+
+The header shows the profile avatar and trusted Easy Auth role, without a
+duplicate sidebar user card. The profile menu retains the full name, UPN and
+role. Trailing company suffixes in principal display names are removed for
+display only; the authenticated identity and audit records are unchanged.
 
 Owner is a work assignment, separate from the immutable upload creator. New
 submissions default to **Unassigned**; existing saved assignments are retained.
@@ -1996,7 +2008,9 @@ This prototype includes UI and domain guardrails but does not provide production
 
 ## Demo reset
 
-Use the profile menu to sign out. Fixture data is immutable and no decisions are persisted across reloads.
+Use the profile menu to sign out or, as the configured demo reset administrator,
+choose **Reset demo treaty** for the current configured demo treaty. Reset requires
+confirmation and preserves audit history and existing Outlook drafts.
 
 ## Limitations
 

@@ -3,6 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { bindService } from "../bind/bindService";
+import type { BindContext, BindState } from "../bind/types";
+import { loadHomeData } from "../home/homeService";
 import { demoUsers, serializeDemoSession, SESSION_STORAGE_KEY } from "../auth";
 import { I18nProvider } from "../i18n";
 import { NewSubmissionPage } from "../submission/NewSubmissionPage";
@@ -14,10 +16,10 @@ import { EMPTY_TREATY_DETAILS, type SubmissionDraft, type SubmissionResult } fro
 import type { TreatySubmission } from "../domain";
 
 vi.mock("../home/homeService", () => ({
-  loadHomeData: vi.fn().mockResolvedValue({ submissions: [], drafts: [] }),
+  loadHomeData: vi.fn(),
   assignOwner: vi.fn(),
 }));
-vi.mock("../bind/bindService", () => ({ bindService: { principal: vi.fn() } }));
+vi.mock("../bind/bindService", () => ({ bindService: { principal: vi.fn(), context: vi.fn(), reset: vi.fn() } }));
 vi.mock("../bind/ApprovalsView", () => ({ ApprovalsView: () => <h1>Awaiting my approval</h1> }));
 vi.mock("../governance/GovernanceBadge", () => ({
   GovernanceBadge: ({ treatyId }: { treatyId: string }) => <span data-governance-treaty={treatyId} />,
@@ -84,13 +86,35 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const resetState: BindState = {
+  id: "reset-state", partitionKey: "demo-treaty", revision: 1, status: "DRAFT",
+  currentApprovalId: null, requestedBy: null, requestedAt: null, decision: null,
+  approvedTermsHash: null, quoteRelease: null, firmOrder: null, boundBy: null, boundAt: null,
+  reapprovalRequired: false,
+};
+
+function resetContext(canReset = true): BindContext {
+  return {
+    state: resetState, metrics: null, readinessError: null, participation: null, participationRequired: true,
+    breaches: [], referrals: [], assignedApprover: { role: "SeniorUnderwriter", displayName: "Reviewer", upn: "reviewer@example.test" },
+    approval: null, termsHash: null, user: { userId: "reset-administrator", upn: demoUsers[0].email,
+      displayName: "Reset Administrator", roles: ["Underwriter"], canResetDemo: true },
+    canRequest: true, canReset, precheck: { action: null, label: "Confirm pricing", disabled: true, reason: null },
+  };
+}
+
 describe("saved submission workflow navigation", () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(loadHomeData).mockReset().mockResolvedValue({
+      submissions: [], drafts: [], exceptions: { total: 0, exposure: 0, pricing: 0, terms: 0 },
+    });
     vi.mocked(bindService.principal).mockReset().mockResolvedValue(null);
+    vi.mocked(bindService.context).mockReset().mockResolvedValue(resetContext());
+    vi.mocked(bindService.reset).mockReset().mockResolvedValue({ state: resetState });
     vi.mocked(submissionService.getDraft).mockReset().mockResolvedValue(savedDraft("SUB-NAVIGATION"));
     localStorage.setItem(SESSION_STORAGE_KEY, serializeDemoSession(demoUsers[0]));
     window.history.replaceState({}, "", "/treaties/SUB-NAVIGATION/contract");
@@ -102,6 +126,7 @@ describe("saved submission workflow navigation", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
     localStorage.clear();
     window.history.replaceState({}, "", "/");
   });
@@ -110,21 +135,57 @@ describe("saved submission workflow navigation", () => {
     window.history.replaceState({}, "", "/");
     const senior = demoUsers.find(item => item.role === "Senior Underwriter")!;
     vi.mocked(bindService.principal).mockResolvedValue({
-      userId: "actual-senior-oid", displayName: "Actual Entra Approver", upn: senior.email,
+      userId: "actual-senior-oid", displayName: "Actual Entra Approver (Alpenkreuz Re)", upn: senior.email,
       profileId: senior.id, roles: ["SeniorUnderwriter"],
     });
     await act(async () => root.render(<I18nProvider><App /></I18nProvider>));
     expect(window.location.pathname).toBe("/approvals");
-    expect(container.querySelector(".authenticated-identity")?.textContent).toContain("Actual Entra Approver");
     expect(container.querySelector(".role-pill")?.textContent).toBe("Senior Underwriter");
-    expect(container.querySelector(".authenticated-identity strong")?.getAttribute("title")).toBe("Actual Entra Approver");
+    expect(container.querySelector(".authenticated-identity strong")).toBeNull();
+    expect(container.querySelector(".topbar")?.textContent).not.toContain("Actual Entra Approver");
     expect(container.querySelector(".profile img")?.getAttribute("src")).toBe("/images/kian-photo.jpg");
-    expect(container.querySelector(".user-card img")?.getAttribute("src")).toBe("/images/kian-photo.jpg");
+    expect(container.querySelector(".sidebar-footer .user-card")).toBeNull();
     expect(container.textContent).toContain("Awaiting my approval");
     expect(container.textContent).not.toContain("Record bind decision");
     await act(async () => container.querySelector<HTMLButtonElement>(".profile")!.click());
     expect(container.querySelector(".profile-popover img")?.getAttribute("src")).toBe("/images/kian-photo.jpg");
     expect(container.querySelector(".profile-popover strong")?.textContent).toBe("Actual Entra Approver");
+    expect(container.querySelector(".profile-popover small")?.textContent).toBe(senior.email);
+    expect(container.querySelector(".profile-popover em")?.textContent).toBe("Senior Underwriter");
+  });
+
+  it("uses the same server count for the home card and sidebar through refresh and failures", async () => {
+    window.history.replaceState({}, "", "/");
+    vi.mocked(bindService.principal).mockResolvedValue({
+      userId: "actual-underwriter-oid", displayName: "Charlotte Waltson (Alpenkreuz Re)", upn: demoUsers[0].email,
+      profileId: demoUsers[0].id, roles: ["authenticated", "Underwriter"],
+    });
+    vi.mocked(loadHomeData).mockResolvedValue({
+      submissions: [], drafts: [], exceptions: { total: 7, exposure: 2, pricing: 4, terms: 1 },
+    });
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>));
+    const sidebarCount = () => [...container.querySelectorAll(".sidebar nav button")]
+      .find(button => button.textContent?.includes("Exceptions & approvals"))?.querySelector("em")?.textContent;
+    const cardCount = () => container.querySelector(".home-stat-exceptions .home-stat-value")?.textContent;
+    expect(sidebarCount()).toBe("7");
+    expect(cardCount()).toBe("7");
+    expect(container.querySelector(".role-pill")?.textContent).toBe("Treaty Underwriter");
+    expect(container.querySelector(".home-greeting img")?.getAttribute("alt")).toBe("Charlotte Waltson");
+    expect(container.querySelector(".home-heading button")).toBeNull();
+    const refresh = () => container.querySelector<HTMLButtonElement>('[aria-label="Refresh submission queue"]')!;
+    vi.mocked(loadHomeData).mockResolvedValue({
+      submissions: [], drafts: [], exceptions: { total: 11, exposure: 4, pricing: 6, terms: 1 },
+    });
+    await act(async () => refresh().click());
+    expect(sidebarCount()).toBe("11");
+    expect(cardCount()).toBe("11");
+    vi.mocked(loadHomeData).mockRejectedValueOnce(new Error("Dashboard unavailable"));
+    await act(async () => refresh().click());
+    expect(sidebarCount()).toBe("—");
+    expect(cardCount()).toBe("—");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Dashboard unavailable");
+    await act(async () => container.querySelector<HTMLButtonElement>(".home-queue-controls .button")!.click());
+    expect(window.location.pathname).toBe("/submissions/new");
   });
 
   it("does not grant approval access from a saved senior demo profile", async () => {
@@ -135,6 +196,87 @@ describe("saved submission workflow navigation", () => {
     expect(window.location.pathname).toBe("/");
     expect(container.querySelector(".role-pill")?.textContent).toBe("Demo profile · no bind authority");
     expect(container.textContent).not.toContain("Awaiting my approval");
+  });
+
+  async function openProfile(canResetDemo: boolean | null = true) {
+    if (canResetDemo !== null) vi.mocked(bindService.principal).mockResolvedValue({
+      ...resetContext().user, profileId: demoUsers[0].id, canResetDemo,
+    });
+    await act(async () => root.render(<I18nProvider><App /></I18nProvider>));
+    await act(async () => container.querySelector<HTMLButtonElement>(".profile")!.click());
+  }
+
+  function resetButton() {
+    return [...container.querySelectorAll<HTMLButtonElement>('.profile-popover [role="menuitem"]')]
+      .find(button => button.textContent?.trim() === "Reset demo treaty");
+  }
+
+  it("resets the current treaty from the profile menu only after confirmation, then refreshes the workspace", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    const pending = deferred<{ state: BindState }>();
+    vi.mocked(bindService.reset).mockReturnValueOnce(pending.promise);
+    await openProfile();
+    const content = container.querySelector(".content");
+    const homeLoads = vi.mocked(loadHomeData).mock.calls.length;
+    expect(bindService.context).toHaveBeenCalledWith("SUB-NAVIGATION");
+    expect(resetButton()).toBeDefined();
+    expect(container.querySelector(".profile-popover")?.textContent).toContain("Sign out");
+    await act(async () => resetButton()!.click());
+    expect(bindService.reset).not.toHaveBeenCalled();
+    await act(async () => {
+      resetButton()!.click();
+      resetButton()!.click();
+    });
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("Audit history and existing Outlook drafts are not deleted."));
+    expect(bindService.reset).toHaveBeenCalledExactlyOnceWith("SUB-NAVIGATION");
+    expect(container.querySelector<HTMLButtonElement>('.profile-popover button[disabled]')?.textContent)
+      .toContain("Resetting demo treaty...");
+    expect(container.querySelector(".content")).toBe(content);
+    await act(async () => pending.resolve({ state: resetState }));
+    expect(container.querySelector(".profile-popover")).toBeNull();
+    expect(container.querySelector(".content")).not.toBe(content);
+    expect(window.location.pathname).toBe("/treaties/SUB-NAVIGATION/contract");
+    expect(vi.mocked(loadHomeData).mock.calls.length).toBe(homeLoads + 1);
+  });
+
+  it.each([
+    ["a demo profile", null, true],
+    ["a non-administrator", false, true],
+    ["a treaty the server does not allow resetting", true, false],
+  ] as const)("does not offer reset for %s", async (_label, administrator, allowed) => {
+    vi.mocked(bindService.context).mockResolvedValue(resetContext(allowed));
+    await openProfile(administrator);
+    expect(resetButton()).toBeUndefined();
+    expect(bindService.context).toHaveBeenCalledTimes(administrator ? 1 : 0);
+    expect(bindService.reset).not.toHaveBeenCalled();
+  });
+
+  it("shows a reset failure without discarding the workspace and allows retry", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(bindService.reset).mockRejectedValueOnce(new Error("Reset was not saved."));
+    await openProfile();
+    const content = container.querySelector(".content");
+    await act(async () => resetButton()!.click());
+    expect(container.querySelector('.profile-popover [role="alert"]')?.textContent).toBe("Reset was not saved.");
+    expect(container.querySelector(".content")).toBe(content);
+    expect(resetButton()?.disabled).toBe(false);
+    await act(async () => resetButton()!.click());
+    expect(bindService.reset).toHaveBeenCalledTimes(2);
+    expect(container.querySelector(".profile-popover")).toBeNull();
+    expect(container.querySelector(".content")).not.toBe(content);
+  });
+
+  it("shows and retries a failed reset-permission check without enabling the action", async () => {
+    vi.mocked(bindService.context).mockRejectedValueOnce(new Error("Reset permissions unavailable."));
+    await openProfile();
+    expect(resetButton()).toBeUndefined();
+    expect(container.querySelector('.profile-popover [role="alert"]')?.textContent).toBe("Reset permissions unavailable.");
+    const retry = [...container.querySelectorAll<HTMLButtonElement>('.profile-popover [role="menuitem"]')]
+      .find(button => button.textContent === "Retry reset controls")!;
+    await act(async () => retry.click());
+    expect(resetButton()?.disabled).toBe(false);
+    expect(bindService.reset).not.toHaveBeenCalled();
   });
 
   async function reopenIntake() {

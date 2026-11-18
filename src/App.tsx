@@ -40,6 +40,7 @@ import {
   authenticateDemoUser,
   DEMO_PASSWORD,
   demoUsers,
+  principalDisplayName,
   restoreDemoSession,
   serializeDemoSession,
   SESSION_STORAGE_KEY,
@@ -59,6 +60,7 @@ import { LanguageSwitcher, useI18n } from "./i18n";
 import { bindService } from "./bind/bindService";
 import type { BindUser } from "./bind/types";
 import { ApprovalsView } from "./bind/ApprovalsView";
+import { ResetDemoTreatyMenuItem } from "./bind/ResetDemoTreatyMenuItem";
 import "./bind/bind.css";
 import { ExposureReconstructionView } from "./reconstruction/ExposureReconstructionView";
 import { reconstructionService } from "./reconstruction/reconstructionService";
@@ -87,7 +89,7 @@ import {
 } from "./workflow/UnderwritingWizard";
 import { HomeDashboard } from "./home/HomeDashboard";
 import { assignOwner, loadHomeData } from "./home/homeService";
-import { nextAction, type DashboardSubmission } from "./home/dashboard";
+import { nextAction, type DashboardExceptions, type DashboardSubmission } from "./home/dashboard";
 
 type View =
   | "queue"
@@ -173,6 +175,7 @@ function QueueView({
   onNewSubmission,
   onDeleteDraft,
   submissions,
+  exceptionSummary,
   query,
   draftError,
   user,
@@ -184,6 +187,7 @@ function QueueView({
   onNewSubmission: () => void;
   onDeleteDraft: (treaty: DashboardSubmission) => Promise<void>;
   submissions: DashboardSubmission[];
+  exceptionSummary: DashboardExceptions;
   query: string;
   draftError?: string;
   user: DemoUser;
@@ -255,7 +259,7 @@ function QueueView({
   return (
     <>
       <HomeDashboard
-        user={user} submissions={submissions} query={query} loading={loading}
+        user={user} submissions={submissions} exceptions={exceptionSummary} query={query} loading={loading}
         error={draftError} onRetry={onRetry} onOpen={onOpen} onNewSubmission={onNewSubmission}
         onAssign={onAssign}
         renderActions={(treaty) => <div className="queue-row-actions">
@@ -504,7 +508,7 @@ function InboxView({
 }: {
   onOpen: (treaty: TreatySubmission) => void;
   onOpenReconstruction: (treaty: TreatySubmission) => void;
-  badgeCount: number;
+  badgeCount: number | null;
   submissions: TreatySubmission[];
 }) {
   const { t } = useI18n();
@@ -577,7 +581,7 @@ function InboxView({
       />
       <div className="inbox-layout">
         <section className="panel inbox-list">
-          <div className="inbox-tabs"><button className="active">{t("Assigned to me")} <span>{badgeCount}</span></button><button>{t("Team")} <span>9</span></button><button>{t("Resolved")}</button></div>
+          <div className="inbox-tabs"><button className="active">{t("Assigned to me")} <span>{badgeCount ?? "—"}</span></button><button>{t("Team")} <span>9</span></button><button>{t("Resolved")}</button></div>
           {items.map((item, index) => (
             <div className="exception-group" key={item.id}>
             {(index === 0 || items[index - 1].treatyId !== item.treatyId) && (
@@ -755,12 +759,13 @@ export default function App() {
   const [treatyLoadAttempt, setTreatyLoadAttempt] = useState(0);
   const [homeRows, setHomeRows] = useState<DashboardSubmission[]>([]);
   const [homeLoading, setHomeLoading] = useState(true);
-  const [exceptionBadgeCount, setExceptionBadgeCount] = useState(4);
+  const [exceptionSummary, setExceptionSummary] = useState<DashboardExceptions>({ total: 0, exposure: 0, pricing: 0, terms: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem("atlas.sidebarCollapsed") === "true",
   );
   const [profileOpen, setProfileOpen] = useState(false);
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [intakeSubmissionId, setIntakeSubmissionId] = useState<string>();
   const [brokerQuerySubmissionId, setBrokerQuerySubmissionId] = useState<string>();
@@ -840,11 +845,12 @@ export default function App() {
       if (!active || !identity) return;
       setAuthenticatedUser(identity);
       const profile = demoUsers.find(item => item.id === identity.profileId);
+      const name = principalDisplayName(identity.displayName);
       const user: DemoUser = {
-        id: identity.profileId ?? identity.userId, name: identity.displayName, email: identity.upn,
+        id: identity.profileId ?? identity.userId, name, email: identity.upn,
         role: identity.roles.includes("SeniorUnderwriter") ? "Senior Underwriter" :
           identity.roles.includes("Underwriter") ? "Treaty Underwriter" : profile?.role ?? "Treaty Underwriter",
-        initials: identity.displayName.split(/\s+/).map(item => item[0]).join("").slice(0, 2).toUpperCase(),
+        initials: name.split(/\s+/).map(item => item[0]).join("").slice(0, 2).toUpperCase(),
         ...(profile?.photoUrl ? { photoUrl: profile.photoUrl } : {}),
       };
       setCurrentUser(user);
@@ -892,6 +898,7 @@ export default function App() {
       if (requestId !== homeRequestId.current) return;
       setDrafts(data.drafts);
       setHomeRows(data.submissions);
+      setExceptionSummary(data.exceptions);
     } catch (error) {
       if (requestId !== homeRequestId.current) return;
       setDraftError(
@@ -918,7 +925,8 @@ export default function App() {
       ? { ...draft, updatedAt: owner.updatedAt, treatyDetails: { ...draft.treatyDetails,
         assignedUnderwriter: owner.ownerName === "Unassigned" ? "" : owner.ownerName } } : draft));
     setHomeLoading(false);
-  }, []);
+    await loadDrafts(true);
+  }, [loadDrafts]);
 
   useEffect(() => {
     void loadDrafts();
@@ -1017,6 +1025,12 @@ export default function App() {
   if (!currentUser) {
     return <LoginScreen onLogin={login} />;
   }
+  const exceptionBadgeCount = homeLoading || draftError ? null : exceptionSummary.total;
+  const principalRole = authenticatedUser
+    ? authenticatedUser.roles.includes("SeniorUnderwriter") ? t("Senior Underwriter")
+      : authenticatedUser.roles.includes("Underwriter") ? t("Treaty Underwriter")
+        : authenticatedUser.roles.join(" / ") || "No app role assigned"
+    : "Demo profile · no bind authority";
 
   const openTreaty = (treaty: TreatySubmission) => {
     setGlobalQuery("");
@@ -1090,7 +1104,7 @@ export default function App() {
     setSubmissionRows((current) => [newTreaty, ...current.filter((row) => row.id !== newTreaty.id)]);
     setDrafts((current) => current.filter((draft) => draft.submissionId !== result.submissionId));
     setSelectedTreaty(newTreaty);
-    setExceptionBadgeCount((current) => current + result.needsReviewCount);
+    void loadDrafts(true);
     submissionDirtyRef.current = false;
     navigate(
       `/treaties/${encodeURIComponent(result.submissionId)}/reconstruction`,
@@ -1238,17 +1252,24 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="authenticated-identity"><strong title={currentUser.name}>{currentUser.name}</strong>
-            <span className="role-pill">{authenticatedUser ? authenticatedUser.roles.map(role =>
-              role === "SeniorUnderwriter" ? t("Senior Underwriter") : role === "Underwriter" ? t("Treaty Underwriter") : role
-            ).join(" / ") || "No app role assigned" : "Demo profile · no bind authority"}</span></div>
+          <div className="authenticated-identity"><span className="role-pill">{principalRole}</span></div>
           <div className="profile-menu">
             <button className="profile" onClick={() => setProfileOpen((open) => !open)} aria-label={`${t("Profile")}: ${currentUser.name}`}
               aria-expanded={profileOpen} aria-haspopup="menu"><span>{currentUser.photoUrl
                 ? <img src={currentUser.photoUrl} alt="" width={26} height={26} /> : currentUser.initials}</span><ChevronDown /></button>
             {profileOpen && (
               <div className="profile-popover" role="menu">
-                <div><span>{currentUser.photoUrl ? <img src={currentUser.photoUrl} alt={currentUser.name} width={34} height={34} /> : currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{t(currentUser.role)}</em></div>
+                <div><span>{currentUser.photoUrl ? <img src={currentUser.photoUrl} alt={currentUser.name} width={34} height={34} /> : currentUser.initials}</span><strong>{currentUser.name}</strong><small>{currentUser.email}</small><em>{authenticatedUser ? principalRole : t(currentUser.role)}</em></div>
+                {authenticatedUser?.canResetDemo && workflowReady && !isNewSubmission && <ResetDemoTreatyMenuItem
+                  key={editingDraftId ?? workflowId ?? selectedTreaty.id}
+                  reference={editingDraftId ?? workflowId ?? selectedTreaty.id}
+                  onReset={() => {
+                    setProfileOpen(false);
+                    submissionDirtyRef.current = false;
+                    setWorkspaceRevision(value => value + 1);
+                    void loadDrafts(true);
+                  }}
+                />}
                 <button role="menuitem" onClick={logout}><LogOut size={15} /> {t("Sign out")}</button>
               </div>
             )}
@@ -1273,7 +1294,7 @@ export default function App() {
             onClick={() => navigate("/approvals", "approvals")}><UserCheck /><span>Awaiting my approval</span></button>}
           {nav.slice(0, 6).map(({ id, label, icon: Icon }) => (
             <button className={(view === id && !isSubmissionEditor) || (id === "queue" && isSubmissionEditor) ? "active" : ""} onClick={() => navigateFromSidebar(id)} disabled={!workflowReady && id !== "queue"} key={id} title={sidebarCollapsed ? t(label) : undefined}>
-              <Icon /><span>{t(label)}</span>{id === "inbox" && <em>{exceptionBadgeCount}</em>}
+              <Icon /><span>{t(label)}</span>{id === "inbox" && <em>{exceptionBadgeCount ?? "—"}</em>}
             </button>
           ))}
           <span className="nav-label">{t("OVERSIGHT")}</span>
@@ -1285,11 +1306,10 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <button><HelpCircle /><span>{t("Help & documentation")}</span></button>
-          <div className="user-card"><span>{currentUser.photoUrl ? <img src={currentUser.photoUrl} alt={currentUser.name} width={29} height={29} /> : currentUser.initials}</span><div><strong title={currentUser.name}>{currentUser.name}</strong><small>{t(currentUser.role)}</small></div><MoreHorizontal /></div>
         </div>
       </aside>
       <main className={view === "queue" && !isSubmissionEditor ? "home-main" : undefined}>
-        <div className={`content ${view === "queue" && !isSubmissionEditor ? "home-content" : ""} ${isSubmissionEditor ? "submission-content" : ""}`}>
+        <div key={workspaceRevision} className={`content ${view === "queue" && !isSubmissionEditor ? "home-content" : ""} ${isSubmissionEditor ? "submission-content" : ""}`}>
           {identityError && <p className="inline-error" role="alert">{identityError} Bind actions require a trusted signed-in identity.</p>}
           {isSubmissionEditor ? (
             <NewSubmissionPage
@@ -1341,6 +1361,7 @@ export default function App() {
                   onDeleteDraft={(treaty) => deleteDraft(treaty.id)}
                   onAssign={assignTreatyOwner}
                   submissions={homeRows}
+                  exceptionSummary={exceptionSummary}
                   query={globalQuery}
                   draftError={draftError}
                 />

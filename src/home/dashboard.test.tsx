@@ -7,7 +7,7 @@ import { demoUsers } from "../auth";
 import { HomeDashboard } from "./HomeDashboard";
 import {
   actionPath, dashboardStats, filterDashboard, nextAction, sortDashboard,
-  type DashboardSubmission,
+  type DashboardExceptions, type DashboardSubmission,
 } from "./dashboard";
 
 const user = demoUsers[0];
@@ -16,6 +16,7 @@ const now = new Date(2026, 10, 10, 9);
 function row(changes: Partial<DashboardSubmission> = {}): DashboardSubmission {
   return {
     id: slip.treatyId, treatyKey: slip.umr, treatyName: `${slip.cedent.name} ${slip.programmeName}`,
+    cedentShortName: "Weserstein",
     broker: slip.broker.name, classOfBusiness: "Property Cat", currency: slip.currency,
     grossPremium: pricing.programme.proposedPremium, confidence: 0.86,
     ownerId: user.id, ownerName: user.name, status: "InReview",
@@ -53,7 +54,7 @@ describe("Home next-action mapping", () => {
 });
 
 describe("Home statistics and filters", () => {
-  it("counts assigned reviews and unresolved escalations, deadlines, distinct renewals and governance", () => {
+  it("counts assigned reviews, deadlines, distinct renewals and governance", () => {
     const rows = [
       row({ id: "exposure", status: "Exceptions", exposureEscalations: 4, pricingEscalations: 3 }),
       row({ id: "terms", termsEscalations: 2, quoteDeadline: "2026-11-18", releaseBlocked: true, governanceStatus: "RED" }),
@@ -63,7 +64,7 @@ describe("Home statistics and filters", () => {
     ];
     const stats = dashboardStats(rows, user, now);
     expect(stats).toMatchObject({
-      review: 3, dueThisWeek: 1, exceptions: 9, exposure: 4, pricing: 3, terms: 2,
+      review: 3, dueThisWeek: 1,
       renewals: 1, daysToInception: 52, governanceStatus: "RED", releasesOnHold: 1, inSeason: true,
     });
     expect(stats.seasonProgress).toBeCloseTo(40 / 92);
@@ -104,8 +105,9 @@ describe("Agravis work-first Home", () => {
     row({ id: "ready", status: "Ready", termsDrafted: true, termsReleased: true, confidence: 0.92 }),
   ];
   let currentTime = now;
-  const render = async (rows = scenario, changes: { loading?: boolean; error?: string } = {}) => {
+  const render = async (rows = scenario, changes: { loading?: boolean; error?: string; exceptions?: DashboardExceptions } = {}) => {
     await act(async () => root.render(<HomeDashboard user={user} submissions={rows} query=""
+      exceptions={changes.exceptions ?? { total: 1, pricing: 1, exposure: 0, terms: 0 }}
       loading={changes.loading ?? false} error={changes.error} onRetry={retry} onOpen={open}
       onNewSubmission={newSubmission} onAssign={assign} getNow={() => currentTime} renderActions={() => <button>Actions</button>} />));
   };
@@ -145,6 +147,34 @@ describe("Agravis work-first Home", () => {
     expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(container.querySelector(".home-hero")).toBeNull();
     expect(container.querySelector(".workflow-assurances")).toBeNull();
+  });
+  it("moves upload to the queue header and shows programme and cedent on separate lines", async () => {
+    await render([row({ treatyName: "Weserstein Agri 2027" })]);
+    expect(container.querySelector(".home-heading button")).toBeNull();
+    const controls = container.querySelector(".home-queue-controls")!;
+    const upload = controls.querySelector<HTMLButtonElement>("button")!;
+    expect(upload.textContent?.trim()).toBe("Upload submission");
+    expect(upload.className).toContain("secondary");
+    expect(upload.querySelector("svg")).not.toBeNull();
+    expect(upload.nextElementSibling?.getAttribute("aria-label")).toBe("Refresh submission queue");
+    await act(async () => upload.click());
+    expect(newSubmission).toHaveBeenCalledOnce();
+    const cell = container.querySelector('td[data-label="Treaty"]')!;
+    expect(cell.querySelector("a strong")?.textContent).toBe("Weserstein Agri 2027");
+    expect(cell.querySelector("a")?.nextElementSibling?.textContent).toBe("Weserstein");
+    expect(cell.querySelector(".home-broker")).toBeNull();
+  });
+  it("uses server exception totals independently of queue filters and removes company suffixes from owner labels", async () => {
+    await render([row({ ownerId: null, ownerName: `${user.name} (Alpenkreuz Re)` })], {
+      exceptions: { total: 9, pricing: 4, exposure: 3, terms: 2 },
+    });
+    expect(container.querySelector(".home-stat-exceptions .home-stat-value")?.textContent).toBe("9");
+    expect(container.querySelector(".home-stat-exceptions .home-stat-detail")?.textContent).toBe("4 pricing · 3 exposure · 2 terms");
+    expect(container.querySelector(".owner-picker-trigger")?.getAttribute("aria-label")).toContain(`: ${user.name}`);
+    expect(container.querySelector(".owner-picker-trigger")?.textContent).not.toContain("(Alpenkreuz Re)");
+    await act(async () => container.querySelector<HTMLButtonElement>(".home-stat-review")!.click());
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(container.querySelector(".home-stat-exceptions .home-stat-value")?.textContent).toBe("9");
   });
   it("toggles Updated, premium, confidence and alphabetical owner sorting, keeping missing values last", async () => {
     await render([

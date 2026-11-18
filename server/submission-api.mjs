@@ -79,7 +79,7 @@ import {
   linkIntakeProvenance,
   reconcileIntakeProvenance,
 } from "./intake-provenance.mjs";
-import { homeSubmission } from "./home-dashboard.mjs";
+import { homeExceptions, homeSubmission } from "./home-dashboard.mjs";
 import underwriters from "../src/underwriters.json" with { type: "json" };
 import organization from "../appsettings/organization.json" with { type: "json" };
 import { buildContractPreview } from "./contract-preview.mjs";
@@ -1660,7 +1660,8 @@ async function handleHomeDashboard(request, response) {
       });
     }));
   }
-  sendJson(response, 200, { submissions: rows, drafts: summaries });
+  sendJson(response, 200, { submissions: rows, drafts: summaries,
+    exceptions: homeExceptions(rows, { ...actor, displayName: principal(request)?.displayName }) });
 }
 
 async function handleGetDraft(request, response, submissionId) {

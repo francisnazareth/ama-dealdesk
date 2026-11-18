@@ -46,7 +46,7 @@ export const bindService = {
     `/api/terms-drafts/${encodeURIComponent(draftId)}/bind`, "POST", { termsHash }),
   replace: (draftId: string, clauseId: string) => json<TermsDraft>(
     `/api/terms-drafts/${encodeURIComponent(draftId)}/replace-house-standard`, "POST", { clauseId }),
-  reset: (draftId: string) => json<{ state: BindState }>(`/api/terms-drafts/${encodeURIComponent(draftId)}/reset-demo`, "POST", {}),
+  reset: (reference: string) => json<{ state: BindState }>(`/api/terms-drafts/${encodeURIComponent(reference)}/reset-demo`, "POST", {}),
   pending: (continuation?: string) => json<{ approvals: BindApproval[]; continuation: string | null }>(
     `/api/bind-approvals${continuation ? `?continuation=${encodeURIComponent(continuation)}` : ""}`),
   approval: (id: string, partitionKey: string) => json<{ approval: BindApproval; state: BindState; preview: ContractPreviewData }>(

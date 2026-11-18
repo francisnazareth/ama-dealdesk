@@ -4,6 +4,9 @@ import organization from "../appsettings/organization.json";
 
 export const DEMO_PASSWORD = "atlas-demo";
 export const SESSION_STORAGE_KEY = "atlas.demo.session";
+export function principalDisplayName(name: string): string {
+  return name.trim().replace(/\s+\([^()]+\)$/, "");
+}
 const isCompanyEmail = (email: string) => /^[^\s@]+@[^\s@]+$/.test(email) &&
   email.toLowerCase().endsWith(`@${organization.emailDomain.toLowerCase()}`);
 const roles: DemoUser["role"][] = ["Treaty Underwriter", "Underwriting Manager", "Senior Underwriter", "Pricing Actuary",

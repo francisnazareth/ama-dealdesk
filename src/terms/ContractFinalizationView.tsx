@@ -217,9 +217,8 @@ export function ContractFinalizationView({
     }
   };
 
-  const performBindAction = async (action: "approval" | "quote" | "firm-order" | "bind" | "replace" | "reset", clauseId?: string) => {
+  const performBindAction = async (action: "approval" | "quote" | "firm-order" | "bind" | "replace", clauseId?: string) => {
     if (!draft || bindInFlight.current || !binding) return;
-    if (action === "reset" && !window.confirm("Reset pricing decisions to undecided, restore the original Legal referral and void pending quote approvals? Audit history and existing Outlook drafts are not deleted.")) return;
     if (!showBindSteps && (action === "firm-order" || action === "bind")) return;
     if (action === "firm-order") { setFirmOrderOpen(true); return; }
     bindInFlight.current = true;
@@ -227,7 +226,6 @@ export function ContractFinalizationView({
     setBindError("");
     try {
       if (action === "replace" && clauseId) await bindService.replace(draft.id, clauseId);
-      else if (action === "reset") await bindService.reset(draft.id);
       else {
         if (binding.readinessError) throw new Error(binding.readinessError);
         if (!binding.termsHash) throw new Error("Refresh and confirm programme participation before proceeding.");
@@ -374,7 +372,6 @@ export function ContractFinalizationView({
           {binding && binding.state?.status !== "PENDING_FOUR_EYES" && binding.breaches.length > 0 &&
             <ul>{binding.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
         </div>
-        {binding?.canReset && <button className="button secondary" disabled={bindingBusy || saving} onClick={() => void performBindAction("reset")}>Reset demo treaty</button>}
         {!showBindSteps && ["QUOTE_RELEASED", "FIRM_ORDER_RECEIVED"].includes(binding?.state?.status ?? "") ? <p role="status">
           Demo complete. {binding?.state?.quoteRelease?.channel === "clipboard"
             ? "The quote has been copied for review and sending to the broker."

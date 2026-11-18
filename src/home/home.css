@@ -24,19 +24,21 @@ main.home-main .content.home-content { max-width: 1440px; padding: 32px; overflo
 .work-dashboard .home-queue-header h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .work-dashboard .home-queue-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-left: auto; }
 .work-dashboard .inline-link { display: inline-flex; align-items: center; gap: 6px; color: #1D4ED8; font-size: 13px; }
-.work-dashboard .home-queue-controls select { min-height: 36px; padding: 0 12px; border: 1px solid #E4E7EC; border-radius: 7px; background: white; color: #344054; font-size: 13px; }
+.work-dashboard .home-queue-controls .button, .work-dashboard .home-queue-controls select { height: 36px; }
+.work-dashboard .home-queue-controls select { padding: 0 12px; border: 1px solid #E4E7EC; border-radius: 7px; background: white; color: #344054; font-size: 13px; }
 .work-dashboard .home-table { width: 100%; min-width: 1050px; table-layout: auto; }
-.work-dashboard .home-table th { padding: 12px 14px; border: 0; border-bottom: 1px solid #EAECF0; color: #475467; background: #F9FAFB; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.work-dashboard .home-table th { padding: 12px; border: 0; border-bottom: 1px solid #EAECF0; color: #475467; background: #F9FAFB; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .work-dashboard .home-sort-button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
 .work-dashboard .home-sort-button svg { width: 13px; height: 13px; flex-shrink: 0; }
 .work-dashboard .home-table th[aria-sort] .home-sort-button { color: #1D4ED8; }
 .work-dashboard .home-table tbody tr { height: 64px; }
-.work-dashboard .home-table td { padding: 12px 14px; border: 0; border-bottom: 1px solid #EAECF0; color: var(--text); font-size: 13px; }
+.work-dashboard .home-table td { padding: 12px; border: 0; border-bottom: 1px solid #EAECF0; color: var(--text); font-size: 13px; }
 .work-dashboard .home-table td strong { font-size: 13px; font-weight: 600; }
 .work-dashboard .home-table tbody tr:hover { background: #F9FAFB; }
-.work-dashboard .home-table .treaty-link { display: block; width: min(215px, 18vw); color: #1D4ED8; text-decoration: none; }
-.work-dashboard .home-table .treaty-link strong { display: block; overflow: hidden; color: #1D4ED8 !important; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.work-dashboard .home-broker { display: block; max-width: 215px; margin-top: 5px; overflow: hidden; color: #5B6478; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.work-dashboard .home-table th:first-child { width: 25%; }
+.work-dashboard .home-table .treaty-link { display: block; min-width: 200px; color: #1D4ED8; text-decoration: none; }
+.work-dashboard .home-table .treaty-link strong { display: block; color: #1D4ED8 !important; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.work-dashboard .home-cedent { display: block; margin-top: 5px; color: #5B6478; font-size: 13px; overflow-wrap: anywhere; }
 .work-dashboard .home-next-action { color: #1D4ED8; font-size: 13px; text-decoration: none; }
 .work-dashboard .home-next-action:hover, .work-dashboard .treaty-link:hover { text-decoration: underline; }
 .work-dashboard .home-table .owner { color: var(--text); font-size: 13px; }
@@ -79,7 +81,7 @@ main.home-main .content.home-content { max-width: 1440px; padding: 32px; overflo
   .work-dashboard .home-table td { display: block; min-width: 0; padding: 12px; border: 0; }
   .work-dashboard .home-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 5px; color: #5B6478; font-size: 12px; }
   .work-dashboard .home-table td:first-child { grid-column: 1 / -1; padding-right: 46px; }
-  .work-dashboard .home-table .treaty-link, .work-dashboard .home-broker { width: 100%; max-width: 100%; }
+  .work-dashboard .home-table .treaty-link, .work-dashboard .home-cedent { width: 100%; min-width: 0; max-width: 100%; }
   .work-dashboard .home-table .home-actions-cell { position: absolute; top: 8px; right: 4px; padding: 0; }
   .work-dashboard .table-footer { gap: 16px; flex-wrap: wrap; }
 }

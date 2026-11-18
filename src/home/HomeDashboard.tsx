@@ -7,7 +7,7 @@ import type { Clock } from "../../server/clock.mjs";
 import "./home.css";
 import {
   actionPath, dashboardStats, filterDashboard, localDate, nextAction, sortDashboard, statusLabels,
-  type DashboardFilter, type DashboardSort, type DashboardStatus, type DashboardSubmission,
+  type DashboardExceptions, type DashboardFilter, type DashboardSort, type DashboardStatus, type DashboardSubmission,
 } from "./dashboard";
 
 const queueColumns: Array<{ label: string; sort?: DashboardSort["column"] }> = [
@@ -36,10 +36,11 @@ function updatedLabel(value: string) {
 }
 
 export function HomeDashboard({
-  user, submissions, query, loading, error, onRetry, onOpen, onNewSubmission, renderActions, onAssign, getNow,
+  user, submissions, exceptions, query, loading, error, onRetry, onOpen, onNewSubmission, renderActions, onAssign, getNow,
 }: {
   user: DemoUser;
   submissions: DashboardSubmission[];
+  exceptions: DashboardExceptions;
   query: string;
   loading: boolean;
   error?: string;
@@ -59,7 +60,7 @@ export function HomeDashboard({
   const stats = dashboardStats(submissions, user, now);
   const rows = sortDashboard(filterDashboard(submissions, filter, user, now).filter(row =>
     (status === "all" || row.status === status) &&
-    `${row.id} ${row.treatyName} ${row.broker}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+    `${row.id} ${row.treatyName} ${row.cedentShortName} ${row.broker}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
   ), sort);
   const shown = viewAll ? rows : rows.slice(0, 10);
   const available = !loading && !error;
@@ -77,9 +78,9 @@ export function HomeDashboard({
   const cards: Array<{ filter: DashboardFilter; label: string; value: ReactNode; detail: string; aria: string }> = [
     { filter: "review", label: "Awaiting your review", value: stats.review,
       detail: `${stats.dueThisWeek} due this week`, aria: `Awaiting your review: ${stats.review}, ${stats.dueThisWeek} due this week` },
-    { filter: "exceptions", label: "Exceptions open", value: stats.exceptions,
-      detail: `${stats.pricing} pricing · ${stats.exposure} exposure${stats.terms ? ` · ${stats.terms} terms` : ""}`,
-      aria: `Exceptions open: ${stats.exceptions}, ${stats.pricing} pricing, ${stats.exposure} exposure${stats.terms ? `, ${stats.terms} terms` : ""}` },
+    { filter: "exceptions", label: "Exceptions open", value: exceptions.total,
+      detail: `${exceptions.pricing} pricing · ${exceptions.exposure} exposure${exceptions.terms ? ` · ${exceptions.terms} terms` : ""}`,
+      aria: `Exceptions open: ${exceptions.total}, ${exceptions.pricing} pricing, ${exceptions.exposure} exposure${exceptions.terms ? `, ${exceptions.terms} terms` : ""}` },
     { filter: "renewals", label: "1/1 renewals due", value: stats.renewals,
       detail: `${stats.daysToInception} days to inception`, aria: `1/1 renewals due: ${stats.renewals}, ${stats.daysToInception} days to inception` },
     { filter: "governance", label: "Model governance",
@@ -97,7 +98,6 @@ export function HomeDashboard({
             <p>{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}</p>
           </div>
         </div>
-        <button className="button primary" onClick={onNewSubmission}><Upload size={16} /> New submission</button>
       </header>
       <section className="home-stats" aria-label="Portfolio overview" aria-busy={loading}>
         {cards.map(card => (
@@ -123,6 +123,9 @@ export function HomeDashboard({
           <h2 id="home-queue-title" ref={heading} tabIndex={-1}>Submission queue</h2>
           <div className="home-queue-controls">
             {filter !== "all" && <button className="inline-link" onClick={() => setFilter("all")}>Clear card filter</button>}
+            <button type="button" className="button secondary" onClick={onNewSubmission}>
+              <Upload size={14} aria-hidden="true" /> Upload submission
+            </button>
             <button type="button" className="button secondary" onClick={onRetry} disabled={loading}
               aria-label="Refresh submission queue">
               <RefreshCw size={14} aria-hidden="true" /> {loading ? "Refreshing..." : "Refresh"}
@@ -159,7 +162,7 @@ export function HomeDashboard({
               <tbody>{shown.map(row => (
                 <tr key={row.id} data-submission-id={row.id}>
                   <td data-label="Treaty"><a className="treaty-link" href={actionPath(row)} onClick={event => open(event, row)} title={row.treatyName}>
-                    <strong>{row.treatyName}</strong></a><span className="home-broker">{row.broker}</span>
+                    <strong>{row.treatyName}</strong></a><span className="home-cedent">{row.cedentShortName}</span>
                     <span className="home-source-badge">{row.source === "email" ? `Email · ${row.sender?.displayName ?? "Unknown sender"}, ${row.sender?.company ?? "Unknown broker"}` : "Upload"}</span>
                     {row.receivedAt && <time className="home-received" dateTime={row.receivedAt}>Received {updatedLabel(row.receivedAt)}</time>}</td>
                   <td data-label="Risk"><strong>{row.classOfBusiness}</strong></td>

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Search, UserRound } from "lucide-react";
 import type { DemoUser } from "../domain";
+import { principalDisplayName } from "../auth";
 import underwriters from "../underwriters.json";
 import type { DashboardSubmission } from "./dashboard";
 
@@ -21,6 +22,7 @@ export function OwnerPicker({ row, user, onAssign }: {
   const input = useRef<HTMLInputElement>(null);
   const restoreFocus = useRef(false);
   const listId = useId();
+  const ownerName = principalDisplayName(row.ownerName);
   const people = underwriters.filter(person =>
     `${person.name} ${person.email}`.toLowerCase().includes(query.trim().toLowerCase()));
   const options = [
@@ -84,12 +86,12 @@ export function OwnerPicker({ row, user, onAssign }: {
   };
   return <>
     <button ref={button} type="button" className="owner owner-picker-trigger"
-      aria-label={`Assign owner for ${row.treatyName}: ${row.ownerName}`}
+      aria-label={`Assign owner for ${row.treatyName}: ${ownerName}`}
       aria-haspopup="listbox" aria-expanded={open} disabled={user.role !== "Treaty Underwriter" || saving}
       onClick={() => { setQuery(""); setActive(0); setError(""); setOpen(value => !value); }}>
-      <span aria-hidden="true">{row.ownerName === "Unassigned" ? <UserRound size={13} /> :
-        row.ownerName.split(/\s+/).slice(0, 2).map(part => part[0]).join("")}</span>
-      {row.ownerName}<ChevronDown size={13} />
+      <span aria-hidden="true">{ownerName === "Unassigned" ? <UserRound size={13} /> :
+        ownerName.split(/\s+/).slice(0, 2).map(part => part[0]).join("")}</span>
+      {ownerName}<ChevronDown size={13} />
     </button>
     {open && createPortal(<div ref={popup} className="owner-picker-popover" style={position} aria-busy={saving}>
       <label className="owner-picker-search"><Search size={16} aria-hidden="true" />
@@ -112,7 +114,7 @@ export function OwnerPicker({ row, user, onAssign }: {
       <div role="listbox" id={listId} aria-label="Treaty owner" className="owner-picker-options">
         {options.map((person, index) => <button type="button" role="option" id={`${listId}-${index}`}
           key={person.id ?? "unassigned"} disabled={saving}
-          aria-selected={(person.id !== null && person.id === row.ownerId) || person.name === row.ownerName}
+          aria-selected={(person.id !== null && person.id === row.ownerId) || person.name === ownerName}
           className={active === index ? "is-active" : ""} onMouseEnter={() => setActive(index)}
           onClick={() => void assign(person.id)}>
           <span className="owner-picker-avatar" aria-hidden="true">{person.initials || <UserRound size={16} />}</span>

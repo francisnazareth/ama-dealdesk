@@ -1,4 +1,5 @@
 import type { DemoUser } from "../domain";
+import { principalDisplayName } from "../auth";
 import type { SubmissionOrigin } from "../submission/types";
 import { calendarDate, daysUntil } from "../../server/clock.mjs";
 
@@ -10,10 +11,18 @@ export interface DashboardSort {
   direction: "ascending" | "descending";
 }
 
+export interface DashboardExceptions {
+  total: number;
+  exposure: number;
+  pricing: number;
+  terms: number;
+}
+
 export interface DashboardSubmission extends SubmissionOrigin {
   id: string;
   treatyKey: string;
   treatyName: string;
+  cedentShortName: string;
   broker: string;
   classOfBusiness: string;
   currency: string | null;
@@ -70,7 +79,7 @@ export function actionPath(row: DashboardSubmission) {
 
 export function isAssigned(row: DashboardSubmission, user: DemoUser) {
   return row.ownerId === user.id ||
-    row.ownerName.toLocaleLowerCase() === user.name.toLocaleLowerCase() ||
+    principalDisplayName(row.ownerName).toLocaleLowerCase() === principalDisplayName(user.name).toLocaleLowerCase() ||
     row.ownerName.toLocaleLowerCase() === user.email.toLocaleLowerCase();
 }
 
@@ -95,9 +104,6 @@ export function dashboardStats(rows: DashboardSubmission[], user: DemoUser, now:
   const weekEnd = new Date(now);
   weekEnd.setDate(weekEnd.getDate() + 7);
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const exposure = assigned.reduce((sum, row) => sum + row.exposureEscalations, 0);
-  const pricing = assigned.reduce((sum, row) => sum + row.pricingEscalations, 0);
-  const terms = assigned.reduce((sum, row) => sum + row.termsEscalations, 0);
   const inception = new Date(now.getFullYear() + 1, 0, 1);
   const seasonStart = new Date(now.getFullYear(), 9, 1);
   const seasonDays = daysUntil(calendarDate(inception), seasonStart);
@@ -107,7 +113,6 @@ export function dashboardStats(rows: DashboardSubmission[], user: DemoUser, now:
       const deadline = localDate(row.quoteDeadline);
       return deadline && deadline >= startToday && deadline <= weekEnd;
     }).length,
-    exposure, pricing, terms, exceptions: exposure + pricing + terms,
     renewals: new Set(renewalRows(rows, now).map(row => row.treatyKey)).size,
     daysToInception: daysUntil(calendarDate(inception), now),
     seasonProgress: Math.max(0, Math.min(1,

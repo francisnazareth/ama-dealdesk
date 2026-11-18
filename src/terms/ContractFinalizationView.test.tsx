@@ -127,6 +127,13 @@ describe("contract document preview", () => {
     expect(document.textContent).toContain(`EUR ${new Intl.NumberFormat("en-GB").format(data.layers[0].depositPremium)}`);
   });
 
+  it("does not offer demo reset on the contract page even for an eligible administrator", async () => {
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), canReset: true });
+    await render();
+    expect([...container.querySelectorAll("button")].some(item => item.textContent?.includes("Reset demo treaty"))).toBe(false);
+    expect(bindService.reset).not.toHaveBeenCalled();
+  });
+
   it("shows editing actions only in Edit mode and supports printing without changing the saved draft", async () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     const data = await render();

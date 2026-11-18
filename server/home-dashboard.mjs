@@ -3,6 +3,19 @@ import underwriters from "../src/underwriters.json" with { type: "json" };
 
 const requiredDocuments = ["broker_slip", "exposure_schedule", "loss_triangles", "cat_model_outputs"];
 const amount = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+const text = value => typeof value === "string" && value.trim() ? value.trim() : null;
+
+export function homeExceptions(rows, actor) {
+  const ownerName = underwriters.find(user => user.id === actor.userId)?.name ?? actor.displayName;
+  const normalize = value => String(value ?? "").trim().replace(/\s+\([^()]+\)$/, "").toLowerCase();
+  const assigned = rows.filter(row => row.ownerId === actor.userId ||
+    (ownerName && normalize(row.ownerName) === normalize(ownerName)) ||
+    normalize(row.ownerName) === normalize(actor.email));
+  const exposure = assigned.reduce((sum, row) => sum + row.exposureEscalations, 0);
+  const pricing = assigned.reduce((sum, row) => sum + row.pricingEscalations, 0);
+  const terms = assigned.reduce((sum, row) => sum + row.termsEscalations, 0);
+  return { total: exposure + pricing + terms, exposure, pricing, terms };
+}
 
 export function homeSubmission({ draft, files, intake, exposure, pricing, terms, governance, updatedAt = [] }) {
   const details = draft.treatyDetails ?? {};
@@ -27,9 +40,17 @@ export function homeSubmission({ draft, files, intake, exposure, pricing, terms,
   const exposureStarted = Boolean(draft.exposureReconstructionRequest || exposure);
   const status = bound ? "Bound" : exposureEscalations + pricingEscalations + termsEscalations > 0 || releaseBlocked
     ? "Exceptions" : termsReleased ? "Ready" : exposureStarted ? "InReview" : "Draft";
+  const brief = draft.submissionBrief?.status === "briefReady" &&
+    (!draft.submissionBrief.submissionId || draft.submissionBrief.submissionId === draft.submissionId)
+    ? draft.submissionBrief : null;
+  const cedent = text(details.cedent) ?? text(brief?.parties?.cedent?.name) ?? text(brief?.parties?.cedent);
+  const cedentShortName = text(details.cedentShortName) ?? text(brief?.parties?.cedent?.shortName) ??
+    (cedent?.split(/[,(]/, 1)[0].trim().replace(/\s+(?:Versicherung(?:en)?|Insurance|Reinsurance|Assurance)\b.*$/i, "")
+      .replace(/\s+(?:AG|SE|GmbH|Ltd\.?|Limited|plc|Inc\.?)$/i, "").trim() || "Cedent pending");
   const year = details.inceptionDate?.slice(0, 4);
-  const name = [details.cedentShortName ?? details.cedent, details.programme ?? draft.programme].filter(Boolean).join(" ");
-  const treatyName = [name || "Untitled submission", year && !name.endsWith(year) ? year : null].filter(Boolean).join(" ");
+  const name = text(details.programmeName) ?? text(brief?.programme?.name) ?? text(terms?.contractFields?.programmeName) ??
+    [cedentShortName === "Cedent pending" ? null : cedentShortName, text(details.programme) ?? text(draft.programme)].filter(Boolean).join(" ");
+  const treatyName = [name || "Untitled submission", year && !new RegExp(`\\b${year}\\b`).test(name) ? year : null].filter(Boolean).join(" ");
   const timestamps = [
     draft.updatedAt, exposure?.completedAt, exposure?.createdAt,
     ...(exposure?.auditEvents ?? []).map(event => event.occurredAt),
@@ -44,7 +65,7 @@ export function homeSubmission({ draft, files, intake, exposure, pricing, terms,
     source: draft.source ?? "upload", sender: draft.sender,
     receivedAt: draft.receivedAt ?? draft.createdAt, intakeTimeline: draft.intakeTimeline ?? [],
     treatyKey: details.umr ? `${details.umr}:${details.inceptionDate ?? ""}` : exposure?.treatyId ?? draft.submissionId,
-    treatyName, broker: details.broker || "Broker pending",
+    treatyName, cedentShortName, broker: details.broker || "Broker pending",
     classOfBusiness: details.lineOfBusiness || "Not classified",
     currency: pricing?.currency ?? terms?.currency ?? exposure?.summary?.currency ?? draft.currency ?? null,
     grossPremium: amount(terms?.premium?.depositPremiumTotal) ??

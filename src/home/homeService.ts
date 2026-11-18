@@ -1,10 +1,11 @@
 import { SESSION_STORAGE_KEY } from "../auth";
 import type { SubmissionDraftSummary } from "../submission/types";
-import type { DashboardSubmission } from "./dashboard";
+import type { DashboardExceptions, DashboardSubmission } from "./dashboard";
 
 export interface HomeData {
   submissions: DashboardSubmission[];
   drafts: SubmissionDraftSummary[];
+  exceptions: DashboardExceptions;
 }
 
 export async function loadHomeData(): Promise<HomeData> {
