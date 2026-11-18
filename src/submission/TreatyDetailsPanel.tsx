@@ -1,5 +1,6 @@
 import { Check, CheckCircle2, Pencil, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { ProvenanceScope, ValueSource } from "../review/Provenance";
 import type {
   TreatyDetails,
   TreatyField,
@@ -9,6 +10,8 @@ import type {
 } from "./types";
 
 interface TreatyDetailsPanelProps {
+  referenceId?: string;
+  artifactId?: string;
   details: TreatyDetails;
   fieldExtractions: TreatyFieldExtractions;
   saving: boolean;
@@ -143,6 +146,8 @@ function TreatyFieldControl({
 }
 
 export function TreatyDetailsPanel({
+  referenceId,
+  artifactId,
   details,
   fieldExtractions,
   saving,
@@ -181,6 +186,7 @@ export function TreatyDetailsPanel({
     : "";
 
   return (
+    <ProvenanceScope referenceId={referenceId} artifactId={artifactId}>
     <aside className={`panel treaty-details-panel${confirmation ? " is-confirmed" : ""}`}>
       <header>
         <div>
@@ -198,7 +204,7 @@ export function TreatyDetailsPanel({
             {fields.slice(0, 3).map(({ field, label }) => (
               <div key={field}>
                 <dt>{label}</dt>
-                <dd>{details[field]}</dd>
+                <dd>{field === "umr" ? <ValueSource path="/treatyDetails/umr" label={label}>{details[field]}</ValueSource> : details[field]}</dd>
               </div>
             ))}
             <div>
@@ -210,7 +216,7 @@ export function TreatyDetailsPanel({
                 <dt>{label}</dt>
                 <dd>
                   {field === "inceptionDate" || field === "quoteDeadline"
-                    ? formatDate(details[field])
+                    ? <ValueSource path={`/treatyDetails/${field}`} label={label}>{formatDate(details[field])}</ValueSource>
                     : details[field] || "Unassigned"}
                 </dd>
               </div>
@@ -291,6 +297,11 @@ export function TreatyDetailsPanel({
         ))}
           </div>
           </div>
+          {referenceId && artifactId && <div className="intake-snapshot-evidence">
+            <p>Captured intake evidence. Current form edits may differ; these links open the last captured values, not unsaved inputs.</p>
+            {fields.filter(({ field }) => ["umr", "inceptionDate", "quoteDeadline"].includes(field)).map(({ field, label }) =>
+              <p key={field}><ValueSource path={`/treatyDetails/${field}`} label={`captured ${label}`}>View captured {label}</ValueSource></p>)}
+          </div>}
         </>
       )}
       <footer className="treaty-details-footer">
@@ -332,5 +343,6 @@ export function TreatyDetailsPanel({
         )}
       </footer>
     </aside>
+    </ProvenanceScope>
   );
 }

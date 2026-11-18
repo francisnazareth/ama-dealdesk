@@ -2,6 +2,7 @@ import { useId, useState, type CSSProperties } from "react";
 import { GERMANY_STATES, exposureColour, exposureColours, exposureGroup, project, statePath, treemapGroups } from "./geometry";
 import type { ExposureData, ExposureSite, ExposureState } from "./parseExposureSchedule";
 import "./exposure.css";
+import { ValueSource } from "../../../review/Provenance";
 
 // Single integration entry point; parser implementation remains independent of React.
 // eslint-disable-next-line react-refresh/only-export-components
@@ -28,7 +29,7 @@ const shortLob = (lob: string) => lob.replace("Farm buildings and contents", "Fa
 function CompactExposure({ data }: { data: ExposureData }) {
   const maximum = Math.max(...data.states.flatMap(row => [row.priorTiv, row.currentTiv]), 1);
   return <section className="exposure-viz exposure-compact" aria-label="State exposure comparison">
-    <div className="exposure-summary"><strong>{number(data.currentTotal)}</strong><span>{data.currentYear} TIV · {change(data.change)}</span></div>
+    <div className="exposure-summary"><strong><ValueSource path="/tiv" label="Intake TIV">{number(data.currentTotal)}</ValueSource></strong><span>{data.currentYear} TIV · {change(data.change)}</span></div>
     <div className="exposure-legend"><span><i className="exposure-light" />{data.priorYear}</span><span><i className="exposure-dark" />{data.currentYear}</span><span><i className="exposure-accent" />Change &gt;8%</span></div>
     <div className="exposure-mini-bars">
       {data.states.map(row => <div key={row.state} className="exposure-mini-row" tabIndex={0} role="img"
@@ -202,7 +203,7 @@ function ExposureSites({ data }: { data: ExposureData }) {
 export function ExposureVisualisation({ data, compact = false, view = "map" }: { data: ExposureData; compact?: boolean; view?: string }) {
   if (compact) return <CompactExposure data={data} />;
   return <div className="exposure-viz exposure-full">
-    <div className="exposure-summary"><strong>{number(data.priorTotal)} → {number(data.currentTotal)}</strong><span>Portfolio TIV · {change(data.change)}</span></div>
+    <div className="exposure-summary"><strong>{number(data.priorTotal)} → <ValueSource path="/tiv" label="Intake TIV">{number(data.currentTotal)}</ValueSource></strong><span>Portfolio TIV · {change(data.change)}</span></div>
     {data.warnings.length > 0 && <div className="exposure-caution" role="note">{data.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</div>}
     {view === "treemap" ? <ExposureTreemap data={data} /> : view === "sites" ? <ExposureSites data={data} /> : <ExposureMap data={data} />}
   </div>;

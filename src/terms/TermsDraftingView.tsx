@@ -13,6 +13,7 @@ import type { DemoUser, TreatySubmission } from "../domain";
 import { governanceService } from "../governance/governanceService";
 import type { GovernanceState } from "../governance/types";
 import { termsService } from "./termsService";
+import { ProvenanceScope, ValueSource } from "../review/Provenance";
 import {
   termsEscalationKey,
   isTermsEscalationResolved,
@@ -94,12 +95,13 @@ export function TermsDraftingView({
     draft?.escalations.map((escalation) => escalation.clauseId).filter(Boolean) ?? [],
   );
   return (
+    <ProvenanceScope referenceId={treaty.id} artifactId={draft?.id}>
     <div className="terms-workspace">
       <div className="section-header">
         <div>
           <span className="eyebrow">{treaty.id} / Terms Drafting Agent · L3</span>
           <h1>Terms & wording</h1>
-          <p>Approved-library clauses with audited manual amendments. The human underwriter requests binding from the contract screen.</p>
+          <p>Approved-library clauses with audited manual amendments. The Senior approves the quote only; the underwriter releases the quote and binds after firm order.</p>
         </div>
         <div className="terms-header-actions">
           {draft && <button className="button secondary" onClick={onReadyForContract}><FileCheck2 size={15} /> Preview contract</button>}
@@ -185,13 +187,13 @@ export function TermsDraftingView({
             <section className="panel">
               <div className="panel-heading"><div><span className="eyebrow">Approved wording</span><h2>Clause selection</h2></div><span>{draft.clauses.length} clauses</span></div>
               <div className="terms-clause-list">
-                {draft.clauses.map((clause) => {
+                {draft.clauses.map((clause, index) => {
                   const escalated = escalatedClauses.has(clause.clauseId);
                   return (
                     <article key={clause.clauseId}>
                       <div><strong>{clause.clauseId} v{clause.version}</strong><span className={`terms-clause-badge ${escalated ? "bad" : clause.source}`}>{clauseBadge(clause.source, escalated)}</span></div>
                       <h3>{clause.title}</h3>
-                      <p>{clause.text}</p>
+                      <p><ValueSource path={`/clauses/${index}`} label={clause.title}>{clause.text}</ValueSource></p>
                     </article>
                   );
                 })}
@@ -209,7 +211,7 @@ export function TermsDraftingView({
                       <strong>{escalation.layer ?? escalation.clauseId ?? escalation.parameter ?? escalation.rule}</strong>
                       <p>{escalation.requiredAction}</p>
                       <small>{seniorRequired
-                        ? "Four-eyes authority is checked when the underwriter requests quote approval on the contract screen."
+                        ? "The Senior approves the quote only. The underwriter requests quote approval, releases the quote and binds after firm order on the contract screen."
                         : /legal/i.test(escalation.requiredAction) || escalation.rule === "non_standard_clause"
                           ? "Legal referral. An approved house-standard replacement can clear the referral; a Senior Underwriter cannot approve Legal."
                           : "The underwriter signs off these details when approving or releasing the quote on the contract screen."}</small>
@@ -244,5 +246,6 @@ export function TermsDraftingView({
       )}
 
     </div>
+    </ProvenanceScope>
   );
 }

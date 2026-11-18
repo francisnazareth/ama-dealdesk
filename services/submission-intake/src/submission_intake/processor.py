@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from agent_framework import Agent
 
-from agent import analyze_submission
+from agent import INTAKE_AGENT_INSTRUCTIONS, analyze_submission
 from archive import (
     InMemoryDocument,
     RejectedSubmissionError,
@@ -252,6 +252,11 @@ class SubmissionProcessor:
             )
         )
         analysis_payload = analysis.model_dump(mode="json")
+        analysis_payload["model_deployment"] = self.settings.model_deployment_name
+        analysis_payload["model_version"] = None
+        analysis_payload["prompt_version"] = (
+            "sha256:" + sha256(INTAKE_AGENT_INSTRUCTIONS.encode("utf-8")).hexdigest()
+        )
         analysis_payload["normalized_artifacts"] = normalized_references
         analysis_payload["normalized_artifact_summaries"] = normalized_summaries
         analysis_payload["schema_validation_errors"] = []

@@ -7,6 +7,7 @@ import { amount, change, comparisonGeometry, deriveSlip, displayDate, largestFlo
   points, premium, premiumDetailValues, rate, timelineGeometry, CLAUSE_GROUPS, type LayerLoss, type OepPoint, type SlipDetails } from "./slipDerived";
 import "./slip.css";
 import organization from "../../../appsettings/organization.json";
+import { ValueSource } from "../../review/Provenance";
 
 type Props = { data: SlipData; ep?: OepPoint[]; aal?: number; losses?: LayerLoss[] };
 function Kpi({ value, label, colour }: { value: string; label: string; colour?: string }) {
@@ -40,7 +41,7 @@ export function SlipTowerModel({ data, ep, aal, losses }: Props) {
           className={`slip-model-card${layer.changed ? " slip-layer-changed" : ""}${hovered === layer.name ? " slip-layer-hovered" : ""}`}
           onMouseEnter={() => setHovered(layer.name)} onMouseLeave={() => setHovered(undefined)}
           onFocus={() => setHovered(layer.name)} onBlur={() => setHovered(undefined)}>
-          <div className="slip-model-heading"><h4>{layerName(layer.name)} &nbsp; {amount(layer.limit)} xs {amount(layer.attachment)}</h4>
+          <div className="slip-model-heading"><h4><ValueSource path={`/layers/${data.layers.find(item => item.name === layer.name)?.sourceIndex ?? data.layers.findIndex(item => item.name === layer.name)}`} label={`${layer.name} terms`}>{layerName(layer.name)} &nbsp; {amount(layer.limit)} xs {amount(layer.attachment)}</ValueSource></h4>
             {layer.model && <span className="slip-status">{layer.model.status}</span>}</div>
           <strong>{layer.model?.headline ?? "Model not available"}</strong>
           <p>{layer.model?.sentence ?? "Upload cat model outputs to assess this layer."}</p>
@@ -69,7 +70,7 @@ export function SlipComparison({ data }: { data: SlipData }) {
       <p>Grey = expiring · Blue = proposed · Orange = changed limit. Premiums on one scale (EUR m), starting at zero.</p>
       <div className="slip-comparison-head" aria-hidden="true"><span>Layer</span><span>Limit</span><span>Rate on line</span><span>Deposit premium</span></div>
       {[...derived.layers].reverse().map(layer => <article className={`slip-comparison-row${layer.changed ? " slip-layer-changed" : ""}`} key={layer.name}>
-        <div><h4>{layerName(layer.name)}</h4><small>xs {amount(layer.attachment)}</small></div>
+        <div><h4><ValueSource path={`/layers/${data.layers.find(item => item.name === layer.name)?.sourceIndex ?? data.layers.findIndex(item => item.name === layer.name)}`} label={`${layer.name} terms`}>{layerName(layer.name)}</ValueSource></h4><small>xs {amount(layer.attachment)}</small></div>
         <div><strong>{layer.prior ? `${amount(layer.prior.limit)} → ` : ""}{amount(layer.limit)}</strong>
           <small>{layer.added ? <span className="slip-change-pill">+{amount(layer.added.amount)}m</span> : layer.prior ? "unchanged" : "Expiring not available"}</small></div>
         <div><strong>{layer.prior ? `${rate(layer.prior.rate)} → ` : ""}{rate(layer.rate)}</strong>

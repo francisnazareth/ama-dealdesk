@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { Readable } from "node:stream";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createSubmissionId,
   assertDraftAccess,
@@ -145,6 +148,10 @@ describe("submission API helpers", () => {
   });
 
   it("advances the submission pointer when persisting a terms draft", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "atlas-terms-pointer-"));
+    vi.stubEnv("DATA_PROVIDER", "json");
+    vi.stubEnv("STORAGE_BLOB_ENDPOINT", "");
+    vi.stubEnv("DATA_RUNS_DIR", directory);
     const requestId = "terms-request-SUB-20261109-TEST0001";
     const draft = {
       id: "td-SUB-20261109-TEST0001-v0-2",
@@ -152,6 +159,9 @@ describe("submission API helpers", () => {
       treatyId: "TR-2027-RMV-001",
       requestId,
       draftVersion: "0.2",
+      clauses: [],
+      auditEvents: [],
+      provenance: { timestamps: { completedAt: "2026-11-18T04:30:00Z" } },
     };
     const { blobs, container } = jsonBlobContainer({
       [`terms-drafting/TR-2027-RMV-001/${requestId}.json`]: {
@@ -163,18 +173,23 @@ describe("submission API helpers", () => {
       },
     });
 
-    await persistTermsDraft(draft, container);
+    try {
+      await persistTermsDraft(draft, container);
 
-    expect(
-      blobs.get("terms-drafting/SUB-20261109-TEST0001/latest.json"),
-    ).toMatchObject({
-      draftId: draft.id,
-      draftVersion: "0.2",
-    });
-    expect(blobs.get(`terms-drafting/${requestId}/latest.json`)).toMatchObject({
-      draftId: draft.id, draftVersion: "0.2",
-    });
-    await expect(loadTermsDraft(requestId, container)).resolves.toEqual(draft);
+      expect(
+        blobs.get("terms-drafting/SUB-20261109-TEST0001/latest.json"),
+      ).toMatchObject({
+        draftId: draft.id,
+        draftVersion: "0.2",
+      });
+      expect(blobs.get(`terms-drafting/${requestId}/latest.json`)).toMatchObject({
+        draftId: draft.id, draftVersion: "0.2",
+      });
+      await expect(loadTermsDraft(requestId, container)).resolves.toEqual(draft);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("does not discard a saved approval through a stale worker request pointer", async () => {
@@ -481,6 +496,7 @@ describe("submission API helpers", () => {
       sourceLocator: "Section 1: Risk Details",
       extractedText: "Rheinland Mutual Versicherung AG",
       confidence: 0.99,
+      confidenceCaptured: true,
       conflict: false,
       originalValue: "Rheinland Mutual Versicherung AG",
       state: "ai",
@@ -488,6 +504,9 @@ describe("submission API helpers", () => {
     expect(status.fieldExtractions?.lineOfBusiness.originalValue).toBe(
       "Property Cat",
     );
+    expect(status.fieldExtractions?.lineOfBusiness).toMatchObject({
+      sourceLocator: "", extractedText: "", confidenceCaptured: false,
+    });
   });
 
   it("targets and severity-ranks cross-document findings", () => {

@@ -6,6 +6,7 @@ import {
   buildTermsDraftingRequest,
   materializeTechnicalPricingResult,
   recordLayerDecision,
+  resetPricingDecisions,
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
 import { validateContract } from "./contract-validator.mjs";
@@ -205,8 +206,8 @@ describe("technical pricing L2 workflow", () => {
   it.each([
     ["custom rate", "Layer 1", .25, "COUNTER_OFFER", true],
     ["below technical broker rate", "Layer 1", .18, "ACCEPT_BROKER_TERMS", true],
-    ["engine counter at technical", "Layer 1", .24, "COUNTER_OFFER", false],
-    ["broker rate above technical", "Layer 2", .026, "ACCEPT_BROKER_TERMS", false],
+    ["engine counter at technical", "Layer 1", .24, "COUNTER_OFFER", true],
+    ["broker rate above technical", "Layer 2", .026, "ACCEPT_BROKER_TERMS", true],
     ["decline", "Layer 2", .026, "DECLINE", true],
   ])("enforces the reason rule for %s", (_label, layerName, quotedRol, decision, required) => {
     const save = () => recordLayerDecision({ result: result(), layerName,
@@ -228,6 +229,7 @@ describe("technical pricing L2 workflow", () => {
       expect(decision.agreedRateOnLine).toBe(updated.layers[index].technicalRateOnLine * 1.1));
     request.layerDecisions.forEach((decision, index) =>
       expect(decision.quotedPremium).toBe(updated.layers[index].technicalRateOnLine * 1.1 * updated.layers[index].limit));
+    expect(request.layerDecisions.every(decision => decision.underwriterAction === "COUNTER_OFFER")).toBe(true);
     const retry = recordLayerDecision({ result: updated, layerName: "Layer 1",
       decision: { quotedRol: .2397 * 1.1, decision: "COUNTER_OFFER", reason: "Quoted with margin." },
       actor: { email: "underwriter@alpenkreuz.ch" } });
@@ -242,6 +244,7 @@ describe("technical pricing L2 workflow", () => {
       decision: { quotedRol: .2397 * .9499, decision: "COUNTER_OFFER", reason: "Requires senior review." },
       actor: { email: "underwriter@alpenkreuz.ch" },
     });
+
     expect(referral.complete).toBe(false);
     expect(referral.termsReady).toBe(true);
     expect(referral.updated.underwriterDecision.status).toBe("ESCALATED");
@@ -257,5 +260,36 @@ describe("technical pricing L2 workflow", () => {
     expect(declined.updated.underwriterDecision.programme.totalQuotedPremium).toBe(0);
     expect(declined.termsReady).toBe(false);
     expect(() => buildTermsDraftingRequest(declined.updated)).toThrow();
+  });
+
+  it("resets pricing to undecided in a new revision without deleting history or reusing the terms request", () => {
+    let priced = result();
+    for (const layer of priced.layers) {
+      priced = recordLayerDecision({ result: priced, layerName: layer.layer,
+        decision: { decision: "COUNTER_OFFER", quotedRol: layer.technicalRateOnLine, reason: "Reviewed the engine basis." },
+        actor: { email: "underwriter@example.test" } }).updated;
+    }
+    const oldRequest = buildTermsDraftingRequest(priced);
+    priced.termsDraftingRequestRef = oldRequest.requestId;
+    const reset = resetPricingDecisions(priced, { upn: "underwriter@example.test" }, "2026-11-18T06:00:00Z");
+    expect(reset.underwriterDecision).toBeNull();
+    expect(reset.termsDraftingRequestRef).toBeUndefined();
+    expect(reset.resultVersion).toBe(priced.resultVersion + 1);
+    expect(reset.supersedesResultId).toBe(priced.resultId);
+    expect(reset.layers).toEqual(priced.layers);
+    expect(reset.auditEvents.slice(0, -1)).toEqual(priced.auditEvents);
+    expect(reset.auditEvents.at(-1)).toMatchObject({ eventType: "PricingDecisionsReset",
+      details: { decidedBy: "underwriter@example.test" } });
+    expect(priced.underwriterDecision).not.toBeNull();
+    let rehearsed = reset;
+    for (const layer of reset.layers) {
+      rehearsed = recordLayerDecision({ result: rehearsed, layerName: layer.layer,
+        decision: { decision: "ACCEPT_BROKER_TERMS", quotedRol: layer.proposedRateOnLine, reason: "Relationship / market conditions." },
+        actor: { email: "underwriter@example.test" } }).updated;
+    }
+    const newRequest = buildTermsDraftingRequest(rehearsed);
+    expect(newRequest.requestId).not.toBe(oldRequest.requestId);
+    expect(newRequest.layerDecisions.every(decision => decision.underwriterAction === "ACCEPT_BROKER_TERMS")).toBe(true);
+    expect(rehearsed.auditEvents).toEqual(expect.arrayContaining(priced.auditEvents));
   });
 });

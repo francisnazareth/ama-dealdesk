@@ -97,6 +97,23 @@ describe("Senior Underwriter approval inbox", () => {
     expect(button("Reject").disabled).toBe(false);
   });
 
+  it.each(["ACCEPT_BROKER_TERMS", "COUNTER_OFFER"])("shows the captured %s decision, reason, all breaches and layer comparison", async decision => {
+    const quote = structuredClone(approval);
+    quote.snapshot.draft.layers = [{ ...draft.layers[0], layer: "L1", underwriterAction: decision,
+      reason: "Reviewed the captured exposure growth." }];
+    quote.breaches.push({ type: "PRICING_ADEQUACY", layer: "L1", actual: .948, limit: .95, message: "Quoted/technical below 0.95" });
+    vi.mocked(bindService.pending).mockResolvedValue({ approvals: [quote], continuation: null });
+    await act(async () => root.render(<ApprovalsView />));
+    const table = container.querySelector(".bind-layer-table")!.textContent;
+    expect(table).toContain(decision === "ACCEPT_BROKER_TERMS" ? "Accepted broker's rate" : "Counter-offer");
+    expect(table).toContain("Reviewed the captured exposure growth.");
+    expect(table).toContain("9.48%");
+    expect(table).toContain("10.00%");
+    expect(container.querySelectorAll(".bind-breaches li")).toHaveLength(2);
+    expect(container.textContent).toContain("Line above authority");
+    expect(container.textContent).toContain("Quoted/technical below 0.95");
+  });
+
   it("opens only the saved read-only snapshot and identifies a void approval", async () => {
     window.history.replaceState({}, "", "/approvals?preview=bind-request-approval-1&partitionKey=treaty");
     vi.mocked(bindService.approval).mockResolvedValue({ approval: { ...approval, status: "VOID" }, state: { ...state, status: "DRAFT" }, preview });

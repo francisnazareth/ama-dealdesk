@@ -289,10 +289,9 @@ def normalize_treaty_terms(
 ) -> dict[str, Any]:
     paragraphs = _docx_paragraphs(document.content)
     layers: list[dict[str, Any]] = []
-    for index, value in enumerate(paragraphs):
-        if not re.fullmatch(r"Layer [1-4]", value):
-            continue
-        cells = paragraphs[index : index + 8]
+    deposit_premium = 0
+    for table_number, row_number, cells in _docx_layer_rows(document.content):
+        deposit_premium += _money(cells[7])
         layers.append(
             {
                 "name": cells[0],
@@ -304,7 +303,8 @@ def normalize_treaty_terms(
                 "sourceRefs": [
                     {
                         "fileName": document.file_name,
-                        "locator": "Layer structure and premium table",
+                        "locator": f"Table {table_number}, row {row_number}",
+                        "sha256": sha256(document.content).hexdigest(),
                     }
                 ],
                 "confidence": 1.0,
@@ -344,8 +344,7 @@ def normalize_treaty_terms(
         "gnpiEstimate": _money(re.search(
             r"EUR\s+([\d,.]+)\s+million", paragraphs[paragraphs.index("Estimated GNPI") + 1]
         ).group(1).replace(",", "")),
-        "depositPremium": sum(_money(paragraphs[index + 7]) for index, value in enumerate(paragraphs)
-                              if re.fullmatch(r"Layer [1-4]", value)),
+        "depositPremium": deposit_premium,
         "clauseRefs": list(
             dict.fromkeys(
                 re.findall(r"CL-[A-Z]+-\d{3}", "\n".join(paragraphs))
@@ -632,6 +631,31 @@ def _docx_paragraphs(content: bytes) -> list[str]:
             ).strip()
         )
     ]
+
+
+def _docx_layer_rows(content: bytes) -> list[tuple[int, int, list[str]]]:
+    namespace = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+    result: list[tuple[int, int, list[str]]] = []
+    for table_number, table in enumerate(root.findall(".//w:tbl", namespace), start=1):
+        rows = [
+            ["".join(node.text or "" for node in cell.findall(".//w:t", namespace)).strip()
+             for cell in row.findall("w:tc", namespace)]
+            for row in table.findall("w:tr", namespace)
+        ]
+        if not rows or rows[0] != [
+            "Layer", "Limit", "Excess of", "Top of layer", "Proposed ROL",
+            "Expiring ROL", "Change", "Deposit premium",
+        ]:
+            continue
+        for row_number, cells in enumerate(rows[1:], start=2):
+            if cells and cells[0].casefold() == "total":
+                continue
+            if len(cells) != 8 or not cells[0]:
+                raise ValueError(f"Invalid layer structure at table {table_number}, row {row_number}")
+            result.append((table_number, row_number, cells))
+    return result
 
 
 def _issue(

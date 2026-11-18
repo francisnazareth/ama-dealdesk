@@ -140,8 +140,14 @@ export class BindRepository {
     await mkdir(this.directory, { recursive: true });
     const lockPath = join(this.directory, `${state.id}.lock`);
     let lock;
-    try { lock = await open(lockPath, "wx"); }
-    catch (error) { if (error.code === "EEXIST") throw conflict(); throw error; }
+    for (let attempt = 0; !lock; attempt++) {
+      try { lock = await open(lockPath, "wx"); }
+      catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        if (attempt === 5) throw conflict();
+        await new Promise(resolve => setTimeout(resolve, 10 * (attempt + 1)));
+      }
+    }
     const temporary = join(this.directory, `${state.id}.${randomUUID()}.tmp`);
     try {
       const journal = await this.journal(state.id);

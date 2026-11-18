@@ -62,6 +62,7 @@ export function ContractFinalizationView({
   const [quotePreview, setQuotePreview] = useState<QuotePreview | null>(null);
   const [firmOrderOpen, setFirmOrderOpen] = useState(false);
   const bindInFlight = useRef(false);
+  const showBindSteps = import.meta.env.SHOW_BIND_STEPS === "true";
   const loadBinding = useCallback(async (reference: string, document: ContractPreviewData) => {
     try {
       const context = await bindService.context(reference);
@@ -218,7 +219,8 @@ export function ContractFinalizationView({
 
   const performBindAction = async (action: "approval" | "quote" | "firm-order" | "bind" | "replace" | "reset", clauseId?: string) => {
     if (!draft || bindInFlight.current || !binding) return;
-    if (action === "reset" && !window.confirm("Reset this demo treaty to draft, restore the original Legal referral and void pending quote approvals? Existing Outlook drafts are not deleted.")) return;
+    if (action === "reset" && !window.confirm("Reset pricing decisions to undecided, restore the original Legal referral and void pending quote approvals? Audit history and existing Outlook drafts are not deleted.")) return;
+    if (!showBindSteps && (action === "firm-order" || action === "bind")) return;
     if (action === "firm-order") { setFirmOrderOpen(true); return; }
     bindInFlight.current = true;
     setBindingBusy(true);
@@ -361,7 +363,7 @@ export function ContractFinalizationView({
       {pendingDefaults && <button className="button secondary" disabled={savingDefaults || saving}
         onClick={() => void saveDefaults(pendingDefaults)}>Retry letterhead defaults</button>}
       <div className="contract-document-background">
-        {preview && <ContractDocument data={preview} editable={mode === "edit" && canEdit} onEditClause={beginClauseEdit} onEditSubjectivity={beginSubjectivityEdit} onEditSection={beginSectionEdit} />}
+        {preview && <ContractDocument data={preview} referenceId={treaty.id} editable={mode === "edit" && canEdit} onEditClause={beginClauseEdit} onEditSubjectivity={beginSubjectivityEdit} onEditSection={beginSectionEdit} />}
       </div>
       <footer className="contract-bind-footer">
         <div>{binding?.metrics ? <strong>Our line {(binding.metrics.ourLinePct * 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%
@@ -373,18 +375,22 @@ export function ContractFinalizationView({
             <ul>{binding.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
         </div>
         {binding?.canReset && <button className="button secondary" disabled={bindingBusy || saving} onClick={() => void performBindAction("reset")}>Reset demo treaty</button>}
-        <div>
+        {!showBindSteps && ["QUOTE_RELEASED", "FIRM_ORDER_RECEIVED"].includes(binding?.state?.status ?? "") ? <p role="status">
+          Demo complete. {binding?.state?.quoteRelease?.channel === "clipboard"
+            ? "The quote has been copied for review and sending to the broker."
+            : "The quote has been prepared for the broker; review and send the draft in Outlook."}
+        </p> : (!binding?.precheck.action || !["firm-order", "bind"].includes(binding.precheck.action) || showBindSteps) && <div>
           {binding?.precheck.reason && <p>{binding.precheck.reason}</p>}
           <button className="button primary" disabled={!binding || readOnly || !binding.canRequest || bindingBusy || saving || !binding.metrics ||
           Boolean(binding.readinessError) || !binding.termsHash ||
           binding.participationRequired || binding.referrals.length > 0 || binding.state?.status === "PENDING_FOUR_EYES" || bound || binding.precheck.disabled}
           onClick={() => binding?.precheck.action && void performBindAction(binding.precheck.action)}>
             {bindingBusy ? "Saving..." : binding?.precheck.label ?? "Quote checks unavailable"}</button>
-        </div>
+        </div>}
       </footer>
       {quotePreview && <QuoteReleaseDialog draftId={draft.id} preview={quotePreview} onClose={() => setQuotePreview(null)}
         onReleased={() => load(false)} />}
-      {firmOrderOpen && binding?.metrics && binding.termsHash && <FirmOrderDialog draftId={draft.id}
+      {showBindSteps && firmOrderOpen && binding?.metrics && binding.termsHash && <FirmOrderDialog draftId={draft.id}
         termsHash={binding.termsHash} metrics={binding.metrics} onClose={() => setFirmOrderOpen(false)} onRecorded={() => load(false)} />}
       {editing && (
         <div className="modal-backdrop" role="presentation">

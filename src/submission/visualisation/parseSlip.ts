@@ -10,6 +10,7 @@ function number(value: unknown, label: string) {
   return value;
 }
 export interface SlipLayer extends ProgrammeLayer {
+  sourceIndex?: number;
   rate: number;
   deposit: number;
   reinstatements: string;
@@ -53,7 +54,7 @@ export async function parseSlip(source: VisualiserSource): Promise<SlipData> {
   if (current.currency !== "EUR") throw new Error("Only EUR treaty terms can be visualised.");
   if (!Array.isArray(current.layers) || !current.layers.length) throw new Error("The extracted slip has no layers.");
   const priorLayers = prior && Array.isArray(prior.layers) ? prior.layers.map(object) : [];
-  const layers = current.layers.map(value => {
+  const layers = current.layers.map((value, sourceIndex) => {
     const layer = object(value);
     if (typeof layer.name !== "string" || !layer.name.trim()) throw new Error("Missing layer name.");
     const name = layer.name;
@@ -61,7 +62,7 @@ export async function parseSlip(source: VisualiserSource): Promise<SlipData> {
     const limit = number(layer.limit, "layer limit") / 1e6, attachment = number(layer.attachment, "attachment") / 1e6;
     if (limit <= 0) throw new Error("Layer limits must be positive.");
     return {
-      name, limit, attachment, exhaustion: attachment + limit,
+      sourceIndex, name, limit, attachment, exhaustion: attachment + limit,
       rate: number(layer.proposedRateOnLine ?? layer.rateOnLine, "rate on line"),
       deposit: number(layer.depositPremium100Pct, "deposit premium") / 1e6,
       reinstatements: reinstatements(layer.reinstatements),

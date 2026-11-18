@@ -248,6 +248,7 @@ export function NewSubmissionPage({
               onRemove: (file: (typeof upload.state.files)[number]) => void upload.removeFile(file),
               onRetry: (file: (typeof upload.state.files)[number]) => void upload.retryFile(file),
               submissionId: upload.submissionId,
+              intakeResultId: upload.intakeResult?.intakeResultId,
               umr: upload.details.umr,
               service: service ?? submissionService,
             };
@@ -272,6 +273,8 @@ export function NewSubmissionPage({
           />
         </div>
         <TreatyDetailsPanel
+          referenceId={upload.submissionId}
+          artifactId={upload.intakeResult?.intakeResultId}
           details={upload.details}
           fieldExtractions={upload.fieldExtractions}
           saving={upload.saving}

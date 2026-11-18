@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { ContractPreviewData, ContractSection, TermsClause } from "./types";
+import { ProvenanceScope, ValueSource } from "../review/Provenance";
 
 function Gap({ children }: { children: string }) {
   return <span className="contract-gap">{`[TBC \u2013 ${children}]`}</span>;
@@ -23,12 +24,14 @@ function date(value: string | null) {
 
 export function ContractDocument({
   data,
+  referenceId,
   editable = false,
   onEditClause,
   onEditSubjectivity,
   onEditSection,
 }: {
   data: ContractPreviewData;
+  referenceId?: string;
   editable?: boolean;
   onEditClause?: (id: string) => void;
   onEditSubjectivity?: (index: number) => void;
@@ -60,16 +63,21 @@ export function ContractDocument({
         {item.layer && `${item.layer}: `}{item.parameter && `${item.parameter}: `}{item.status}
       </aside>
     ));
-  const renderClause = (clause: TermsClause, number: string) => (
+  const renderClause = (clause: TermsClause, number: string) => {
+    const sourceIndex = draft.clauses.findIndex(item => item.clauseId === clause.clauseId);
+    return (
     <div className="contract-wording" key={clause.clauseId}>
       <div className="contract-section-heading">
         <h4>{number} {clause.title} <small>[{clause.source === "manual_edit" ? "manually edited from " : ""}{clause.clauseId} v{clause.version}]</small></h4>
         {editable && <button className="button secondary contract-edit-control" onClick={() => onEditClause?.(clause.clauseId)}>Edit section</button>}
       </div>
       {markers(undefined, clause.clauseId)}
-      <p>{clause.text}</p>
+      <p>{sourceIndex >= 0
+        ? <ValueSource path={`/clauses/${sourceIndex}`} label={clause.title}>{clause.text}</ValueSource>
+        : <>{clause.text} <small>Source not captured</small></>}</p>
     </div>
-  );
+    );
+  };
   const group = (name: ContractPreviewData["clauses"][number]["group"]) => data.clauses.filter(clause => clause.group === name);
   const lossClauses = group("loss");
   const conditionClauses = group("conditions");
@@ -88,7 +96,7 @@ export function ContractDocument({
   const quoted = ["QUOTE_RELEASED", "FIRM_ORDER_RECEIVED"].includes(lifecycle?.status ?? "");
 
   return (
-    <>
+    <ProvenanceScope referenceId={referenceId ?? draft.treatyId} artifactId={draft.id}>
       <style media="print">{`@page {
         size: A4; margin: 18mm 15mm 25mm;
         @bottom-center {
@@ -277,6 +285,6 @@ export function ContractDocument({
         </section>
         <footer className="contract-screen-footer">{footer}</footer>
       </article>
-    </>
+    </ProvenanceScope>
   );
 }

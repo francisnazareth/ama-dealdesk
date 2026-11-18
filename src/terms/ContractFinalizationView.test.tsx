@@ -10,6 +10,7 @@ import { ContractFinalizationView } from "./ContractFinalizationView";
 import { termsService } from "./termsService";
 import { exportContractWord } from "./contractExport";
 import { bindService } from "../bind/bindService";
+import { reviewService } from "../review/reviewService";
 import type { BindContext, BindState, BindUser } from "../bind/types";
 import { termsEscalationKey, type ContractPreviewData, type TermsDraft } from "./types";
 
@@ -87,6 +88,7 @@ describe("contract document preview", () => {
     await act(async () => root.unmount());
     container.remove();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
   async function render(data = preview(), readOnly = false) {
     vi.mocked(termsService.getPreview).mockResolvedValue(data);
@@ -111,7 +113,8 @@ describe("contract document preview", () => {
     const data = await render();
     const document = container.querySelector(".contract-preview")!;
     expect(container.querySelector(".contract-document-mode")).not.toBeNull();
-    expect(document.querySelectorAll("button")).toHaveLength(0);
+    expect(document.querySelectorAll("button:not(.value-source)")).toHaveLength(0);
+    expect(document.querySelectorAll(".value-source")).toHaveLength(data.clauses.length);
     expect(document.textContent).not.toContain("Prepared for");
     expect(container.querySelector(".section-header")?.textContent).toContain(`Prepared for ${demoUsers[0].name}`);
     expect([...document.querySelectorAll(".contract-subjectivities li")].map(item => item.textContent))
@@ -138,6 +141,18 @@ describe("contract document preview", () => {
     expect(termsService.saveContent).not.toHaveBeenCalled();
     await act(async () => button("Document").click());
     expect(container.querySelectorAll(".contract-edit-control")).toHaveLength(0);
+  });
+
+  it("links reordered clauses to their original immutable draft indexes", async () => {
+    const source = vi.spyOn(reviewService, "provenance").mockRejectedValue(new Error("Snapshot unavailable"));
+    try {
+      const data = preview();
+      data.clauses.reverse();
+      await render(data);
+      await act(async () => container.querySelector<HTMLButtonElement>(".contract-wording p .value-source")!.click());
+      expect(source).toHaveBeenCalledWith(treaties[0].id,
+        { artifactId: data.draft.id, path: `/clauses/${data.draft.clauses.length - 1}` }, expect.any(AbortSignal));
+    } finally { source.mockRestore(); }
   });
 
   it("shows the missing law placeholder, a draft watermark and matching escalation markers in Appendix A", async () => {
@@ -365,6 +380,7 @@ describe("contract document preview", () => {
     ["FIRM_ORDER_RECEIVED", "bind", "Bind (write line)", false],
     ["BOUND", null, "Bound", true],
   ] as const)("uses the server action for %s / %s", async (status, action, label, disabled) => {
+    vi.stubEnv("SHOW_BIND_STEPS", "true");
     const data = preview();
     data.binding = { ...pendingState, status };
     vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding,
@@ -404,6 +420,7 @@ describe("contract document preview", () => {
   });
 
   it("prefills the released firm order and records edited final rates without binding", async () => {
+    vi.stubEnv("SHOW_BIND_STEPS", "true");
     const data = preview();
     data.binding = { ...pendingState, status: "QUOTE_RELEASED" };
     vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding,
@@ -444,6 +461,7 @@ describe("contract document preview", () => {
   });
 
   it("refreshes the server action after changed firm-order terms require re-approval", async () => {
+    vi.stubEnv("SHOW_BIND_STEPS", "true");
     const data = preview();
     const state: BindState = { ...pendingState, status: "FIRM_ORDER_RECEIVED" };
     const context: BindContext = { ...bindContext(), state,
@@ -459,5 +477,21 @@ describe("contract document preview", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Terms changed since approval");
     expect(button("Send for re-approval").disabled).toBe(false);
     expect(bindService.request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["QUOTE_RELEASED", "firm-order", "Record firm order"],
+    ["FIRM_ORDER_RECEIVED", "bind", "Bind (write line)"],
+  ] as const)("hides bind steps by default after %s", async (status, action, label) => {
+    vi.stubEnv("SHOW_BIND_STEPS", undefined);
+    const data = preview();
+    data.binding = { ...pendingState, status };
+    vi.mocked(bindService.context).mockResolvedValue({ ...bindContext(), state: data.binding,
+      precheck: { action, label, disabled: false, reason: null } });
+    await render(data);
+    expect([...container.querySelectorAll("button")].some(item => /Record firm order|Bind \(write line\)/.test(item.textContent ?? ""))).toBe(false);
+    expect(container.textContent).toContain("Demo complete.");
+    expect(bindService.firmOrder).not.toHaveBeenCalled();
+    expect(bindService.bind).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,8 @@ import {
 import type { DemoUser, TreatySubmission } from "../domain";
 import { pricingService } from "./pricingService";
 import { QuotedPricingDecisions } from "./QuotedPricingDecisions";
+import type { QuoteAuthority } from "../bind/types";
+import { ProvenanceScope, ValueSource } from "../review/Provenance";
 import type {
   BiAdjustmentReview,
   PricingLayer,
@@ -54,6 +56,7 @@ export function PricingCalculationTable({
     formula: string;
     value: (layer: PricingLayer) => ReactNode;
     emphasis?: boolean;
+    path?: string;
   }> = [
     {
       label: "Model blend before data-quality load",
@@ -79,6 +82,7 @@ export function PricingCalculationTable({
     },
     {
       label: "Expected loss",
+      path: "expectedLoss",
       formula: "Z × burning cost + (1 − Z) × adjusted exposure expected loss",
       value: l => detail(amount(l, l.expectedLoss), `Credibility Z = ${l.credibilityZ.toFixed(4)}`),
       emphasis: true,
@@ -125,18 +129,21 @@ export function PricingCalculationTable({
     },
     {
       label: "Technical premium",
+      path: "technicalPremium",
       formula: "max(indicated premium, minimum premium)",
       value: l => amount(l, l.technicalPremium),
       emphasis: true,
     },
     {
       label: "Technical rate on line",
+      path: "technicalRateOnLine",
       formula: "Technical premium ÷ layer limit",
       value: l => rate(l.technicalRateOnLine),
       emphasis: true,
     },
     {
       label: "Broker premium",
+      path: "proposedPremium",
       formula: "Broker's rate on line × layer limit",
       value: l => detail(amount(l, l.proposedPremium), `${rate(l.proposedRateOnLine)} of limit`),
     },
@@ -171,7 +178,9 @@ export function PricingCalculationTable({
           <tbody>{rows.map(row => (
             <tr key={row.label} className={row.emphasis ? "pricing-calculation-total" : undefined}>
               <th scope="row">{row.label}<small>{row.formula}</small></th>
-              {layers.map(layer => <td key={layer.layer}>{row.value(layer)}</td>)}
+              {layers.map((layer, index) => <td key={layer.layer}>{row.path
+                ? <ValueSource path={`/layers/${index}/${row.path}`} label={`${layer.layer} ${row.label}`}>{row.value(layer)}</ValueSource>
+                : row.value(layer)}</td>)}
             </tr>
           ))}</tbody>
         </table>
@@ -207,7 +216,9 @@ function LayerBreakdown({
         ].map(([label, value]) => (
           <div key={String(label)}>
             <span>{label}</span>
-            <strong>{money(Number(value), currency)}</strong>
+            <strong>{String(label).startsWith("Credibility-weighted EL")
+              ? <ValueSource path={`/layers/${result.layers.indexOf(layer)}/expectedLoss`}>{money(Number(value), currency)}</ValueSource>
+              : money(Number(value), currency)}</strong>
           </div>
         ))}
       </div>
@@ -242,11 +253,13 @@ function LayerBreakdown({
 export function TechnicalPricingView({
   treaty,
   user,
+  authority,
   onReadyForTerms,
   readOnly = false,
 }: {
   treaty: TreatySubmission;
   user: DemoUser;
+  authority?: QuoteAuthority | null;
   onReadyForTerms?: () => void;
   readOnly?: boolean;
 }) {
@@ -332,6 +345,7 @@ export function TechnicalPricingView({
   );
 
   return (
+    <ProvenanceScope referenceId={treaty.id} artifactId={result?.resultId}>
     <div className="pricing-workspace">
       <div className="section-header">
         <div>
@@ -424,8 +438,8 @@ export function TechnicalPricingView({
             <div><span>Layers to counter</span><strong>{counterCount}</strong></div>
           </div>
 
-          <QuotedPricingDecisions key={result.requestId} result={result}
-            currency={currency ?? "EUR"} onUpdated={setResult} onReadyForTerms={onReadyForTerms} readOnly={readOnly} />
+          <QuotedPricingDecisions key={`${result.requestId}:${result.auditEvents.filter(event => event.eventType === "PricingDecisionsReset").at(-1)?.eventId ?? ""}`} result={result}
+            currency={currency ?? "EUR"} authority={authority} onUpdated={setResult} onReadyForTerms={onReadyForTerms} readOnly={readOnly} />
 
           <PricingCalculationTable layers={result.layers} currency={currency} assumptionsVersion={result.assumptionsVersion} />
 
@@ -438,7 +452,7 @@ export function TechnicalPricingView({
               <div className="pricing-layer-row pricing-layer-head">
                 <span>Layer</span><span>Z</span><span>Burning cost</span><span>Exposure EL</span><span>EL</span><span>Risk load</span><span>Technical rate (engine)</span><span>Broker's rate</span><span>Broker adequacy</span><span>Recommendation</span><span />
               </div>
-              {result.layers.map((layer) => {
+              {result.layers.map((layer, index) => {
                 const decision = decisions.get(layer.layer);
                 return (
                   <div className="pricing-layer-group" key={layer.layer}>
@@ -447,10 +461,10 @@ export function TechnicalPricingView({
                       <span>{layer.credibilityZ.toFixed(4)}</span>
                       <span>{money(layer.experience.burningCost, currency)}</span>
                       <span>{money(layer.exposure.elBlendedAdjusted, currency)}</span>
-                      <span>{money(layer.expectedLoss, currency)}</span>
+                      <span><ValueSource path={`/layers/${index}/expectedLoss`} label={`${layer.layer} expected loss`}>{money(layer.expectedLoss, currency)}</ValueSource></span>
                       <span>{money(layer.riskLoad, currency)}</span>
-                      <span>{rate(layer.technicalRateOnLine)}</span>
-                      <span>{rate(layer.proposedRateOnLine)}</span>
+                      <span><ValueSource path={`/layers/${index}/technicalRateOnLine`} label={`${layer.layer} technical rate`}>{rate(layer.technicalRateOnLine)}</ValueSource></span>
+                      <span><ValueSource path={`/layers/${index}/proposedRateOnLine`} label={`${layer.layer} broker rate`}>{rate(layer.proposedRateOnLine)}</ValueSource></span>
                       <span><i className={`adequacy-chip ${adequacyTone(layer.adequacyRatio)}`}>{(layer.adequacyRatio * 100).toFixed(2)}%</i></span>
                       <span><strong className={`recommendation recommendation-${layer.recommendation.toLowerCase()}`}>{layer.recommendation.replaceAll("_", " ")}</strong></span>
                       <span>{decision ? <span className="decision-recorded"><CheckCircle2 /> {decision.status === "ESCALATED" ? "Senior approval needed" : decision.decision?.replaceAll("_", " ") ?? decision.action.replaceAll("_", " ")}</span> : <a href="#quoted-pricing-title">Set quoted rate</a>}</span>
@@ -502,7 +516,7 @@ export function TechnicalPricingView({
               <h2 id="pricing-summary-title">Pricing summary</h2>
               <p>These are the engine's recommendations, not your confirmed quotes. Set and confirm your quoted rates in the controls above.</p>
               <ul>
-                {result.layers.map((layer) => (
+                {result.layers.map((layer, index) => (
                   <li key={layer.layer}>
                     <strong>{layer.layer}: </strong>
                     {layer.recommendation === "COUNTER_OFFER"
@@ -512,7 +526,8 @@ export function TechnicalPricingView({
                       : layer.recommendation === "ACCEPT_WITH_NOTE"
                         ? "Accept the broker's rate with an underwriting note."
                         : "Accept the broker's rate."}
-                    {" "}Broker's rate {rate(layer.proposedRateOnLine)}; technical rate {rate(layer.technicalRateOnLine)}.
+                    {" "}Broker's rate <ValueSource path={`/layers/${index}/proposedRateOnLine`}>{rate(layer.proposedRateOnLine)}</ValueSource>;
+                    {" "}technical rate <ValueSource path={`/layers/${index}/technicalRateOnLine`}>{rate(layer.technicalRateOnLine)}</ValueSource>.
                   </li>
                 ))}
               </ul>
@@ -531,5 +546,6 @@ export function TechnicalPricingView({
       )}
 
     </div>
+    </ProvenanceScope>
   );
 }

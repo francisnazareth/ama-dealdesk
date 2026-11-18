@@ -25,6 +25,46 @@ For CI build diagnosis, use `npx tsc -b --force` to bypass local incremental
 results. The Node/Vite declarations must not import browser-only source types
 or React components into `tsconfig.node.json`.
 
+### Value provenance and Decision trail
+
+Dotted-underlined intake, exposure, pricing and clause values open **Where this
+number comes from**. Captured evidence includes document locations/excerpts,
+engine inputs and versions, actual model/prompt metadata when available, and
+trusted human changes. Inputs are clickable to follow the calculation chain.
+Missing metadata is displayed as **Source not captured**; a configured deployment
+is not evidence that a model ran. Deterministic outputs are labelled accordingly.
+New intake analyses record the instruction SHA-256 as the prompt version; an
+unreported model version remains absent.
+
+The treaty **Decision trail** shows local event times, actors, before/after,
+reasons, governance results and provenance links. Filter by actor/approval or run.
+JSON and CSV exports always include the complete captured history across all runs,
+regardless of display filters. Verification is computed by the server, not a UI
+constant. Imported events are explicitly marked: the chain attests integrity
+since capture, not the authenticity of previously uncaptured history.
+
+Review events and values are create-only in the existing Cosmos container under
+`review:<treatyId>`. Event hashes chain to a conditionally updated head using one
+partition transaction. Blob/local providers retain the same contract with
+conditional Blob writes or an exclusive local journal lock. These records are
+not removed by submission cleanup or **Reset demo treaty**, which appends
+`DemoReset`. They are application-enforced append-only evidence, not a replacement
+for storage retention policies, backups or an independently anchored ledger.
+
+Reusing the same documents and UMR creates distinct submission/run identities
+under the matching treaty. Provenance refers to the exact captured artifact and
+input hashes, not just its UMR. Retries reuse captured events; prior approvals
+never authorize another run's terms snapshot. Uncaptured historical sources are
+not reconstructed from the current draft. Reviewer reads and human mutations
+require an appropriate trusted Easy Auth principal; demo-profile headers cannot
+grant that authority.
+
+Read-only review endpoints:
+- `GET /api/treaties/{referenceId}/decision-trail`
+- `GET /api/treaties/{referenceId}/decision-trail/export?format=json|csv`
+- `GET /api/treaties/{referenceId}/provenance?artifactId=...&path=...`
+- `GET /api/treaties/{referenceId}/provenance/{valueId}`
+
 ### Quote approval, release and binding
 
 On Pricing, confirm **Our line %** and **Lead / Follow** with the quoted rates.
@@ -32,6 +72,15 @@ Defaults come from the treaty request and the versioned
 `appsettings/authority-matrix.v2026.11.json`; the default does not silently replace
 an existing treaty line. Exposure is the sum of layer limits times our line;
 premium share uses the confirmed quoted premiums, not technical premiums.
+
+The pricing controls offer **Accept broker's rate (x%)** and **Counter at y%**,
+with editable suggested reasons. Every confirmed decision requires a reason.
+The live authority preview uses the signed-in user's server-provided matrix
+limits and current quote controls; approval always repeats the checks server-side.
+The Senior approval card retains the selected decision, reason and all breaches.
+By default the demo ends at the Outlook quote draft: review and send it in Outlook.
+Set `SHOW_BIND_STEPS=true` **before the frontend build** to reveal firm-order and
+bind controls. This visibility flag never grants authority or bypasses server checks.
 
 The lifecycle is `DRAFT` → `PENDING_FOUR_EYES` → `QUOTE_APPROVED` →
 `QUOTE_RELEASED` → `FIRM_ORDER_RECEIVED` → `BOUND`. Within authority, a quote
@@ -58,7 +107,8 @@ pricing pointers together.
 
 The server recomputes authority, hashes, Legal clearance and the GOV-002/GOV-011
 release rules on each lifecycle action. A programme line above EUR 50m or quoted/technical below 0.95
-creates a hashed, pending four-eyes request for the configured Senior Underwriter.
+creates a hashed, pending four-eyes request for the first configured independent
+Senior Underwriter (configuration order determines routing when several exist).
 Agents and service identities cannot quote or bind. The approver lands on
 **Quote awaiting approval** (`/approvals`), sees the saved read-only contract and must
 provide an approval or rejection comment. Self-approval and client-supplied roles
@@ -108,7 +158,12 @@ and the header continues to use the signed-in principal's display name.
 With `DEMO_MODE=true`, the configured reset administrator can choose **Reset demo
 treaty** on configured demo treaties. Reset returns the lifecycle to
 `DRAFT`, restores replaced non-standard clauses and their Legal referrals, voids
-pending requests and records an audit event; it does not add
+pending requests and records an audit event. It also creates a new pricing-result
+revision with undecided layers and no Terms handoff, so either pricing path can be
+rehearsed again without reusing approval. Previous pricing and audit history remain.
+Regenerated terms drafts are scoped to their immutable request, so repeated
+rehearsals cannot overwrite an earlier draft or reuse its document identity.
+It does not add
 an administrator app role or remove the approval history. Bind state, snapshots
 and audit-outbox events use Cosmos transactional batches in Cosmos mode, Blob
 ETag journals in Blob-only mode, or atomic local journals for the JSON provider.
@@ -1613,7 +1668,7 @@ The existing per-layer decision POST route recomputes quote premium
 (`quotedRol * limit`) and adequacy (`quotedRol / technicalRol`), validates the
 reason, and records an immutable `PricingDecisionRecorded` audit. Repeating
 the same save does not create another decision. Reasons are mandatory for
-custom rates, quotes below technical, and declines.
+every decision, including broker acceptance and the engine's suggested counter.
 
 Quotes below 95% of technical are recorded as **ESCALATED**, never completed
 pricing, and emit `PricingEscalated`. After all layers are reviewed, Atlas

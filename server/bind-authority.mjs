@@ -52,9 +52,10 @@ export function delegatedAuthority(user, configuration = matrix) {
   return applicable[0];
 }
 
-export function configuredApprover(configuration = matrix) {
-  const candidates = configuration.approvers.filter(item => item.role === "SeniorUnderwriter");
-  if (candidates.length !== 1) throw new BindError(409, "Exactly one SeniorUnderwriter approver must be configured.");
+export function configuredApprover(configuration = matrix, requester = null) {
+  const candidates = configuration.approvers.filter(item => item.role === "SeniorUnderwriter" &&
+    normalizeUpn(item.upn) !== normalizeUpn(requester?.upn));
+  if (!candidates.length) throw new BindError(409, "A different SeniorUnderwriter approver must be configured.");
   return candidates[0];
 }
 

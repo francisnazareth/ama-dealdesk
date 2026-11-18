@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" version="1.1" width="1440" height="881.25" viewBox="0 0 1440 881.25">
-<title>Atlas architecture with repository-qualified deployment notes</title>
-<desc>Sweden Central and GlobalStandard are the checked-in configuration. Authentication, Swiss deployment, model processing, alerts and external diagnostic destination remain to be confirmed. Email intake uses a one-minute trigger plus presenter poll-now.</desc>
+<title>Atlas architecture</title>
+<desc>Sweden Central and GlobalStandard are the checked-in configuration. Email intake uses a one-minute trigger plus presenter poll-now. The diagram shows Workbench, queues, workers, data and AI services.</desc>
 <style>
 g[clip-path="url(#clip_8)"], g[clip-path="url(#clip_10)"], g[clip-path="url(#clip_18)"],
 g[clip-path="url(#clip_72)"], g[clip-path="url(#clip_88)"],
@@ -10,7 +10,6 @@ g[clip-path="url(#clip_223)"], g[clip-path="url(#clip_224)"], g[clip-path="url(#
 g[clip-path="url(#clip_227)"], g[clip-path="url(#clip_228)"], g[clip-path="url(#clip_229)"], g[clip-path="url(#clip_230)"],
 g[clip-path="url(#clip_366)"], g[clip-path="url(#clip_367)"], g[clip-path="url(#clip_382)"], g[clip-path="url(#clip_383)"] { display:none; }
 .verified-label { font-family:Arial,sans-serif; font-size:9px; fill:#24384b; }
-.tbc-label { font-family:Arial,sans-serif; font-size:9px; fill:#89580c; }
 </style>
 <defs>
 <clipPath id="clip_1">
@@ -6177,20 +6176,8 @@ gpGjilwwfFiRC4YOXuWCwf0XuWBg71kuiO6W5YL+nbJc0Lf9JBf0bj3KBT2bD3JB
 <g id="repository-verification">
   <text x="85.5" y="59.4" class="verified-label" style="font-size:16px;font-weight:700">Azure component architecture / Sweden Central (repository configuration)</text>
   <text x="1157" y="123.5" class="verified-label">Sweden Central</text>
-  <text x="1078.5" y="137" class="tbc-label">TBC: live Swiss deployment / model processing</text>
-  <rect x="174" y="82" width="240" height="29" rx="6" fill="#fff3dc" stroke="#b78735" stroke-dasharray="4 3"/>
-  <path d="M 235 111 V 194" fill="none" stroke="#b78735" stroke-dasharray="4 3"/>
-  <text x="185" y="94" class="tbc-label" style="font-size:10px;font-weight:700">TBC: Entra ID</text>
-  <text x="185" y="106" class="tbc-label">App Service authentication on the user path</text>
   <text x="261" y="320.3" class="verified-label">1-minute trigger + presenter poll-now</text>
   <text x="187" y="403.3" class="verified-label" style="font-size:8.5px">1m + now</text>
   <text x="1111.6" y="428.5" class="verified-label">Analysis: gpt-6.1-sol / GlobalStandard (repo)</text>
-  <text x="1111.6" y="442.3" class="tbc-label">TBC: live Voice Live deployment / processing location</text>
-  <text x="1111.6" y="473" class="tbc-label">TBC: DataZone Standard processing location</text>
-  <text x="1111.6" y="485" class="tbc-label">(repository deployment SKU: GlobalStandard)</text>
-  <text x="738.8" y="793.6" class="tbc-label" style="font-size:10px">TBC: failure-anomaly alerts</text>
-  <text x="738.8" y="811.9" class="tbc-label">Provisioning not confirmed in Bicep</text>
-  <text x="1143.5" y="799.7" class="tbc-label">TBC: external diagnostic destination</text>
-  <text x="1143.5" y="816.4" class="tbc-label">Unverified; not declared in repository Bicep</text>
 </g>
 </svg>

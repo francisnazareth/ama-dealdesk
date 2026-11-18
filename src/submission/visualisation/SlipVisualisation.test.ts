@@ -34,6 +34,11 @@ describe("slip visualisation", () => {
     const reinstatement = data.terms.find(term => term.label === "Reinstatements")!;
     expect(reinstatement.value).toBe(reinstatement.prior);
   });
+  it("preserves immutable source indexes when the displayed layer tower is reordered", async () => {
+    const data = await parseSlip({ currentTerms: { ...currentTerms, layers: [...currentTerms.layers].reverse() } });
+    expect(data.layers.map(layer => layer.sourceIndex)).toEqual([3, 2, 1, 0]);
+    expect(data.layers.map(layer => layer.name)).toEqual(currentTerms.layers.map((layer: { name: string }) => layer.name));
+  });
   it("surfaces missing extraction, missing values and inconsistent totals", async () => {
     await expect(parseSlip({})).rejects.toThrow("not yet complete");
     await expect(parseSlip({ currentTerms: { ...currentTerms, currency: "GBP" } })).rejects.toThrow("Only EUR");

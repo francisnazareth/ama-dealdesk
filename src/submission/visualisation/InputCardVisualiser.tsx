@@ -7,9 +7,11 @@ import { DOCUMENT_LABELS } from "../types";
 import { VisualiserTabs } from "./VisualiserTabs";
 import { INPUT_VISUALISER_FOOTER, type VisualiserSource } from "./types";
 import "../triangles/triangles.css";
+import { ProvenanceScope } from "../../review/Provenance";
 
 export type InputCardUploadProps = Omit<DocumentCardProps, "documentType" | "renderFiles" | "headerAction"> & {
   submissionId?: string;
+  intakeResultId?: string;
   umr: string;
   service: SubmissionService;
   sourceVersion?: string;
@@ -31,7 +33,7 @@ export function InputCardVisualiser<T>(props: Props<T>) {
 }
 
 function InputCardContent<T>({
-  submissionId, umr, service, sourceVersion, views, parse, renderCompact, renderView, findings, provenance, onData, waitForExtraction, viewFooter,
+  submissionId, intakeResultId, umr, service, sourceVersion, views, parse, renderCompact, renderView, findings, provenance, onData, waitForExtraction, viewFooter,
   ...props
 }: Props<T>) {
   const file = props.files[0];
@@ -69,7 +71,7 @@ function InputCardContent<T>({
   const selectedTab = data !== undefined ? tab : "file";
   const open = (value?: number) => { setSelection(value); setMaximised(true); };
   const label = DOCUMENT_LABELS[props.documentType];
-  return <DocumentCard {...props}
+  return <ProvenanceScope referenceId={submissionId} artifactId={intakeResultId}><DocumentCard {...props}
     headerAction={selectedTab === "visualise" && <button type="button" ref={maximiseButton} className="triangle-icon-button"
       aria-label={`Maximise ${props.documentType === "loss_triangles" ? "triangle" : label.toLowerCase()} view`}
       onClick={() => open()}><Maximize2 aria-hidden="true" /></button>}
@@ -94,7 +96,7 @@ function InputCardContent<T>({
         returnFocus={maximiseButton} provenance={provenance?.(data)} viewFooter={viewFooter}>
         {view => renderView(data, view, selection)}
       </InputVisualiserDialog>}
-    </div>} />;
+    </div>} /></ProvenanceScope>;
 }
 
 export function InputVisualiserDialog({ title, views, onClose, returnFocus, provenance, children, viewFooter }: {

@@ -83,9 +83,15 @@ export function ApprovalsView() {
         <div><dt>Premium share</dt><dd>{money(approval.snapshot.metrics.premiumShareEur)}</dd></div>
         <div><dt>Requested by</dt><dd>{approval.requestedBy.displayName} · {approval.requestedBy.upn} · {new Date(approval.requestedAt).toLocaleString()}</dd></div>
       </dl>
-      <table className="bind-layer-table"><thead><tr><th>Layer</th><th>Quoted ROL</th><th>Technical ROL</th><th>Adequacy</th></tr></thead>
-        <tbody>{approval.snapshot.metrics.layers.map(layer => <tr key={layer.layer}><td>{layer.layer}</td>
-          <td>{percent(layer.quotedRol)}</td><td>{percent(layer.technicalRol)}</td><td>{layer.adequacy.toFixed(3)}</td></tr>)}</tbody></table>
+      <table className="bind-layer-table"><thead><tr><th>Layer</th><th>Decision</th><th>Reason</th><th>Quoted ROL</th><th>Technical ROL</th><th>Adequacy</th></tr></thead>
+        <tbody>{approval.snapshot.metrics.layers.map(layer => {
+          const decision = approval.snapshot.draft.layers.find(item => item.layer === layer.layer);
+          return <tr key={layer.layer}><td>{layer.layer}</td>
+            <td>{decision?.underwriterAction === "ACCEPT_BROKER_TERMS" ? "Accepted broker's rate" :
+              decision?.underwriterAction === "COUNTER_OFFER" ? "Counter-offer" : "Source not captured"}</td>
+            <td>{decision?.reason || "Source not captured"}</td>
+            <td>{percent(layer.quotedRol)}</td><td>{percent(layer.technicalRol)}</td><td>{layer.adequacy.toFixed(3)}</td></tr>;
+        })}</tbody></table>
       <ul className="bind-breaches">{approval.breaches.map((item, index) => <li key={index}>{item.message}</li>)}</ul>
       <a href={`/approvals?preview=${encodeURIComponent(approval.id)}&partitionKey=${encodeURIComponent(approval.partitionKey)}`}
         target="_blank" rel="noreferrer">Read-only contract preview</a>

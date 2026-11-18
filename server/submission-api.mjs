@@ -47,6 +47,7 @@ import {
   materializeTechnicalPricingResult,
   recordLayerDecision,
   recordProgrammeParticipation,
+  resetPricingDecisions,
   termsDraftingAuditEvent,
 } from "./pricing-workflow.mjs";
 import {
@@ -100,6 +101,9 @@ import {
 import { BindRepository } from "./bind-repository.mjs";
 import { quoteDates, quoteMessage } from "./quote-template.mjs";
 import { getNow } from "./clock.mjs";
+import { ReviewStore, ReviewError } from "./review-store.mjs";
+import { captureReviewArtifact, createReviewApi, linkSubmissionReview, registerReviewRun, reviewCaptureId } from "./review-service.mjs";
+import { captureArtifactValues, capturedActor, normalizeTrailEvent } from "./value-provenance.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -137,6 +141,264 @@ const MANUAL_DOCUMENT_TYPES = new Set([
 let backend;
 const submissionSubscribers = new Map();
 let governanceRuntimePromise;
+const trustedAuditIdentities = new WeakMap();
+
+async function reviewStore() {
+  return new ReviewStore({
+    container: process.env.DATA_PROVIDER === "cosmos" ? (await getCosmosWorkflow()).container : null,
+    blobs: process.env.DATA_PROVIDER === "cosmos" || !process.env.STORAGE_BLOB_ENDPOINT ? null : getBackend().results,
+    directory: process.env.DATA_RUNS_DIR ?? join("data", "runs"),
+  });
+}
+
+const reviewDocumentTypes = {
+  terms: "TreatyTerms", treatyTerms: "TreatyTerms", current_terms: "TreatyTerms",
+  priorTerms: "BoundTreatyTerms", prior_terms: "BoundTreatyTerms",
+  catModel: "CatModelResults", priorCatModel: "CatModelResults", current_model: "CatModelResults", prior_model: "CatModelResults",
+  lossHistory: "LossHistory", current_loss: "LossHistory", prior_loss: "LossHistory",
+  current_exposure: "CanonicalExposureDataset", prior_exposure: "CanonicalExposureDataset",
+  clauseLibrary: "ClauseLibrary", draftingRules: "DraftingRules", assumptions: "PricingAssumptions",
+};
+
+async function readReviewDocument(id, docType, treatyId, programme) {
+  if (!id || !docType) return null;
+  if (process.env.DATA_PROVIDER !== "cosmos") {
+    return await findLocalDocument(id, docType) ?? await findLocalSeedDocument(id, docType);
+  }
+  const workflow = await getCosmosWorkflow();
+  const context = programme ?? await workflow.programme({ treatyId });
+  const runtime = await workflow.document(context, id, docType, true);
+  if (runtime) return runtime;
+  const reference = await workflow.references.readById(context.scenarioId, id);
+  return reference?.document?.docType === docType ? reference.document : null;
+}
+
+async function stageReviewContext(artifact) {
+  const programme = process.env.DATA_PROVIDER === "cosmos"
+    ? await (await getCosmosWorkflow()).programme({ treatyId: artifact.treatyId }) : null;
+  const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
+  const requestType = artifact.docType === "TechnicalPricingResult" ? "TechnicalPricingRequest"
+    : artifact.docType === "TermsDraft" ? "TermsDraftingRequest" : "ExposureReconstructionRequest";
+  const sourceRequest = results
+    ? requestType === "TechnicalPricingRequest" ? await findTechnicalPricingRequest(results, artifact.requestId)
+      : requestType === "TermsDraftingRequest" ? await findTermsDraftingRequest(results, artifact.requestId)
+        : await readReviewDocument(artifact.requestId, requestType, artifact.treatyId, programme)
+    : await findLocalDocument(artifact.requestId, requestType);
+  const submissionId = artifact.submissionId ?? sourceRequest?.submissionId ?? null;
+  const runId = submissionId ?? artifact.requestId;
+  const sources = {};
+  const references = { ...artifact.inputRefs, ...artifact.provenance?.inputRefs,
+    ...(artifact.provenance?.clauseLibraryId ? { clauseLibrary: artifact.provenance.clauseLibraryId } : {}),
+    ...(artifact.provenance?.draftingRulesId ? { draftingRules: artifact.provenance.draftingRulesId } : {}) };
+  for (const [name, reference] of Object.entries(references)) {
+    const source = await readReviewDocument(typeof reference === "string" ? reference : reference?.id,
+      reviewDocumentTypes[name], artifact.treatyId, programme);
+    if (source) sources[name] = source;
+  }
+  if (results && submissionId) {
+    const readSource = (id, type) => readReviewDocument(id, type, artifact.treatyId, programme);
+    let upstream = sourceRequest;
+    if (artifact.docType === "TermsDraft" && upstream?.technicalPricingResultId) {
+      const pricing = await readSource(upstream.technicalPricingResultId, "TechnicalPricingResult");
+      upstream = pricing ? await readSource(pricing.requestId, "TechnicalPricingRequest") : null;
+    }
+    if (upstream?.exposureReconstructionResultId) {
+      const reconstruction = await readSource(upstream.exposureReconstructionResultId, "ExposureReconstructionResult");
+      upstream = reconstruction ? await readSource(reconstruction.requestId, "ExposureReconstructionRequest") : null;
+    }
+    const snapshot = upstream?.intakeResultId
+      ? await (await reviewStore()).read(submissionId, `intake-snapshot-${upstream.intakeResultId}`) : null;
+    const kinds = { TreatyTerms: ["treatyTerms", "treatyTermsRef"],
+      CanonicalExposureDataset: ["exposure", "exposureRef"], CatModelResults: ["catModelResults", "catModelResultsRef"],
+      LossHistory: ["lossHistory", "lossHistoryRef"] };
+    for (const [name, source] of Object.entries(sources)) {
+      const kind = kinds[source.docType];
+      if (!kind || source.id !== upstream?.[kind[1]] || !snapshot?.body.normalizedArtifacts?.[kind[0]]) continue;
+      const original = await normalizedReviewSource(results, submissionId, snapshot.body.normalizedArtifacts[kind[0]]);
+      const file = original.sourceRefs?.[0] ?? original.sourceFiles?.[0];
+      sources[name] = { ...source, ...(file ? { sourceRef: file } : {}),
+        ...(source.records ? { records: source.records.map(row => {
+          const evidence = original.records?.find(candidate => candidate.recordId === row.recordId)?.sourceRef;
+          const sourceFile = original.sourceFiles?.find(candidate => candidate.fileId === evidence?.fileId);
+          return evidence ? { ...row, sourceRef: { ...sourceFile, ...evidence } } : row;
+        }) } : {}),
+        ...(source.layers ? { layers: source.layers.map(layer => {
+          const evidence = original.layers?.find(candidate => candidate.name === layer.name)?.sourceRefs;
+          return evidence ? { ...layer, sourceRefs: evidence } : layer;
+        }) } : {}),
+      };
+    }
+  }
+  const files = submissionId && results ? await listSubmissionFiles(getBackend().submissions, submissionId) : [];
+  return { artifact, treatyId: artifact.treatyId, submissionId, runId, sources, files };
+}
+
+async function captureStageReview(artifact, { legacy = false, identity = null, eventIds = [] } = {}) {
+  const store = await reviewStore();
+  const saved = await store.read(artifact.treatyId, reviewCaptureId(artifact));
+  if (saved?.body.runId) {
+    await linkSubmissionReview(store, artifact.treatyId, saved.body.submissionId);
+    return { artifact, treatyId: artifact.treatyId, runId: saved.body.runId,
+      submissionId: saved.body.submissionId, values: [] };
+  }
+  const context = { ...await stageReviewContext(artifact), identity, eventIds };
+  await linkSubmissionReview(store, context.treatyId, context.submissionId);
+  const values = await captureReviewArtifact(store, context, { legacy });
+  return { ...context, values };
+}
+
+async function normalizedReviewSource(results, submissionId, reference) {
+  if (!reference?.uri) return null;
+  const prefix = `${results.url}/`;
+  if (!reference.uri.startsWith(prefix)) throw new ReviewError(409, "The captured source is outside the configured results container.");
+  const name = decodeURIComponent(reference.uri.slice(prefix.length));
+  if (!name.startsWith(`submission-intake/${submissionId}/`) || name.includes("..")) {
+    throw new ReviewError(409, "The captured source does not belong to this submission.");
+  }
+  const bytes = await results.getBlobClient(name).downloadToBuffer();
+  if (createHash("sha256").update(bytes).digest("hex") !== reference.sha256?.replace(/^sha256:/, "")) {
+    throw new ReviewError(409, "The captured source failed content hash verification.");
+  }
+  return JSON.parse(bytes.toString("utf8"));
+}
+
+async function captureIntakeReview(draft, intake, files, treatyId = draft.submissionId) {
+  const store = await reviewStore();
+  const snapshotId = `intake-snapshot-${intake.intakeResultId}`;
+  const captured = await store.read(draft.submissionId, snapshotId);
+  if (captured) {
+    await captureReviewArtifact(store, { artifact: captured.body.artifact, treatyId, runId: draft.submissionId,
+      submissionId: draft.submissionId, files, sources: captured.body.sources });
+    return;
+  }
+  const results = getBackend().results;
+  const sources = {};
+  for (const name of ["treatyTerms", "exposure"]) {
+    const source = await normalizedReviewSource(results, draft.submissionId, draft.normalizedArtifacts?.[name]);
+    if (source) sources[name] = source;
+  }
+  const snapshot = { ...intake, treatyDetails: draft.treatyDetails ?? {}, fieldExtractions: draft.fieldExtractions ?? {},
+    fieldChanges: draft.fieldChanges ?? {}, processing: draft.intakeProvenance,
+    layers: sources.treatyTerms?.layers ?? [], ...(sources.exposure?.totals?.tivTotal !== undefined
+      ? { tiv: sources.exposure.totals.tivTotal } : {}) };
+  const evidenceSources = Object.fromEntries(Object.entries(sources).map(([name, document]) => [name, {
+    id: draft.normalizedArtifacts[name].artifactId,
+    ...(document.sourceRef ? { sourceRef: document.sourceRef } : {}),
+    ...(document.sourceRefs ? { sourceRefs: document.sourceRefs } : {}),
+    ...(document.sourceFiles ? { sourceFiles: document.sourceFiles } : {}),
+  }]));
+  await store.create(draft.submissionId, snapshotId, "ReviewIntakeSnapshot", {
+    artifact: snapshot, sources: evidenceSources, normalizedArtifacts: draft.normalizedArtifacts,
+  });
+  await captureReviewArtifact(store, { artifact: snapshot, treatyId, runId: draft.submissionId,
+    submissionId: draft.submissionId, files, sources: evidenceSources });
+}
+
+async function collectReviewArtifacts(treatyId) {
+  const artifacts = new Map();
+  const accept = document => {
+    if (document?.treatyId === treatyId && ["ExposureReconstructionResult", "TechnicalPricingResult", "TermsDraft"].includes(document.docType)) {
+      artifacts.set(document.resultId ?? document.id, document);
+    }
+  };
+  if (process.env.STORAGE_BLOB_ENDPOINT) {
+    const results = getBackend().results;
+    for (const prefix of [`exposure-reconstruction/${treatyId}/results/`, `technical-pricing/${treatyId}/results/`, `terms-drafting/${treatyId}/drafts/`]) {
+      for await (const blob of results.listBlobsFlat({ prefix })) {
+        if (blob.name.endsWith(".json")) accept(await downloadJson(results, blob.name));
+      }
+    }
+  } else {
+    const directory = resolve(process.env.DATA_RUNS_DIR ?? join("data", "runs"));
+    let names = [];
+    try { names = await readdir(directory); } catch (error) { if (error.code !== "ENOENT") throw error; }
+    for (const name of names.filter(name => name.endsWith(".json"))) accept(JSON.parse(await readFile(join(directory, name), "utf8")));
+  }
+  return [...artifacts.values()];
+}
+
+async function loadReviewContext(referenceId) {
+  const results = process.env.STORAGE_BLOB_ENDPOINT ? getBackend().results : null;
+  const [reconstruction, pricing, terms] = await Promise.all(results
+    ? [findReconstructionResult(results, referenceId), findTechnicalPricingResult(results, referenceId), loadTermsDraft(referenceId, results)]
+    : [findLocalReconstructionResult(referenceId), findLocalDocument(referenceId, "TechnicalPricingResult"), loadTermsDraft(referenceId, null)]);
+  const current = [reconstruction, pricing, terms].filter(Boolean);
+  let treatyId = current[0]?.treatyId ?? (await (await reviewStore()).read(referenceId, "treaty-link"))?.body.treatyId ?? referenceId;
+  const draft = results && referenceId.startsWith("SUB-")
+    ? await tryDownloadJson(getBackend().submissions, draftBlobName(referenceId)) : null;
+  if (!current.length && draft?.treatyDetailsConfirmed && process.env.DATA_PROVIDER === "cosmos") {
+    treatyId = (await (await getCosmosWorkflow()).programme(draft.treatyDetails)).treatyId;
+  }
+  const submissions = new Set(draft ? [draft.submissionId] : []);
+  const store = await reviewStore();
+  const existing = await store.trail(treatyId);
+  if (!existing.verification.verified) return { treatyId };
+  const capturedIds = new Set(existing.events.map(event => event.eventId));
+  const artifacts = new Map([...await collectReviewArtifacts(treatyId), ...current].map(document => [document.resultId ?? document.id, document]));
+  for (const artifact of artifacts.values()) {
+    const context = await captureStageReview(artifact, { legacy: true });
+    if (context.submissionId) submissions.add(context.submissionId);
+    if (artifact.docType === "TermsDraft") {
+      const state = await (await bindRepository(results)).readState(bindStateId(artifact.requestId), artifact.partitionKey);
+      for (const event of state?.document.auditEvents ?? []) {
+        await appendGovernanceReview(event, { runId: context.runId, legacy: true, capturedIds });
+      }
+    }
+  }
+  for (const submissionId of submissions) {
+    if (results) {
+      const submission = submissionId === draft?.submissionId ? draft
+        : await tryDownloadJson(getBackend().submissions, draftBlobName(submissionId));
+      const intake = await readLatestIntakeResult(results, submissionId);
+      if (submission && intake) await captureIntakeReview(submission, intake,
+        await listSubmissionFiles(getBackend().submissions, submissionId), treatyId);
+      for await (const blob of results.listBlobsFlat({ prefix: `${submissionId}/audit/` })) {
+        if (!blob.name.endsWith(".json")) continue;
+        const event = await downloadJson(results, blob.name);
+        const id = `legacy-submission:${event.eventId}`;
+        if (capturedIds.has(id) || capturedIds.has(`governance:${event.eventId}`) ||
+            capturedIds.has(`submission:${submissionId}:governance:${event.eventId}`)) continue;
+        const record = normalizeTrailEvent(event, { runId: submissionId, legacy: true });
+        record.eventId = id;
+        await store.append(treatyId, record);
+        capturedIds.add(id);
+      }
+    }
+    await linkSubmissionReview(store, treatyId, submissionId);
+  }
+  const { worker } = await getGovernanceRuntime();
+  const engine = await worker.load(treatyId);
+  for (const event of engine.events) await appendGovernanceReview(event, { legacy: true, capturedIds });
+  if (!artifacts.size && !draft && !(await store.trail(treatyId)).events.length) throw new ReviewError(404, "The treaty review record was not found.");
+  return { treatyId };
+}
+
+function authorizeReview(request) {
+  const identity = authenticatedBindUser(request);
+  if (!identity.roles.some(role => ["Underwriter", "SeniorUnderwriter", "Underwriter.Read", "ModelRiskOfficer", "Legal", "GroupLegal"].includes(role))) {
+    throw new ReviewError(403, "An underwriting, Legal or Model Risk role is required to review treaty evidence.");
+  }
+  return identity;
+}
+
+const handleReviewApi = createReviewApi({ getStore: reviewStore, loadContext: loadReviewContext, authorize: authorizeReview });
+
+async function appendGovernanceReview(event, { runId, legacy = false, capturedIds } = {}) {
+  if (legacy && capturedIds?.has(`governance:${event.eventId}`)) return;
+  const { worker } = await getGovernanceRuntime();
+  const findings = worker.state(event.treatyId).findings.filter(finding => finding.eventId === event.eventId);
+  const governance = findings.map(finding => ({ rule: finding.policyId, result: finding.severity, message: finding.message }));
+  const identity = trustedAuditIdentities.get(event.actor) ?? event.payload?.authenticatedActor ?? event.payload?.actor;
+  const record = normalizeTrailEvent(event, { identity, legacy, governance, valueIds: event.payload?.valueIds ?? [],
+    runId: runId ?? event.payload?.runId ?? event.payload?.submissionId ?? event.treatyId });
+  record.eventId = `governance:${event.eventId}`;
+  const store = await reviewStore();
+  if (legacy && !capturedIds && (await store.trail(event.treatyId)).events.some(saved => saved.eventId === record.eventId)) return;
+  await registerReviewRun(store, event.treatyId, record.runId, record.runId.startsWith("SUB-") ? record.runId : null);
+  const saved = await store.append(event.treatyId, record);
+  capturedIds?.add(record.eventId);
+  return saved;
+}
 
 const GOVERNANCE_USER_IDS = {
   ...Object.fromEntries(authorityMatrix.profiles.map(item => [item.profileId, item.governanceUserId])),
@@ -189,15 +451,20 @@ async function getGovernanceRuntime() {
 }
 
 function governanceActor(actor) {
-  return {
+  const result = {
     type: "user",
     userId: GOVERNANCE_USER_IDS[actor.userId] ?? actor.userId,
   };
+  const identity = trustedAuditIdentities.get(actor) ?? (actor.upn && actor.roles ? actor : null);
+  if (identity) trustedAuditIdentities.set(result, identity);
+  return result;
 }
 
 async function publishGovernanceEvent(event) {
   const { bus } = await getGovernanceRuntime();
-  return bus.publish(event);
+  const published = await bus.publish(event);
+  await appendGovernanceReview(published);
+  return published;
 }
 
 async function reconcileSavedPricingProvenance(treatyId) {
@@ -271,6 +538,8 @@ async function ensureGovernedResult({
   document,
   reference,
 }) {
+  const review = document?.docType && ["ExposureReconstructionResult", "TechnicalPricingResult", "TermsDraft"].includes(document.docType)
+    ? await captureStageReview(document) : null;
   const { worker } = await getGovernanceRuntime();
   await worker.load(treatyId);
   const documentHash = hashCanonicalJson(document);
@@ -288,7 +557,7 @@ async function ensureGovernedResult({
       type,
       actor,
       agent,
-      payload,
+      payload: review ? { ...payload, runId: review.runId } : payload,
       versions,
       catModels,
       llm,
@@ -440,7 +709,12 @@ function parseActor(request) {
   const identity = principal(request);
   if (identity?.userId && identity.email) {
     const profile = authorityMatrix.profiles.find(item => normalizeUpn(item.upn) === normalizeUpn(identity.email));
-    return { userId: profile?.profileId ?? identity.userId, email: identity.email };
+    const actor = { userId: profile?.profileId ?? identity.userId, email: identity.email };
+    trustedAuditIdentities.set(actor, authenticatedBindUser(request));
+    return actor;
+  }
+  if (request.method && !["GET", "HEAD"].includes(request.method)) {
+    throw new ApiError(401, "An authenticated Entra identity is required for changes. Demo profiles cannot authorize decisions.");
   }
   const serialized = request.headers["x-atlas-demo-session"];
   if (typeof serialized !== "string") {
@@ -846,6 +1120,8 @@ function applyNormalizedAnalysis(draft, analysis) {
     agentName: analysis.agent_name,
     agentVersion: analysis.agent_version,
     modelDeployment: analysis.model_deployment,
+    modelVersion: analysis.model_version ?? null,
+    promptVersion: analysis.prompt_version ?? null,
   };
 }
 
@@ -1026,12 +1302,12 @@ export function statusFromAnalysis(analysis, fileName) {
         values[field] = normalizedValue;
         const provenance = document.field_provenance?.[field];
         fieldExtractions[field] = {
-          sourceFile: document.file_name ?? fileName ?? "Broker slip",
+          sourceFile: document.file_name ?? fileName ?? "",
           sourceLocator:
             provenance?.source_locator ??
-            document.evidence_refs?.[0] ??
-            "Broker slip",
-          extractedText: provenance?.extracted_text ?? String(value),
+            "",
+          extractedText: provenance?.extracted_text ?? "",
+          confidenceCaptured: typeof provenance?.confidence === "number",
           confidence: Number(
             provenance?.confidence ??
               document.confidence ??
@@ -1114,7 +1390,7 @@ async function appendAuditEvent(
     eventType,
     occurredAt: new Date().toISOString(),
     actor: actor
-      ? { userId: actor.userId, email: actor.email }
+      ? { type: "user", ...(trustedAuditIdentities.get(actor) ?? { userId: actor.userId, email: actor.email }) }
       : { userId: "system", email: null },
     details,
   };
@@ -1186,6 +1462,7 @@ async function persistNextIntakeResult({
     draftBlobName(draft.submissionId),
     draft,
   );
+  await captureIntakeReview(draft, intakeResult, files);
   await appendAuditEvent(
     results,
     draft.submissionId,
@@ -1443,10 +1720,10 @@ export async function ensureDraftIntakeResult(intakeResult, createIntakeResult) 
   return intakeResult ?? createIntakeResult();
 }
 
-export async function deleteBlobsByPrefix(container, prefix) {
+export async function deleteBlobsByPrefix(container, prefix, { preserveAudit = false } = {}) {
   const blobNames = [];
   for await (const blob of container.listBlobsFlat({ prefix })) {
-    blobNames.push(blob.name);
+    if (!preserveAudit || (!blob.name.includes("/audit/") && !blob.name.includes("/intake-results/"))) blobNames.push(blob.name);
   }
   await Promise.all(
     blobNames.map((blobName) =>
@@ -1483,7 +1760,7 @@ export async function deleteSubmissionArtifacts(
     `terms/${submissionId}/`,
   ];
   await Promise.all(
-    resultPrefixes.map((prefix) => deleteBlobsByPrefix(results, prefix)),
+    resultPrefixes.map((prefix) => deleteBlobsByPrefix(results, prefix, { preserveAudit: true })),
   );
   await deleteBlobsByPrefix(submissions, `${submissionId}/`);
   await deleteBlobsByPrefix(submissions, `.intake/jobs/${submissionId}/`);
@@ -1504,6 +1781,8 @@ async function handleDeleteDraft(request, response, submissionId) {
   }
   assertDraftAccess(draft, actor);
   assertSubmissionDeletionAllowed(draft);
+  await loadReviewContext(submissionId);
+  await appendAuditEvent(results, submissionId, "SubmissionDeleted", actor, { reason: "Submission removed; review history retained." });
   await deleteSubmissionArtifacts({ submissions, results }, submissionId);
   response.writeHead(204);
   response.end();
@@ -2047,6 +2326,29 @@ async function handleInputVisualisationSource(request, response, submissionId, f
   response.end(body);
 }
 
+async function handleReviewSource(request, response, submissionId, fileId) {
+  authorizeReview(request);
+  validateId(submissionId, "Submission ID");
+  validateId(fileId, "File ID");
+  const { submissions } = getBackend();
+  const metadata = await getFileMetadata(submissions, submissionId, fileId);
+  if (metadata.submissionId !== submissionId || metadata.fileId !== fileId ||
+      !metadata.blobName?.startsWith(`${submissionId}/source/`) || metadata.blobName.includes("..")) {
+    throw new ReviewError(409, "The captured file reference is invalid.");
+  }
+  const body = await submissions.getBlobClient(metadata.blobName).downloadToBuffer();
+  if (metadata.sha256 && createHash("sha256").update(body).digest("hex") !== metadata.sha256.replace(/^sha256:/, "")) {
+    throw new ReviewError(409, "The captured document failed content hash verification.");
+  }
+  const name = metadata.fileName.replace(/[\r\n"\\]/g, "_");
+  response.writeHead(200, {
+    "Content-Type": metadata.contentType === "application/pdf" ? "application/pdf" : "application/octet-stream",
+    "Content-Length": body.length, "Content-Disposition": `${metadata.contentType === "application/pdf" ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+    "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox",
+  });
+  response.end(body);
+}
+
 async function handleVisualisationGeocodes(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
@@ -2151,10 +2453,12 @@ async function handlePatch(request, response, submissionId) {
   const actor = parseActor(request);
   validateId(submissionId, "Submission ID");
   const changes = await readJsonBody(request);
-  const treatyDetails =
+  const supplied =
     changes.treatyDetails && typeof changes.treatyDetails === "object"
       ? changes.treatyDetails
       : changes;
+  const metadataKeys = new Set(["reason", "fieldExtractions", "fieldChanges", "actor", "provenance", "intakeProvenance"]);
+  const treatyDetails = Object.fromEntries(Object.entries(supplied).filter(([field]) => !metadataKeys.has(field)));
   const { submissions, results } = getBackend();
   let draft;
   try {
@@ -2171,13 +2475,15 @@ async function handlePatch(request, response, submissionId) {
     field => previousValues[field] !== draft.treatyDetails[field],
   );
   const treatyDetailsChanged = changedFields.some(field => field !== "assignedUnderwriter");
-  if (
-    changes.fieldExtractions &&
-    typeof changes.fieldExtractions === "object"
-  ) {
-    draft.fieldExtractions = changes.fieldExtractions;
-  }
   draft.updatedAt = new Date().toISOString();
+  for (const field of changedFields) {
+    draft.fieldChanges = { ...draft.fieldChanges, [field]: {
+      before: previousValues[field] ?? null, after: draft.treatyDetails[field],
+      actor: trustedAuditIdentities.get(actor), reason: typeof changes.reason === "string" ? changes.reason.trim() || null : null,
+      at: draft.updatedAt,
+    } };
+    if (draft.fieldExtractions?.[field]) draft.fieldExtractions[field] = { ...draft.fieldExtractions[field], state: "edited" };
+  }
   draft.lastEditedBy = actor;
   if (request.headers["x-atlas-save-draft"] === "true") {
     draft.savedAt = draft.updatedAt;
@@ -2195,6 +2501,14 @@ async function handlePatch(request, response, submissionId) {
       actor,
       trigger: "treaty_details_edited",
     });
+    for (const field of changedFields) {
+      await publishGovernanceEvent(createAuditEvent({
+        eventId: `${intakeResult.intakeResultId}:${field}`, treatyId: submissionId, correlationId: submissionId,
+        type: "TreatyFieldChanged", actor: governanceActor(actor),
+        payload: { runId: submissionId, field, before: previousValues[field] ?? null, after: draft.treatyDetails[field],
+          actor: trustedAuditIdentities.get(actor), reason: draft.fieldChanges[field].reason },
+      }));
+    }
     if (previousConfirmation) {
       await publishGovernanceEvent(
         createAuditEvent({
@@ -3071,6 +3385,9 @@ async function saveReconstructionReview(updated, resolutions, results) {
       });
     }
   }
+  await captureStageReview(updated, { identity: updated.exposureBasis?.actor ?? resolutions[0]?.actor,
+    eventIds: updated.auditEvents.filter(event => resolutions.some(resolution => resolution.findingId === event.findingId) ||
+      event.eventType === "ExposureBasisConfirmed").map(event => event.eventId) });
 }
 
 async function handleResolveReconstructionFinding(
@@ -3177,6 +3494,7 @@ async function handleResolveReconstructionFinding(
       actor: governanceActor(actor),
       payload: {
         authenticatedActor: auditActor,
+        runId: updated.submissionId ?? updated.requestId,
         findingIds: resolutions.map(item => item.findingId),
         underwriterAction: confirm ? "EXPOSURE_BASIS_CONFIRMED" : input.action,
         reason: confirm ? input.reason : input.comment,
@@ -3552,6 +3870,8 @@ async function handlePricingLayerDecision(
   if (process.env.DATA_PROVIDER === "cosmos") {
     await (await getCosmosWorkflow()).save(updated, "technical-pricing-result");
   }
+  await captureStageReview(updated, { identity: actor,
+    eventIds: updated.auditEvents.filter(event => !result.auditEvents.some(prior => prior.eventId === event.eventId)).map(event => event.eventId) });
   if (useBlobStorage) {
     await Promise.all([
       persistPricingPointer(results, updated.treatyId, updated, resultBlobName),
@@ -3595,7 +3915,8 @@ async function handlePricingLayerDecision(
     await ensureGovernedResult({
       eventId: event.eventId, treatyId: updated.treatyId, correlationId: updated.correlationId,
       type: event.eventType, actor: governanceActor(actor),
-      payload: { ...event.details, user: recordedDecision.decidedBy, timestamp: recordedDecision.decidedAt },
+      payload: { ...event.details, user: recordedDecision.decidedBy, timestamp: recordedDecision.decidedAt,
+        valueIds: await quotedPricingValueIds(updated, layerName) },
       document: event, reference: event.eventId,
     });
   }
@@ -3606,6 +3927,8 @@ async function handlePricingLayerDecision(
       type: "LayerDecisionRecorded",
       actor: governanceActor(sessionActor),
       payload: {
+        runId: submissionId ?? updated.requestId,
+        actor,
         layer: layerName,
         underwriterAction: recordedDecision.action,
         reason: recordedDecision.reason,
@@ -3632,14 +3955,24 @@ async function bindRepository(results) {
   });
 }
 
+async function quotedPricingValueIds(pricing, layerName = null) {
+  const context = await captureStageReview(pricing);
+  return captureArtifactValues(context).filter(value =>
+    /^\/(?:underwriterDecision\/layers\/\d+\/(?:quotedRol|quotedPremium|adequacy)|layers\/\d+\/technicalRateOnLine)$/.test(value.path) &&
+    (!layerName || value.label.startsWith(`${layerName} `))).map(value => value.valueId);
+}
+
 function bindAudit(state, type, user, payload = {}) {
   const timestamp = new Date().toISOString();
   return createAuditEvent({
     eventId: `${state.id}-r${state.revision}-${type}`,
     treatyId: state.treatyId, correlationId: state.currentDraft.correlationId,
     type, actor: { type: "user", userId: user.userId }, timestamp,
-    payload: { requestedBy: state.requestedBy, requestedAt: state.requestedAt,
+    payload: { actor: user, requestedBy: state.requestedBy, requestedAt: state.requestedAt,
       approvedBy: state.decision?.action === "APPROVE" ? state.decision.decidedBy : null,
+      pricingDecisions: state.currentDraft.layers.map(layer => ({ layer: layer.layer,
+        decision: layer.underwriterAction, reason: layer.reason, quotedRol: layer.agreedRateOnLine,
+        technicalRol: layer.technicalRateOnLine })),
       ...payload, userUpn: user.upn, role: user.roles.includes("SeniorUnderwriter") ? "SeniorUnderwriter" : "Underwriter",
       time: timestamp, termsHash: payload.termsHash ?? state.firmOrder?.termsHash ?? state.approvedTermsHash ?? hashCanonicalJson(state.currentDraft) },
   });
@@ -3648,9 +3981,10 @@ function bindAudit(state, type, user, payload = {}) {
 async function flushBindAudit(state) {
   const { worker } = await getGovernanceRuntime();
   await worker.load(state.treatyId);
+  const context = await stageReviewContext(state.currentDraft);
   for (const event of state.auditEvents) {
     if (!worker.state(state.treatyId).checkpoint.processedEventIds.includes(event.eventId)) {
-      await publishGovernanceEvent(event);
+      await publishGovernanceEvent({ ...event, payload: { ...event.payload, runId: context.runId } });
     }
   }
 }
@@ -3704,12 +4038,16 @@ export async function loadTermsDraft(referenceId, results) {
 }
 
 export async function persistTermsDraft(draft, results, submissionId, mutation) {
+  const evidence = { identity: mutation?.user,
+    eventIds: mutation ? draft.auditEvents.filter(event =>
+      !mutation.state.currentDraft.auditEvents.some(prior => prior.eventId === event.eventId)).map(event => event.eventId) : [] };
   if (mutation) await commitTermsMutation(draft, mutation);
   if (process.env.DATA_PROVIDER === "cosmos") {
     await (await getCosmosWorkflow()).save(draft, "terms-draft");
   }
   if (!results) {
     await persistLocalReconstructionDocument(draft);
+    await captureStageReview(draft, evidence);
     return;
   }
   const resolvedSubmissionId =
@@ -3727,13 +4065,14 @@ export async function persistTermsDraft(draft, results, submissionId, mutation) 
     persistTermsPointer(results, draft.id, draft, blobName),
     persistTermsPointer(results, draft.requestId, draft, blobName),
   ]);
+  await captureStageReview(draft, evidence);
 }
 
 async function materializeJsonTermsRequest(termsRequest, results) {
   if (results) {
     const existing = await findTermsDraft(
       results,
-      termsRequest.submissionId ?? termsRequest.requestId,
+      termsRequest.requestId,
     );
     if (existing) return existing;
   }
@@ -4165,8 +4504,12 @@ async function handleBindApi(request, response, pathname) {
   if (pathname === "/api/auth/principal" && request.method === "GET") {
     const user = authenticatedBindUser(request);
     const profileId = authorityMatrix.profiles.find(item => normalizeUpn(item.upn) === normalizeUpn(user.upn))?.profileId;
+    const authority = user.roles.includes("Underwriter") && !user.roles.includes("SeniorUnderwriter") ? delegatedAuthority(user) : null;
     sendJson(response, 200, { ...user, profileId, canResetDemo: process.env.DEMO_MODE === "true" &&
-      authorityMatrix.demoResetAdministratorUpns.some(upn => normalizeUpn(upn) === normalizeUpn(user.upn)) });
+      authorityMatrix.demoResetAdministratorUpns.some(upn => normalizeUpn(upn) === normalizeUpn(user.upn)),
+      quoteAuthority: authority ? { version: authorityMatrix.version, currency: "EUR",
+        maxLinePerProgrammeEur: authority.maxLinePerProgrammeEur, minAdequacyRatio: authority.minAdequacyRatio,
+        assignedApprover: configuredApprover(authorityMatrix, user) } : null });
     return true;
   }
   if (pathname === "/api/bind-approvals" && request.method === "GET") {
@@ -4222,7 +4565,8 @@ async function handleBindApi(request, response, pathname) {
     const decided = decideBind({ state: saved.document, approval, snapshot: decisionSnapshot, user, action: input.action, comment: input.comment });
     if (input.action === "APPROVE") await bindReleaseGate(saved.document.currentDraft, user);
     const payload = { approvalId: approval.id, termsHash: approval.termsHash, requestedBy: approval.requestedBy,
-      approver: user, comment: input.comment.trim(), breaches: approval.breaches };
+      approver: user, comment: input.comment.trim(), breaches: approval.breaches,
+      valueIds: await quotedPricingValueIds(current.pricing) };
     decided.state.auditEvents = [...decided.state.auditEvents,
       bindAudit(decided.state, input.action === "APPROVE" ? "FourEyesApproved" : "FourEyesRejected", user, payload)];
     await repository.commit(decided.state, saved.etag, decided.approval);
@@ -4258,7 +4602,7 @@ async function handleBindApi(request, response, pathname) {
       breaches = authority ? authorityBreaches(effective?.metrics ?? context.metrics, authority) : currentApproval?.breaches ?? [];
     }
     const termsHash = effective ? termsSnapshotHash(effective) : null;
-    const assignedApprover = currentApproval?.assignedApprover ?? configuredApprover();
+    const assignedApprover = currentApproval?.assignedApprover ?? configuredApprover(authorityMatrix, user);
     const canRequest = user.roles.includes("Underwriter") && !user.roles.includes("SeniorUnderwriter");
     const precheck = quoteAction({ state, referrals: context.referrals, breaches, assignedApprover,
       readinessError: context.readinessError, canRequest, termsHash });
@@ -4292,17 +4636,39 @@ async function handleBindApi(request, response, pathname) {
     let approval = null;
     if (currentApproval?.status === "PENDING") approval = { ...currentApproval, status: "VOID", voidReason: "DEMO_RESET" };
     const sources = await contractPreviewSources(draft, results);
+    if (!sources.request?.technicalPricingResultId) throw new BindError(409, "The pricing reference is required to reset this demo treaty.");
+    const originalPricing = results ? await findTechnicalPricingResult(results, sources.request.technicalPricingResultId)
+      : await findLocalDocument(sources.request.technicalPricingResultId, "TechnicalPricingResult");
+    const pricing = originalPricing && (results ? await findTechnicalPricingResult(results, originalPricing.requestId)
+      : await findLocalDocument(originalPricing.requestId, "TechnicalPricingResult")) || originalPricing;
+    if (!pricing) throw new BindError(409, "The pricing result must be available to reset this demo treaty.");
+    const resetPricing = resetPricingDecisions(pricing, user);
+    validateContract("technical-pricing-result", resetPricing);
     let reset;
     try { reset = resetTermsForDemo(draft, sources.library); }
     catch (error) { if (!(error instanceof TypeError)) throw error; throw new BindError(409, error.message); }
     const next = { ...initialBindState(reset), revision: state.revision + 1, approvalSequence: state.approvalSequence,
       auditEvents: state.auditEvents };
-    next.auditEvents = [...next.auditEvents, bindAudit(next, "DemoTreatyReset", user, {
+    next.auditEvents = [...next.auditEvents, bindAudit(next, "DemoReset", user, {
       voidedApprovalId: approval?.id ?? null, previousStatus: state.status,
       voidedOutlookReservation: Boolean(state.outlookDraft?.pending),
+      previousPricingResultId: pricing.resultId, pricingResultId: resetPricing.resultId,
+      valueIds: await quotedPricingValueIds(pricing),
     })];
     await repository.commit(next, saved?.etag ?? null, approval);
     await flushBindAudit(next);
+    const resultBlobName = `technical-pricing/${resetPricing.treatyId}/results/${resetPricing.resultVersion}-${resetPricing.resultId}.json`;
+    if (resetPricing !== pricing) {
+      if (results) await uploadJson(results, resultBlobName, resetPricing, { conditions: { ifNoneMatch: "*" } });
+      else await persistLocalReconstructionDocument(resetPricing);
+    }
+    if (process.env.DATA_PROVIDER === "cosmos") {
+      await (await getCosmosWorkflow()).save(resetPricing, "technical-pricing-result");
+    }
+    await captureStageReview(resetPricing, { identity: user,
+      eventIds: resetPricing.auditEvents.filter(event => !pricing.auditEvents.some(prior => prior.eventId === event.eventId)).map(event => event.eventId) });
+    if (results) await Promise.all([resetPricing.treatyId, sources.request?.submissionId, resetPricing.requestId]
+      .filter(Boolean).map(reference => persistPricingPointer(results, reference, resetPricing, resultBlobName)));
     await persistTermsDraft(reset, results);
     sendJson(response, 200, { state: bindStateSummary(next) });
     return true;
@@ -4319,6 +4685,7 @@ async function handleBindApi(request, response, pathname) {
   if (context.referrals.length) throw new BindError(409, `Open Legal referral: ${context.referrals.map(item => item.clauseId).join(", ")}`);
   const authority = delegatedAuthority(user);
   const breaches = authorityBreaches(snapshot.metrics, authority);
+  const valueIds = await quotedPricingValueIds(context.pricing);
   await bindReleaseGate(draft, user);
   if (state.firmOrder && termsSnapshotHash(context.snapshot) !== state.firmOrder.baseTermsHash) {
     throw new BindError(409, "Terms changed since the firm order. Re-approval is required.");
@@ -4330,7 +4697,7 @@ async function handleBindApi(request, response, pathname) {
     }
     const proposed = requestBind({ state, snapshot, user });
     const payload = { termsHash, metrics: snapshot.metrics, requestedBy: user,
-      assignedApprover: proposed.approval?.assignedApprover ?? null, breaches: proposed.breaches };
+      assignedApprover: proposed.approval?.assignedApprover ?? null, breaches: proposed.breaches, valueIds };
     proposed.state.auditEvents = [...proposed.state.auditEvents,
       bindAudit(proposed.state, proposed.approval ? "FourEyesRequested" : "QuoteApprovedWithinAuthority", user, payload)];
     await repository.commit(proposed.state, saved?.etag ?? null, proposed.approval, Boolean(proposed.approval));
@@ -4362,7 +4729,7 @@ async function handleBindApi(request, response, pathname) {
   let expectedEtag = saved?.etag ?? null;
   if ((approved.status === "DRAFT" || (approved.status === "QUOTE_APPROVED" && approved.approvedTermsHash !== termsHash)) && !breaches.length) {
     approved = requestBind({ state, snapshot, user }).state;
-    approved.auditEvents = [...approved.auditEvents, bindAudit(approved, "QuoteApprovedWithinAuthority", user, { termsHash })];
+    approved.auditEvents = [...approved.auditEvents, bindAudit(approved, "QuoteApprovedWithinAuthority", user, { termsHash, valueIds })];
     await repository.commit(approved, expectedEtag);
     expectedEtag = (await repository.readState(state.id, state.partitionKey)).etag;
     await flushBindAudit(approved);
@@ -4400,7 +4767,7 @@ async function handleBindApi(request, response, pathname) {
     const next = { ...approved, revision: approved.revision + 1, status: "QUOTE_RELEASED",
       quoteRelease: { releasedBy: user, releasedAt: new Date().toISOString(), termsHash,
         channel: "clipboard", messageId: null, webLink: null } };
-    next.auditEvents = [...next.auditEvents, bindAudit(next, "QuoteReleased", user, { channel: "clipboard", messageId: null, termsHash })];
+    next.auditEvents = [...next.auditEvents, bindAudit(next, "QuoteReleased", user, { channel: "clipboard", messageId: null, termsHash, valueIds })];
     await repository.commit(next, expectedEtag);
     await flushBindAudit(next);
     sendJson(response, 200, { state: bindStateSummary(next) });
@@ -4425,7 +4792,7 @@ async function handleBindApi(request, response, pathname) {
     quoteRelease: { releasedBy: user, releasedAt: new Date().toISOString(), termsHash,
       channel: "outlook-draft", messageId: created.id, webLink: created.webLink } };
   released.auditEvents = [...released.auditEvents, bindAudit(released, "QuoteReleased", user, {
-    channel: "outlook-draft", messageId: created.id, termsHash,
+    channel: "outlook-draft", messageId: created.id, termsHash, valueIds,
   })];
   try { await repository.commit(released, reservedEtag); }
   catch {
@@ -4792,6 +5159,13 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleReviewApi(request, response, pathname)) return true;
+    const sourceMatch = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/review-source$/.exec(pathname);
+    if (sourceMatch) {
+      if (request.method !== "GET") throw new ReviewError(405, "Captured documents are read-only.");
+      await handleReviewSource(request, response, sourceMatch[1], sourceMatch[2]);
+      return true;
+    }
     if (await handleBindApi(request, response, pathname)) return true;
     if (await handleBrokerQuery(request, response, pathname)) return true;
     if (await handleIntakePoll(request, response, pathname)) return true;
@@ -5035,10 +5409,10 @@ export async function handleSubmissionApi(request, response, pathname) {
     }
     return false;
   } catch (error) {
-    const status = error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
+    const status = error instanceof ReviewError || error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError ? error.status
       : error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof InputVisualisationError || error instanceof DecisionAttributionError || error instanceof PricingProvenanceError ? error.statusCode : 500;
     const message =
-      error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError || error instanceof PricingProvenanceError
+      error instanceof ReviewError || error instanceof BindError || error instanceof ApiError || error instanceof EmailIntakeError || error instanceof SearchError || error instanceof BrokerQueryError || error instanceof WorkflowReferenceError || error instanceof BiAdjustmentError || error instanceof IntakeProvenanceError || error instanceof DecisionAttributionError || error instanceof PricingProvenanceError
         ? error.message
         : "The submission service encountered an unexpected error.";
     if (status === 500) console.error("Submission API failure", error);

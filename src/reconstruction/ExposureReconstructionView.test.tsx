@@ -5,6 +5,8 @@ import { treaties } from "../data";
 import { demoUsers } from "../auth";
 import { ExposureReconstructionView } from "./ExposureReconstructionView";
 import { reconstructionService } from "./reconstructionService";
+import { reviewService } from "../review/reviewService";
+import type { ValueProvenance } from "../../contracts/generated/typescript/v1_14_0/review_evidence";
 import type { ExposureReconstructionResult, ReconstructionFinding } from "./types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -97,6 +99,50 @@ describe("reconstruction finding decisions and exposure basis", () => {
     expect(button("Confirm and continue").disabled).toBe(true);
     expect(button("Confirm and continue").parentElement?.title).toContain("4 warning or critical");
     expect(container.textContent).not.toContain("Step 2 complete");
+  });
+
+  it("links modelled loss values to the immutable artifact and original finding index after sorting", async () => {
+    const source = vi.spyOn(reviewService, "provenance").mockRejectedValue(new Error("Snapshot unavailable"));
+    try {
+      const currentValue = container.querySelectorAll<HTMLButtonElement>('[data-finding-id="loss"] .finding-comparison .value-source')[1];
+      await act(async () => currentValue.click());
+      expect(source).toHaveBeenCalledWith(treaties[0].id,
+        { artifactId: "result-1", path: "/findings/2/current" }, expect.any(AbortSignal));
+      expect(document.querySelector(".provenance-panel [role='alert']")?.textContent).toContain("Snapshot unavailable");
+    } finally { source.mockRestore(); }
+  });
+
+  it.each([
+    { findingId: "growth", index: 1, description: "exposure segment" },
+    { findingId: "loss", index: 2, description: "modelled 1-in-100" },
+  ])("opens captured prior/current/delta for $description without inferring missing provenance", async ({ findingId, index }) => {
+    const source = vi.spyOn(reviewService, "provenance").mockImplementation(async (_referenceId, target): Promise<ValueProvenance> => ({
+      schemaVersion: "1.14.0", valueId: "captured-value", treatyId: current.treatyId, runId: "run-1", artifactId: current.resultId,
+      path: "path" in target ? target.path : "", label: "Stored value", value: 0, unit: null,
+      sourceType: null, sourceStatus: "NOT_CAPTURED", source: {},
+      producedBy: { name: null, autonomyLevel: null },
+      model: { kind: "NOT_CAPTURED", deployment: null, version: null, promptVersion: null },
+      confidence: null, producedAt: null, human: null,
+    }));
+    try {
+      const row = container.querySelector(`[data-finding-id="${findingId}"]`)!;
+      if (findingId === "loss") expect(row.textContent).toContain("1-in-100 OEP");
+      const links = [...row.querySelectorAll<HTMLButtonElement>(".finding-comparison .value-source, .finding-delta .value-source")];
+      expect(links).toHaveLength(3);
+      for (const [position, field] of ["baseline", "current", "deltaPct"].entries()) {
+        await act(async () => links[position].click());
+        expect(source).toHaveBeenLastCalledWith(treaties[0].id,
+          { artifactId: "result-1", path: `/findings/${index}/${field}` }, expect.any(AbortSignal));
+        const panel = document.querySelector(".provenance-panel")!;
+        const text = (label: string) => [...panel.querySelectorAll("dt")]
+          .find(item => item.textContent === label)?.nextElementSibling?.textContent;
+        expect(text("Actual value")).toBe("0");
+        for (const label of ["Source type", "Source file", "Location", "Produced by", "Engine", "Executed model"]) {
+          expect(text(label)).toBe("Source not captured");
+        }
+        await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Close provenance"]')!.click());
+      }
+    } finally { source.mockRestore(); }
   });
 
   it("selects filtered warnings, requires a bulk reason, highlights and pins exactly two skipped rows with a toast", async () => {

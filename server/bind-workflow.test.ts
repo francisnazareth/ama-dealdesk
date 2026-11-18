@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import { Readable } from "node:stream";
-import { authorityMatrix, authenticatedBindUser, getUserRoles } from "./bind-authority.mjs";
+import { authorityMatrix, authenticatedBindUser, configuredApprover, getUserRoles } from "./bind-authority.mjs";
 import { authorityBreaches, bindSnapshot, decideBind, initialBindState, participationMetrics, requestBind, termsSnapshotHash,
   quoteAction, recordFirmOrder, writeLine } from "./bind-workflow.mjs";
 import { BindRepository } from "./bind-repository.mjs";
@@ -16,6 +16,13 @@ const requester = { userId: "actual-underwriter-object", upn: authorityMatrix.pr
   displayName: "Actual Entra Underwriter", roles: ["Underwriter"] };
 const senior = { userId: "actual-senior-object", upn: authorityMatrix.approvers[0].upn,
   displayName: "Actual Entra Senior", roles: ["SeniorUnderwriter"] };
+
+it("routes quote approval to the first configured independent senior, without a single-user restriction", () => {
+  const second = { ...authorityMatrix.approvers[0], upn: "second-reviewer@example.test", displayName: "Second reviewer" };
+  const configuration = { ...authorityMatrix, approvers: [authorityMatrix.approvers[0], second] };
+  expect(configuredApprover(configuration, senior)).toBe(second);
+  expect(() => configuredApprover({ ...configuration, approvers: [authorityMatrix.approvers[0]] }, senior)).toThrow("different SeniorUnderwriter");
+});
 function principalRequest(roles: string[]) {
   return { headers: { "x-ms-client-principal": Buffer.from(JSON.stringify({ claims: [
     { typ: "oid", val: requester.userId }, { typ: "preferred_username", val: requester.upn },
@@ -105,6 +112,23 @@ describe("trusted four-eyes bind controls", () => {
     expect(breaches[0].message).toContain("50,000,000");
     expect(breaches[1].layer).toBe("L1");
     expect(authorityBreaches({ exposureEur: 50_000_000, layers: [metrics.layers[1]] }, authorityMatrix.authorities[0])).toEqual([]);
+  });
+
+  it.each([
+    ["ACCEPT_BROKER_TERMS", .3, ["LINE_EXPOSURE", "PRICING_ADEQUACY"]],
+    ["COUNTER_OFFER", .3175, ["LINE_EXPOSURE"]],
+  ])("routes %s to the configured senior with exactly the applicable breaches", async (decision, quotedRol, expected) => {
+    const { state, snapshot } = await fixture();
+    snapshot.metrics = participationMetrics([{ layer: "Primary layer", limit: 195_000_000, technicalRateOnLine: .3175 }],
+      [{ layer: "Primary layer", quotedRol }], .4);
+    const pending = requestBind({ state, snapshot, user: requester });
+    expect(pending.state.status).toBe("PENDING_FOUR_EYES");
+    expect(snapshot.metrics.exposureEur).toBe(78_000_000);
+    expect(pending.approval.breaches.map(item => item.type)).toEqual(expected);
+    expect(pending.approval.assignedApprover).toMatchObject(authorityMatrix.approvers[0]);
+    expect(pending.approval.assignedApprover.displayName).toBe("Kian Lambert");
+    expect(decideBind({ state: pending.state, approval: pending.approval, snapshot, user: senior,
+      action: "APPROVE", comment: `Reviewed ${decision}.` }).state.status).toBe("QUOTE_APPROVED");
   });
 
   it("approves a quote within authority without binding; otherwise assigns the configured approver", async () => {

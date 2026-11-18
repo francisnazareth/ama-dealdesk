@@ -201,13 +201,13 @@ describe("terms drafting L3 workflow", () => {
 
     expect(() => validateContract("terms-draft", draft)).not.toThrow();
     expect(draft).toMatchObject({
-      id: "td-SUB-20261105-9F1C7DCC-v1",
+      id: `td-${request.requestId}-v1`,
       status: "AWAITING_UNDERWRITER_APPROVAL",
       premium: { depositPremiumTotal: 36000000 },
     });
     expect(draft.layers).toHaveLength(4);
     expect(draft.documentId).toBe(
-      "terms-doc-SUB-20261105-9F1C7DCC-v0-1",
+      `terms-doc-${request.requestId}-v0-1`,
     );
     expect(draft.documentHash).toMatch(/^sha256:[a-f0-9]{64}$/);
   });
@@ -246,10 +246,10 @@ describe("terms drafting L3 workflow", () => {
     });
 
     expect(updated).toMatchObject({
-      id: "td-SUB-20261105-9F1C7DCC-v0-2",
+      id: `td-${request.requestId}-v0-2`,
       draftVersion: "0.2",
-      supersedesDraftId: "td-SUB-20261105-9F1C7DCC-v1",
-      documentId: "terms-doc-SUB-20261105-9F1C7DCC-v0-2",
+      supersedesDraftId: `td-${request.requestId}-v1`,
+      documentId: `terms-doc-${request.requestId}-v0-2`,
     });
     expect(updated.subjectivities[0].text).toBe("Edited condition.");
     expect(

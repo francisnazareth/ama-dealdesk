@@ -3,6 +3,7 @@ import type { SlipData } from "../../submission/visualisation/parseSlip";
 import { amount, change, deriveSlip, layerName, premium, rate, type LayerLoss, type OepPoint } from "./slipDerived";
 import { LayerTower } from "./LayerTower";
 import { slipTheme, slipThemeStyle } from "./slipTheme";
+import { ValueSource } from "../../review/Provenance";
 import "./slip.css";
 
 export function SlipCompact({ data, ep, aal, losses }: {
@@ -39,7 +40,9 @@ export function SlipCompact({ data, ep, aal, losses }: {
           aria-label={`${layerName(layer.name)} layer details`}
           onMouseEnter={() => setHoveredLayer(layer.name)} onMouseLeave={() => setHoveredLayer(undefined)}
           onFocus={() => setHoveredLayer(layer.name)} onBlur={() => setHoveredLayer(undefined)}>
-          <h3>{layerName(layer.name)} <span>{amount(layer.limit)} xs {amount(layer.attachment)}</span></h3>
+          <h3><ValueSource path={`/layers/${data.layers.find(item => item.name === layer.name)?.sourceIndex ?? data.layers.findIndex(item => item.name === layer.name)}`} label={`${layer.name} terms`}>
+            {layerName(layer.name)} <span>{amount(layer.limit)} xs {amount(layer.attachment)}</span>
+          </ValueSource></h3>
           {layer.added && <span className="slip-change-pill">+{amount(layer.added.amount)}m vs {amount(layer.prior!.limit)} xs {amount(layer.prior!.attachment)}</span>}
           <div className="slip-layer-figures">
             <div><span>Rate on line</span><strong>{rate(layer.rate)}</strong>

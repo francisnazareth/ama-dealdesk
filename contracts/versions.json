@@ -1,6 +1,11 @@
 {
   "registryVersion": "1.9.0",
   "contracts": {
+    "review-evidence": {
+      "current": "1.14.0",
+      "supported": ["1.14.0"],
+      "schema": "schemas/v1.14.0/review-evidence.schema.json"
+    },
     "supporting-evidence-selection": {
       "current": "1.0.0",
       "supported": ["1.0.0"],

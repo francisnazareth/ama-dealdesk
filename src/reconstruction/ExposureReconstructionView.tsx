@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { DemoUser, TreatySubmission } from "../domain";
 import { reconstructionService } from "./reconstructionService";
+import { ProvenanceScope, ValueSource } from "../review/Provenance";
 import type {
   EscalationResolutionAction,
   ExposureReconstructionResult,
@@ -129,17 +130,17 @@ function RegionalComparison({
               className="regional-bar prior"
               style={{ width: `${(Number(row.baseline) / maximum) * 100}%` }}
             >
-              {formatCurrency(Number(row.baseline), currency)}
+              <ValueSource path={`/findings/${findings.indexOf(row)}/baseline`} label={`${row.title} baseline`}>{formatCurrency(Number(row.baseline), currency)}</ValueSource>
             </span>
             <span
               className={`regional-bar current ${row.escalate ? "over-threshold" : ""}`}
               style={{ width: `${(Number(row.current) / maximum) * 100}%` }}
             >
-              {formatCurrency(Number(row.current), currency)}
+              <ValueSource path={`/findings/${findings.indexOf(row)}/current`} label={`${row.title} current`}>{formatCurrency(Number(row.current), currency)}</ValueSource>
             </span>
           </div>
           <em className={row.escalate ? "threshold-marker" : ""}>
-            {formatDelta(row.deltaPct)}
+            <ValueSource path={`/findings/${findings.indexOf(row)}/deltaPct`} label={`${row.title} change`}>{formatDelta(row.deltaPct)}</ValueSource>
             {row.escalate ? " · > threshold" : ""}
           </em>
         </div>
@@ -372,6 +373,7 @@ export function ExposureReconstructionView({
   };
 
   return (
+    <ProvenanceScope referenceId={treaty.id} artifactId={result?.resultId}>
     <div className="reconstruction-page" style={{ paddingBottom: footerHeight + 16 }}>
       <div className="section-header">
         <div>
@@ -406,12 +408,12 @@ export function ExposureReconstructionView({
               <span>Status</span>
               <strong>{statusLabel(result.status)}</strong>
             </div>
-            <div><Gauge /><span>Current TIV</span><strong>{formatCurrency(result.summary.currentTiv, currency)}</strong></div>
-            <div><ArrowRight /><span>Prior bound TIV</span><strong>{formatCurrency(result.summary.priorBoundTiv, currency)}</strong></div>
+            <div><Gauge /><span>Current TIV</span><strong><ValueSource path="/summary/currentTiv" label="Current TIV">{formatCurrency(result.summary.currentTiv, currency)}</ValueSource></strong></div>
+            <div><ArrowRight /><span>Prior bound TIV</span><strong><ValueSource path="/summary/priorBoundTiv" label="Prior bound TIV">{formatCurrency(result.summary.priorBoundTiv, currency)}</ValueSource></strong></div>
             <div className={Math.abs(result.summary.deltaPct) > 0.1 ? "material-stat" : ""}>
               <AlertTriangle />
               <span>Programme delta</span>
-              <strong>{formatDelta(result.summary.deltaPct)}</strong>
+              <strong><ValueSource path="/summary/deltaPct" label="Programme delta">{formatDelta(result.summary.deltaPct)}</ValueSource></strong>
             </div>
             <div><Bot /><span>Open escalations</span><strong>{result.summary.openEscalationCount} / {result.summary.escalationCount}</strong></div>
           </div>
@@ -509,6 +511,7 @@ export function ExposureReconstructionView({
                 )}
               </div>
               {findings.map((finding) => {
+                const path = `/findings/${result.findings.indexOf(finding)}`;
                 const before = finding.baseline ?? (finding.rule === "R1" ? finding.bound : undefined);
                 const after = finding.current ?? (finding.rule === "R1" ? finding.brokerStated : undefined);
                 const inlineActive = inline?.findingId === finding.findingId;
@@ -531,12 +534,15 @@ export function ExposureReconstructionView({
                   </span>
                   <span className="finding-segment">{segment(finding)}</span>
                   <span className="finding-comparison">
-                    {before === null || before === undefined ? <span title="The source finding and reference records do not supply a before value.">n/a</span> : findingValue(before, finding.currency)}
+                    {before === null || before === undefined ? <span title="The source finding and reference records do not supply a before value.">n/a</span> :
+                      <ValueSource path={`${path}/${finding.baseline != null ? "baseline" : "bound"}`} label={`${finding.title} baseline`}>{findingValue(before, finding.currency)}</ValueSource>}
                     <span aria-label="to"> → </span>
-                    {after === null || after === undefined ? <span title="The source finding and reference records do not supply an after value.">n/a</span> : findingValue(after, finding.currency)}
+                    {after === null || after === undefined ? <span title="The source finding and reference records do not supply an after value.">n/a</span> :
+                      <ValueSource path={`${path}/${finding.current != null ? "current" : "brokerStated"}`} label={`${finding.title} current`}>{findingValue(after, finding.currency)}</ValueSource>}
                   </span>
                   <span className="finding-delta">{finding.deltaPct === null || finding.deltaPct === undefined
-                    ? <span title="A numerical percentage change is not supplied for this finding.">n/a</span> : formatDelta(finding.deltaPct)}</span>
+                    ? <span title="A numerical percentage change is not supplied for this finding.">n/a</span> :
+                      <ValueSource path={`${path}/deltaPct`} label={`${finding.title} change`}>{formatDelta(finding.deltaPct)}</ValueSource>}</span>
                   <span>
                     <select className={`finding-status status-${finding.status.toLowerCase()}`}
                       aria-label={`Status for ${finding.findingId}`} value={inlineActive ? inline.status : finding.status}
@@ -607,9 +613,9 @@ export function ExposureReconstructionView({
                 {brokerComparisons.map((finding) => (
                   <div key={finding.findingId}>
                     <strong>{finding.dimension ?? finding.level}</strong>
-                    <span>Broker {findingValue(finding.brokerStated, currency)}</span>
-                    <span>Bound {findingValue(finding.bound, currency)}</span>
-                    <em className={finding.escalate ? "threshold-marker" : ""}>{formatDelta(finding.deltaPct)}</em>
+                    <span>Broker <ValueSource path={`/findings/${result.findings.indexOf(finding)}/brokerStated`}>{findingValue(finding.brokerStated, currency)}</ValueSource></span>
+                    <span>Bound <ValueSource path={`/findings/${result.findings.indexOf(finding)}/bound`}>{findingValue(finding.bound, currency)}</ValueSource></span>
+                    <em className={finding.escalate ? "threshold-marker" : ""}><ValueSource path={`/findings/${result.findings.indexOf(finding)}/deltaPct`}>{formatDelta(finding.deltaPct)}</ValueSource></em>
                   </div>
                 ))}
               </div>
@@ -652,5 +658,6 @@ export function ExposureReconstructionView({
       )}
 
     </div>
+    </ProvenanceScope>
   );
 }

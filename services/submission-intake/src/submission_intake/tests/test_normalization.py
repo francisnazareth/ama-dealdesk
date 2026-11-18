@@ -1,5 +1,8 @@
 import io
 import unittest
+import zipfile
+from copy import deepcopy
+from xml.etree import ElementTree
 from openpyxl import load_workbook
 
 from archive import InMemoryDocument
@@ -109,6 +112,26 @@ class NormalizationTests(unittest.TestCase):
         self.assertTrue(
             any(event["name"] == "Flood Bernd" for event in loss_history["events"])
         )
+
+    def test_layer_provenance_supports_more_than_four_arbitrarily_named_layers(self) -> None:
+        document = demo_document("Broker Slip")
+        namespace = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+        output = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(document.content)) as source, zipfile.ZipFile(output, "w") as target:
+            root = ElementTree.fromstring(source.read("word/document.xml"))
+            table = root.findall(".//w:tbl", namespace)[2]
+            total = table.findall("w:tr", namespace)[-1]
+            row = deepcopy(table.findall("w:tr", namespace)[-2])
+            row.findall("w:tc", namespace)[0].find(".//w:t", namespace).text = "Flood upper"
+            table.insert(list(table).index(total), row)
+            for item in source.infolist():
+                target.writestr(item, ElementTree.tostring(root) if item.filename == "word/document.xml" else source.read(item.filename))
+        terms = normalize_treaty_terms(InMemoryDocument(
+            file_name=document.file_name, content_type=document.content_type, content=output.getvalue(),
+        ), submission_id="SUB-FIVE-LAYERS")
+        self.assertEqual(len(terms["layers"]), 5)
+        self.assertEqual(terms["layers"][-1]["name"], "Flood upper")
+        self.assertEqual(terms["layers"][-1]["sourceRefs"][0]["locator"], "Table 3, row 6")
 
     def test_normalizes_cat_model_results(self) -> None:
         model_results = normalize_cat_model_results(

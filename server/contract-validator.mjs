@@ -24,13 +24,13 @@ for (const version of readdirSync(join(contractsRoot, "schemas"), {
   }
 }
 
-export function validateContract(contractName, value) {
+export function validateContract(contractName, value, definition) {
   const registry = contractVersions();
   const entry = registry.contracts[contractName];
   const schema = entry
     ? JSON.parse(readFileSync(join(contractsRoot, entry.schema), "utf8"))
     : null;
-  const validator = schema ? ajv.getSchema(schema.$id) : null;
+  const validator = schema ? ajv.getSchema(`${schema.$id}${definition ? `#/$defs/${definition}` : ""}`) : null;
   if (!validator) {
     throw new Error(`Unknown contract: ${contractName}`);
   }

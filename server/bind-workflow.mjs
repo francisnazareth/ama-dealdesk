@@ -127,10 +127,7 @@ export function requestBind({ state, snapshot, user, matrix = authorityMatrix, n
   if (snapshot.openLegalReferrals.length) throw new BindError(409, `Open Legal referral: ${snapshot.openLegalReferrals.map(item => item.clauseId).join(", ")}`);
   const authority = delegatedAuthority(user, matrix);
   const breaches = authorityBreaches(snapshot.metrics, authority);
-  const assignedApprover = configuredApprover(matrix);
-  if (breaches.length && normalizeUpn(assignedApprover.upn) === normalizeUpn(user.upn)) {
-    throw new BindError(403, "A different configured senior underwriter must perform four-eyes approval.");
-  }
+  const assignedApprover = configuredApprover(matrix, user);
   const next = { ...state, revision: state.revision + 1, requestedBy: user, requestedAt: now, decision: null,
     status: breaches.length ? "PENDING_FOUR_EYES" : state.firmOrder ? "FIRM_ORDER_RECEIVED" : "QUOTE_APPROVED",
     approvedSnapshot: null, approvedTermsHash: null, reapprovalRequired: false };

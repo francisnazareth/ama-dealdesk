@@ -35,6 +35,15 @@ same conditional journal/batch. Regenerate with `npm run contracts:generate:quot
 The repository migrates v1.12.0 state atomically on access, preserves historical
 approval documents, and records the legacy-demo bind correction in the audit outbox.
 
+The v1.14.0 `review-evidence` contract defines value-level provenance, trusted
+review actors, per-run identity, decision events and server chain verification.
+It distinguishes captured, partial and uncaptured evidence and actual model
+execution from deterministic processing. Provenance IDs bind the artifact
+snapshot and JSON pointer; audit records retain their immutable append sequence
+even when the timeline displays historical imports by event time. JSON exports
+contain verification and run metadata; CSV contains every event field plus chain
+verification columns. Regenerate with `npm run contracts:generate`.
+
 The v1.11.0 `TermsDraft` adds optional, allowlisted `contractFields` for audited
 manual document details, plus field-change audit entries. Pricing, signatures
 and approval records are not editable contract fields. Existing source document

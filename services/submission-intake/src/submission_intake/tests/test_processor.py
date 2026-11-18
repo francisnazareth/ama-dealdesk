@@ -166,6 +166,12 @@ def test_processor_persists_validated_normalized_artifacts(
     analysis = store.uploads[
         "submission-intake/SUB-RHEINLAND/BATCH-1/analysis.json"
     ]
+    assert analysis["model_deployment"] == settings().model_deployment_name
+    assert analysis["model_version"] is None
+    assert analysis["prompt_version"] == (
+        "sha256:"
+        + hashlib.sha256(processor_module.INTAKE_AGENT_INSTRUCTIONS.encode("utf-8")).hexdigest()
+    )
     assert set(analysis["normalized_artifacts"]) == set(
         result.normalized_artifacts
     )

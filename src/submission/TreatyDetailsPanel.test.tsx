@@ -160,6 +160,8 @@ describe("TreatyDetailsPanel", () => {
           saving={false}
           confirming={false}
           extractionRunning={false}
+          referenceId="SUB-1"
+          artifactId="intake-immutable"
           confirmation={{
             by: "Sofia Weber",
             at: "2026-11-08T08:30:00Z",
@@ -179,6 +181,9 @@ describe("TreatyDetailsPanel", () => {
     expect(footer?.textContent).toContain("Edit");
     expect(container.querySelector("header")?.textContent).not.toContain("Edit");
     expect(container.querySelector(".treaty-form")).toBeNull();
+    expect(container.querySelector('[aria-label="Source for Unique Market Reference (UMR)"]')?.textContent).toBe(details.umr);
+    expect(container.querySelector('[aria-label="Source for Inception date"]')?.textContent).toBe("1 Jan 2027");
+    expect(container.querySelector('[aria-label="Source for Quote deadline"]')?.textContent).toBe("1 Dec 2026");
 
     await act(async () => {
       [...container.querySelectorAll<HTMLButtonElement>("button")]
@@ -186,6 +191,8 @@ describe("TreatyDetailsPanel", () => {
         ?.click();
     });
     expect(container.querySelector(".treaty-form")).not.toBeNull();
+    expect(container.querySelector(".intake-snapshot-evidence")?.textContent).toContain("not unsaved inputs");
+    expect(container.querySelector(".treaty-form .value-source")).toBeNull();
 
     await act(async () => root.unmount());
   });

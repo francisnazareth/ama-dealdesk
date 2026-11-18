@@ -115,8 +115,7 @@ export function materializeTermsDraft(
       ratio: layer.agreedToTechnicalRatio,
     }));
   const requestId = request.requestId;
-  const draftScope = request.submissionId ?? request.treatyId;
-  const draftId = `td-${draftScope}-v1`;
+  const draftId = `td-${requestId}-v1`;
   const auditEvent = (eventType, details = {}) => ({
     eventId: `terms-${eventType}-${requestId}`,
     eventType,
@@ -221,7 +220,7 @@ export function materializeTermsDraft(
     auditEvents: [
       ...draft.auditEvents,
       auditEvent("TermsDocumentGenerated", {
-        documentId: `terms-doc-${draftScope}-v0-1`,
+        documentId: documentIdentity(draft).documentId,
         documentHash: documentIdentity(draft).documentHash,
       }),
     ],

@@ -7,6 +7,14 @@ export interface BindUser {
   roles: string[];
   profileId?: string;
   canResetDemo?: boolean;
+  quoteAuthority?: QuoteAuthority | null;
+}
+export interface QuoteAuthority {
+  version: string;
+  currency: string;
+  maxLinePerProgrammeEur: number;
+  minAdequacyRatio: number;
+  assignedApprover: { displayName: string; upn: string };
 }
 export interface ProgrammeParticipation {
   ourLinePct: number;

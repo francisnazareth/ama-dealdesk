@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atlas.example/contracts/v1.14.0/review-evidence.schema.json",
+  "title": "TreatyReviewEvidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "treatyId", "runs", "events", "verification"],
+  "properties": {
+    "schemaVersion": { "const": "1.14.0" },
+    "treatyId": { "type": "string" },
+    "runs": { "type": "array", "items": { "$ref": "#/$defs/ReviewRun" } },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/DecisionTrailEvent" } },
+    "verification": { "$ref": "#/$defs/TrailVerification" }
+  },
+  "$defs": {
+    "ReviewActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "userId", "upn", "roles"],
+      "properties": {
+        "type": { "enum": ["Agent", "Human", "System"] },
+        "name": { "type": ["string", "null"] },
+        "userId": { "type": ["string", "null"] },
+        "upn": { "type": ["string", "null"] },
+        "roles": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ReviewModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "deployment", "version", "promptVersion"],
+      "properties": {
+        "kind": { "enum": ["DETERMINISTIC", "MODEL", "NOT_CAPTURED"] },
+        "deployment": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "promptVersion": { "type": ["string", "null"] }
+      }
+    },
+    "ValueSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documentId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "location": { "type": "string" },
+        "excerpt": { "type": "string" },
+        "documentUrl": { "type": "string" },
+        "contentHash": { "type": "string" },
+        "recordId": { "type": "string" },
+        "engine": { "type": "string" },
+        "engineVersion": { "type": "string" },
+        "assumptionsVersion": { "type": "string" },
+        "description": { "type": "string" },
+        "inputs": { "type": "array", "items": { "type": "string" } },
+        "approvalRef": { "type": "string" },
+        "approvedBy": { "type": "string" }
+      }
+    },
+    "HumanValueChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "before", "after", "reason"],
+      "properties": {
+        "actor": { "$ref": "#/$defs/ReviewActor" },
+        "before": {},
+        "after": {},
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "ValueProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "valueId", "treatyId", "runId", "artifactId", "path", "label", "value", "unit", "sourceType", "sourceStatus", "source", "producedBy", "model", "confidence", "producedAt", "human"],
+      "properties": {
+        "schemaVersion": { "const": "1.14.0" },
+        "valueId": { "type": "string" },
+        "treatyId": { "type": "string" },
+        "runId": { "type": "string" },
+        "artifactId": { "type": "string" },
+        "path": { "type": "string" },
+        "label": { "type": "string" },
+        "value": {},
+        "unit": { "type": ["string", "null"] },
+        "sourceType": { "anyOf": [{ "enum": ["DOCUMENT", "ENGINE", "PRIOR_YEAR_RECORD", "UNDERWRITER_INPUT", "CONFIG"] }, { "type": "null" }] },
+        "sourceStatus": { "enum": ["CAPTURED", "PARTIAL", "NOT_CAPTURED"] },
+        "source": { "$ref": "#/$defs/ValueSource" },
+        "producedBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "autonomyLevel"],
+          "properties": {
+            "name": { "type": ["string", "null"] },
+            "autonomyLevel": { "type": ["string", "null"] }
+          }
+        },
+        "model": { "$ref": "#/$defs/ReviewModel" },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "producedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+        "human": { "anyOf": [{ "$ref": "#/$defs/HumanValueChange" }, { "type": "null" }] }
+      }
+    },
+    "GovernanceRuleResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "result", "message"],
+      "properties": {
+        "rule": { "type": "string" },
+        "result": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "DecisionTrailEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "eventId", "treatyId", "runId", "sequence", "occurredAt", "recordedAt", "actor", "action", "objectId", "before", "after", "reason", "model", "governance", "valueIds", "legacy", "previousHash", "eventHash"],
+      "properties": {
+        "schemaVersion": { "const": "1.14.0" },
+        "eventId": { "type": "string" },
+        "treatyId": { "type": "string" },
+        "runId": { "type": "string" },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "occurredAt": { "type": "string", "format": "date-time" },
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "actor": { "$ref": "#/$defs/ReviewActor" },
+        "action": { "type": "string" },
+        "objectId": { "type": ["string", "null"] },
+        "before": {},
+        "after": {},
+        "reason": { "type": ["string", "null"] },
+        "model": { "$ref": "#/$defs/ReviewModel" },
+        "governance": { "type": "array", "items": { "$ref": "#/$defs/GovernanceRuleResult" } },
+        "valueIds": { "type": "array", "items": { "type": "string" } },
+        "legacy": { "type": "boolean" },
+        "previousHash": { "type": "string" },
+        "eventHash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "ReviewRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "submissionId", "firstRecordedAt"],
+      "properties": {
+        "runId": { "type": "string" },
+        "submissionId": { "type": ["string", "null"] },
+        "firstRecordedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "TrailVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verified", "eventCount", "headHash", "brokenAt", "legacyEventCount", "scope"],
+      "properties": {
+        "verified": { "type": "boolean" },
+        "eventCount": { "type": "integer", "minimum": 0 },
+        "headHash": { "type": "string" },
+        "brokenAt": { "type": ["integer", "null"] },
+        "legacyEventCount": { "type": "integer", "minimum": 0 },
+        "scope": { "const": "Integrity since capture; imported history is not retroactively attested." }
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
   return {
     define: {
       "import.meta.env.DEMO_MODE": JSON.stringify(process.env.DEMO_MODE ?? "false"),
+      "import.meta.env.SHOW_BIND_STEPS": JSON.stringify(process.env.SHOW_BIND_STEPS ?? "false"),
     },
     plugins: [
       react(),

@@ -114,6 +114,8 @@ class IntakeAgentAnalysis(StrictModel):
     agent_name: str
     agent_version: str
     model_deployment: str
+    model_version: str | None = None
+    prompt_version: str | None = None
     contract_version: Literal["1.0"]
 
 

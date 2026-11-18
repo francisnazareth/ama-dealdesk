@@ -166,7 +166,7 @@ export function assertLayerDecision(value) {
     if (typeof value.quotedRol !== "number" || !Number.isFinite(value.quotedRol) || value.quotedRol <= 0) {
       throw new TypeError("Your quoted rate must be a positive finite rate-on-line.");
     }
-    if (typeof value.reason !== "string") throw new TypeError("A decision reason must be text.");
+    if (typeof value.reason !== "string" || !value.reason.trim()) throw new TypeError("A decision reason is required.");
     return;
   }
   if (!value || !ACTIONS.has(value.action)) {
@@ -221,10 +221,6 @@ export function recordLayerDecision({
   }
   const adequacy = quotedRol / layer.technicalRateOnLine;
   const reason = decision.reason.trim();
-  if ((outcome === "DECLINE" || adequacy < 1 ||
-      (quotedRol !== layer.proposedRateOnLine && quotedRol !== layer.counterOfferRateOnLine)) && !reason) {
-    throw new TypeError("A reason is required for a custom rate, a rate below technical, or a declined layer.");
-  }
   const previous = currentDecisions.find(item => item.layer === layerName);
   if (decision.programmeParticipation) validateProgrammeParticipation(decision.programmeParticipation);
   const sameParticipation = !decision.programmeParticipation ||
@@ -327,6 +323,24 @@ export function recordLayerDecision({
   };
 }
 
+export function resetPricingDecisions(result, actor, occurredAt = new Date().toISOString()) {
+  if (result.status !== "PRICED") throw new TypeError("Only a priced result can be reset for rehearsal.");
+  if (!result.underwriterDecision && !result.termsDraftingRequestRef) return result;
+  const { termsDraftingRequestRef, ...original } = result;
+  void termsDraftingRequestRef;
+  const resultVersion = (result.resultVersion ?? 1) + 1;
+  const resultId = `${result.resultId.replace(/-decision-v\d+$/, "")}-decision-v${resultVersion}`;
+  return { ...original, id: resultId, resultId, resultVersion, supersedesResultId: result.resultId,
+    underwriterDecision: null,
+    auditEvents: [...(result.auditEvents ?? []), {
+      eventId: `pricing-reset-${resultId}`, eventType: "PricingDecisionsReset", occurredAt,
+      correlationId: result.correlationId, treatyId: result.treatyId, requestId: result.requestId, resultId,
+      agentVersion: result.provenance.agentVersion, engineVersion: result.engineVersion, assumptionsVersion: result.assumptionsVersion,
+      details: { decidedBy: actor.upn, action: "RESET", reason: "Demo reset: pricing decisions restored to undecided." },
+    }],
+  };
+}
+
 export function buildTermsDraftingRequest(
   result,
   createdAt = new Date().toISOString(),
@@ -348,9 +362,7 @@ export function buildTermsDraftingRequest(
   }
   const submissionId = template.submissionId ?? result.submissionId;
   const requestScope = submissionId ?? result.treatyId;
-  const requestId = submissionId
-    ? `tdr-${requestScope}-v${result.resultVersion}`
-    : template.requestId ?? `tdr-${requestScope}-v${result.resultVersion}`;
+  const requestId = `tdr-${requestScope}-v${result.resultVersion}`;
   return {
     ...template,
     id: requestId,
@@ -381,7 +393,7 @@ export function buildTermsDraftingRequest(
         technicalRateOnLine: layer.technicalRateOnLine,
         recommendation: layer.recommendation,
         counterOfferRateOnLine: layer.counterOfferRateOnLine,
-        underwriterAction: decision.action,
+        underwriterAction: decision.decision ?? decision.action,
         agreedRateOnLine: decision.quotedRol ?? decision.agreedRateOnLine,
         ...(decision.quotedPremium !== undefined ? { quotedPremium: decision.quotedPremium } : {}),
         reason: decision.reason,

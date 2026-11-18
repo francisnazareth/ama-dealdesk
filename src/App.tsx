@@ -6,7 +6,6 @@ import {
   Bot,
   Boxes,
   BriefcaseBusiness,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -46,12 +45,10 @@ import {
   SESSION_STORAGE_KEY,
 } from "./auth";
 import {
-  auditEvents,
   exceptions,
   treaties,
 } from "./data";
 import type {
-  AuditEvent,
   DemoUser,
   ExceptionCase,
   ExtractedField,
@@ -69,6 +66,7 @@ import type { ExposureReconstructionResult } from "./reconstruction/types";
 import { TechnicalPricingView } from "./pricing/TechnicalPricingView";
 import { TermsDraftingView } from "./terms/TermsDraftingView";
 import { ContractFinalizationView } from "./terms/ContractFinalizationView";
+import { DecisionTrailView } from "./review/DecisionTrailView";
 import { GovernanceBadge } from "./governance/GovernanceBadge";
 import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
@@ -116,7 +114,7 @@ const nav: Array<{ id: View; label: string; icon: typeof LayoutDashboard; badge?
   { id: "pricing", label: "Technical pricing", icon: CircleDollarSign },
   { id: "terms", label: "Terms & wording", icon: FileText },
   { id: "inbox", label: "Exceptions & approvals", icon: ClipboardCheck },
-  { id: "audit", label: "Decision timeline", icon: History },
+  { id: "audit", label: "Decision trail", icon: History },
   { id: "governance", label: "Model governance", icon: ShieldCheck },
 ];
 
@@ -639,103 +637,6 @@ function InboxView({
   );
 }
 
-function AuditView({ treaty, events, intakeTimeline = [] }: {
-  treaty: TreatySubmission; events: AuditEvent[]; intakeTimeline?: DashboardSubmission["intakeTimeline"];
-}) {
-  const { t } = useI18n();
-  const [reconstructionEvents, setReconstructionEvents] = useState<AuditEvent[]>([]);
-  useEffect(() => {
-    let active = true;
-    void reconstructionService.getResult(treaty.id).then((result) => {
-      if (!active) return;
-      setReconstructionEvents(
-        (result?.auditEvents ?? []).map((event) => ({
-          id: event.eventId,
-          treatyId: event.treatyId,
-          actor: typeof event.details.resolvedBy === "string" ? event.details.resolvedBy : event.agent.name,
-          actorType:
-            event.agent.name === "Atlas Workbench" ? "Human" : "Agent",
-          action: event.eventType.replaceAll("_", " "),
-          detail: Object.entries(event.details)
-            .map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`)
-            .join(" · ") || "Deterministic reconstruction audit event.",
-          timestamp: new Date(event.occurredAt).toLocaleString("en-GB", {
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          agentName: event.agent.name,
-          agentVersion: event.agent.version,
-          modelVersion: event.agent.version,
-        })),
-      );
-    }).catch(() => {
-      if (active) setReconstructionEvents([]);
-    });
-    return () => {
-      active = false;
-    };
-  }, [treaty.id]);
-  const timelineEvents = [
-    ...intakeTimeline.map((event): AuditEvent => ({
-      id: event.id, treatyId: treaty.id, actor: event.source === "email" ? "Atlas email intake" : "Atlas intake pipeline", actorType: "System",
-      action: event.message, detail: `Source: ${event.source}${event.evidenceRef ? ` · Evidence: ${event.evidenceRef}` : ""}${event.durationSeconds !== undefined ? ` · ${event.durationSeconds.toFixed(1)} s` : ""}`,
-      timestamp: new Date(event.occurredAt).toLocaleString("en-GB"), source: event.source, evidenceRef: event.evidenceRef,
-    })),
-    ...reconstructionEvents,
-    ...events.filter((event) => event.treatyId === treaty.id),
-  ];
-  const exportAudit = () => {
-    const payload = JSON.stringify({ contractVersion: "1.1", treaty, events: timelineEvents }, null, 2);
-    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${treaty.id}-audit-record.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-  return (
-    <>
-      <SectionHeader
-        eyebrow={`${treaty.id} / Append-only record`}
-        title="Decision timeline"
-        description="A reviewable trail of facts, calculations, recommendations and human decisions."
-        actions={<button className="button primary" onClick={exportAudit}><Download size={16} /> {t("Export audit record")}</button>}
-      />
-      <div className="audit-layout">
-        <section className="panel timeline-panel">
-          <div className="panel-heading"><div><span className="eyebrow">28 September 2026</span><h2>{t("Workflow activity")}</h2></div><StatusPill tone="success"><ShieldCheck size={12} /> {t("Chain verified")}</StatusPill></div>
-          <div className="timeline">
-            {timelineEvents.map((event: AuditEvent) => (
-              <div className="timeline-event" key={event.id}>
-                <span className={`timeline-icon actor-${event.actorType.toLowerCase()}`}>{event.actorType === "Human" ? <UserCheck /> : event.actorType === "Agent" ? <Bot /> : <Boxes />}</span>
-                <div className="timeline-content">
-                  <div><strong>{event.action}</strong><time>{event.timestamp}</time></div>
-                  <p>{event.detail}</p>
-                  <div className="event-meta"><span>{event.actor}</span>{event.modelVersion && <span>{event.modelVersion}</span>}{event.fileHash && <span>SHA-256 {event.fileHash.slice(0, 12)}…</span>}{event.confidence && <span>{event.confidence}% confidence</span>}<span>{event.id}</span></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-        <aside className="audit-sidebar">
-          <section className="panel">
-            <span className="eyebrow">{t("Record integrity")}</span><h2>{t("Evidence coverage")}</h2>
-            <div className="coverage-ring"><strong>99.2%</strong><span>provenance linked</span></div>
-            <ul className="check-list"><li><Check /> 38 extracted facts</li><li><Check /> 132 pricing inputs</li><li><Check /> 6 clause citations</li><li><Check /> 1 human decision</li></ul>
-          </section>
-          <section className="panel">
-            <span className="eyebrow">{t("Workflow trace")}</span><h2>{t("Agent handoffs")}</h2>
-            <div className="handoff"><span>{t("Intake")}</span><ArrowRight /><span>{t("Reconstruction")}</span><ArrowRight /><span>{t("Pricing")}</span><ArrowRight /><span>{t("Terms")}</span></div>
-            <button className="button secondary full">{t("Inspect typed contracts")}</button>
-          </section>
-        </aside>
-      </div>
-    </>
-  );
-}
-
 function LoginScreen({ onLogin }: { onLogin: (user: DemoUser) => void }) {
   const { t } = useI18n();
   const [email, setEmail] = useState(demoUsers[0].email);
@@ -854,7 +755,6 @@ export default function App() {
   const [treatyLoadAttempt, setTreatyLoadAttempt] = useState(0);
   const [homeRows, setHomeRows] = useState<DashboardSubmission[]>([]);
   const [homeLoading, setHomeLoading] = useState(true);
-  const [auditLog, setAuditLog] = useState<AuditEvent[]>(auditEvents);
   const [exceptionBadgeCount, setExceptionBadgeCount] = useState(4);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
@@ -1187,40 +1087,10 @@ export default function App() {
 
   const completeSubmission = (result: SubmissionResult) => {
     const newTreaty = submissionCard(result);
-    const newAuditEvents: AuditEvent[] = result.auditRecords.map((record, index) => ({
-      id: `AE-${result.submissionId}-${String(index + 1).padStart(3, "0")}`,
-      treatyId: newTreaty.id,
-      actor: record.agentName,
-      actorType: record.agentName === "Atlas Workbench" ? "Human" : "Agent",
-      action: record.what,
-      detail: [
-        `Performed by ${record.who}.`,
-        record.modelDeployment
-          ? `Model deployment: ${record.modelDeployment}.`
-          : "",
-        record.fileHash ? `File SHA-256: ${record.fileHash}.` : "",
-        record.extractionMethod
-          ? `Extraction: ${record.extractionMethod}.`
-          : "",
-      ].filter(Boolean).join(" "),
-      timestamp: new Date(record.when).toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      modelVersion: record.modelDeployment
-        ? `${record.agentVersion} · ${record.modelDeployment}`
-        : record.agentVersion,
-      fileHash: record.fileHash,
-      agentName: record.agentName,
-      agentVersion: record.agentVersion,
-    }));
     setSubmissionRows((current) => [newTreaty, ...current.filter((row) => row.id !== newTreaty.id)]);
     setDrafts((current) => current.filter((draft) => draft.submissionId !== result.submissionId));
     setSelectedTreaty(newTreaty);
     setExceptionBadgeCount((current) => current + result.needsReviewCount);
-    setAuditLog((current) => [...newAuditEvents, ...current]);
     submissionDirtyRef.current = false;
     navigate(
       `/treaties/${encodeURIComponent(result.submissionId)}/reconstruction`,
@@ -1498,6 +1368,7 @@ export default function App() {
                   key={selectedTreaty.id}
                   treaty={selectedTreaty}
                   user={currentUser}
+                  authority={authenticatedUser?.quoteAuthority}
                   readOnly={Boolean(authenticatedUser?.roles.includes("SeniorUnderwriter"))}
                   onReadyForTerms={() =>
                     navigate(
@@ -1546,7 +1417,7 @@ export default function App() {
                   submissions={submissionRows}
                 />
               )}
-              {view === "audit" && <AuditView treaty={selectedTreaty} events={auditLog} intakeTimeline={homeRows.find(row => row.id === selectedTreaty.id)?.intakeTimeline} />}
+              {view === "audit" && <DecisionTrailView key={selectedTreaty.id} treaty={selectedTreaty} />}
               {view === "governance" && (
                 <ModelRiskView treaty={selectedTreaty} user={currentUser} />
               )}
