@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +7,7 @@ const html = readFileSync(new URL("./atlas-reinsurance-story.html", import.meta.
 const expectedItems = [
   ["01", "One storm, four companies", "How a hailstorm on a farm becomes a reinsurer's problem"],
   ["02", "The decision on the table", "€195m of cover, four days to quote, and an offer priced below cost"],
-  ["03", "Atlas Workbench, live", "Five agents do the analysis; the underwriter makes the call"],
+  ["03", "Atlas Workbench: impact and live demo", "Underwriter hours, pilot targets, and five agents supporting the decision"],
   ["04", "Who decides what", "What agents may do on their own, and what needs a human"],
   ["05", "How it's built, and why", "Architecture, the trade-offs, security and Swiss regulation"],
   ["06", "Does it work, and what does it cost", "Evaluation results, running costs, known gaps"],
@@ -35,7 +34,7 @@ describe("presentation agenda", () => {
 
   it("shows the corrected book, storm-loss and retention figures on slide 5", () => {
     const slide = document.querySelectorAll(".slide")[4];
-    expect(slide.querySelector("h2").textContent).toBe("One customer is manageable. Thousands can move together.");
+    expect(slide.querySelector("h2").textContent).toBe("One customer is manageable, thousands is risky");
     expect(slide.querySelector(".accumulation-image").getAttribute("src")).toBe("../public/images/rhine-flood-farmland.png");
     expect(slide.querySelector(".storm").textContent.trim()).toBe("One severe storm");
     expect(slide.querySelector(".grid-legend").textContent).toBe("Each square = a group of insured sites");
@@ -56,7 +55,7 @@ describe("presentation agenda", () => {
   it("identifies the placement lead, followers and both directions of the exchange on slide 6", () => {
     const slide = document.querySelectorAll(".slide")[5];
     expect(slide.querySelector("h2").textContent).toBe("Insurance for the insurer.");
-    expect(slide.querySelector(".kicker").textContent).toBe("Risk transfer");
+    expect(slide.querySelector(".kicker").textContent).toBe("Re-Insurance");
     expect([...slide.querySelectorAll(".flow-role")].map(role => role.textContent)).toEqual([
       "Cedent", "Works for the cedent", "Lead · 40% line",
     ]);
@@ -90,18 +89,18 @@ describe("presentation agenda", () => {
 
   it("shows the short deadline, FINMA and a distinct re-keying icon on slide 9", () => {
     const slide = document.querySelectorAll(".slide")[8];
-    expect(slide.querySelector("h2").textContent).toBe("Hundreds of treaties. One renewal date.");
+    expect(slide.querySelector("h2").textContent).toBe("4,000 treaties. Two renewal windows");
     expect(slide.querySelector(".kicker").textContent).toBe("The problem");
-    expect(slide.querySelector(".renewal-date strong").textContent).toBe("1/1");
-    expect(slide.querySelector(".renewal-date p").textContent).toBe("Most European treaties renew on 1 January");
+    expect(slide.querySelector(".renewal-date strong").textContent).toBe("1/1 1/7");
+    expect(slide.querySelector(".renewal-date p").textContent).toBe("Most European treaties renew on 1 January; US and Pacific business mid-year.");
     expect([...slide.querySelectorAll(".challenge-row")].map(row => [
       row.querySelector("h3").textContent, row.querySelector("p").textContent,
       row.querySelector("use").getAttribute("href"),
     ])).toEqual([
-      ["Messy submissions", "slips, spreadsheets and model files in every format", "#i-doc"],
-      ["Re-keying", "figures copied by hand into pricing spreadsheets", "#i-copy"],
-      ["Days, not weeks", "a few days from submission to quote deadline", "#i-storm"],
-      ["Regulators ask why", "every price and clause must be explainable (Solvency II, DORA, FINMA)", "#i-shield"],
+      ["Messy submissions", "Slips, spreadsheets and model files in every format", "#i-doc"],
+      ["Re-keying", "Figures copied by hand into pricing spreadsheets", "#i-copy"],
+      ["Days, not weeks", "Underwriters spend roughly 60% of the renewal window on data wrangling rather than pricing judgement", "#i-storm"],
+      ["Regulators ask why", "Every price and clause must be explainable (Solvency II, DORA, FINMA)", "#i-shield"],
     ]);
     expect(document.querySelector("#i-copy")).not.toBeNull();
     expect(slide.querySelector(".challenge-foot").textContent).toBe("Atlas Workbench gives the underwriter the evidence, not just the answer.");
@@ -114,21 +113,22 @@ describe("presentation agenda", () => {
     const cards = [...slide.querySelectorAll(".agents > .agent")];
     expect(cards).toHaveLength(5);
     expect(cards.slice(0, 4).map(card => [
-      card.querySelector(".agent-number").textContent, card.querySelector("h3").textContent,
-      card.querySelector("p").textContent, card.querySelector("output").textContent,
+      card.querySelector(".autonomy-pill").textContent, card.querySelector("h3").textContent,
+      card.querySelector("p").textContent, card.querySelector("output").getAttribute("aria-label"),
     ])).toEqual([
-      ["01", "Intake", "Reads the slip and spreadsheets. Extracts treaty facts and flags missing evidence.", "Structured submission"],
-      ["02", "Exposure Reconstruction", "Compares this year, prior years and catastrophe model views.", "Lower Saxony greenhouses +37%: why?"],
-      ["03", "Pricing", "Calculates technical rates and tests the broker's offered economics.", "Layer 1 needs 31.7%"],
-      ["04", "Terms Drafting", "Assembles approved clauses and produces controlled wording.", "Versioned contract draft"],
+      ["L4 · autonomous", "Intake", "Reads the slip and spreadsheets. Extracts treaty facts and flags missing evidence.", "Intake evidence"],
+      ["L3 · escalates >10%", "Exposure Reconstruction", "Compares this year, prior years and catastrophe model views.", "Lower Saxony greenhouse exposure"],
+      ["L2 · recommends", "Pricing", "Calculates technical rates and tests the broker's offered economics.", "Offered versus technical rate"],
+      ["L3 · underwriter signs off", "Terms Drafting", "Assembles approved clauses and produces controlled wording.", "Drafted clauses"],
     ]);
     const human = cards[4];
     expect(human.querySelector(".agent-number")).toBeNull();
     expect(human.querySelector("use").getAttribute("href")).toBe("#i-user");
     expect(human.querySelector("h3").textContent).toBe("Underwriter decides");
     expect(human.querySelector("p").textContent).toBe("Reviews the evidence, accepts, counters or declines. Agents never bind.");
-    expect(human.querySelector("output").textContent).toBe("Accountable human decision");
-    expect(slide.querySelector(".governance-band .agent-number").textContent).toBe("05");
+    expect([...human.querySelectorAll(".decision-chips span")].map(chip => chip.textContent)).toEqual(["Accept", "Counter", "Decline"]);
+    expect(slide.querySelector(".governance-band .autonomy-pill").textContent).toBe("L4 · continuous");
+    expect(slide.querySelectorAll(".governance-trail [aria-label]")).toHaveLength(5);
     expect(slide.querySelector(".governance-band h3").textContent).toBe("Governance");
     expect(slide.querySelector(".governance-band p").textContent).toBe("Checks every step: where each number came from, who may approve what, and keeps the audit trail. Always on.");
   });
@@ -137,11 +137,11 @@ describe("presentation agenda", () => {
     let slide;
     let builds;
     const structure = [
-      ["Weserstein", "Weserstein pays the first €15m of every event", "€15m"],
-      ["Layer 1", "€15m – €30m", "€15m"],
-      ["Layer 2", "€30m – €60m", "€30m"],
-      ["Layer 3", "€60m – €120m", "€60m"],
-      ["Layer 4", "€120m – €210m", "€90m"],
+      ["Weserstein", "Weserstein pays the first €15m of every event", "Retention €15m"],
+      ["Layer 1", "€15m – €30m", "€15m xs €15m"],
+      ["Layer 2", "€30m – €60m", "€30m xs €30m"],
+      ["Layer 3", "€60m – €120m", "€60m xs €60m"],
+      ["Layer 4", "€120m – €210m", "€90m xs €120m"],
     ];
     const rows = () => [...slide.querySelectorAll(".brick")].reverse().map(layer => [
       layer.querySelector("b").textContent, layer.querySelector("span").textContent,
@@ -158,7 +158,7 @@ describe("presentation agenda", () => {
       expect(document.querySelectorAll(".slide")[6]).toBe(slide);
       expect(document.querySelectorAll(".slide")[7].dataset.title).toBe("Why price varies");
       expect(slide.querySelector("h2").textContent).toBe("The tower decides who pays.");
-      expect(slide.querySelector(".kicker").textContent).toBe("Loss in motion");
+      expect(slide.querySelector(".kicker").textContent).toBe("Re-Insurance Tower");
       expect(slide.querySelector(".tower-total strong").textContent).toBe("€195m");
       expect(slide.querySelector(".tower-total span").textContent).toBe("of reinsurance cover above a €15m retention");
       expect(rows()).toEqual(structure);
@@ -177,9 +177,9 @@ describe("presentation agenda", () => {
       expect(slide.querySelector(".tower-loss-note").hidden).toBe(false);
       expect(slide.querySelector(".tower-loss-note").textContent).toBe("Nordmarsch is paid as normal. Behind the scenes, the tower allocates the cost.");
       expect(rows()).toEqual([
-        ["Weserstein", "Fully retained", "€15m"], ["Layer 1", "Fully used", "€15m"],
-        ["Layer 2", "Fully used", "€30m"], ["Layer 3", "Partly used", "€15m"],
-        ["Layer 4", "Not reached", "€0"],
+        ["Weserstein", "Fully retained", "Retention €15m"], ["Layer 1", "Fully used", "€15m xs €15m"],
+        ["Layer 2", "Fully used", "€30m xs €30m"], ["Layer 3", "Partly used", "€60m xs €60m"],
+        ["Layer 4", "Not reached", "€90m xs €120m"],
       ]);
       expect([...slide.querySelectorAll(".brick")].reverse().map(layer => layer.style.getPropertyValue("--fill"))).toEqual([
         "100%", "100%", "100%", "25%", "0%",
@@ -229,11 +229,11 @@ describe("presentation agenda", () => {
 
     it("merges only the two personas into slide 4 with the exact retained quotes", () => {
       const slides = [...document.querySelectorAll(".slide")];
-      expect(slides).toHaveLength(23);
+      expect(slides).toHaveLength(24);
       expect(slides[3]).toBe(slide);
-      expect(slides[4].dataset.title).toBe("The accumulation problem");
-      expect(slides[14].dataset.title).toBe("Azure solution architecture");
-      expect(slides[21].dataset.title).toBe("Questions");
+      expect(slides[4].classList.contains("accumulation-slide")).toBe(true);
+      expect(slides[15].dataset.title).toBe("Solution Architecture");
+      expect(slides[22].dataset.title).toBe("Questions");
       expect(slide.querySelector("h2").textContent).toBe("A chain of promises");
       expect(slide.querySelector(".lead")).toBeNull();
       expect([...slide.querySelectorAll(".lydia-quote p")].map(p => p.textContent)).toEqual([
@@ -247,19 +247,19 @@ describe("presentation agenda", () => {
       expect(document.querySelector(".slide .hail-layer, .slide .hail-quote")).toBeNull();
     });
 
-    it("reveals four builds forwards and backwards before allowing slide navigation", () => {
+    it("reveals the two persona builds forwards and backwards before allowing slide navigation", () => {
       const builds = dom.window.createPromiseBuilds(slide);
       const visibleSteps = () => [...slide.querySelectorAll(".revealed")].map(part => Number(part.dataset.promiseStep));
       builds.enter();
-      expect(visibleSteps()).toEqual([1, 1, 1]);
-      for (const step of [2, 3, 4]) {
+      expect(visibleSteps()).toEqual([1, 1, 1, 1]);
+      for (const step of [2]) {
         expect(builds.move(1)).toBe(true);
         expect(slide.dataset.buildStep).toBe(String(step));
         expect(visibleSteps().every(value => value <= step)).toBe(true);
       }
       expect(slide.querySelector(".promise-connector").getAttribute("aria-hidden")).toBe("false");
       expect(builds.move(1)).toBe(false);
-      for (const step of [3, 2, 1]) {
+      for (const step of [1]) {
         expect(builds.move(-1)).toBe(true);
         expect(slide.dataset.buildStep).toBe(String(step));
         expect([...slide.querySelectorAll("[data-promise-step]")].every(part =>
@@ -269,7 +269,7 @@ describe("presentation agenda", () => {
       expect(slide.querySelector(".trust-network").getAttribute("aria-hidden")).toBe("true");
       expect(builds.move(-1)).toBe(false);
       builds.enter(true);
-      expect(slide.dataset.buildStep).toBe("4");
+      expect(slide.dataset.buildStep).toBe("2");
       builds.enter();
       expect(slide.dataset.buildStep).toBe("1");
     });
@@ -360,24 +360,27 @@ describe("standalone post-demo presentation", () => {
   let document;
   const renderPlaceholders = () => dom.window.eval(document.getElementById("placeholder-renderer").textContent);
   beforeEach(() => {
-    dom = new JSDOM(html, { runScripts: "outside-only", url: "file:///atlas-reinsurance-story.html" });
+    dom = new JSDOM(html, { runScripts: "outside-only", url: "http://localhost/atlas-reinsurance-story.html" });
     document = dom.window.document;
     dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
     dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
   });
   afterEach(() => dom.window.close());
 
-  it("preserves the first eleven slides byte-for-byte after HTML parsing", () => {
-    const content = [...document.querySelectorAll(".slide")].slice(0, 11).map(slide => slide.outerHTML).join("\n");
-    expect(createHash("sha256").update(content).digest("hex")).toBe("be8cc747ca72e7d8de9af0fa94f61e061e1abc66075250dccff199371d598401");
+  it("keeps the business impact and live demo ahead of the decision-authority section", () => {
+    const benefits = document.getElementById("alpenkreuzBenefits");
+    const demo = document.getElementById("liveDemo");
+    expect(benefits.previousElementSibling.classList.contains("agents-slide")).toBe(true);
+    expect(benefits.nextElementSibling).toBe(demo);
+    expect(demo.nextElementSibling).toBe(document.getElementById("decisionAuthority"));
   });
 
   it("orders the post-demo section and excludes the recorded backup from the main count", () => {
     const main = [...document.querySelectorAll(".slide:not([data-backup])")];
-    expect(main).toHaveLength(22);
-    expect(main.slice(11).map(slide => slide.dataset.title)).toEqual([
+    expect(main).toHaveLength(23);
+    expect(main.slice(12).map(slide => slide.dataset.title)).toEqual([
       "Decision authority: analysis", "Decision authority: release", "How it's built",
-      "Azure solution architecture", "Design choices, and what we rejected",
+      "Solution Architecture", "Design choices, and what we rejected",
       "Security, threats and regulation", "Does it work?", "Running it: operations and cost",
       "What it doesn't do yet", "Recommendation", "Questions",
     ]);
@@ -389,7 +392,7 @@ describe("standalone post-demo presentation", () => {
     expect(document.querySelector("#closer .chain-card:last-child strong").textContent).toBe("Alpenkreuz Re");
   });
 
-  it("uses intentional reusable placeholders instead of asserting unverified authority and infrastructure", () => {
+  it("keeps specified controls explicit and retains placeholders only for open assurances", () => {
     renderPlaceholders();
     const placeholders = [...document.querySelectorAll("atlas-placeholder")];
     expect(placeholders.length).toBeGreaterThan(0);
@@ -401,9 +404,14 @@ describe("standalone post-demo presentation", () => {
     expect(rows).toHaveLength(9);
     expect(rows[3].lastElementChild.textContent).toContain("agreed / technical < 0.95");
     expect(rows[6].children[1].textContent).toContain("RED finding (GOV-002)");
-    expect(rows[6].querySelector("atlas-placeholder").getAttribute("label")).toBe("pre-execution prompt blocking");
+    expect(rows[6].lastElementChild.textContent).toBe("—");
     expect(document.querySelector("#simpleArchitecture .infrastructure-band").textContent).toContain("Repository: Sweden Central");
-    expect(document.querySelector("#simpleArchitecture atlas-placeholder[label*='key-free']")).not.toBeNull();
+    for (const id of ["decisionAuthority", "decisionRelease", "simpleArchitecture", "azureArchitecture", "designChoices", "trustControls", "evaluation"]) {
+      expect(document.getElementById(id).querySelector("atlas-placeholder"), id).toBeNull();
+    }
+    expect(document.getElementById("trustControls").textContent).toContain("Entra ID SSO and role-based access.");
+    expect(document.getElementById("trustControls").textContent).toContain("Decision and data residency in Switzerland.");
+    expect(document.getElementById("trustControls").textContent).toContain("AI decision auditability, Responsible AI principles.");
     expect(document.querySelector("#recommendation atlas-placeholder[label^='100%']")).not.toBeNull();
   });
 
@@ -437,8 +445,8 @@ describe("standalone post-demo presentation", () => {
     expect(evaluation.textContent).toContain("Five exact comparison groups passed, not five scenarios.");
     expect(evaluation.textContent).toContain("one Weserstein reference treaty");
     expect(evaluation.querySelector(".post-tile:nth-child(2) strong").textContent).toBe("31.65%");
-    expect(evaluation.querySelector("atlas-placeholder[label='x/y pricing checks within tolerance']")).not.toBeNull();
-    expect(evaluation.querySelector("atlas-placeholder[label='n minutes']")).not.toBeNull();
+    expect(evaluation.textContent).toContain("3/3 reference comparison groups passed.");
+    expect(evaluation.querySelector("atlas-placeholder, pre")).toBeNull();
     expect(document.getElementById("recommendation").textContent).toContain("not realised savings");
   });
 
@@ -460,22 +468,22 @@ describe("standalone post-demo presentation", () => {
     dots.children[6].click();
     next.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("2");
-    expect(count.textContent).toBe("07 / 22");
+    expect(count.textContent).toBe("07 / 23");
     next.click();
-    expect(count.textContent).toBe("08 / 22");
+    expect(count.textContent).toBe("08 / 23");
     prev.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("2");
     prev.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("1");
     dots.lastElementChild.click();
-    expect(count.textContent).toBe("22 / 22");
+    expect(count.textContent).toBe("23 / 23");
     next.click();
     expect(document.querySelector(".slide.active").id).toBe("recordedDemo");
     expect(count.textContent).toBe("Backup");
-    expect(dots.children).toHaveLength(22);
+    expect(dots.children).toHaveLength(23);
     expect(document.getElementById("progressBar").style.width).toBe("100%");
     prev.click();
     expect(document.querySelector(".slide.active").id).toBe("closer");
-    expect(count.textContent).toBe("22 / 22");
+    expect(count.textContent).toBe("23 / 23");
   });
 });

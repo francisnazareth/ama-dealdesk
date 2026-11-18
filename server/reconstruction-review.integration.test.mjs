@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryReviewContainer } from "./test-fixtures/review-container.mjs";
 
-const state = vi.hoisted(() => ({ blobs: new Map(), writes: [], governanceEvents: [], send: vi.fn(), save: vi.fn(), pricing: vi.fn() }));
+const state = vi.hoisted(() => ({ blobs: new Map(), writes: [], governanceEvents: [], send: vi.fn(), save: vi.fn(), pricing: vi.fn(), review: null }));
 vi.mock("@azure/storage-blob", () => ({
   BlobServiceClient: class {
     getContainerClient(container) {
@@ -44,14 +45,16 @@ vi.mock("@azure/service-bus", () => ({
 vi.mock("./cosmos-workflow.mjs", async importOriginal => ({
   ...await importOriginal(),
   getCosmosWorkflow: async () => ({
+    container: state.review, programme: async ({ treatyId }) => ({ treatyId }),
+    document: async () => null, references: { readById: async () => null },
     reconstructionReviewSources: async () => ({ assumptions: { exposure: { blendWeightVendorA: .6 } } }),
     pricingRequest: state.pricing, save: state.save, governanceConfiguration: async () => ({}),
   }),
 }));
 vi.mock("./governance-workflow.mjs", async importOriginal => ({
   ...await importOriginal(),
-  InProcessEventBus: class { async publish(event) { state.governanceEvents.push(event); } },
-  GovernanceWorker: class {},
+  InProcessEventBus: class { async publish(event) { state.governanceEvents.push(event); return event; } },
+  GovernanceWorker: class { state() { return { findings: [] }; } },
   scheduleDailyPortfolioMonitoring: vi.fn(),
 }));
 import { handleSubmissionApi, resumePendingPricingResult } from "./submission-api.mjs";
@@ -76,6 +79,7 @@ async function post(suffix, body, identity = true) {
 }
 beforeEach(() => {
   vi.clearAllMocks(); state.blobs.clear(); state.writes.length = 0; state.governanceEvents.length = 0;
+  state.review = memoryReviewContainer();
   for (const [name, value] of Object.entries({
     STORAGE_BLOB_ENDPOINT: "https://storage.example.test", SERVICE_BUS_NAMESPACE_FQDN: "bus.servicebus.windows.net",
     DATA_PROVIDER: "cosmos", WEBSITE_INSTANCE_ID: "test-instance",

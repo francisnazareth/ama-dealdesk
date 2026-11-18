@@ -64,8 +64,8 @@ vi.mock("./governance-workflow.mjs", async importOriginal => ({
   loadGovernanceSeeds: async () => ({ register: [], policies: {}, config: {} }),
   loadAuditEvents: async () => [],
   scheduleDailyPortfolioMonitoring() {},
-  InProcessEventBus: class { sequences = new Map(); async publish() {} },
-  GovernanceWorker: class { engines = new Map(); async load() {} state() { return { status: "GREEN", openFindings: [] }; } },
+  InProcessEventBus: class { sequences = new Map(); async publish(event) { return event; } },
+  GovernanceWorker: class { engines = new Map(); async load() {} state() { return { status: "GREEN", openFindings: [], findings: [] }; } },
 }));
 import { handleSubmissionApi, startIntake, startEmailIntakeWorker, loadVoiceContext,
   recordVoiceEvent, endVoiceSession } from "./submission-api.mjs";
@@ -79,6 +79,7 @@ const definitions = [
   ["Cat Model Outputs.xlsx", "cat_model_outputs", "catModelResults", "cat-model-results"],
   ["Risk Survey.docx", "supporting", "supportingEvidence", "supporting-evidence"],
 ];
+const normalizedBytes = key => Buffer.from(JSON.stringify({ id: `${key}-1`, layers: [], records: [] }));
 const put = (data, name, value) => data.set(name, Buffer.from(JSON.stringify(value)));
 const read = (data, name) => JSON.parse(data.get(name).toString());
 const bundle = { submissionId, source: "upload", files: definitions.map(([name, role], index) => ({ fileId: `file-${index}`, name, role })) };
@@ -87,13 +88,20 @@ const analysis = () => ({
   documents: definitions.map(([file_name, document_type]) => ({ file_name, document_type, confidence: 0.98, facts: ["Extracted"], issues: [] })),
   normalized_artifacts: Object.fromEntries(definitions.map(([, , key, schemaName]) => [key, {
     artifactId: `${key}-1`, schemaName, schemaVersion: "1.6.0",
-    uri: `https://private.invalid/intake-results/submission-intake/${submissionId}/${batchId}/${key}.json`, sha256: "a".repeat(64),
+    uri: `https://private.invalid/intake-results/submission-intake/${submissionId}/${batchId}/${key}.json`,
+    sha256: createHash("sha256").update(normalizedBytes(key)).digest("hex"),
   }])),
 });
 async function api(method, path, body, headers = {}) {
   const request = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
   request.method = method;
-  request.headers = { "x-atlas-demo-session": JSON.stringify(actor), ...headers };
+  const identity = !["GET", "HEAD"].includes(method) && headers["x-atlas-demo-session"] !== "" ? {
+    "x-ms-client-principal": Buffer.from(JSON.stringify({ claims: [
+      { typ: "oid", val: actor.userId }, { typ: "preferred_username", val: actor.email },
+      { typ: "name", val: "Authenticated Underwriter" }, { typ: "roles", val: "Underwriter" },
+    ] })).toString("base64"),
+  } : {};
+  request.headers = { "x-atlas-demo-session": JSON.stringify(actor), ...identity, ...headers };
   const response = {
     status: 0, body: null, headers: {},
     writeHead(status, headers) { this.status = status; this.headers = headers; },
@@ -144,6 +152,7 @@ describe("shared durable bundle completion", () => {
     storage.submissions.clear(); storage.results.clear(); storage.leases.clear(); storage.send.mockClear();
     storage.search.mockClear();
     storage.conflict = null;
+    for (const [, , key] of definitions) storage.results.set(`submission-intake/${submissionId}/${batchId}/${key}.json`, normalizedBytes(key));
     put(storage.submissions, `${submissionId}/draft.json`, { submissionId, status: "draft", createdBy: actor, treatyDetails: {}, treatyDetailsConfirmed: false });
     const files = definitions.map(([fileName], index) => ({
       submissionId, fileId: `file-${index}`, fileName, blobUrl: `https://private.invalid/submissions/file-${index}`,

@@ -8,6 +8,7 @@ import { validateContract } from "./contract-validator.mjs";
 import { buildTermsDraftingRequest } from "./pricing-workflow.mjs";
 import { createAuditEvent, GovernanceEngine, hashCanonicalJson } from "./governance-workflow.mjs";
 import { authorityMatrix } from "./bind-authority.mjs";
+import { memoryReviewContainer } from "./test-fixtures/review-container.mjs";
 
 const cloud = vi.hoisted(() => ({
   blobs: new Map<string, unknown>(), send: vi.fn(), workflow: vi.fn(),
@@ -61,17 +62,19 @@ vi.mock("./governance-workflow.mjs", async (original) => ({
     async publish(event: { eventId: string; type: string; treatyId: string }) {
       cloud.events.push(event);
       cloud.engines.get(event.treatyId)?.process(event);
+      return event;
     }
   },
   GovernanceWorker: class {
     engines = new Map();
-    async load(treatyId: string) { return cloud.engines.get(treatyId) ?? { events: [], outputs: {} }; }
+    async load(treatyId: string) { return cloud.engines.get(treatyId) ?? { events: [], outputs: {}, users: new Map() }; }
     state(treatyId: string) {
       const engine = cloud.engines.get(treatyId);
       if (engine) return engine.state(treatyId);
       return {
         status: cloud.hold ? "RED" : "GREEN",
         openFindings: [{ message: "Test governance hold" }],
+        findings: [],
         checkpoint: { processedEventIds: cloud.events.map((event) => event.eventId) },
       };
     }
@@ -93,6 +96,14 @@ describe("BI approval HTTP and queued rerun", () => {
       { typ: "oid", val: "actual-underwriter" }, { typ: "preferred_username", val: authorityMatrix.profiles[0].upn },
       { typ: "name", val: "Actual Underwriter" }, { typ: "roles", val: "Underwriter" },
     ] })).toString("base64");
+    if (!identity && serializedSession && !["GET", "HEAD"].includes(method) && !process.env.WEBSITE_INSTANCE_ID) {
+      const actor = JSON.parse(serializedSession);
+      identity = Buffer.from(JSON.stringify({ claims: [
+        { typ: "oid", val: actor.userId }, { typ: "preferred_username", val: actor.email },
+        { typ: "name", val: "Authenticated test user" },
+        { typ: "roles", val: actor.userId === "usr-model-risk" ? "ModelRiskOfficer" : actor.userId === "usr-pricing" ? "PricingActuary" : "Underwriter" },
+      ] })).toString("base64");
+    }
     const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
       method, headers: { ...(serializedSession ? { "x-atlas-demo-session": serializedSession } : {}),
         ...(identity ? { "x-ms-client-principal": identity } : {}) },
@@ -121,6 +132,7 @@ describe("BI approval HTTP and queued rerun", () => {
     vi.stubEnv("DATA_PROVIDER", "cosmos");
     vi.stubEnv("STORAGE_BLOB_ENDPOINT", "https://storage.example");
     vi.stubEnv("SERVICE_BUS_NAMESPACE_FQDN", "servicebus.example");
+    vi.stubEnv("WEBSITE_INSTANCE_ID", "");
     cloud.blobs.clear();
     cloud.send.mockReset().mockResolvedValue(undefined);
     cloud.events.length = 0;
@@ -133,8 +145,10 @@ describe("BI approval HTTP and queued rerun", () => {
     source = request;
     const model = JSON.parse(await readFile(join(directory, "22_current_2027_cat_model_results_from_intake.json"), "utf8"));
     runtime = new Map([[model.id, model]]);
+    const review = memoryReviewContainer();
     const container = {
       item(id: string, partitionKey: string) {
+        if (partitionKey.startsWith("review:")) return review.item(id, partitionKey);
         return { async read() {
           const resource = runtime.get(id);
           if (!resource || resource.partitionKey !== partitionKey) {
@@ -145,12 +159,15 @@ describe("BI approval HTTP and queued rerun", () => {
       },
       items: {
         async create(document: Record<string, unknown>) {
+          if (String(document.partitionKey).startsWith("review:")) return review.items.create(document);
           if (runtime.has(String(document.id))) throw Object.assign(new Error("Conflict"), { code: 409 });
           runtime.set(String(document.id), structuredClone(document));
         },
+        query: review.items.query,
+        batch: review.items.batch,
       },
     };
-    const workflow = new CosmosWorkflow({ container });
+    const workflow = new CosmosWorkflow({ container, readById: async () => null });
     vi.spyOn(workflow, "programme").mockResolvedValue({
       treatyId: String(source.treatyId), treatyLineageId: String(source.partitionKey),
     });

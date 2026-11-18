@@ -24,6 +24,7 @@ vi.mock("@azure/storage-blob", () => ({
           state.revisions.set(key, (state.revisions.get(key) ?? 0) + 1);
           return { etag: String(state.revisions.get(key)) };
         },
+        async uploadData(bytes, options) { return this.upload(bytes.toString("utf8"), bytes.length, options); },
       });
       return {
         getBlobClient: client, getBlockBlobClient: client,
@@ -48,9 +49,9 @@ vi.mock("./governance-workflow.mjs", async importOriginal => {
     scheduleDailyPortfolioMonitoring: () => {},
     InProcessEventBus: class {
       sequences = new Map();
-      async publish(event) { state.published.push(event); }
+      async publish(event) { state.published.push(event); return event; }
     },
-    GovernanceWorker: class { engines = new Map(); },
+    GovernanceWorker: class { engines = new Map(); state() { return { findings: [] }; } },
   };
 });
 
@@ -146,7 +147,7 @@ describe("registered broker-query API with submission storage", () => {
     const events = [...state.blobs.entries()].filter(([name]) => name.startsWith("intake-results/SUB-real-api/audit/")).map(([, event]) => event);
     expect(events.map(event => event.eventType).sort()).toEqual(["BrokerQueryCopied", "BrokerQueryDraftCreated"]);
     for (const event of events) {
-      expect(event.actor).toEqual({ userId: "actual-entra-id", email: "entra@example.test" });
+      expect(event.actor).toEqual({ type: "user", userId: "actual-entra-id", email: "entra@example.test" });
       expect(event.submissionId).toBe("SUB-real-api");
       expect(event.details.umr).toBe("B1234");
       expect(event.details.issueIds).toEqual(input.issueIds);
