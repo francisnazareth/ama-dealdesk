@@ -176,7 +176,7 @@ jobs:
           test -n "${hostname}"
           expected_registry_version="$(node -p "require('./contracts/versions.json').registryVersion")"
           node scripts/deployment-auth.mjs "${RESOURCE_GROUP}" "${WEB_APP_NAME}" "${AZURE_CLIENT_ID}" \
-            "https://${hostname}" "${expected_registry_version}"
+            "https://${hostname}" "${expected_registry_version}" "${{ steps.plan.outputs.web }}"
       - name: Record successful release state
         if: steps.latest.outputs.current == 'true'
         run: |

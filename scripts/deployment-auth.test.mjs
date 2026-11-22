@@ -57,6 +57,39 @@ it("does not request a token or change settings when Easy Auth is not required",
   expect(run).toHaveBeenCalledTimes(2);
 });
 
+it("publishes only the slides paths while preserving authentication, existing exclusions and caller policies", async () => {
+  const configuration = settings();
+  configuration.properties.globalValidation.excludedPaths = ["/existing-public"];
+  const run = mockSettings(configuration).mockImplementationOnce(async args => {
+    const file = args[args.indexOf("--body") + 1].slice(1);
+    const updated = JSON.parse(readFileSync(file, "utf8"));
+    const expected = settings();
+    expected.properties.globalValidation.excludedPaths = ["/existing-public", "/slides", "/slides/*"];
+    expected.properties.identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications = [...clients, "github-client"];
+    expect(updated).toEqual(expected);
+    return "";
+  }).mockResolvedValueOnce("deployment-token");
+  await deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { publicSlides: true, run, log: vi.fn() });
+  expect(run.mock.calls.filter(([args]) => args.includes("put"))).toHaveLength(1);
+});
+
+it("does not rewrite settings when the public slides paths and deployment identity already exist", async () => {
+  const configuration = settings();
+  configuration.properties.globalValidation.excludedPaths = ["/slides", "/slides/*"];
+  configuration.properties.identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications = [...clients, "github-client"];
+  const run = mockSettings(configuration).mockResolvedValueOnce("deployment-token");
+  await deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { publicSlides: true, run });
+  expect(run).toHaveBeenCalledTimes(3);
+});
+
+it("refuses to overwrite malformed Easy Auth exclusions", async () => {
+  const configuration = settings();
+  configuration.properties.globalValidation.excludedPaths = "*";
+  await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", {
+    publicSlides: true, run: mockSettings(configuration),
+  })).rejects.toThrow("invalid Easy Auth excluded paths");
+});
+
 it("fails explicitly if authentication cannot be configured or a token cannot be acquired", async () => {
   const run = mockSettings(settings()).mockRejectedValueOnce(new Error("update forbidden"));
   await expect(deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { run })).rejects.toThrow("update forbidden");

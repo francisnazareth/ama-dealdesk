@@ -229,11 +229,11 @@ describe("presentation agenda", () => {
 
     it("merges only the two personas into slide 4 with the exact retained quotes", () => {
       const slides = [...document.querySelectorAll(".slide")];
-      expect(slides).toHaveLength(24);
+      expect(slides).toHaveLength(23);
       expect(slides[3]).toBe(slide);
       expect(slides[4].classList.contains("accumulation-slide")).toBe(true);
-      expect(slides[15].dataset.title).toBe("Solution Architecture");
-      expect(slides[22].dataset.title).toBe("Questions");
+      expect(slides[14].dataset.title).toBe("Solution Architecture");
+      expect(slides[21].dataset.title).toBe("Questions");
       expect(slide.querySelector("h2").textContent).toBe("A chain of promises");
       expect(slide.querySelector(".lead")).toBeNull();
       expect([...slide.querySelectorAll(".lydia-quote p")].map(p => p.textContent)).toEqual([
@@ -242,7 +242,7 @@ describe("presentation agenda", () => {
       ]);
       expect(slide.querySelector("#wernerPromise blockquote").textContent).toBe("“Trust is our business.”");
       expect([...slide.querySelectorAll(".promise-person strong")].map(role => role.textContent)).toEqual([
-        "Head of Risk, farming cooperative", "CEO, the insurer",
+        "Head of Risk", "CEO",
       ]);
       expect([...slide.querySelectorAll(".person-role")].map(company => company.textContent)).toEqual([
         "Nordmarsch Agrar eG", "Weserstein Versicherung AG",
@@ -386,9 +386,9 @@ describe("standalone post-demo presentation", () => {
 
   it("orders the post-demo section and excludes the recorded backup from the main count", () => {
     const main = [...document.querySelectorAll(".slide:not([data-backup])")];
-    expect(main).toHaveLength(23);
+    expect(main).toHaveLength(22);
     expect(main.slice(12).map(slide => slide.dataset.title)).toEqual([
-      "Decision authority: analysis", "Decision authority: release", "How it's built",
+      "Decision authority", "How it's built",
       "Solution Architecture", "Design choices, and what we rejected",
       "Security, threats and regulation", "Does it work?", "Running it: operations and cost",
       "What it doesn't do yet", "Recommendation", "Questions",
@@ -409,16 +409,28 @@ describe("standalone post-demo presentation", () => {
       expect(placeholder.querySelector(".tbc-tag").textContent).toBe("TBC");
       expect(placeholder.lastChild.textContent).toBe(`[TBC: ${placeholder.getAttribute("label")}]`);
     }
-    const rows = [...document.querySelectorAll("#decisionAuthority tbody tr, #decisionRelease tbody tr")];
-    expect(rows).toHaveLength(9);
-    expect(rows[3].lastElementChild.textContent).toContain("agreed / technical < 0.95");
-    expect(rows[6].children[1].textContent).toContain("RED finding (GOV-002)");
-    expect(rows[6].lastElementChild.textContent).toBe("—");
+    const authority = document.getElementById("decisionAuthority");
+    const rows = [...authority.querySelectorAll("tbody tr")];
+    expect(rows).toHaveLength(6);
+    expect(rows[0].children[2].textContent).toContain("below 0.9 confidence (GOV-009)");
+    expect(rows[3].children[2].textContent).toContain("governance is GREEN (GOV-011)");
+    expect(rows[3].lastElementChild.textContent).toContain("quoted below 0.95 × technical");
+    expect(rows[3].querySelector(".authority-four-eyes").textContent).toBe("four-eyes (senior underwriter)");
+    expect([...authority.querySelectorAll(".authority-never")].map(node => node.textContent)).toEqual(["never", "never"]);
+    expect(rows[5].textContent).toContain("brief only");
+    expect(rows[5].textContent).toContain("no approvals from the car");
+    expect(authority.querySelector(".post-note").textContent).toBe(
+      "Enforced by the API and Microsoft Entra ID roles, not the screen. Agents can't run on an unapproved prompt version (GOV-002). Every decision records who, when and why.",
+    );
+    expect(document.getElementById("decisionRelease")).toBeNull();
+    expect(authority.querySelector(".speaker-notes").textContent).toContain("The API enforces the release gate.");
     expect(document.querySelector("#simpleArchitecture .infrastructure-band").textContent).toContain("Repository: Sweden Central");
-    for (const id of ["decisionAuthority", "decisionRelease", "simpleArchitecture", "azureArchitecture", "designChoices", "trustControls", "evaluation", "recommendation"]) {
+    for (const id of ["decisionAuthority", "simpleArchitecture", "azureArchitecture", "designChoices", "trustControls", "evaluation", "recommendation"]) {
       expect(document.getElementById(id).querySelector("atlas-placeholder"), id).toBeNull();
     }
     expect(document.getElementById("trustControls").textContent).toContain("Entra ID SSO and role-based access.");
+    expect(document.getElementById("trustControls").textContent).toContain("Malicious files");
+    expect(document.getElementById("trustControls").textContent).toContain("Azure Defender for Storage (malware scanning).");
     expect(document.getElementById("trustControls").textContent).toContain("Decision and data residency in Switzerland.");
     expect(document.getElementById("trustControls").textContent).toContain("AI decision auditability, Responsible AI principles.");
   });
@@ -498,22 +510,22 @@ describe("standalone post-demo presentation", () => {
     dots.children[6].click();
     next.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("2");
-    expect(count.textContent).toBe("07 / 23");
+    expect(count.textContent).toBe("07 / 22");
     next.click();
-    expect(count.textContent).toBe("08 / 23");
+    expect(count.textContent).toBe("08 / 22");
     prev.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("2");
     prev.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("1");
     dots.lastElementChild.click();
-    expect(count.textContent).toBe("23 / 23");
+    expect(count.textContent).toBe("22 / 22");
     next.click();
     expect(document.querySelector(".slide.active").id).toBe("recordedDemo");
     expect(count.textContent).toBe("Backup");
-    expect(dots.children).toHaveLength(23);
+    expect(dots.children).toHaveLength(22);
     expect(document.getElementById("progressBar").style.width).toBe("100%");
     prev.click();
     expect(document.querySelector(".slide.active").id).toBe("closer");
-    expect(count.textContent).toBe("23 / 23");
+    expect(count.textContent).toBe("22 / 22");
   });
 });

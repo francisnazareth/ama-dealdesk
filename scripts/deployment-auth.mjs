@@ -4,12 +4,12 @@ import { pathToFileURL } from "node:url";
 import { mkdtemp, writeFile, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { smokeDeployment } from "./deployment-smoke.mjs";
+import { smokeDeployment, smokeSlides } from "./deployment-smoke.mjs";
 
 const execute = promisify(execFile);
 const runAzure = async args => (await execute("az", args, { timeout: 30_000 })).stdout;
 
-export async function deploymentAccessToken(resourceGroup, webAppName, clientId, { run = runAzure, log = console.log } = {}) {
+export async function deploymentAccessToken(resourceGroup, webAppName, clientId, { run = runAzure, log = console.log, publicSlides = false } = {}) {
   if (!resourceGroup || !webAppName || !clientId) throw new Error("Deployment authentication requires a resource group, web app and deployment client ID.");
   const target = ["--resource-group", resourceGroup, "--name", webAppName];
   const id = (await run(["webapp", "show", ...target, "--query", "id", "--output", "tsv"])).trim();
@@ -32,9 +32,26 @@ export async function deploymentAccessToken(resourceGroup, webAppName, clientId,
   }
   const audience = auth.audiences?.[0] || auth.clientId;
   if (!audience) throw new Error("Easy Auth requires authentication but no Microsoft provider audience is configured.");
+  let changed = false;
+  if (publicSlides) {
+    const paths = properties.globalValidation.excludedPaths ?? [];
+    if (!Array.isArray(paths) || paths.some(path => typeof path !== "string")) {
+      throw new Error("Azure returned invalid Easy Auth excluded paths.");
+    }
+    const missing = ["/slides", "/slides/*"].filter(path => !paths.includes(path));
+    if (missing.length) {
+      properties.globalValidation.excludedPaths = [...paths, ...missing];
+      changed = true;
+      log("Enabling anonymous access only for /slides and /slides/*; preserving workbench authentication.");
+    }
+  }
   // An absent/empty client allowlist is unrestricted; do not turn it into a GitHub-only policy.
   if (auth.clients?.length && !auth.clients.includes(clientId)) {
     provider.validation.defaultAuthorizationPolicy.allowedApplications = [...auth.clients, clientId];
+    changed = true;
+    log("Adding the GitHub deployment identity to the existing Easy Auth client allowlist.");
+  }
+  if (changed) {
     const directory = await mkdtemp(join(tmpdir(), "atlas-deployment-auth-"));
     const file = join(directory, "authsettings.json");
     try {
@@ -44,7 +61,6 @@ export async function deploymentAccessToken(resourceGroup, webAppName, clientId,
       await rm(file, { force: true });
       await rmdir(directory);
     }
-    log("Added the GitHub deployment identity to the existing Easy Auth client allowlist.");
   }
   const token = (await run(["account", "get-access-token", "--resource", audience, "--query", "accessToken", "--output", "tsv"])).trim();
   if (!token) throw new Error("Azure did not return an access token for authenticated deployment checks.");
@@ -52,10 +68,11 @@ export async function deploymentAccessToken(resourceGroup, webAppName, clientId,
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [resourceGroup, webAppName, clientId, baseUrl, registryVersion] = process.argv.slice(2);
-  deploymentAccessToken(resourceGroup, webAppName, clientId).then(async accessToken => {
+  const [resourceGroup, webAppName, clientId, baseUrl, registryVersion, publicSlides] = process.argv.slice(2);
+  deploymentAccessToken(resourceGroup, webAppName, clientId, { publicSlides: publicSlides === "true" }).then(async accessToken => {
     if (accessToken && process.env.GITHUB_ACTIONS === "true") console.log(`::add-mask::${accessToken}`);
     await smokeDeployment(baseUrl, registryVersion, { accessToken });
+    if (publicSlides === "true") await smokeSlides(baseUrl);
   }).catch(error => {
     console.error(error.message);
     process.exitCode = 1;

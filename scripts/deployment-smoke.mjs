@@ -52,6 +52,48 @@ export async function smokeDeployment(baseUrl, registryVersion, {
   await check("/drive");
 }
 
+export async function smokeSlides(baseUrl, { fetcher = fetch, log = console.log } = {}) {
+  const root = new URL("/slides/", baseUrl);
+  async function request(url, options = {}) {
+    const response = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), ...options });
+    if (![200, 206].includes(response.status)) {
+      await response.body?.cancel();
+      throw new Error(`Anonymous presentation check ${url.pathname} failed with HTTP ${response.status}.`);
+    }
+    return response;
+  }
+  const deck = await request(root);
+  if (deck.status !== 200 || !deck.headers.get("Content-Type")?.startsWith("text/html")) {
+    throw new Error("Anonymous presentation did not return an HTML deck.");
+  }
+  const html = await deck.text();
+  const assets = [...new Set([...html.matchAll(/\b(?:src|href|poster)="(assets\/[^"]+)"/g)].map(match => match[1]))];
+  const videos = assets.filter(path => /\.(mp4|webm)$/.test(path));
+  if (!html.includes('class="deck"') || !assets.length || !videos.length) {
+    throw new Error("Anonymous presentation is missing its deck or video assets.");
+  }
+  for (const path of assets) {
+    const url = new URL(path, root);
+    if (url.origin !== root.origin || !url.pathname.startsWith("/slides/assets/")) {
+      throw new Error("Presentation asset is outside the public slides directory.");
+    }
+    const asset = await request(url, { method: "HEAD" });
+    if (asset.status !== 200 || Number(asset.headers.get("Content-Length")) <= 0
+      || asset.headers.get("Content-Type")?.startsWith("text/html")) {
+      throw new Error(`Presentation asset ${url.pathname} is missing or returned the SPA fallback.`);
+    }
+  }
+  for (const path of videos) {
+    const video = await request(new URL(path, root), { headers: { Range: "bytes=0-1023" } });
+    if (video.status !== 206 || !video.headers.get("Content-Type")?.startsWith("video/")
+      || !/^bytes 0-1023\/\d+$/.test(video.headers.get("Content-Range") ?? "")
+      || (await video.arrayBuffer()).byteLength !== 1024) {
+      throw new Error("Anonymous presentation video does not support byte-range playback.");
+    }
+  }
+  log(`Anonymous presentation check passed: ${assets.length} assets, ${videos.length} video(s).`);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   smokeDeployment(process.argv[2], process.argv[3], { accessToken: process.env.ATLAS_SMOKE_ACCESS_TOKEN }).catch(error => {
     console.error(error.message);

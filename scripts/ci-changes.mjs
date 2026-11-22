@@ -12,8 +12,10 @@ const components = {
 const registry = "acratlasce7a58d1.azurecr.io";
 const shaPattern = /^[a-f0-9]{40}$/;
 const flags = ["node", "web", "intake", "orchestrator", "reference", "infra", "frontend_only", "deploy"];
-const isDocumentation = path => path === "README.md" || path.endsWith("/README.md")
-  || (!path.includes("/") && path.endsWith(".md")) || path.startsWith("docs/") || path.startsWith(".azure/");
+const isPresentation = path => ["docs/atlas-reinsurance-story.html", "docs/atlas-reinsurance-story.test.mjs"].includes(path)
+  || /^docs\/[^/]+\.(png|jpe?g|svg|webp|gif)$/i.test(path) || path.startsWith("videos/");
+const isDocumentation = path => !isPresentation(path) && (path === "README.md" || path.endsWith("/README.md")
+  || (!path.includes("/") && path.endsWith(".md")) || path.startsWith("docs/") || path.startsWith(".azure/"));
 const isFrontend = path => /^(src\/|public\/|audio\/)/.test(path) && path !== "src/underwriters.json";
 
 export function releasePlan(files, sha, baseline) {
@@ -34,7 +36,7 @@ export function releasePlan(files, sha, baseline) {
       plan.node = plan.web = plan.orchestrator = plan.reference = true;
     } else if (path.startsWith("infra/")) {
       plan.node = plan.infra = true;
-    } else if (/^(scripts\/|server\/|src\/|public\/|audio\/|appsettings\/)/.test(path)
+    } else if (isPresentation(path) || /^(scripts\/|server\/|src\/|public\/|audio\/|appsettings\/)/.test(path)
       || /^(server\.mjs|index\.html|vite\.config\.ts|tsconfig.*\.json|eslint\.config\.js)$/.test(path)) {
       plan.node = plan.web = true;
       if (path.startsWith("appsettings/reference-seed-migrations.") ||

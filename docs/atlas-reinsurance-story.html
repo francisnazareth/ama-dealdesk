@@ -292,17 +292,26 @@
     .post-demo-slide p, .post-demo-slide li { color: var(--muted); font-size: 16px; line-height: 1.45; }
     .post-demo-slide h3 { font-size: 20px; margin: 0 0 12px; }
     .post-demo-slide .post-note { font-size: 14px; margin: 0; line-height: 1.5; }
-    .authority-layout { display: grid; grid-template-columns: .36fr .64fr; align-items: center; gap: 28px; }
-    .authority-layout .decision-ring { width: min(100%, 360px); justify-self: center; }
-    .authority-layout .human { width: 150px; height: 150px; }
+    .authority-layout { display: grid; grid-template-columns: 160px minmax(0,1fr); align-items: center; gap: 16px; }
+    .authority-layout .decision-ring { width: min(100%, 160px); justify-self: center; }
+    .authority-layout .human { width: 90px; height: 90px; padding: 10px; }
+    .authority-layout .human .presenter-photo { width: 42px; height: 42px; margin-bottom: 4px; }
+    .authority-layout .human strong { font-size: 15px; }
+    .authority-layout .human span { font-size: 11px; }
+    .authority-layout .orbit-label { padding: 5px 8px; font-size: 10px; }
     .post-table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--muted); font-size: 14px; line-height: 1.4; }
     .post-table th, .post-table td { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
     .post-table th { color: var(--lime); font-weight: 700; font-size: 14px; }
     .post-table td:first-child { color: var(--text); font-weight: 650; }
-    .authority-table th:nth-child(1) { width: 28%; }
+    .authority-table { font-size: 15px; line-height: 1.28; }
+    .authority-table th, .authority-table td { padding: 9px 10px; vertical-align: middle; }
+    .authority-table th { font-size: 15px; }
+    .authority-table th:nth-child(1) { width: 20%; }
     .authority-table th:nth-child(2) { width: 13%; }
-    .authority-table th:nth-child(3) { width: 34%; }
-    .authority-table th:nth-child(4) { width: 25%; }
+    .authority-table th:nth-child(3) { width: 29%; }
+    .authority-table th:nth-child(4) { width: 38%; }
+    .authority-never { color: #d7a36f; font-weight: 700; }
+    .authority-four-eyes { color: var(--lime); font-weight: 750; }
     .authority-layout .post-note { margin-top: 16px; }
     .pipeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; }
     .pipeline-block, .post-tile, .post-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); padding: 22px; }
@@ -1385,7 +1394,7 @@
         <div class="promise-customer">
           <figure class="promise-person promise-build" data-promise-step="1">
             <div class="promise-portrait"><img class="lydia-portrait" src="../public/images/lydia-nordmarsch.png" alt="Head of Risk at Nordmarsch Agrar eG, farming cooperative" width="1024" height="1024"></div>
-            <figcaption><strong>Head of Risk, farming cooperative</strong><span class="person-role">Nordmarsch Agrar eG</span></figcaption>
+            <figcaption><strong>Head of Risk</strong><span class="person-role">Nordmarsch Agrar eG</span></figcaption>
           </figure>
           <div class="lydia-quotes" aria-live="polite">
             <blockquote class="lydia-quote promise-build" data-promise-step="1">
@@ -1402,7 +1411,7 @@
           <figure class="promise-person promise-build" id="wernerPromise" data-promise-step="2">
             <div class="promise-portrait"><img src="westerstein-ceo-profile.png" alt="CEO of Weserstein Versicherung AG, the insurer" width="1024" height="1024"></div>
             <blockquote>&ldquo;Trust is our business.&rdquo;</blockquote>
-            <figcaption><strong>CEO, the insurer</strong><span class="person-role">Weserstein Versicherung AG</span></figcaption>
+            <figcaption><strong>CEO</strong><span class="person-role">Weserstein Versicherung AG</span></figcaption>
           </figure>
           <div class="trust-network promise-build" data-promise-step="2">
             <svg viewBox="0 0 400 500" role="img" aria-labelledby="trustTitle trustDescription">
@@ -1848,7 +1857,7 @@
       </div>
     </section>
 
-    <section class="slide post-demo-slide" data-title="Decision authority: analysis" id="decisionAuthority">
+    <section class="slide post-demo-slide" data-title="Decision authority" id="decisionAuthority">
       <header class="slide-head">
         <div><div class="kicker">Decision authority</div><h2>The agents inform. <span class="accent">The underwriter decides.</span></h2></div>
       </header>
@@ -1859,37 +1868,22 @@
           <span class="orbit-label">Evidence</span><span class="orbit-label">Exposure</span><span class="orbit-label">Price</span><span class="orbit-label">Terms</span><span class="orbit-label">Controls</span>
         </div>
         <div data-animate style="--delay:.1s">
-          <!-- Evidence: model-governance-seed/85_governance_policies.json; model_governance/engine.py; server/terms-workflow.mjs. -->
+          <!-- Evidence: model-governance-seed/85_governance_policies.json; server/governance-workflow.mjs; server/pricing-workflow.mjs; server/terms-workflow.mjs; server/bind-authority.mjs; server/bind-workflow.mjs; server/submission-api.mjs; server/voice-tools.mjs. -->
           <table class="post-table authority-table">
             <thead><tr><th scope="col">Action</th><th scope="col">Agents</th><th scope="col">Underwriter</th><th scope="col">Escalation</th></tr></thead>
             <tbody>
-              <tr><td>Read &amp; extract the submission</td><td>do it</td><td>reviews</td><td>—</td></tr>
-              <tr><td>Extraction confidence below 0.9</td><td>flag</td><td>must review &amp; acknowledge (GOV-009)</td><td>—</td></tr>
-              <tr><td>Calculate technical price</td><td>do it</td><td>reviews</td><td>—</td></tr>
-              <tr><td>Accept price below technical</td><td>flag only</td><td>decides</td><td>Senior underwriter when agreed / technical &lt; 0.95</td></tr>
-              <tr><td>Draft wording from approved clauses</td><td>do it</td><td>approves</td><td>non-standard: Legal Referral</td></tr>
+              <tr><td>Read &amp; extract the submission</td><td>do it</td><td>reviews; must acknowledge anything below 0.9 confidence (GOV-009)</td><td>—</td></tr>
+              <tr><td>Calculate technical price</td><td>do it</td><td>sets the quoted rate</td><td>—</td></tr>
+              <tr><td>Draft wording</td><td>from approved clauses only</td><td>approves</td><td>non-standard clause: swap to house standard, or Legal</td></tr>
+              <tr><td>Release quote to broker</td><td><span class="authority-never">never</span></td><td>sends, only when governance is GREEN (GOV-011)</td><td><span class="authority-four-eyes">four-eyes (senior underwriter)</span> when above delegated authority: line size, or quoted below 0.95 × technical</td></tr>
+              <tr><td>Bind</td><td><span class="authority-never">never</span></td><td>at firm order, on the approved terms</td><td>re-approval if terms changed</td></tr>
+              <tr><td>Drive mode</td><td>brief only</td><td>no approvals from the car</td><td>—</td></tr>
             </tbody>
           </table>
-          <p class="post-note">Policy acknowledgements and escalation resolutions record the named reviewer and reason.</p>
+          <p class="post-note">Enforced by the API and Microsoft Entra ID roles, not the screen. Agents can't run on an unapproved prompt version (GOV-002). Every decision records who, when and why.</p>
         </div>
       </div>
-      </div>
-    </section>
-
-    <section class="slide post-demo-slide" data-title="Decision authority: release" id="decisionRelease">
-      <header class="slide-head"><div><div class="kicker">Decision authority</div><h2>Release stays <span class="accent">with a person.</span></h2></div></header>
-      <div class="post-body">
-        <!-- Evidence: server/submission-api.mjs release gate; model_governance/engine.py GOV-002; server/voice-tools.mjs read tools. -->
-        <table class="post-table authority-table" data-animate>
-          <thead><tr><th scope="col">Action</th><th scope="col">Agents</th><th scope="col">Underwriter</th><th scope="col">Escalation</th></tr></thead>
-          <tbody>
-            <tr><td>Release terms to broker</td><td>never</td><td>requests release, only when governance is GREEN (GOV-011)</td><td>Senior Underwriter</td></tr>
-            <tr><td>Run with an unapproved prompt version</td><td>RED finding (GOV-002)</td><td>—</td><td>—</td></tr>
-            <tr><td>Bind / commit capital</td><td>never</td><td>human decision policy</td><td>Senior Underwriter</td></tr>
-            <tr><td>From the car (Drive mode)</td><td>brief only</td><td>no approvals</td><td>—</td></tr>
-          </tbody>
-        </table>
-        <p class="post-note">GREEN means no open RED findings and no unacknowledged AMBER findings. The API enforces the release gate.</p>
+      <aside class="speaker-notes" hidden>GREEN means no open RED findings and no unacknowledged AMBER findings. The API enforces the release gate. GOV-002 blocks an unapproved Terms prompt version. Drive mode is read-only: it can brief and search submission evidence, but exposes no approval action.</aside>
       </div>
     </section>
 
@@ -1942,6 +1936,7 @@
           <div data-animate><h3>Threat → implemented control / open assurance</h3>
             <table class="post-table"><thead><tr><th scope="col">Threat</th><th scope="col">Mitigation</th></tr></thead><tbody>
               <tr><td>Hidden document instructions</td><td>Voice treats source text as untrusted data; agents do not release or bind.</td></tr>
+              <tr><td>Malicious files</td><td>Azure Defender for Storage (malware scanning).</td></tr>
               <tr><td>Data leaving the environment</td><td>Data / AI private endpoints, managed identities.</td></tr>
               <tr><td>Unauthorised access</td><td>Entra ID SSO and role-based access.</td></tr>
               <tr><td>A wrong model number</td><td>Deterministic pricing, 0.9 confidence review, golden checks, human release approval.</td></tr>

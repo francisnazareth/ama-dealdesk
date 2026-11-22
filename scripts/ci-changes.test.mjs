@@ -60,6 +60,20 @@ describe("change-aware releases", () => {
       .toMatchObject({ node: true, infra: true, deploy: false });
   });
 
+  it.each([
+    "docs/atlas-reinsurance-story.html", "docs/atlas-reinsurance-story.test.mjs",
+    "docs/atlas-azure-solution-architecture.svg", "docs/microsoft-logo.png",
+    "videos/nordmarsch_with_music.mp4",
+  ])("releases presentation updates as web runtime changes, not documentation: %s", path => {
+    expect(releasePlan([path], current, baseline))
+      .toMatchObject({ node: true, web: true, frontend_only: false, intake: false, orchestrator: false, reference: false, deploy: true });
+  });
+
+  it("continues to ignore unpublished documents and editable architecture decks", () => {
+    expect(releasePlan(["docs/architecture.md", "docs/rg-ama-2027-architecture-editable.pptx"], current, baseline))
+      .toMatchObject({ node: false, web: false, deploy: false });
+  });
+
   it("performs a full build when there is no compatible successful release baseline", () => {
     expect(releasePlan(null, current)).toMatchObject({ web: true, intake: true, orchestrator: true, reference: true });
   });

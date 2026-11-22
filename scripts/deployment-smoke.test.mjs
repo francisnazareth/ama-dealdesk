@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
-import { smokeDeployment } from "./deployment-smoke.mjs";
+import { smokeDeployment, smokeSlides } from "./deployment-smoke.mjs";
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
 const responses = path => path === "/api/health" ? { status: "healthy" }
@@ -58,4 +58,38 @@ it("authenticates every same-origin check and refuses to follow login redirects"
   await expect(smokeDeployment("https://atlas.invalid", "1.8.0", {
     accessToken: "test-token", fetcher: async () => new Response(null, { status: 302 }), log: () => {},
   })).rejects.toThrow("HTTP 302");
+});
+
+const presentationHtml = '<main class="deck"><img src="assets/docs/logo.png"><video><source src="assets/videos/intro.mp4"></video></main>';
+const presentationResponse = (url, options) => {
+  if (url.pathname === "/slides/") return new Response(presentationHtml, { headers: { "Content-Type": "text/html" } });
+  if (options.method === "HEAD") return new Response(null, { headers: { "Content-Length": "4096", "Content-Type": "application/octet-stream" } });
+  return new Response(new Uint8Array(1024), { status: 206, headers: { "Content-Type": "video/mp4", "Content-Range": "bytes 0-1023/4096" } });
+};
+
+it("checks the deck, all media and real range bytes anonymously without following sign-in redirects", async () => {
+  const fetcher = vi.fn(presentationResponse);
+  await smokeSlides("https://atlas.invalid", { fetcher, log: vi.fn() });
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  for (const [url, options] of fetcher.mock.calls) {
+    expect(url.origin).toBe("https://atlas.invalid");
+    expect(url.pathname).toMatch(/^\/slides\//);
+    expect(options.redirect).toBe("manual");
+    expect(options.headers?.Authorization).toBeUndefined();
+  }
+  expect(fetcher.mock.calls.at(-1)[1].headers).toEqual({ Range: "bytes=0-1023" });
+  await expect(smokeSlides("https://atlas.invalid", {
+    fetcher: async () => new Response(null, { status: 302 }),
+  })).rejects.toThrow("HTTP 302");
+});
+
+it("fails if the public presentation returns an SPA fallback or the video cannot seek", async () => {
+  await expect(smokeSlides("https://atlas.invalid", {
+    fetcher: async () => new Response("<main>Workbench</main>", { headers: { "Content-Type": "text/html" } }),
+  })).rejects.toThrow("missing its deck or video");
+  await expect(smokeSlides("https://atlas.invalid", {
+    fetcher: async (url, options) => options.headers?.Range
+      ? new Response(new Uint8Array(1024), { headers: { "Content-Type": "video/mp4" } })
+      : presentationResponse(url, options),
+  })).rejects.toThrow("byte-range playback");
 });

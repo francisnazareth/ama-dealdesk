@@ -284,12 +284,24 @@ Focused checks: `npx vitest run server/broker-query.test.mjs
 server/broker-query.integration.test.mjs src/submission/BrokerQueryDialog.test.tsx
 src/submission/brokerQueryService.test.ts`.
 
-### Standalone presentation
+### Presentation
 
 Open [the HTML deck](docs/atlas-reinsurance-story.html) directly in a browser.
-It is not served by the web app or included in its build. Use arrow keys for
+It also publishes at `/slides/` on the workbench hostname through the normal
+GitHub Actions web deployment. `npm run build` packages the deck and only its
+referenced images and Nordmarsch introduction video into `dist/slides/`;
+the source remains directly viewable without a build. Use arrow keys for
 slide/build navigation and `F` for fullscreen. The main counter excludes the
 recorded-demo backup, which is reachable by the right arrow after Questions.
+
+The presentation and its media are public to anyone with the link. Deployment
+preserves existing Easy Auth settings and exempts only `/slides` and `/slides/*`;
+the workbench and API remain protected. Missing slide assets return 404, not the
+workbench SPA, and video requests support byte ranges for playback and seeking.
+The deck and media revalidate on each request so updates do not remain cached
+for a year. Deployment checks load the deck and media without an access token
+and verify a video byte range. The recorded-demo backup is still a placeholder,
+not a published demo recording.
 
 Append `?placeholders=1` to the HTML file URL to open the development-only
 placeholder inventory, grouped by slide. Amber TBC labels deliberately mark

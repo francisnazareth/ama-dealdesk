@@ -7,6 +7,7 @@ import { attachSubmissionWebSocketServer } from "./server/submission-websocket.m
 import { getSearchService } from "./server/search-service.mjs";
 import { attachAtlasVoiceWebSocketServer } from "./server/voice-websocket.mjs";
 import { voiceSettings } from "./server/voice-live.mjs";
+import { handleSlidesRequest } from "./server/slides.mjs";
 
 const root = fileURLToPath(new URL("./dist/", import.meta.url));
 const port = Number(process.env.PORT) || 8080;
@@ -31,6 +32,7 @@ const contentTypes = {
 
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+  if (handleSlidesRequest(request, response, pathname, root)) return;
   if (pathname === "/drive" && process.env.DEMO_MODE !== "true") {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     response.end("Page not found.");
