@@ -93,3 +93,22 @@ it("fails if the public presentation returns an SPA fallback or the video cannot
       : presentationResponse(url, options),
   })).rejects.toThrow("byte-range playback");
 });
+
+it("allows a bounded Easy Auth propagation window without accepting protected slides or following redirects", async () => {
+  let elapsed = 0;
+  const fetcher = vi.fn(async (url, options) => elapsed < 10_000
+    ? new Response(null, { status: 401 }) : presentationResponse(url, options));
+  const timing = {
+    authPropagationMs: 15_000, now: () => elapsed,
+    wait: async milliseconds => { elapsed += milliseconds; }, log: vi.fn(),
+  };
+  await smokeSlides("https://atlas.invalid", { fetcher, ...timing });
+  expect(elapsed).toBe(10_000);
+  expect(fetcher.mock.calls.every(([, options]) => options.redirect === "manual")).toBe(true);
+
+  elapsed = 0;
+  await expect(smokeSlides("https://atlas.invalid", {
+    ...timing, fetcher: async () => new Response(null, { status: 302 }),
+  })).rejects.toThrow("HTTP 302");
+  expect(elapsed).toBe(15_000);
+});

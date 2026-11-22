@@ -72,7 +72,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   deploymentAccessToken(resourceGroup, webAppName, clientId, { publicSlides: publicSlides === "true" }).then(async accessToken => {
     if (accessToken && process.env.GITHUB_ACTIONS === "true") console.log(`::add-mask::${accessToken}`);
     await smokeDeployment(baseUrl, registryVersion, { accessToken });
-    if (publicSlides === "true") await smokeSlides(baseUrl);
+    if (publicSlides === "true") await smokeSlides(baseUrl, { authPropagationMs: 120_000 });
   }).catch(error => {
     console.error(error.message);
     process.exitCode = 1;

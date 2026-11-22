@@ -302,6 +302,9 @@ The deck and media revalidate on each request so updates do not remain cached
 for a year. Deployment checks load the deck and media without an access token
 and verify a video byte range. The recorded-demo backup is still a placeholder,
 not a published demo recording.
+After updating Easy Auth, deployment allows up to two minutes for public-path
+exclusions to propagate; login redirects are never followed or accepted as a
+successful slide check.
 
 Append `?placeholders=1` to the HTML file URL to open the development-only
 placeholder inventory, grouped by slide. Amber TBC labels deliberately mark

@@ -52,15 +52,24 @@ export async function smokeDeployment(baseUrl, registryVersion, {
   await check("/drive");
 }
 
-export async function smokeSlides(baseUrl, { fetcher = fetch, log = console.log } = {}) {
+export async function smokeSlides(baseUrl, {
+  fetcher = fetch, log = console.log, authPropagationMs = 0,
+  intervalMs = 5000, wait = sleep, now = Date.now,
+} = {}) {
   const root = new URL("/slides/", baseUrl);
+  const deadline = now() + authPropagationMs;
   async function request(url, options = {}) {
-    const response = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), ...options });
-    if (![200, 206].includes(response.status)) {
+    while (true) {
+      const response = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), ...options });
+      if ([200, 206].includes(response.status)) return response;
       await response.body?.cancel();
+      if ([401, 403, 302].includes(response.status) && now() < deadline) {
+        log(`Waiting for Easy Auth slide exclusions to propagate: ${url.pathname} (HTTP ${response.status}).`);
+        await wait(Math.max(0, Math.min(intervalMs, deadline - now())));
+        continue;
+      }
       throw new Error(`Anonymous presentation check ${url.pathname} failed with HTTP ${response.status}.`);
     }
-    return response;
   }
   const deck = await request(root);
   if (deck.status !== 200 || !deck.headers.get("Content-Type")?.startsWith("text/html")) {
