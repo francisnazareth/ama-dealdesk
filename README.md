@@ -293,6 +293,9 @@ referenced images and Nordmarsch introduction video into `dist/slides/`;
 the source remains directly viewable without a build. Use arrow keys for
 slide/build navigation and `F` for fullscreen. The main counter excludes the
 recorded-demo backup, which is reachable by the right arrow after Questions.
+The animated company network reads its logo URLs from image preload links in
+the deck head, so packaging and deployment checks include dynamically rendered
+logos as well as static images.
 
 The presentation and its media are public to anyone with the link. Deployment
 preserves existing Easy Auth settings and exempts only `/slides` and `/slides/*`;

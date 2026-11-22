@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07111f">
   <title>Atlas Workbench | Alpenkreuz Re AG</title>
+  <link rel="preload" as="image" href="../public/images/nm-logo.png" data-trust-company="Nordmarsch Agrar eG">
+  <link rel="preload" as="image" href="../public/images/logo-ankerholt.png" data-trust-company="Ankerholt">
+  <link rel="preload" as="image" href="../public/images/logo-brachwind.png" data-trust-company="Brachwind">
+  <link rel="preload" as="image" href="../public/images/logo-deichwerk.png" data-trust-company="Deichwerk">
+  <link rel="preload" as="image" href="../public/images/logo-feldlerche.png" data-trust-company="Feldlerche">
+  <link rel="preload" as="image" href="../public/images/logo-hafenlicht.png" data-trust-company="Hafenlicht">
+  <link rel="preload" as="image" href="../public/images/logo-haselquell.png" data-trust-company="Haselquell">
+  <link rel="preload" as="image" href="../public/images/logo-klarwasser.png" data-trust-company="Klarwasser">
+  <link rel="preload" as="image" href="../public/images/logo-kupferweg.png" data-trust-company="Kupferweg">
+  <link rel="preload" as="image" href="../public/images/logo-lichtgrat.png" data-trust-company="Lichtgrat">
+  <link rel="preload" as="image" href="../public/images/logo-moewenkap.png" data-trust-company="Moewenkap">
+  <link rel="preload" as="image" href="../public/images/logo-seeklee.png" data-trust-company="Seeklee">
+  <link rel="preload" as="image" href="../public/images/logo-tannfels.png" data-trust-company="Tannfels">
+  <link rel="preload" as="image" href="../public/images/logo-ulmengrund.png" data-trust-company="Ulmengrund">
   <style>
     :root {
       --ink: #07111f;
@@ -2378,22 +2392,8 @@
           status.hidden = false;
         });
       };
-      const trustCompanies = [
-        ["Nordmarsch Agrar eG", "nm-logo.png"],
-        ["Ankerholt", "logo-ankerholt.png"],
-        ["Brachwind", "logo-brachwind.png"],
-        ["Deichwerk", "logo-deichwerk.png"],
-        ["Feldlerche", "logo-feldlerche.png"],
-        ["Hafenlicht", "logo-hafenlicht.png"],
-        ["Haselquell", "logo-haselquell.png"],
-        ["Klarwasser", "logo-klarwasser.png"],
-        ["Kupferweg", "logo-kupferweg.png"],
-        ["Lichtgrat", "logo-lichtgrat.png"],
-        ["Moewenkap", "logo-moewenkap.png"],
-        ["Seeklee", "logo-seeklee.png"],
-        ["Tannfels", "logo-tannfels.png"],
-        ["Ulmengrund", "logo-ulmengrund.png"]
-      ];
+      const trustCompanies = [...document.querySelectorAll("link[data-trust-company]")]
+        .map(link => [link.dataset.trustCompany, link.getAttribute("href")]);
       const svgElement = (tag, attributes) => {
         const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
         Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, String(value)));
@@ -2403,7 +2403,7 @@
         [50, 250], [50, 150], [50, 50], [150, 50], [250, 50], [350, 50], [350, 150],
         [350, 250], [350, 350], [350, 450], [250, 450], [150, 450], [50, 450], [50, 350]
       ];
-      trustCompanies.forEach(([name, file], index) => {
+      trustCompanies.forEach(([name, href], index) => {
         const featured = index === 0;
         const [x, y] = customerPositions[index];
         const angle = Math.atan2(y - 250, x - 200);
@@ -2419,7 +2419,7 @@
         const group = svgElement("g", { class: `trust-company${featured ? " featured" : ""}`, style: `--delay:${index * .12}s` });
         if (featured) group.id = "nordmarschCustomer";
         group.append(svgElement("rect", { x: x - 32, y: y - 34, width: 64, height: 62, rx: 10 }));
-        group.append(svgElement("image", { href: `../public/images/${file}`, x: x - 27, y: y - 30, width: 54, height: 54, "aria-label": `${name} logo` }));
+        group.append(svgElement("image", { href, x: x - 27, y: y - 30, width: 54, height: 54, "aria-label": `${name} logo` }));
         if (featured) {
           const label = svgElement("text", { x, y: y + 41 });
           label.textContent = "Nordmarsch";
