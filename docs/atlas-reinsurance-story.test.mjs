@@ -528,4 +528,13 @@ describe("standalone post-demo presentation", () => {
     expect(document.querySelector(".slide.active").id).toBe("closer");
     expect(count.textContent).toBe("22 / 22");
   });
+
+  it("keeps the slide 13 authority diagram prominent beside its decision table", () => {
+    const style = document.querySelector("style").textContent;
+    expect(style).toContain("grid-template-columns: 230px minmax(0,1fr)");
+    expect(style).toContain("width: min(100%, 230px)");
+    expect(style).toContain("width: 126px; height: 126px");
+    expect(document.querySelector("#decisionAuthority .authority-layout > .decision-ring")).not.toBeNull();
+    expect(document.querySelector("#decisionAuthority .authority-table")).not.toBeNull();
+  });
 });
