@@ -229,11 +229,11 @@ describe("presentation agenda", () => {
 
     it("merges only the two personas into slide 4 with the exact retained quotes", () => {
       const slides = [...document.querySelectorAll(".slide")];
-      expect(slides).toHaveLength(23);
+      expect(slides).toHaveLength(24);
       expect(slides[3]).toBe(slide);
       expect(slides[4].classList.contains("accumulation-slide")).toBe(true);
       expect(slides[14].dataset.title).toBe("Solution Architecture");
-      expect(slides[21].dataset.title).toBe("Questions");
+      expect(slides[22].dataset.title).toBe("Questions");
       expect(slide.querySelector("h2").textContent).toBe("A chain of promises");
       expect(slide.querySelector(".lead")).toBeNull();
       expect([...slide.querySelectorAll(".lydia-quote p")].map(p => p.textContent)).toEqual([
@@ -386,11 +386,11 @@ describe("standalone post-demo presentation", () => {
 
   it("orders the post-demo section and excludes the recorded backup from the main count", () => {
     const main = [...document.querySelectorAll(".slide:not([data-backup])")];
-    expect(main).toHaveLength(22);
+    expect(main).toHaveLength(23);
     expect(main.slice(12).map(slide => slide.dataset.title)).toEqual([
       "Decision authority", "How it's built",
-      "Solution Architecture", "Design choices, and what we rejected",
-      "Security, threats and regulation", "Does it work?", "Running it: operations and cost",
+      "Solution Architecture", "Multi-region architecture",
+      "Design choices, and what we rejected", "Security, threats and regulation", "Does it work?", "Running it: operations and cost",
       "What it doesn't do yet", "Recommendation", "Questions",
     ]);
     const backup = document.querySelector(".slide[data-backup]");
@@ -399,6 +399,18 @@ describe("standalone post-demo presentation", () => {
     expect(document.querySelector("#closer .lead")).toBeNull();
     expect(document.querySelector("#closer .questions").textContent).toBe("Questions?");
     expect(document.querySelector("#closer .chain-card:last-child strong").textContent).toBe("Alpenkreuz Re");
+  });
+
+  it("places the multi-region architecture diagram as slide 16 after the solution architecture slide", () => {
+    const slides = [...document.querySelectorAll(".slide:not([data-backup])")];
+    const slide = slides[15];
+    expect(slide.id).toBe("multiRegionArchitecture");
+    expect(slide.dataset.title).toBe("Multi-region architecture");
+    expect(slides[14].id).toBe("azureArchitecture");
+    expect(slides[16].id).toBe("designChoices");
+    expect(slide.querySelector(".multi-region-stage img").getAttribute("src"))
+      .toBe("../public/images/atlas-multi-region-architecture.jpg");
+    expect(slide.querySelector(".multi-region-stage img").getAttribute("alt")).toContain("Switzerland North");
   });
 
   it("keeps specified controls explicit and retains placeholders only for open assurances", () => {
@@ -510,23 +522,23 @@ describe("standalone post-demo presentation", () => {
     dots.children[6].click();
     next.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("2");
-    expect(count.textContent).toBe("07 / 22");
+    expect(count.textContent).toBe("07 / 23");
     next.click();
-    expect(count.textContent).toBe("08 / 22");
+    expect(count.textContent).toBe("08 / 23");
     prev.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("2");
     prev.click();
     expect(document.getElementById("lossTower").dataset.buildStep).toBe("1");
     dots.lastElementChild.click();
-    expect(count.textContent).toBe("22 / 22");
+    expect(count.textContent).toBe("23 / 23");
     next.click();
     expect(document.querySelector(".slide.active").id).toBe("recordedDemo");
     expect(count.textContent).toBe("Backup");
-    expect(dots.children).toHaveLength(22);
+    expect(dots.children).toHaveLength(23);
     expect(document.getElementById("progressBar").style.width).toBe("100%");
     prev.click();
     expect(document.querySelector(".slide.active").id).toBe("closer");
-    expect(count.textContent).toBe("22 / 22");
+    expect(count.textContent).toBe("23 / 23");
   });
 
   it("keeps the slide 13 authority diagram prominent beside its decision table", () => {

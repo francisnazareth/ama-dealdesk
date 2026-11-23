@@ -338,6 +338,8 @@
     .post-demo-slide.architecture-slide { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 24px; padding: 30px 42px 74px; }
     .diagram-stage { display: grid; grid-template-columns: minmax(0,1fr) 260px; grid-template-rows: minmax(0,1fr); min-height: 0; gap: 24px; align-items: center; }
     .diagram-stage .architecture-diagram { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+    .multi-region-stage { grid-template-columns: minmax(0,1fr); }
+    .multi-region-stage .architecture-diagram { border-radius: 12px; background: #eef1f8; }
     .diagram-notes { display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.5; }
     .diagram-notes a { color: var(--lime); }
     .tradeoffs-table th:nth-child(1) { width: 13%; }
@@ -1920,6 +1922,13 @@
       <header class="slide-head"><h2>Solution Architecture</h2></header>
       <div class="diagram-stage">
         <img class="architecture-diagram" src="atlas-azure-solution-architecture.svg" alt="Atlas architecture: email intake with a one-minute trigger and presenter poll-now, Workbench, queues, workers, data and AI services." width="1440" height="881">
+      </div>
+    </section>
+
+    <section class="slide architecture-slide post-demo-slide" data-title="Multi-region architecture" id="multiRegionArchitecture">
+      <header class="slide-head"><h2>Multi-region <span class="accent">architecture</span></h2></header>
+      <div class="diagram-stage multi-region-stage">
+        <img class="architecture-diagram" src="../public/images/atlas-multi-region-architecture.jpg" alt="Atlas multi-region deployment with Switzerland North as the primary region and Sweden Central as the disaster-recovery region, with scripted failover for Front Door, App Service, Azure Cosmos DB and Storage Accounts." width="1536" height="768">
       </div>
     </section>
 
