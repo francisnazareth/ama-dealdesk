@@ -391,7 +391,7 @@ describe("standalone post-demo presentation", () => {
       "Decision authority", "How it's built",
       "Solution Architecture", "Multi-region architecture",
       "Design choices, and what we rejected", "Security, threats and regulation", "Does it work?", "What it costs to run",
-      "What it doesn't do yet", "Recommendation", "Questions",
+      "What it doesn't do yet, and when it will", "Recommendation", "Questions",
     ]);
     const backup = document.querySelector(".slide[data-backup]");
     expect(backup.dataset.title).toBe("Backup: recorded demo");
@@ -550,6 +550,31 @@ describe("standalone post-demo presentation", () => {
     expect(slide.querySelector(".speaker-notes").textContent).toContain("The headline is that cost is not the risk.");
     expect(slide.querySelector("atlas-placeholder, .tbc-tag")).toBeNull();
     expect(document.querySelector('[data-title="Running it: operations and cost"]')).toBeNull();
+  });
+
+  it("rebuilds known gaps as a compact seven-row roadmap without visible placeholders", () => {
+    const slide = document.getElementById("knownGaps");
+    expect(slide.dataset.title).toBe("What it doesn't do yet, and when it will");
+    expect(slide.querySelector(".kicker").textContent).toBe("Known gaps");
+    expect(slide.querySelector("h2").textContent).toBe("What it doesn't do yet, and when it will.");
+    expect([...slide.querySelectorAll("thead th")].map(cell => cell.textContent)).toEqual([
+      "Gap today", "What we'll do", "When",
+    ]);
+    expect([...slide.querySelectorAll("tbody tr")].map(row => [...row.children].map(cell => cell.textContent))).toEqual([
+      ["Email pickup checks the mailbox every minute", "Switch to instant mailbox notifications", "Pilot month 1"],
+      ["Runs in a single Azure region", "Standby region with Service Bus geo-replication and Cosmos DB second region", "Before go-live"],
+      ["AI processing stays in the EU Data Zone; Swiss-only processing not yet confirmed", "Confirm the data-residency option with Legal and Compliance", "Before go-live"],
+      ["Automated accuracy scoring covers one reference treaty", "Score all five agents on ~20 historical treaties in shadow mode", "Pilot months 1–2"],
+      ["Demo uses seeded data, not live cat-model and policy-admin feeds", "Connect the cat-model vendor output and the policy administration system", "Pilot months 1–2"],
+      ["Not yet penetration tested", "Independent penetration test", "Before go-live"],
+      ["AI cost not yet tracked per treaty", "Tag every model call with the treaty ID", "Pilot month 1"],
+    ]);
+    expect(slide.querySelectorAll(".gap-when:not(.before-live)")).toHaveLength(4);
+    expect(slide.querySelectorAll(".gap-when.before-live")).toHaveLength(3);
+    expect(slide.querySelector(".gaps-footer").textContent).toBe("Drive mode is read-only by design: it briefs, it never decides.");
+    expect(slide.querySelector(".speaker-notes").textContent).toContain("None of them blocks the pilot");
+    expect(slide.querySelector("atlas-placeholder, .tbc-tag")).toBeNull();
+    expect(slide.innerText ?? slide.textContent).not.toMatch(/\bTBC\b|golden treaty|polling|change notifications/i);
   });
 
   it("labels only Nordmarsch in the customer network and navigates builds and the uncounted backup", () => {

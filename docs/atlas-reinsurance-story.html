@@ -386,6 +386,21 @@
     .finops-levers li::before { position: absolute; left: 0; top: 0; color: var(--lime); content: "✓"; font-weight: 800; }
     .finops-value { margin: 0; padding: 11px 16px; border-left: 4px solid var(--lime); border-radius: 12px; color: var(--text); background: rgba(183,236,106,.08); font-size: 16px; line-height: 1.35; }
     .finops-footnote { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.35; }
+    .gaps-slide { grid-template-rows: auto minmax(0,1fr); gap: 12px; }
+    .gaps-slide .slide-head h2 { font-size: clamp(32px, 3.6vw, 52px); }
+    .gaps-content { display: grid; min-height: 0; align-content: start; gap: 12px; }
+    .gaps-card { min-width: 0; padding: 14px 18px; }
+    .gaps-table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--muted); font-size: 14px; line-height: 1.3; }
+    .gaps-table th, .gaps-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+    .gaps-table thead th { padding-top: 2px; color: var(--lime); font-size: 13px; font-weight: 750; }
+    .gaps-table th:nth-child(1) { width: 38%; }
+    .gaps-table th:nth-child(2) { width: 44%; }
+    .gaps-table th:nth-child(3) { width: 18%; }
+    .gaps-table td:first-child { color: var(--text); font-weight: 620; }
+    .gaps-table tbody tr:last-child td { border-bottom: 0; }
+    .gap-when { display: inline-flex; max-width: 100%; align-items: center; padding: 4px 9px; border: 1px solid var(--lime); border-radius: 999px; color: var(--lime); font-size: 11px; line-height: 1.2; white-space: nowrap; }
+    .gap-when.before-live { border-color: #efbc68; color: #efbc68; }
+    .gaps-footer { margin: 0; color: var(--muted); font-size: 13px; }
     @media (max-height: 800px) {
       .finops-slide { gap: 8px; padding-top: 22px; padding-bottom: 58px; }
       .finops-slide .slide-head h2 { font-size: 38px; }
@@ -398,6 +413,13 @@
       .finops-panel h3 { margin-bottom: 8px; }
       .finops-bars, .finops-levers { gap: 5px; }
       .finops-value { padding-block: 9px; font-size: 14px; }
+      .gaps-slide { gap: 8px; padding-top: 24px; padding-bottom: 58px; }
+      .gaps-slide .slide-head h2 { font-size: 36px; }
+      .gaps-card { padding: 11px 16px; }
+      .gaps-table { font-size: 12px; line-height: 1.25; }
+      .gaps-table th, .gaps-table td { padding: 7px 10px; }
+      .gaps-table thead th { font-size: 12px; }
+      .gaps-footer { font-size: 12px; }
     }
     .post-list { display: grid; gap: 16px; margin: 0; padding-left: 22px; }
     .post-list li { padding-left: 4px; }
@@ -2073,22 +2095,26 @@
       <aside class="speaker-notes" hidden>The headline is that cost is not the risk. Running Atlas costs about the price of one junior analyst's laptop budget per month. Most of the bill is fixed capacity, Service Bus Premium for disaster recovery and search, so cost stays flat as volume grows. The AI model is 2% of the bill because the pricing and governance calculations are deterministic code; the model only writes the narrative. The €80k pilot build is the main investment. If the panel asks about DR: the standby region and Service Bus geo-replication roughly add a second Service Bus namespace and a standby compute tier on top of this.</aside>
     </section>
 
-    <section class="slide post-demo-slide" data-title="What it doesn't do yet" id="knownGaps">
-      <header class="slide-head"><div><div class="kicker">Known gaps</div><h2>What it <span class="accent">doesn't do yet.</span></h2></div></header>
-      <div class="post-body post-columns">
-        <div class="post-panel" data-animate><h3>Gaps today</h3><ul class="post-list">
-          <li>One-minute mailbox polling + presenter poll-now, not change notifications.</li>
-          <li>Single-region infrastructure; model processing location still to confirm.</li>
-          <li>One demonstrated golden treaty; <atlas-placeholder label="broader evaluation-set coverage"></atlas-placeholder>.</li>
-          <li><atlas-placeholder label="penetration test status / report"></atlas-placeholder></li>
-          <li>Drive mode is deliberately read-only.</li>
-        </ul></div>
-        <div class="post-panel" data-animate style="--delay:.1s"><h3>Next 90 days · proposed roadmap</h3><ul class="post-list">
-          <li><atlas-placeholder label="roadmap item 1"></atlas-placeholder></li>
-          <li><atlas-placeholder label="roadmap item 2"></atlas-placeholder></li>
-          <li><atlas-placeholder label="roadmap item 3"></atlas-placeholder></li>
-        </ul></div>
+    <section class="slide post-demo-slide gaps-slide" data-title="What it doesn't do yet, and when it will" id="knownGaps">
+      <header class="slide-head"><div><div class="kicker">Known gaps</div><h2>What it doesn't do yet, <span class="accent">and when it will.</span></h2></div></header>
+      <div class="gaps-content">
+        <div class="post-panel gaps-card" data-animate>
+          <table class="gaps-table">
+            <thead><tr><th scope="col">Gap today</th><th scope="col">What we'll do</th><th scope="col">When</th></tr></thead>
+            <tbody>
+              <tr><td>Email pickup checks the mailbox every minute</td><td>Switch to instant mailbox notifications</td><td><span class="gap-when">Pilot month 1</span></td></tr>
+              <tr><td>Runs in a single Azure region</td><td>Standby region with Service Bus geo-replication and Cosmos DB second region</td><td><span class="gap-when before-live">Before go-live</span></td></tr>
+              <tr><td>AI processing stays in the EU Data Zone; Swiss-only processing not yet confirmed</td><td>Confirm the data-residency option with Legal and Compliance</td><td><span class="gap-when before-live">Before go-live</span></td></tr>
+              <tr><td>Automated accuracy scoring covers one reference treaty</td><td>Score all five agents on ~20 historical treaties in shadow mode</td><td><span class="gap-when">Pilot months 1–2</span></td></tr>
+              <tr><td>Demo uses seeded data, not live cat-model and policy-admin feeds</td><td>Connect the cat-model vendor output and the policy administration system</td><td><span class="gap-when">Pilot months 1–2</span></td></tr>
+              <tr><td>Not yet penetration tested</td><td>Independent penetration test</td><td><span class="gap-when before-live">Before go-live</span></td></tr>
+              <tr><td>AI cost not yet tracked per treaty</td><td>Tag every model call with the treaty ID</td><td><span class="gap-when">Pilot month 1</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="gaps-footer">Drive mode is read-only by design: it briefs, it never decides.</p>
       </div>
+      <aside class="speaker-notes" hidden>I'd rather name the gaps than have you find them. None of them blocks the pilot; three of them must close before go-live: the standby region, data residency confirmation, and the penetration test. Everything else closes during the first two pilot months.</aside>
     </section>
 
     <section class="slide post-demo-slide" data-title="Recommendation" id="recommendation">
