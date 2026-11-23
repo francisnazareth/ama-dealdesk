@@ -362,11 +362,43 @@
     .evaluation-slide .evaluation-scope { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
     .evaluation-slide .evaluation-scope strong { font-weight: 750; color: var(--text); }
     .post-command { display: block; margin-top: 10px; font-size: 14px; overflow-wrap: anywhere; color: var(--muted); }
-    .operations-list { display: grid; gap: 16px; }
-    .operations-list p { margin: 4px 0 0; }
-    .cost-tiles { display: grid; gap: 14px; }
-    .cost-tiles .post-tile { padding: 18px 22px; }
-    .cost-tiles h3 { margin: 8px 0 0; font-size: 18px; }
+    .finops-slide { grid-template-rows: auto minmax(0,1fr); gap: 12px; }
+    .finops-slide .slide-head h2 { font-size: clamp(34px, 3.7vw, 54px); }
+    .finops-slide .slide-subtitle { margin: 10px 0 0; color: var(--muted); font-size: clamp(14px, 1.18vw, 18px); line-height: 1.35; }
+    .finops-content { display: grid; min-height: 0; grid-template-rows: auto minmax(0,1fr) auto auto; gap: 10px; align-content: start; }
+    .finops-kpis { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+    .finops-kpi { min-height: 112px; padding: 14px 18px; }
+    .finops-kpi strong { display: block; margin-bottom: 5px; color: var(--lime); font-size: clamp(28px, 2.3vw, 36px); line-height: 1; white-space: nowrap; }
+    .finops-kpi h3 { margin: 0 0 5px; font-size: 16px; }
+    .finops-kpi p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+    .finops-panels { display: grid; min-height: 0; grid-template-columns: 1.06fr .94fr; gap: 14px; }
+    .finops-panel { min-height: 0; padding: 14px 18px; }
+    .finops-panel h3 { margin-bottom: 10px; font-size: 16px; }
+    .finops-bars { display: grid; gap: 6px; }
+    .finops-bar-row { display: grid; grid-template-columns: minmax(150px,1.5fr) minmax(90px,1fr) 88px; align-items: center; gap: 10px; font-size: 11px; line-height: 1.2; }
+    .finops-bar-name { color: var(--text); }
+    .finops-bar-track { height: 8px; overflow: hidden; border-radius: 999px; background: rgba(166,196,224,.12); }
+    .finops-bar-fill { display: block; width: var(--cost-share); height: 100%; border-radius: inherit; background: var(--lime); }
+    .finops-bar-value { color: var(--muted); text-align: right; white-space: nowrap; }
+    .finops-model-note { margin: 9px 0 0; color: var(--muted); font-size: 11px; }
+    .finops-levers { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+    .finops-levers li { position: relative; padding-left: 24px; color: var(--muted); font-size: 12px; line-height: 1.3; }
+    .finops-levers li::before { position: absolute; left: 0; top: 0; color: var(--lime); content: "✓"; font-weight: 800; }
+    .finops-value { margin: 0; padding: 11px 16px; border-left: 4px solid var(--lime); border-radius: 12px; color: var(--text); background: rgba(183,236,106,.08); font-size: 16px; line-height: 1.35; }
+    .finops-footnote { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.35; }
+    @media (max-height: 800px) {
+      .finops-slide { gap: 8px; padding-top: 22px; padding-bottom: 58px; }
+      .finops-slide .slide-head h2 { font-size: 38px; }
+      .finops-slide .slide-subtitle { margin-top: 6px; font-size: 14px; }
+      .finops-content { gap: 8px; }
+      .finops-kpi { min-height: 96px; padding: 12px 16px; }
+      .finops-kpi strong { font-size: 28px; }
+      .finops-kpi h3 { font-size: 15px; }
+      .finops-panel { padding: 12px 16px; }
+      .finops-panel h3 { margin-bottom: 8px; }
+      .finops-bars, .finops-levers { gap: 5px; }
+      .finops-value { padding-block: 9px; font-size: 14px; }
+    }
     .post-list { display: grid; gap: 16px; margin: 0; padding-left: 22px; }
     .post-list li { padding-left: 4px; }
     .recommendation-line { font-size: clamp(28px,2.3vw,40px); line-height: 1.4; font-weight: 650; margin: 0; }
@@ -2003,21 +2035,42 @@
       <aside class="speaker-notes" hidden>This proves repeatability, which is what a regulator and the CRO care about: the same inputs always give the same price, terms and governance outcome, and every step is in the audit trail. Intake has been run end-to-end many times through the live mailbox; adding it to automated scoring is the next step, followed by historical treaties in shadow mode during the pilot.</aside>
     </section>
 
-    <section class="slide post-demo-slide" data-title="Running it: operations and cost" id="operations">
-      <header class="slide-head"><div><div class="kicker">Operations</div><h2>Running it: <span class="accent">operations and cost.</span></h2></div></header>
-      <div class="post-body post-columns">
-        <div class="post-panel operations-list" data-animate>
-          <div><h3>Monitoring</h3><p>Application Insights + Log Analytics. <atlas-placeholder label="failure-anomaly alerts"></atlas-placeholder></p></div>
-          <div><h3>Deployment</h3><p>GitHub Actions, OIDC, commit-SHA-tagged worker images.</p></div>
-          <div><h3>Scaling</h3><p>Service Bus queue-driven Container Apps: orchestrator 0–1 replicas, intake 0–3. <atlas-placeholder label="1/1 peak capacity / load test"></atlas-placeholder></p></div>
-          <div><h3>Recovery</h3><p><atlas-placeholder label="RTO / RPO"></atlas-placeholder></p></div>
+    <section class="slide post-demo-slide finops-slide" data-title="What it costs to run" id="operations">
+      <header class="slide-head"><div><div class="kicker">FinOps</div><h2>What it <span class="accent">costs to run.</span></h2><p class="slide-subtitle">About €6 per treaty, of which 12 cents is AI. The maths is code; the model only writes the explanation.</p></div></header>
+      <div class="finops-content">
+        <div class="finops-kpis" data-animate>
+          <article class="post-tile finops-kpi"><strong>€80k</strong><h3>Pilot build (one-off)</h3><p>4-month pilot, Jan–Apr 2027 · plus ~€7.7k run cost = ~€88k total</p></article>
+          <article class="post-tile finops-kpi"><strong>€1,927 / month</strong><h3>Platform run-rate</h3><p>One production environment · ~€23k a year</p></article>
+          <article class="post-tile finops-kpi"><strong>€5.78</strong><h3>Per treaty</h3><p>€5.66 platform + €0.12 AI model · at 4,000 treaties a year</p></article>
         </div>
-        <div class="cost-tiles" data-animate style="--delay:.1s">
-          <article class="post-tile"><atlas-placeholder label="€/month platform run-rate"></atlas-placeholder><h3>Platform run-rate</h3></article>
-          <article class="post-tile"><atlas-placeholder label="€ per submission (model + compute)"></atlas-placeholder><h3>Per submission</h3></article>
-          <article class="post-tile"><atlas-placeholder label="€/month at 1/1 peak"></atlas-placeholder><h3>Renewal peak</h3></article>
+        <div class="finops-panels" data-animate style="--delay:.08s">
+          <article class="post-panel finops-panel">
+            <h3>Where the money goes (monthly)</h3>
+            <div class="finops-bars">
+              <div class="finops-bar-row"><span class="finops-bar-name">Service Bus Premium</span><span class="finops-bar-track"><i class="finops-bar-fill" style="--cost-share:100%"></i></span><span class="finops-bar-value">€616 · 32%</span></div>
+              <div class="finops-bar-row"><span class="finops-bar-name">Foundry IQ (S1)</span><span class="finops-bar-track"><i class="finops-bar-fill" style="--cost-share:37.5%"></i></span><span class="finops-bar-value">€223 · 12%</span></div>
+              <div class="finops-bar-row"><span class="finops-bar-name">Container Apps (agents)</span><span class="finops-bar-track"><i class="finops-bar-fill" style="--cost-share:34.4%"></i></span><span class="finops-bar-value">€205 · 11%</span></div>
+              <div class="finops-bar-row"><span class="finops-bar-name">Document Intelligence</span><span class="finops-bar-track"><i class="finops-bar-fill" style="--cost-share:31.3%"></i></span><span class="finops-bar-value">€193 · 10%</span></div>
+              <div class="finops-bar-row"><span class="finops-bar-name">Logic Apps (intake)</span><span class="finops-bar-track"><i class="finops-bar-fill" style="--cost-share:28.1%"></i></span><span class="finops-bar-value">€170 · 9%</span></div>
+              <div class="finops-bar-row"><span class="finops-bar-name">Everything else <span class="muted">(App Service, App Insights, registry, speech, Cosmos DB, AI model, storage, Key Vault)</span></span><span class="finops-bar-track"><i class="finops-bar-fill" style="--cost-share:84.4%"></i></span><span class="finops-bar-value">€519 · 27%</span></div>
+            </div>
+            <p class="finops-model-note">AI model tokens: €40 / month. 2% of the bill.</p>
+          </article>
+          <article class="post-panel finops-panel">
+            <h3>FinOps levers we pulled</h3>
+            <ul class="finops-levers">
+              <li>Search right-sized S2 → S1: saves ~€8k a year; semantic ranking billed by use</li>
+              <li>Agents scale to zero between submissions (Service Bus queue-driven)</li>
+              <li>Fixed-capacity tiers: cost is flat from 400 to 4,000 treaties</li>
+              <li>Token telemetry in Application Insights; next: tag every call with the treaty ID</li>
+              <li>Budgets and cost alerts per resource group; dev/test on dev/test pricing</li>
+            </ul>
+          </article>
         </div>
+        <p class="finops-value">Year 1 (build + 12 months run): <strong>~€103k.</strong> That is <strong>under 0.05%</strong> of the CHF 200–400m value case.</p>
+        <p class="finops-footnote">Azure list prices (USD) converted at 1 EUR = 1.098 USD, 23 Nov 2026. Primary region only; DR standby and non-production environments not included. AI cost measured from 30 days of Application Insights token telemetry (12 treaties, ~24.6k tokens per treaty, GPT-6.1 Sol Data Zone).</p>
       </div>
+      <aside class="speaker-notes" hidden>The headline is that cost is not the risk. Running Atlas costs about the price of one junior analyst's laptop budget per month. Most of the bill is fixed capacity, Service Bus Premium for disaster recovery and search, so cost stays flat as volume grows. The AI model is 2% of the bill because the pricing and governance calculations are deterministic code; the model only writes the narrative. The €80k pilot build is the main investment. If the panel asks about DR: the standby region and Service Bus geo-replication roughly add a second Service Bus namespace and a standby compute tier on top of this.</aside>
     </section>
 
     <section class="slide post-demo-slide" data-title="What it doesn't do yet" id="knownGaps">

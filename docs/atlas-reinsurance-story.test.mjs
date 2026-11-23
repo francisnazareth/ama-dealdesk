@@ -390,7 +390,7 @@ describe("standalone post-demo presentation", () => {
     expect(main.slice(12).map(slide => slide.dataset.title)).toEqual([
       "Decision authority", "How it's built",
       "Solution Architecture", "Multi-region architecture",
-      "Design choices, and what we rejected", "Security, threats and regulation", "Does it work?", "Running it: operations and cost",
+      "Design choices, and what we rejected", "Security, threats and regulation", "Does it work?", "What it costs to run",
       "What it doesn't do yet", "Recommendation", "Questions",
     ]);
     const backup = document.querySelector(".slide[data-backup]");
@@ -518,6 +518,38 @@ describe("standalone post-demo presentation", () => {
     expect(style).toContain(".evaluation-slide .post-body { align-content: start; gap: 16px; }");
     expect(evaluation.querySelector("atlas-placeholder, pre")).toBeNull();
     expect(document.getElementById("recommendation").textContent).toContain("not realised savings");
+  });
+
+  it("replaces the operations placeholders with a complete FinOps slide", () => {
+    const slide = document.getElementById("operations");
+    expect(slide.dataset.title).toBe("What it costs to run");
+    expect(slide.querySelector(".kicker").textContent).toBe("FinOps");
+    expect(slide.querySelector("h2").textContent).toBe("What it costs to run.");
+    expect(slide.querySelector(".slide-subtitle").textContent).toBe(
+      "About €6 per treaty, of which 12 cents is AI. The maths is code; the model only writes the explanation.",
+    );
+    expect([...slide.querySelectorAll(".finops-kpi")].map(tile => [
+      tile.querySelector("strong").textContent,
+      tile.querySelector("h3").textContent,
+      tile.querySelector("p").textContent,
+    ])).toEqual([
+      ["€80k", "Pilot build (one-off)", "4-month pilot, Jan–Apr 2027 · plus ~€7.7k run cost = ~€88k total"],
+      ["€1,927 / month", "Platform run-rate", "One production environment · ~€23k a year"],
+      ["€5.78", "Per treaty", "€5.66 platform + €0.12 AI model · at 4,000 treaties a year"],
+    ]);
+    expect(slide.querySelectorAll(".finops-bar-row")).toHaveLength(6);
+    expect([...slide.querySelectorAll(".finops-bar-value")].map(value => value.textContent)).toEqual([
+      "€616 · 32%", "€223 · 12%", "€205 · 11%", "€193 · 10%", "€170 · 9%", "€519 · 27%",
+    ]);
+    expect(slide.querySelectorAll(".finops-levers li")).toHaveLength(5);
+    expect(slide.querySelector(".finops-value").textContent).toBe(
+      "Year 1 (build + 12 months run): ~€103k. That is under 0.05% of the CHF 200–400m value case.",
+    );
+    expect([...slide.querySelectorAll(".finops-value strong")].map(node => node.textContent)).toEqual(["~€103k.", "under 0.05%"]);
+    expect(slide.querySelector(".finops-footnote").textContent).toContain("GPT-6.1 Sol Data Zone");
+    expect(slide.querySelector(".speaker-notes").textContent).toContain("The headline is that cost is not the risk.");
+    expect(slide.querySelector("atlas-placeholder, .tbc-tag")).toBeNull();
+    expect(document.querySelector('[data-title="Running it: operations and cost"]')).toBeNull();
   });
 
   it("labels only Nordmarsch in the customer network and navigates builds and the uncounted backup", () => {
