@@ -42,6 +42,10 @@ it("serves the public deck, canonicalizes its URL and never handles workbench/AP
   for (const path of ["/", "/api/health", "/slides-extra"]) {
     expect((await fetch(baseUrl + path)).status).toBe(401);
   }
+  const presentation = await fetch(`${baseUrl}/presentation`, { redirect: "manual" });
+  expect(presentation.status).toBe(308);
+  expect(presentation.headers.get("Location")).toBe("/presentation/");
+  expect(await (await fetch(`${baseUrl}/presentation/`)).text()).toBe("<h1>Atlas slides</h1>");
 });
 
 it.each([

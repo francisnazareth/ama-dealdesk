@@ -64,7 +64,9 @@ it("publishes only the slides paths while preserving authentication, existing ex
     const file = args[args.indexOf("--body") + 1].slice(1);
     const updated = JSON.parse(readFileSync(file, "utf8"));
     const expected = settings();
-    expected.properties.globalValidation.excludedPaths = ["/existing-public", "/slides", "/slides/*"];
+    expected.properties.globalValidation.excludedPaths = [
+      "/existing-public", "/slides", "/slides/*", "/presentation", "/presentation/*",
+    ];
     expected.properties.identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications = [...clients, "github-client"];
     expect(updated).toEqual(expected);
     return "";
@@ -75,7 +77,7 @@ it("publishes only the slides paths while preserving authentication, existing ex
 
 it("does not rewrite settings when the public slides paths and deployment identity already exist", async () => {
   const configuration = settings();
-  configuration.properties.globalValidation.excludedPaths = ["/slides", "/slides/*"];
+  configuration.properties.globalValidation.excludedPaths = ["/slides", "/slides/*", "/presentation", "/presentation/*"];
   configuration.properties.identityProviders.azureActiveDirectory.validation.defaultAuthorizationPolicy.allowedApplications = [...clients, "github-client"];
   const run = mockSettings(configuration).mockResolvedValueOnce("deployment-token");
   await deploymentAccessToken("rg-atlas", "atlas-web", "github-client", { publicSlides: true, run });

@@ -38,11 +38,11 @@ export async function deploymentAccessToken(resourceGroup, webAppName, clientId,
     if (!Array.isArray(paths) || paths.some(path => typeof path !== "string")) {
       throw new Error("Azure returned invalid Easy Auth excluded paths.");
     }
-    const missing = ["/slides", "/slides/*"].filter(path => !paths.includes(path));
+    const missing = ["/slides", "/slides/*", "/presentation", "/presentation/*"].filter(path => !paths.includes(path));
     if (missing.length) {
       properties.globalValidation.excludedPaths = [...paths, ...missing];
       changed = true;
-      log("Enabling anonymous access only for /slides and /slides/*; preserving workbench authentication.");
+      log("Enabling anonymous access only for presentation routes; preserving workbench authentication.");
     }
   }
   // An absent/empty client allowlist is unrestricted; do not turn it into a GitHub-only policy.

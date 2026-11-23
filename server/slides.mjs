@@ -15,21 +15,22 @@ const contentTypes = {
 };
 
 export function handleSlidesRequest(request, response, pathname, distRoot) {
-  if (pathname !== "/slides" && !pathname.startsWith("/slides/")) return false;
+  const route = ["/slides", "/presentation"].find(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  if (!route) return false;
   const fail = (status, message, headers = {}) => {
     response.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", ...headers });
     response.end(request.method === "HEAD" ? undefined : message);
     return true;
   };
   if (!["GET", "HEAD"].includes(request.method)) return fail(405, "Method not allowed.", { Allow: "GET, HEAD" });
-  if (pathname === "/slides") {
+  if (pathname === route) {
     const url = new URL(request.url, "http://localhost");
-    response.writeHead(308, { Location: `/slides/${url.search}`, "Cache-Control": "no-cache" });
+    response.writeHead(308, { Location: `${route}/${url.search}`, "Cache-Control": "no-cache" });
     response.end();
     return true;
   }
   const root = resolve(distRoot, "slides");
-  const asset = resolve(root, pathname.slice("/slides/".length) || "index.html");
+  const asset = resolve(root, pathname.slice(`${route}/`.length) || "index.html");
   if (!asset.startsWith(root + sep)) return fail(404, "Slide asset not found.");
   let size;
   try {
@@ -70,7 +71,7 @@ export function handleSlidesRequest(request, response, pathname, distRoot) {
   else {
     const stream = createReadStream(asset, { start, end });
     stream.on("error", error => {
-      console.error("Slide asset streaming failed", { path: join("slides", pathname.slice("/slides/".length)), code: error.code ?? error.name });
+      console.error("Slide asset streaming failed", { path: join("slides", pathname.slice(`${route}/`.length)), code: error.code ?? error.name });
       response.destroy(error);
     });
     response.once("close", () => stream.destroy());

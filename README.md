@@ -298,7 +298,8 @@ the deck head, so packaging and deployment checks include dynamically rendered
 logos as well as static images.
 
 The presentation and its media are public to anyone with the link. Deployment
-preserves existing Easy Auth settings and exempts only `/slides` and `/slides/*`;
+preserves existing Easy Auth settings and exempts only the `/slides` and
+`/presentation` route trees;
 the workbench and API remain protected. Missing slide assets return 404, not the
 workbench SPA, and video requests support byte ranges for playback and seeking.
 The deck and media revalidate on each request so updates do not remain cached

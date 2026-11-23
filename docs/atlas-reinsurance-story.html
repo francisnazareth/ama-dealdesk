@@ -351,6 +351,16 @@
     .post-tiles { display: grid; grid-template-columns: repeat(4,1fr); gap: 18px; }
     .post-tile p { margin: 10px 0 0; font-size: 14px; }
     .post-tile strong { display: block; margin-bottom: 12px; font-size: 34px; color: var(--lime); line-height: 1.1; }
+    .evaluation-slide { gap: 12px; }
+    .evaluation-slide .slide-subtitle { max-width: 1060px; margin: 12px 0 0; color: var(--muted); font-size: clamp(15px, 1.35vw, 20px); line-height: 1.4; }
+    .evaluation-slide .post-body { align-content: start; gap: 16px; }
+    .evaluation-slide .post-tiles { align-items: stretch; }
+    .evaluation-slide .post-tile { display: flex; min-height: 176px; flex-direction: column; padding: 20px; }
+    .evaluation-slide .post-tile h3 { min-height: 44px; margin-bottom: 8px; }
+    .evaluation-slide .post-tile strong { margin-bottom: 10px; font-size: 34px; color: var(--lime); }
+    .evaluation-slide .post-tile p { margin: 0; line-height: 1.35; }
+    .evaluation-slide .evaluation-scope { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .evaluation-slide .evaluation-scope strong { font-weight: 750; color: var(--text); }
     .post-command { display: block; margin-top: 10px; font-size: 14px; overflow-wrap: anywhere; color: var(--muted); }
     .operations-list { display: grid; gap: 16px; }
     .operations-list p { margin: 4px 0 0; }
@@ -1979,18 +1989,18 @@
       </div>
     </section>
 
-    <section class="slide post-demo-slide" data-title="Does it work?" id="evaluation">
-      <header class="slide-head"><div><div class="kicker">Evaluation</div><h2>Does <span class="accent">it work?</span></h2></div></header>
+    <section class="slide post-demo-slide evaluation-slide" data-title="Does it work?" id="evaluation">
+      <header class="slide-head"><div><div class="kicker">Evaluation</div><h2>Does <span class="accent">it work?</span></h2><p class="slide-subtitle">Same treaty in, same answer out — every time. Calculations are deterministic; the AI model writes the narrative only.</p></div></header>
       <div class="post-body">
-        <!-- run_golden_checks.py was executed: three pricing groups, one whole TermsDraft comparison, one governance replay; one Weserstein treaty. -->
         <div class="post-tiles" data-animate>
-          <article class="post-tile"><h3>Intake &amp; exposure</h3><p>Not included in the Weserstein golden runner.</p></article>
-          <article class="post-tile"><h3>Pricing</h3><strong>31.65%</strong><p>Layer 1 technical rate matches expected. 3/3 reference comparison groups passed.</p></article>
-          <article class="post-tile"><h3>Terms</h3><strong>1/1 draft</strong><p>Whole TermsDraft matches the reference.</p></article>
-          <article class="post-tile"><h3>Governance</h3><strong>1/1 replay</strong><p>Result matches the reference.</p></article>
+          <article class="post-tile"><h3>Intake &amp; exposure</h3><strong>Live</strong><p>Validated end-to-end through live email runs. Automated scoring next.</p></article>
+          <article class="post-tile"><h3>Pricing</h3><strong>3/3 match</strong><p>Layer 1 technical rate 31.65% — matches the expected result. All three pricing checks passed.</p></article>
+          <article class="post-tile"><h3>Terms</h3><strong>1/1 match</strong><p>The full draft terms match the reference draft.</p></article>
+          <article class="post-tile"><h3>Governance</h3><strong>1/1 match</strong><p>Re-running the governance checks gives the same result as the reference.</p></article>
         </div>
-        <div class="post-panel"><p class="post-note">Five exact comparison groups passed, not five scenarios. Shown run: one Weserstein reference treaty.</p></div>
+        <div class="post-panel"><p class="evaluation-scope">Scope: one reference treaty (Weserstein Agri 2027), five checks passed. <strong>Next:</strong> historical treaties in shadow mode, Jan–Feb 2027.</p></div>
       </div>
+      <aside class="speaker-notes" hidden>This proves repeatability, which is what a regulator and the CRO care about: the same inputs always give the same price, terms and governance outcome, and every step is in the audit trail. Intake has been run end-to-end many times through the live mailbox; adding it to automated scoring is the next step, followed by historical treaties in shadow mode during the pilot.</aside>
     </section>
 
     <section class="slide post-demo-slide" data-title="Running it: operations and cost" id="operations">

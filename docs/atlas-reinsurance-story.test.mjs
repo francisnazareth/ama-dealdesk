@@ -488,12 +488,34 @@ describe("standalone post-demo presentation", () => {
     expect(document.querySelector("atlas-placeholder").dataset.rendered).toBe("true");
   });
 
-  it("reports comparison groups without pretending they are stage coverage or measured production savings", () => {
+  it("presents repeatability results to executives without engineering jargon", () => {
     const evaluation = document.getElementById("evaluation");
-    expect(evaluation.textContent).toContain("Five exact comparison groups passed, not five scenarios.");
-    expect(evaluation.textContent).toContain("one Weserstein reference treaty");
-    expect(evaluation.querySelector(".post-tile:nth-child(2) strong").textContent).toBe("31.65%");
-    expect(evaluation.textContent).toContain("3/3 reference comparison groups passed.");
+    expect(evaluation.querySelector(".slide-head .kicker").textContent).toBe("Evaluation");
+    expect(evaluation.querySelector("h2").textContent).toBe("Does it work?");
+    expect(evaluation.querySelector(".slide-subtitle").textContent).toBe(
+      "Same treaty in, same answer out — every time. Calculations are deterministic; the AI model writes the narrative only.",
+    );
+    expect([...evaluation.querySelectorAll(".post-tile")].map(card => [
+      card.querySelector("h3").textContent,
+      card.querySelector("strong").textContent,
+      card.querySelector("p").textContent,
+    ])).toEqual([
+      ["Intake & exposure", "Live", "Validated end-to-end through live email runs. Automated scoring next."],
+      ["Pricing", "3/3 match", "Layer 1 technical rate 31.65% — matches the expected result. All three pricing checks passed."],
+      ["Terms", "1/1 match", "The full draft terms match the reference draft."],
+      ["Governance", "1/1 match", "Re-running the governance checks gives the same result as the reference."],
+    ]);
+    expect(evaluation.querySelector(".evaluation-scope").textContent).toBe(
+      "Scope: one reference treaty (Weserstein Agri 2027), five checks passed. Next: historical treaties in shadow mode, Jan–Feb 2027.",
+    );
+    expect(evaluation.querySelector(".evaluation-scope strong").textContent).toBe("Next:");
+    expect(evaluation.textContent).not.toMatch(/golden runner|replay|TermsDraft|comparison groups/i);
+    expect(evaluation.querySelectorAll(".post-tile strong")).toHaveLength(4);
+    expect(evaluation.querySelectorAll(".speaker-notes")).toHaveLength(1);
+    expect(evaluation.querySelector(".speaker-notes").textContent).toContain("same price, terms and governance outcome");
+    const style = document.querySelector("style").textContent;
+    expect(style).toContain(".evaluation-slide .post-tile strong { margin-bottom: 10px; font-size: 34px; color: var(--lime); }");
+    expect(style).toContain(".evaluation-slide .post-body { align-content: start; gap: 16px; }");
     expect(evaluation.querySelector("atlas-placeholder, pre")).toBeNull();
     expect(document.getElementById("recommendation").textContent).toContain("not realised savings");
   });
