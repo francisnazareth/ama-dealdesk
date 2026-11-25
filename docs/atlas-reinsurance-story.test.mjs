@@ -4,6 +4,7 @@ import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const html = readFileSync(new URL("./atlas-reinsurance-story.html", import.meta.url), "utf8");
+const architectureSvg = readFileSync(new URL("./atlas-azure-solution-architecture.svg", import.meta.url), "utf8");
 const expectedItems = [
   ["01", "One storm, four companies", "How a hailstorm on a farm becomes a reinsurer's problem"],
   ["02", "The decision on the table", "€195m of cover, four days to quote, and an offer priced below cost"],
@@ -627,5 +628,16 @@ describe("standalone post-demo presentation", () => {
     expect(style).toContain("width: 126px; height: 126px");
     expect(document.querySelector("#decisionAuthority .authority-layout > .decision-ring")).not.toBeNull();
     expect(document.querySelector("#decisionAuthority .authority-table")).not.toBeNull();
+  });
+
+  it("redacts deployment resource names from the presentation architecture diagram", () => {
+    expect(architectureSvg).toContain(">Container Registry</text>");
+    for (const resourceName of ["acratlasce7a58d1", "appi-atlas-ce7a58d1", "law-atlas-ce7a58d1"]) {
+      expect(architectureSvg).not.toMatch(new RegExp(`<text[^>]*>${resourceName}</text>`));
+    }
+    for (const clip of [324, 325, 356, 358, 360, 372, 374, 376]) {
+      expect(architectureSvg).toContain(`g[clip-path="url(#clip_${clip})"]`);
+    }
+    expect(architectureSvg).not.toContain(">Container Registry / Standard</text>");
   });
 });

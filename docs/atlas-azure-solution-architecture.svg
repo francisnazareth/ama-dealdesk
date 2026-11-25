@@ -8,7 +8,10 @@ g[clip-path="url(#clip_215)"], g[clip-path="url(#clip_216)"], g[clip-path="url(#
 g[clip-path="url(#clip_219)"], g[clip-path="url(#clip_220)"], g[clip-path="url(#clip_221)"], g[clip-path="url(#clip_222)"],
 g[clip-path="url(#clip_223)"], g[clip-path="url(#clip_224)"], g[clip-path="url(#clip_225)"], g[clip-path="url(#clip_226)"],
 g[clip-path="url(#clip_227)"], g[clip-path="url(#clip_228)"], g[clip-path="url(#clip_229)"], g[clip-path="url(#clip_230)"],
-g[clip-path="url(#clip_366)"], g[clip-path="url(#clip_367)"], g[clip-path="url(#clip_382)"], g[clip-path="url(#clip_383)"] { display:none; }
+g[clip-path="url(#clip_366)"], g[clip-path="url(#clip_367)"], g[clip-path="url(#clip_382)"], g[clip-path="url(#clip_383)"],
+g[clip-path="url(#clip_324)"], g[clip-path="url(#clip_325)"],
+g[clip-path="url(#clip_356)"], g[clip-path="url(#clip_358)"], g[clip-path="url(#clip_360)"],
+g[clip-path="url(#clip_372)"], g[clip-path="url(#clip_374)"], g[clip-path="url(#clip_376)"] { display:none; }
 .verified-label { font-family:Arial,sans-serif; font-size:9px; fill:#24384b; }
 </style>
 <defs>
@@ -6174,6 +6177,7 @@ gpGjilwwfFiRC4YOXuWCwf0XuWBg71kuiO6W5YL+nbJc0Lf9JBf0bj3KBT2bD3JB
 </g>
 </g>
 <g id="repository-verification">
+  <text x="260.8" y="768.3" class="verified-label" style="font-size:18px;font-weight:650">Container Registry</text>
   <text x="85.5" y="59.4" class="verified-label" style="font-size:16px;font-weight:700">Azure component architecture / Sweden Central (repository configuration)</text>
   <text x="1157" y="123.5" class="verified-label">Sweden Central</text>
   <text x="261" y="320.3" class="verified-label">1-minute trigger + presenter poll-now</text>
