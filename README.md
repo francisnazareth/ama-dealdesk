@@ -319,6 +319,11 @@ contain only tool name, status, duration and result count.
 Unavailable API responses include a safe error code/stage, not upstream content.
 An active Easy Auth session may outlive its stored ID token: that token supplies
 identity metadata only, while Entra validates delegated refresh-token redemption.
+Fresh responses also include count-only `retrieval` metadata: hits per search,
+accepted sources and exclusion counts. These counts contain no correspondence
+and are not persisted. Rejected retrieval hits are an unavailable-context error,
+not evidence of no correspondence. Sparse fallback retains initial hits; an
+empty search with a positive email count is explicitly distinguished in the panel.
 
 GitHub Actions supplies `WORKIQ_ENDPOINT=https://workiq.svc.cloud.microsoft/mcp`
 and `WORKIQ_SCOPE=api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask`.

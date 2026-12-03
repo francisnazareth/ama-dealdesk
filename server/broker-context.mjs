@@ -70,10 +70,12 @@ export async function retrieveBrokerMaterial(client, metadata) {
     return retrievalPayload(await client.callTool("retrieve", args));
   };
   const combined = await retrieve(["Email", "Meetings", "TeamsMessages"]);
-  if (combined.results.length >= 3) return combined.results;
+  const counts = { combined: combined.results.length, email: null, internal: null };
+  if (combined.results.length >= 3) return { results: combined.results, counts };
   const email = await retrieve(["Email"]);
   const internal = await retrieve(["TeamsMessages", "Meetings"]);
-  return [...email.results, ...internal.results];
+  return { results: [...combined.results, ...email.results, ...internal.results],
+    counts: { ...counts, email: email.results.length, internal: internal.results.length } };
 }
 
 export function safeSourceUrl(value) {
@@ -95,24 +97,26 @@ export function sanitizeGrounding(value) {
 
 export function groundingSources(rows, brokerEmail) {
   const found = new Map();
+  const excluded = { protection: 0, type: 0, brokerUnverified: 0, externalParticipant: 0, url: 0, emptyContent: 0 };
   for (const row of rows.slice(0, 100)) {
-    if (row.contentProtection !== "allowed") continue;
+    if (row.contentProtection !== "allowed") { excluded.protection++; continue; }
     const facets = row.resourceMetadata ?? {};
     const entity = text(row.entityType).toLowerCase();
     const type = /email|message/.test(entity) && !/teams|chat/.test(entity) && facets.email ? "email"
       : /teams|chat/.test(entity) || facets.chat ? "teams" : /meeting/.test(entity) || facets.meeting ? "meeting" : null;
-    if (!type) continue;
+    if (!type) { excluded.type++; continue; }
     const metadata = facets[type === "teams" ? "chat" : type] ?? {};
     const participants = [metadata.from, metadata.sender, metadata.senderEmailAddress,
       ...(Array.isArray(metadata.toRecipients) ? metadata.toRecipients : []),
       ...(Array.isArray(metadata.ccRecipients) ? metadata.ccRecipients : []),
       ...(Array.isArray(metadata.attendees) ? metadata.attendees : []),
       ...(Array.isArray(metadata.participants) ? metadata.participants : [])].map(address).filter(Boolean);
-    if ((type === "email" && !participants.includes(brokerEmail)) ||
-        (type !== "email" && participants.includes(brokerEmail))) continue;
+    if (type === "email" && !participants.includes(brokerEmail)) { excluded.brokerUnverified++; continue; }
+    if (type !== "email" && participants.includes(brokerEmail)) { excluded.externalParticipant++; continue; }
     const url = safeSourceUrl(row.webUrl);
     const markdown = sanitizeGrounding(row.markdown);
-    if (!url || !markdown) continue;
+    if (!url) { excluded.url++; continue; }
+    if (!markdown) { excluded.emptyContent++; continue; }
     const id = `s-${createHash("sha256").update(`${type}:${row.resourceId ?? row.id}:${url}`).digest("hex").slice(0, 24)}`;
     found.set(id, {
       id, type, title: sanitizeGrounding(metadata.subject || metadata.title || facets.document?.title || `${type} source`).slice(0, 200),
@@ -120,7 +124,7 @@ export function groundingSources(rows, brokerEmail) {
       markdown, label: type === "email" ? "Broker" : "Internal",
     });
   }
-  return [...found.values()].slice(0, 30);
+  return { sources: [...found.values()].slice(0, 30), excluded };
 }
 
 export function validateBrokerSummary(value, sources) {
@@ -156,7 +160,7 @@ export async function summarizeBrokerMaterial(sources, {
       response_format: { type: "json_object" }, max_completion_tokens: 1800,
     }),
   });
-  if (!response.ok) fail("SUMMARY_FAILED");
+  if (!response.ok) fail(`SUMMARY_HTTP_${response.status}`);
   const result = await response.json();
   let summary;
   try { summary = JSON.parse(result.choices?.[0]?.message?.content); } catch { fail("SUMMARY_INVALID"); }
@@ -167,12 +171,19 @@ export async function buildBrokerContext(client, metadata, { now = getNow, summa
   const path = brokerMessagesPath(metadata.brokerEmail, now());
   const args = client.argumentsFor("fetch", [{ entityUrls: [path], query: "Count broker email metadata only; do not return message bodies." }, { entityUrls: [path] }]);
   const statistics = emailStatistics(await client.callTool("fetch", args), metadata.brokerEmail, now());
-  const sources = groundingSources(await retrieveBrokerMaterial(client, metadata), metadata.brokerEmail);
+  const material = await retrieveBrokerMaterial(client, metadata);
+  const { sources, excluded } = groundingSources(material.results, metadata.brokerEmail);
+  const retrieval = { ...material.counts, candidates: material.results.length, accepted: sources.length, excluded };
+  if (material.results.length && !sources.length) {
+    const error = new WorkIqError("grounding", "GROUNDING_SOURCES_REJECTED", "Context unavailable");
+    error.retrieval = retrieval;
+    throw error;
+  }
   const bullets = sources.length ? await summarize(sources) : [];
   return {
     ...statistics, bullets,
     sources: sources.map(({ id, type, title, url, date }) => ({ id, type, title, url, date })),
-    retrievedAt: now().toISOString(),
+    retrievedAt: now().toISOString(), retrieval,
     ...(!sources.length ? { message: EMPTY_BROKER_CONTEXT } : {}),
   };
 }

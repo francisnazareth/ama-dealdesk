@@ -3,7 +3,7 @@ import { safeSourceUrl, validateBrokerSummary } from "./broker-context.mjs";
 
 export const brokerContextKey = (submissionId, tenantId, userId) =>
   createHash("sha256").update(JSON.stringify([submissionId, tenantId, userId])).digest("hex");
-export const brokerContextBasis = metadata => createHash("sha256").update(JSON.stringify(metadata)).digest("hex");
+export const brokerContextBasis = metadata => createHash("sha256").update(JSON.stringify(["grounding-v2", metadata])).digest("hex");
 
 export function cacheableBrokerContext(value) {
   if (!Number.isInteger(value.emailCount) || value.emailCount < 0 || value.emailCount > 100 ||

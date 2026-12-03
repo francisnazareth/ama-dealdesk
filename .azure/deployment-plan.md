@@ -2,6 +2,26 @@
 
 > **Status:** Validated
 
+## Investigating empty broker grounding - 2026-12-03
+
+- Charlotte has 27 broker emails for the same renewal, but the prior release
+  did not distinguish an empty Work IQ search from locally rejected sources.
+- Fix a confirmed loss of sparse combined-search hits when narrower searches
+  return nothing. Add count-only retrieval/exclusion metadata on the existing
+  endpoint, never raw content or another diagnostic endpoint.
+- Treat all-rejected sources as unavailable; do not cache a false empty success.
+  Version the grounding basis to invalidate those prior summaries without
+  changing the submission/tenant/user cache key or deleting data.
+- Clarify empty UI text when email metadata exists. Preserve content protection,
+  source attribution, 8-second tool limits and all existing Azure configuration.
+- Validation: focused backend/UI/privacy regressions, clean typecheck, lint,
+  production build, then existing exact-SHA GitHub CI/deployment and Charlotte
+  read-only verification. Infrastructure and RBAC are unchanged.
+- Validation proof: 66 focused tests passed; `npx tsc -b --force`,
+  `npm run lint`, `npm run build` and `git diff --check` passed.
+  Existing static role verification and the approved Caldova target remain
+  unchanged; deploy only through the existing GitHub Actions pipeline.
+
 ## Broker relationship panel - 2026-12-03
 
 - The first-stage live gate succeeded as Charlotte at

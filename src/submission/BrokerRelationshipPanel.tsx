@@ -49,7 +49,9 @@ export function BrokerRelationshipPanel({ submissionId, load = loadBrokerContext
       {context.stale && <p className="broker-relationship-stale" role="status">
         Showing cached context as of {formatDate(context.retrievedAt)}.
       </p>}
-      {!context.bullets.length ? <p>No prior correspondence or internal discussion found</p> :
+      {!context.bullets.length ? <p>{context.emailCount > 0
+        ? "Broker emails were found, but Work IQ returned no summary passages for this search."
+        : "No prior correspondence or internal discussion found"}</p> :
         <div className="broker-relationship-groups">
           {(["Broker", "Internal"] as const).map(label => <div key={label}>
             <h3>{label === "Broker" ? "From the broker" : "Internal"}</h3>

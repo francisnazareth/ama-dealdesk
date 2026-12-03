@@ -47,6 +47,11 @@ describe("Broker relationship panel", () => {
     expect(container.textContent).toContain("as of");
     expect(container.textContent).not.toContain("100+");
   });
+  it("does not claim no correspondence when email metadata exists but no passages were retrieved", async () => {
+    await mount(async () => ({ ...context, bullets: [], sources: [] }));
+    expect(container.textContent).toContain("Broker emails were found, but Work IQ returned no summary passages");
+    expect(container.textContent).not.toContain("No prior correspondence");
+  });
   it("does not block rendering when loading and offers retry on failure", async () => {
     const load = vi.fn<BrokerContextLoader>().mockRejectedValueOnce(new Error("network"))
       .mockResolvedValueOnce(context);

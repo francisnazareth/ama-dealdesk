@@ -41,7 +41,9 @@ export function createBrokerContextApi({
           const client = createClient(settings.endpoint, accessToken);
           await client.initialize();
           await client.listTools();
-          return cache.write(key, basis, await buildContext(client, metadata));
+          const context = await buildContext(client, metadata);
+          const stored = await cache.write(key, basis, context);
+          return { ...stored, ...(context.retrieval ? { retrieval: context.retrieval } : {}) };
         })();
         inFlight.set(flightKey, work);
       }
@@ -54,11 +56,12 @@ export function createBrokerContextApi({
       log({ tool: "broker-context", status: "error", durationMs: Date.now() - started, resultCount: 0 });
       if (cached) {
         sendJson(response, 200, { ...cached, stale: true, message: "Showing the last successful context.",
+          ...(error instanceof WorkIqError && error.retrieval ? { retrieval: error.retrieval } : {}),
           ...(!cached.sources.length ? { emptyMessage: EMPTY_BROKER_CONTEXT } : {}) });
       } else {
         const status = error instanceof BindError || error instanceof BrokerQueryError || error instanceof WorkIqError ? error.status : error.status === 404 ? 404 : 503;
         sendJson(response, status, { error: "Context unavailable", code: error instanceof WorkIqError ? error.code : "CONTEXT_UNAVAILABLE",
-          ...(error instanceof WorkIqError ? { stage: error.stage } : {}) });
+          ...(error instanceof WorkIqError ? { stage: error.stage, ...(error.retrieval ? { retrieval: error.retrieval } : {}) } : {}) });
       }
     }
     return true;
