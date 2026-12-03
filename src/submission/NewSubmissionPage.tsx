@@ -20,6 +20,7 @@ import {
 } from "./types";
 import { useSubmissionUpload } from "./useSubmissionUpload";
 import { UnderwritingWizard } from "../workflow/UnderwritingWizard";
+import { BrokerRelationshipPanel } from "./BrokerRelationshipPanel";
 
 const cardDetails: Array<{
   documentType: DocumentType;
@@ -286,6 +287,7 @@ export function NewSubmissionPage({
         />
       </div>
 
+      {upload.submissionId && <BrokerRelationshipPanel key={upload.submissionId} submissionId={upload.submissionId} />}
       <SubmissionFooter
         satisfiedCount={upload.satisfiedCount}
         submitEnabled={upload.submitEnabled}

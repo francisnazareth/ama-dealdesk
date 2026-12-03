@@ -104,7 +104,8 @@ import { getNow } from "./clock.mjs";
 import { ReviewStore, ReviewError } from "./review-store.mjs";
 import { captureReviewArtifact, createReviewApi, linkSubmissionReview, registerReviewRun, reviewCaptureId } from "./review-service.mjs";
 import { captureArtifactValues, capturedActor, normalizeTrailEvent } from "./value-provenance.mjs";
-import { createWorkIqDiagnostic } from "./workiq-diagnostic.mjs";
+import { createBrokerContextApi } from "./broker-context-api.mjs";
+import { BrokerContextCache } from "./broker-context-cache.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -5143,7 +5144,21 @@ const handleBrokerQuery = createBrokerQueryApi({
   },
 });
 
-const handleWorkIqDiagnostic = createWorkIqDiagnostic({ sendJson });
+const handleBrokerContext = createBrokerContextApi({
+  sendJson, parseActor,
+  async loadContext(submissionId, actor) {
+    const { submissions } = getBackend();
+    const draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
+    if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
+    const job = draft.sender?.address ? null : await tryDownloadJson(submissions, `.intake/jobs/${submissionId}.json`);
+    return { draft, email: job?.bundle, brief: draft.submissionBrief };
+  },
+  async getCache() {
+    return new BrokerContextCache(process.env.DATA_PROVIDER === "cosmos"
+      ? { container: (await getCosmosWorkflow()).container }
+      : { blobs: getBackend().submissions });
+  },
+});
 
 export async function handleSubmissionApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health/data") {
@@ -5163,7 +5178,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
-    if (await handleWorkIqDiagnostic(request, response, pathname)) return true;
+    if (await handleBrokerContext(request, response, pathname)) return true;
     if (await handleReviewApi(request, response, pathname)) return true;
     const sourceMatch = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/review-source$/.exec(pathname);
     if (sourceMatch) {

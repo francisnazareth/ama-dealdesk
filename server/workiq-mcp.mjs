@@ -1,8 +1,16 @@
-import { redactWorkIqError, WorkIqError } from "./workiq-auth.mjs";
+import { WorkIqError } from "./workiq-auth.mjs";
+import Ajv from "ajv";
+import Ajv2020 from "ajv/dist/2020.js";
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const versions = new Set(["2025-03-26", "2025-06-18", "2025-11-25"]);
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+export function assertReadOnlyTool(name) {
+  if (!["fetch", "retrieve"].includes(name)) {
+    throw new WorkIqError("tools/call", "TOOL_FORBIDDEN", "Only fetch and retrieve are permitted.", 403);
+  }
+}
 
 function rpcResult(message, id, secrets) {
   if (!object(message) || message.jsonrpc !== "2.0") {
@@ -11,8 +19,8 @@ function rpcResult(message, id, secrets) {
   if (message.id !== id) return null;
   if (message.error) {
     const code = Number.isInteger(message.error.code) ? message.error.code : "UNKNOWN";
-    const detail = typeof message.error.message === "string" ? `: ${redactWorkIqError(message.error.message, secrets)}` : ".";
-    throw new WorkIqError("mcp", `RPC_${code}`, `Work IQ returned JSON-RPC error ${code}${detail}`);
+    void secrets;
+    throw new WorkIqError("mcp", `RPC_${code}`, `Work IQ returned JSON-RPC error ${code}.`);
   }
   if (!Object.hasOwn(message, "result")) throw new WorkIqError("mcp", "MISSING_RPC_RESULT", "Work IQ omitted the JSON-RPC result.");
   return { result: message.result };
@@ -78,11 +86,18 @@ export class WorkIqMcpClient {
     this.sequence = 0;
     this.sessionId = null;
     this.protocolVersion = null;
+    this.validators = new Map();
   }
 
   async request(method, params, notification = false) {
-    if (!["initialize", "notifications/initialized", "tools/list"].includes(method)) {
-      throw new WorkIqError("mcp", "METHOD_FORBIDDEN", "The diagnostic permits initialization and tool discovery only.", 403);
+    if (!["initialize", "notifications/initialized", "tools/list", "tools/call"].includes(method)) {
+      throw new WorkIqError("mcp", "METHOD_FORBIDDEN", "This MCP method is not permitted.", 403);
+    }
+    if (method === "tools/call") {
+      assertReadOnlyTool(params?.name);
+      if (!this.validators.get(params.name)?.(params.arguments)) {
+        throw new WorkIqError("tools/call", "SCHEMA_MISMATCH", "Tool arguments do not match the discovered Work IQ schema.");
+      }
     }
     const id = notification ? undefined : ++this.sequence;
     const controller = new AbortController();
@@ -101,13 +116,14 @@ export class WorkIqMcpClient {
         body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id }), method, ...(params ? { params } : {}) }),
       });
       if (!response.ok) {
-        const detail = redactWorkIqError(await response.text(), [this.accessToken]);
-        throw new WorkIqError(method, `HTTP_${response.status}`, `Work IQ ${method} returned HTTP ${response.status}${detail ? `: ${detail}` : "."}`);
+        throw new WorkIqError(method, `HTTP_${response.status}`, `Work IQ ${method} returned HTTP ${response.status}.`);
       }
       if (method === "initialize") this.sessionId = response.headers.get("Mcp-Session-Id");
       const result = notification ? null : await readMcpResponse(response, id, [this.accessToken]);
+      if (result?.isError) throw new WorkIqError(params?.name ?? method, "TOOL_ERROR", "Work IQ reported a tool error.");
       status = "ok";
-      resultCount = Array.isArray(result?.tools) ? result.tools.length : 0;
+      const retrieval = result?.structuredContent?.["application/vnd.ms-workiq.retrieval"];
+      resultCount = result?.tools?.length ?? retrieval?.resultCount ?? result?.structuredContent?.results?.length ?? 0;
       return result;
     } catch (error) {
       if (controller.signal.aborted) throw new WorkIqError(method, "MCP_TIMEOUT", `Work IQ ${method} timed out after 8 seconds.`, 504);
@@ -116,7 +132,7 @@ export class WorkIqMcpClient {
     } finally {
       clearTimeout(timer);
       controller.abort();
-      this.log({ tool: method, status, durationMs: Date.now() - started, resultCount });
+      this.log({ tool: method === "tools/call" ? params.name : method, status, durationMs: Date.now() - started, resultCount });
     }
   }
 
@@ -142,11 +158,29 @@ export class WorkIqMcpClient {
         throw new WorkIqError("tools/list", "INVALID_TOOL_LIST", "Work IQ returned an invalid tool list or input schema.");
       }
       tools.push(...result.tools);
-      if (!result.nextCursor) return tools;
+      if (!result.nextCursor) {
+        for (const tool of tools.filter(tool => ["fetch", "retrieve"].includes(tool.name))) {
+          const Validator = tool.inputSchema.$schema?.includes("2020-12") ? Ajv2020 : Ajv;
+          this.validators.set(tool.name, new Validator({ strict: false, validateFormats: false }).compile(tool.inputSchema));
+        }
+        return tools;
+      }
       if (typeof result.nextCursor !== "string" || cursors.has(result.nextCursor)) break;
       cursor = result.nextCursor;
       cursors.add(cursor);
     }
     throw new WorkIqError("tools/list", "TOOL_LIST_INCOMPLETE", "Work IQ tool discovery exceeded the pagination limit or repeated a cursor.");
+  }
+
+  argumentsFor(name, candidates) {
+    assertReadOnlyTool(name);
+    const validate = this.validators.get(name);
+    const argumentsValue = candidates.find(candidate => validate?.(candidate));
+    if (!argumentsValue) throw new WorkIqError(name, "SCHEMA_MISMATCH", "The discovered Work IQ schema does not support the required read-only request.");
+    return argumentsValue;
+  }
+
+  callTool(name, argumentsValue) {
+    return this.request("tools/call", { name, arguments: argumentsValue });
   }
 }

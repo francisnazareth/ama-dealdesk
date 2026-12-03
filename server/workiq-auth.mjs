@@ -13,6 +13,14 @@ export class WorkIqError extends Error {
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const header = (request, name) => typeof request.headers[name] === "string" ? request.headers[name] : "";
 
+export function workIqTenantId(request, environment = process.env) {
+  if (!environment.WEBSITE_INSTANCE_ID) throw new WorkIqError("authentication", "EASY_AUTH_REQUIRED", "Work IQ requires Easy Auth.", 401);
+  const principal = JSON.parse(Buffer.from(header(request, "x-ms-client-principal"), "base64").toString("utf8"));
+  const tenant = principal.claims.find(claim => ["tid", "http://schemas.microsoft.com/identity/claims/tenantid"].includes(claim.typ))?.val;
+  if (!guid.test(tenant)) throw new WorkIqError("authentication", "TENANT_MISSING", "Your signed-in tenant is unavailable.", 401);
+  return tenant;
+}
+
 export function workIqSettings(environment = process.env) {
   if (environment.WORKIQ_ENDPOINT !== "https://workiq.svc.cloud.microsoft/mcp" ||
       environment.WORKIQ_SCOPE !== "api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask") {

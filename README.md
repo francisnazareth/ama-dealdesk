@@ -284,17 +284,38 @@ Focused checks: `npx vitest run server/broker-query.test.mjs
 server/broker-query.integration.test.mjs src/submission/BrokerQueryDialog.test.tsx
 src/submission/brokerQueryService.test.ts`.
 
-### Work IQ connection diagnostic (temporary)
+### Broker relationship via Work IQ
 
-The first rollout exposes only `POST /api/admin/workiq-diagnostic` from the
-same-origin, signed-in Atlas page. It requires a trusted Easy Auth human identity,
-`DEMO_MODE=true`, and membership in the existing explicit demo-administrator
-allowlist; an Underwriter role or demo profile alone never grants access.
-The route redeems that user's injected refresh token with MSAL using the same
-app registration and existing `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET`.
-It then performs MCP initialization and `tools/list` only, with an eight-second
-timeout per request. No email, chat, meeting, model, or submission store is read.
-The response contains tool names and requested/transmitted scope names, never tokens.
+The submission view and live treaty workspace include an independently loading
+**Broker relationship** panel. `GET /api/submissions/{id}/broker-context` requires
+a trusted Easy Auth human identity, an Underwriter or SeniorUnderwriter role,
+and existing access to the submission. Demo profiles and service identities
+cannot authorize it. The temporary administrator diagnostic was removed after
+successful deployed token redemption and tool discovery as Charlotte.
+
+The backend redeems the signed-in user's injected refresh token with MSAL using
+the same app registration and existing
+`MICROSOFT_PROVIDER_AUTHENTICATION_SECRET`. It discovers the Work IQ input
+schemas at runtime and calls only `fetch` and `retrieve`. Each MCP request,
+including streamed response reading, has an 8-second timeout. Broker email
+statistics cover the last 12 months and stop at 100 (`100+` in the panel),
+without `$skip` or `$skiptoken`. Sparse grounding is searched separately for
+broker email and internal Teams messages/meetings.
+
+The existing Azure OpenAI analysis deployment receives sanitized, untrusted
+grounding and returns at most six cited bullets. Source metadata enforces
+**Broker** versus **Internal** attribution; Teams/meeting sources cannot be
+labelled Broker. Protected, unverified broker-email and known broker-involved
+Teams/meeting sources are excluded. Empty results show
+"No prior correspondence or internal discussion found".
+
+The last successful summary and source metadata are persisted in the existing
+Cosmos workflow container (or submission blob store for the non-Cosmos provider).
+Cache keys include submission, tenant and user; changed broker/cedent/treaty
+metadata invalidates the cached basis. Errors return the isolated cached result
+with an "as of" time, or "Context unavailable" without blocking the page.
+Raw email/chat text and tokens are never cached or logged. Operational logs
+contain only tool name, status, duration and result count.
 
 GitHub Actions supplies `WORKIQ_ENDPOINT=https://workiq.svc.cloud.microsoft/mcp`
 and `WORKIQ_SCOPE=api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask`.
@@ -304,8 +325,16 @@ parameters are not modified. No token exchange runs from intake or a background 
 
 **Known gaps / post-demo:** the existing confidential-client secret remains in
 its current App Service setting, not a Key Vault reference, by explicit request.
-Remove the temporary diagnostic route before the final broker-panel release.
-The panel is gated on successful deployed token redemption and tool discovery.
+No tenant, consent, billing, Easy Auth or Logic App changes are required.
+
+Focused checks: `npx vitest run server/workiq.test.mjs
+server/broker-context.test.mjs src/submission/BrokerRelationshipPanel.test.tsx`.
+The read-only live suite `server/workiq.live.test.mjs` is skipped unless
+`WORKIQ_LIVE_TEST=1`. Supply a short-lived delegated
+`WORKIQ_TEST_ACCESS_TOKEN` securely in the test process environment; do not put it
+in source, command history or logs. It discovers `fetch`/`retrieve`, retrieves
+Email and Teams/Meetings separately (empty results pass), and verifies a
+metadata-only `/me/messages` fetch returns 200. It never sends mail or messages.
 
 ### Presentation
 

@@ -72,6 +72,7 @@ import { DecisionTrailView } from "./review/DecisionTrailView";
 import { GovernanceBadge } from "./governance/GovernanceBadge";
 import { ModelRiskView } from "./governance/ModelRiskView";
 import { NewSubmissionPage } from "./submission/NewSubmissionPage";
+import { BrokerRelationshipPanel } from "./submission/BrokerRelationshipPanel";
 import { BrokerQueryDialog } from "./submission/BrokerQueryDialog";
 import { savedSubmissionCard, submissionCard } from "./submission/submissionCard";
 import { UnsavedChangesDialog } from "./submission/UnsavedChangesDialog";
@@ -427,6 +428,7 @@ function WorkspaceView({ treaty, onOpenIntake }: { treaty: TreatySubmission; onO
   return (
     <>
       <DealHeader treaty={treaty} />
+      {!isSample && <BrokerRelationshipPanel key={treaty.id} submissionId={treaty.id} />}
       <div className="workspace-grid">
         <section className="panel document-panel">
           <div className="panel-heading">

@@ -2,6 +2,56 @@
 
 > **Status:** Validated
 
+## Broker relationship panel - 2026-12-03
+
+- The first-stage live gate succeeded as Charlotte at
+  2026-12-03T10:27:25.365Z: delegated redemption and tools/list returned 200,
+  including fetch and retrieve. Requested scopes were
+  `api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask` and `offline_access`;
+  MSAL additionally transmitted the approved `openid` and `profile`.
+- Deploy the final read-only broker-context API and independently loading panel
+  through the existing GitHub Actions pipeline to the same approved Caldova
+  App Service. Remove the temporary administrator diagnostic in this release.
+- Preserve existing Graph sign-in/draft behavior, tenant, consent, billing,
+  secret setting and Logic App flow. No infrastructure or RBAC changes.
+- Cache only summary bullets/source metadata per submission, tenant and user,
+  with source-basis invalidation and cached fallback on failure.
+
+### All validation checks pass (Broker relationship)
+
+- [x] Focused Work IQ/auth/protocol/summary/cache/UI tests and existing Graph,
+  submission and workflow regressions.
+- [x] Repository lint, clean TypeScript compilation, production build and
+  whitespace validation.
+- [x] Static role verification for existing managed-identity model/storage
+  access and existing GitHub OIDC deployment roles; no role grants required.
+- [ ] GitHub CI/release at exact SHA, then signed-in Charlotte API/UI checks,
+  diagnostic removal and read-only Graph capability verification.
+- Infrastructure provisioning, Docker builds and policy what-if are not part
+  of this application-code-only release; existing Actions selects components.
+
+### 7. Validation Proof (Broker relationship)
+
+- 2026-12-03: Initial focused suite: 68 passed, 1 live test skipped.
+- Clean forced TypeScript build and repository lint passed. Initial whitespace
+  validation found one trailing blank line in the adjusted protocol test;
+  corrected before the final checks.
+- Final selected suites: 115 passed, 1 live test skipped. The new successful
+  pipeline privacy test initially had an invalid mock for the initialized
+  notification; corrected the mock and reran all 18 broker-context tests.
+- `npx tsc -b --force`, `npm run lint`, `npm run build` and
+  `git diff --check`: passed. The focused changed-test lint also passed.
+- Static RBAC verified in `infra/main.bicep`: existing App Service Foundry User,
+  Cosmos data contributor and Blob data contributor grants are reused. Existing
+  site-scoped Website Contributor authorizes GitHub deployment/settings updates.
+  No new Azure permissions or resources are required.
+- Local live role-list verification remains unavailable because the CLI session
+  expired. GitHub OIDC release and signed-in endpoint checks verify actual access
+  without altering the local Azure account or broadening permissions.
+- Live Easy Auth inspection confirmed the trusted tenant claim and delegated
+  refresh-token presence without exposing token values.
+- Existing secret remains in its App Service setting by explicit request.
+
 ## Work IQ diagnostic gate - 2026-12-03
 
 - User approved only a first-stage, administrator-only token-redemption and

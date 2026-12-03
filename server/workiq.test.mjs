@@ -3,10 +3,8 @@ import { Readable } from "node:stream";
 import { ConfidentialClientApplication } from "@azure/msal-node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authorityMatrix } from "./bind-authority.mjs";
-import { createWorkIqDiagnostic } from "./workiq-diagnostic.mjs";
 import { redeemWorkIqToken, workIqSettings, workIqUserCredentials } from "./workiq-auth.mjs";
 import { readMcpResponse, WorkIqMcpClient } from "./workiq-mcp.mjs";
-import { handleSubmissionApi } from "./submission-api.mjs";
 
 const endpoint = "https://workiq.svc.cloud.microsoft/mcp";
 const scope = "api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask";
@@ -39,15 +37,6 @@ function request(upn = authorityMatrix.demoResetAdministratorUpns[0], roles = ["
       "x-ms-token-aad-access-token": "original-graph-token",
     },
   });
-}
-
-async function call(handler, req = request()) {
-  let result;
-  const response = { writeHead() {}, end() {} };
-  const sendJson = (_response, status, body) => { result = { status, body }; };
-  const handle = handler(sendJson);
-  expect(await handle(req, response, "/api/admin/workiq-diagnostic")).toBe(true);
-  return result;
 }
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -166,7 +155,7 @@ describe("Work IQ streamable HTTP discovery", () => {
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).not.toHaveProperty("id");
     expect(log.mock.calls.every(([row]) => Object.keys(row).sort().join() === "durationMs,resultCount,status,tool")).toBe(true);
     expect(JSON.stringify(log.mock.calls)).not.toContain("private-workiq-token");
-    await expect(client.request("tools/call", { name: "fetch" })).rejects.toMatchObject({ code: "METHOD_FORBIDDEN" });
+    await expect(client.request("tools/call", { name: "ask" })).rejects.toMatchObject({ code: "TOOL_FORBIDDEN" });
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
@@ -194,76 +183,5 @@ describe("Work IQ streamable HTTP discovery", () => {
     await vi.advanceTimersByTimeAsync(8000);
     await result;
     expect(log).toHaveBeenCalledWith({ tool: "tools/list", status: "error", durationMs: 8000, resultCount: 0 });
-  });
-});
-
-describe("temporary administrator-only diagnostic", () => {
-  const factory = overrides => sendJson => createWorkIqDiagnostic({ environment, sendJson, ...overrides });
-
-  it("blocks ordinary underwriters, demo sessions, service principals, cross-origin requests and GET before any redemption", async () => {
-    const redeemToken = vi.fn();
-    const make = factory({ redeemToken });
-    expect((await call(make, request("ordinary@example.test"))).status).toBe(403);
-    const demo = request();
-    delete demo.headers["x-ms-client-principal"];
-    demo.headers["x-atlas-demo-session"] = JSON.stringify({ userId: "usr-underwriter" });
-    expect((await call(make, demo)).status).toBe(401);
-    const service = request();
-    const p = JSON.parse(Buffer.from(service.headers["x-ms-client-principal"], "base64").toString());
-    p.claims.push({ typ: "idtyp", val: "app" });
-    service.headers["x-ms-client-principal"] = Buffer.from(JSON.stringify(p)).toString("base64");
-    expect((await call(make, service)).status).toBe(403);
-    const crossOrigin = request();
-    crossOrigin.headers.origin = "https://other.example.test";
-    expect((await call(make, crossOrigin)).status).toBe(403);
-    const get = request();
-    get.method = "GET";
-    expect((await call(make, get)).status).toBe(405);
-    expect(redeemToken).not.toHaveBeenCalled();
-  });
-
-  it("returns only diagnostic metadata for the allowlisted administrator and never reads correspondence or caches content", async () => {
-    const redeemToken = vi.fn(async () => ({ accessToken: "private-workiq-token", wireScopes: [scope, "offline_access", "openid", "profile"] }));
-    const initialize = vi.fn(), listTools = vi.fn(async () => tools);
-    const createClient = vi.fn(() => ({ initialize, listTools }));
-    const req = request();
-    const originalHeaders = { ...req.headers };
-    const result = await call(factory({ redeemToken, createClient }), req);
-    expect(result.status).toBe(200);
-    expect(result.body).toEqual({
-      status: "ok", tools: ["fetch", "retrieve"], requestedScopes: [scope, "offline_access"],
-      wireScopes: [scope, "offline_access", "openid", "profile"], retrievedAt: expect.any(String),
-    });
-    expect(req.headers).toEqual(originalHeaders);
-    expect(initialize).toHaveBeenCalledOnce();
-    expect(listTools).toHaveBeenCalledOnce();
-    expect(JSON.stringify(result)).not.toContain("private-");
-  });
-
-  it("preserves a safe exact Entra error and stops discovery when redemption fails", async () => {
-    const createClient = vi.fn();
-    const { WorkIqError } = await import("./workiq-auth.mjs");
-    const result = await call(factory({
-      redeemToken: async () => { throw new WorkIqError("token", "invalid_grant", "AADSTS65001: Consent required."); }, createClient,
-    }));
-    expect(result).toMatchObject({ status: 502, body: {
-      status: "unavailable", stage: "token", code: "invalid_grant", error: "AADSTS65001: Consent required.",
-    } });
-    expect(createClient).not.toHaveBeenCalled();
-  });
-
-  it("registers the endpoint before storage initialization and fails safely for a missing token", async () => {
-    for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value);
-    const req = request();
-    delete req.headers["x-ms-token-aad-refresh-token"];
-    const result = {};
-    const response = {
-      writeHead(status, headers) { result.status = status; result.headers = headers; },
-      end(body) { result.body = JSON.parse(body); },
-    };
-    expect(await handleSubmissionApi(req, response, "/api/admin/workiq-diagnostic")).toBe(true);
-    expect(result).toMatchObject({
-      status: 401, headers: { "Cache-Control": "no-store" }, body: { code: "REFRESH_TOKEN_MISSING" },
-    });
   });
 });
