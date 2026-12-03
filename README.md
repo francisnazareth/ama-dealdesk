@@ -284,6 +284,29 @@ Focused checks: `npx vitest run server/broker-query.test.mjs
 server/broker-query.integration.test.mjs src/submission/BrokerQueryDialog.test.tsx
 src/submission/brokerQueryService.test.ts`.
 
+### Work IQ connection diagnostic (temporary)
+
+The first rollout exposes only `POST /api/admin/workiq-diagnostic` from the
+same-origin, signed-in Atlas page. It requires a trusted Easy Auth human identity,
+`DEMO_MODE=true`, and membership in the existing explicit demo-administrator
+allowlist; an Underwriter role or demo profile alone never grants access.
+The route redeems that user's injected refresh token with MSAL using the same
+app registration and existing `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET`.
+It then performs MCP initialization and `tools/list` only, with an eight-second
+timeout per request. No email, chat, meeting, model, or submission store is read.
+The response contains tool names and requested/transmitted scope names, never tokens.
+
+GitHub Actions supplies `WORKIQ_ENDPOINT=https://workiq.svc.cloud.microsoft/mcp`
+and `WORKIQ_SCOPE=api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask`.
+Explicit MSAL scopes are the Work IQ scope and `offline_access`; MSAL also
+adds `openid` and `profile`. The existing Graph token and Easy Auth login
+parameters are not modified. No token exchange runs from intake or a background job.
+
+**Known gaps / post-demo:** the existing confidential-client secret remains in
+its current App Service setting, not a Key Vault reference, by explicit request.
+Remove the temporary diagnostic route before the final broker-panel release.
+The panel is gated on successful deployed token redemption and tool discovery.
+
 ### Presentation
 
 Open [the HTML deck](docs/atlas-reinsurance-story.html) directly in a browser.

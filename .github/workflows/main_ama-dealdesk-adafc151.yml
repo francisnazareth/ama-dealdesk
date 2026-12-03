@@ -113,6 +113,12 @@ jobs:
           app-name: ${{ env.WEB_APP_NAME }}
           slot-name: Production
           package: deploy
+      - name: Configure Work IQ connection
+        if: steps.plan.outputs.web == 'true'
+        run: |
+          az webapp config appsettings set --resource-group "${RESOURCE_GROUP}" --name "${WEB_APP_NAME}" \
+            --settings WORKIQ_ENDPOINT=https://workiq.svc.cloud.microsoft/mcp \
+              WORKIQ_SCOPE=api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask --output none
       - name: Configure Azure Web App
         if: steps.plan.outputs.web == 'true'
         run: |

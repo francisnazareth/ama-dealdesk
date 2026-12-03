@@ -1,6 +1,56 @@
 # Azure Deployment Plan
 
-> **Status:** Deployed
+> **Status:** Validated
+
+## Work IQ diagnostic gate - 2026-12-03
+
+- User approved only a first-stage, administrator-only token-redemption and
+  MCP tool-discovery diagnostic before implementing the broker-context panel.
+- Existing target: Caldova subscription
+  `ce7a58d1-520e-4caa-9d50-a91a2b6d9066`, resource group `rg-ama-2027`,
+  App Service `atlas-workbench-ce7a58d1`. Application deployment uses the
+  existing GitHub Actions pipeline, not direct code deployment.
+- Preserve tenant, registration, consent, Easy Auth login parameters, existing
+  secret setting and Graph behavior. Add only WORKIQ_ENDPOINT and WORKIQ_SCOPE.
+- Authorization uses the trusted human identity plus the existing explicit
+  demo-administrator allowlist, not the general Underwriter role.
+- Explicit delegated scopes are WorkIQAgent.Ask and offline_access; the user
+  approved MSAL's additional standard openid and profile wire scopes.
+- No infrastructure provisioning, new Azure resources, role grants, Logic App
+  edits, correspondence retrieval, messages, model requests or content cache.
+- Remove the temporary endpoint before a final feature deployment. If the
+  deployed Charlotte check fails, stop and report the safe exact error.
+
+### All validation checks pass (Work IQ diagnostic)
+
+- [x] Focused token/protocol/authorization tests and existing Graph regressions.
+- [x] Repository lint, clean TypeScript compilation, production build and
+  workflow syntax validation.
+- [x] Static role verification: no infrastructure or RBAC changes; Work IQ
+  uses existing delegated user consent, not application-only permissions.
+
+Post-deployment gate: existing Actions CI/release checks must succeed at the
+exact source SHA, followed by the signed-in Charlotte diagnostic.
+
+### 7. Validation Proof (Work IQ diagnostic)
+
+- 2026-12-03: `npx vitest run server/workiq.test.mjs server/broker-query.test.mjs
+  server/broker-query.integration.test.mjs server/bind-api.test.ts
+  src/submission/brokerQueryService.test.ts`: 47 passed.
+- Added a real-MSAL, fake-network assertion of the actual refresh grant and wire
+  scopes. Corrected its test expectation for MSAL's correlation query parameter.
+  Final `npx vitest run server/workiq.test.mjs
+  scripts/deployment-auth.test.mjs`: 22 passed (12 diagnostic, 10 deployment auth).
+- `npx tsc -b --force`, `npm run build`, `npm run lint`, JS syntax checks,
+  workflow YAML parsing and `git diff --check`: passed.
+- Static RBAC: existing website-scoped Website Contributor assignment in
+  `infra/main.bicep` covers the deployment identity. No IaC, Azure resources,
+  roles or policy changes; infrastructure provisioning/preflight is out of scope.
+- Local live role-list verification was unavailable after the local CLI session
+  expired. The existing GitHub OIDC identity and release smoke gates will verify
+  actual app-setting/deployment access; no user permissions were broadened.
+- Known gap: existing secret setting is intentionally unchanged and not migrated
+  to Key Vault. No secret values were read or committed.
 
 ## Change-aware workflow split - 2026-11-16
 

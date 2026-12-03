@@ -104,6 +104,7 @@ import { getNow } from "./clock.mjs";
 import { ReviewStore, ReviewError } from "./review-store.mjs";
 import { captureReviewArtifact, createReviewApi, linkSubmissionReview, registerReviewRun, reviewCaptureId } from "./review-service.mjs";
 import { captureArtifactValues, capturedActor, normalizeTrailEvent } from "./value-provenance.mjs";
+import { createWorkIqDiagnostic } from "./workiq-diagnostic.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -5142,6 +5143,8 @@ const handleBrokerQuery = createBrokerQueryApi({
   },
 });
 
+const handleWorkIqDiagnostic = createWorkIqDiagnostic({ sendJson });
+
 export async function handleSubmissionApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health/data") {
     try {
@@ -5160,6 +5163,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleWorkIqDiagnostic(request, response, pathname)) return true;
     if (await handleReviewApi(request, response, pathname)) return true;
     const sourceMatch = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/review-source$/.exec(pathname);
     if (sourceMatch) {
