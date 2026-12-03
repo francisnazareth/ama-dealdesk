@@ -57,7 +57,8 @@ export function createBrokerContextApi({
           ...(!cached.sources.length ? { emptyMessage: EMPTY_BROKER_CONTEXT } : {}) });
       } else {
         const status = error instanceof BindError || error instanceof BrokerQueryError || error instanceof WorkIqError ? error.status : error.status === 404 ? 404 : 503;
-        sendJson(response, status, { error: "Context unavailable", code: error instanceof WorkIqError ? error.code : "CONTEXT_UNAVAILABLE" });
+        sendJson(response, status, { error: "Context unavailable", code: error instanceof WorkIqError ? error.code : "CONTEXT_UNAVAILABLE",
+          ...(error instanceof WorkIqError ? { stage: error.stage } : {}) });
       }
     }
     return true;

@@ -51,6 +51,21 @@
 - Live Easy Auth inspection confirmed the trusted tenant claim and delegated
   refresh-token presence without exposing token values.
 - Existing secret remains in its App Service setting by explicit request.
+- Release `047a4c5` passed CI (1,193 tests, one opt-in live test skipped) and
+  deployment. The temporary diagnostic returns 404.
+- Live verification identified an active Charlotte Easy Auth session with an
+  expired metadata ID token. Removed the inappropriate metadata-expiry gate:
+  the trusted active session identifies the user and Entra still validates the
+  refresh-token grant. Identity/tenant/client matching and Graph headers remain
+  unchanged. Added a focused regression.
+- After normal Easy Auth session refresh, Work IQ redemption succeeded but an
+  MCP request exceeded the required 8-second limit. Preserve that limit and
+  expose only the safe failure stage/code to distinguish tool timeouts.
+- Correction validation: 73 focused auth/protocol/summary/cache/UI/Graph tests,
+  clean forced TypeScript build, repository lint, production build and
+  whitespace checks passed. Static roles/approved deployment target are
+  unchanged. Existing broker-query preparation returned 200 with
+  `graph.available=true`; no Outlook draft, email or Teams message was created.
 
 ## Work IQ diagnostic gate - 2026-12-03
 

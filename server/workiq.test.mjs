@@ -121,6 +121,16 @@ describe("Work IQ delegated token redemption", () => {
     expect(() => workIqUserCredentials(req, { userId }, environment)).toThrow("no refresh token");
     expect(() => workIqSettings({ ...environment, WORKIQ_ENDPOINT: "https://other.example.test/mcp" })).toThrow("Configure WORKIQ_ENDPOINT");
   });
+
+  it("uses an active Easy Auth session even when its metadata ID token has expired", () => {
+    const req = request();
+    const claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString("utf8"));
+    req.headers["x-ms-token-aad-id-token"] =
+      `header.${Buffer.from(JSON.stringify({ ...claims, exp: 1 })).toString("base64url")}.signature`;
+    expect(workIqUserCredentials(req, { userId }, environment).refreshToken).toBe("private-refresh-token");
+    expect(req.headers["x-ms-token-aad-access-token"]).toBe("original-graph-token");
+    expect(() => workIqUserCredentials(req, { userId: "another-user" }, environment)).toThrow("does not match");
+  });
 });
 
 describe("Work IQ streamable HTTP discovery", () => {

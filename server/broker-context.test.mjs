@@ -228,7 +228,7 @@ describe("broker context persistence and fallback", () => {
   });
 
   it("returns Context unavailable without a cache, and does not authorize demo or service identities", async () => {
-    expect((await run({ previous: null })).result).toMatchObject({ status: 504, body: { error: "Context unavailable" } });
+    expect((await run({ previous: null })).result).toMatchObject({ status: 504, body: { error: "Context unavailable", stage: "retrieve" } });
     const demo = req();
     delete demo.headers["x-ms-client-principal"];
     expect((await run({ request: demo })).result.status).toBe(401);

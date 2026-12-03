@@ -1,5 +1,4 @@
 import { ConfidentialClientApplication } from "@azure/msal-node";
-import { getNow } from "./clock.mjs";
 
 export class WorkIqError extends Error {
   constructor(stage, code, message, status = 502) {
@@ -30,7 +29,7 @@ export function workIqSettings(environment = process.env) {
   return { endpoint: environment.WORKIQ_ENDPOINT, scopes: [environment.WORKIQ_SCOPE, "offline_access"] };
 }
 
-export function workIqUserCredentials(request, user, environment = process.env, now = getNow()) {
+export function workIqUserCredentials(request, user, environment = process.env) {
   if (!environment.WEBSITE_INSTANCE_ID) {
     throw new WorkIqError("authentication", "EASY_AUTH_REQUIRED", "Work IQ requires a deployed Easy Auth user session.", 401);
   }
@@ -43,12 +42,12 @@ export function workIqUserCredentials(request, user, environment = process.env, 
   let claims;
   try { claims = JSON.parse(Buffer.from(idToken.split(".")[1] ?? "", "base64url").toString("utf8")); }
   catch { throw new WorkIqError("authentication", "ID_TOKEN_INVALID", "Easy Auth did not supply valid identity metadata.", 401); }
-  // Easy Auth validates and injects this header. The ID token is metadata, never an OBO assertion.
+  // Easy Auth validates the session, which can outlive this ID token. It supplies metadata, never an OBO assertion.
   if (!guid.test(claims.tid) || !guid.test(claims.aud) || claims.oid !== user.userId ||
-      !Number.isFinite(claims.exp) || claims.exp * 1000 <= now.getTime() ||
+      !Number.isFinite(claims.exp) ||
       ![`https://login.microsoftonline.com/${claims.tid}/v2.0`, `https://sts.windows.net/${claims.tid}/`].includes(claims.iss)) {
     throw new WorkIqError("authentication", "IDENTITY_METADATA_MISMATCH",
-      "Easy Auth identity metadata is expired or does not match the signed-in user.", 401);
+      "Easy Auth identity metadata does not match the signed-in user.", 401);
   }
   const clientSecret = environment.MICROSOFT_PROVIDER_AUTHENTICATION_SECRET;
   if (!clientSecret?.trim()) {

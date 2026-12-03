@@ -126,9 +126,10 @@ export class WorkIqMcpClient {
       resultCount = result?.tools?.length ?? retrieval?.resultCount ?? result?.structuredContent?.results?.length ?? 0;
       return result;
     } catch (error) {
-      if (controller.signal.aborted) throw new WorkIqError(method, "MCP_TIMEOUT", `Work IQ ${method} timed out after 8 seconds.`, 504);
-      if (error instanceof WorkIqError) { error.stage = method; throw error; }
-      throw new WorkIqError(method, "MCP_CONNECTION_FAILED", `Work IQ ${method} failed before a valid response was received.`);
+      const stage = method === "tools/call" ? params.name : method;
+      if (controller.signal.aborted) throw new WorkIqError(stage, "MCP_TIMEOUT", `Work IQ ${stage} timed out after 8 seconds.`, 504);
+      if (error instanceof WorkIqError) { error.stage = stage; throw error; }
+      throw new WorkIqError(stage, "MCP_CONNECTION_FAILED", `Work IQ ${stage} failed before a valid response was received.`);
     } finally {
       clearTimeout(timer);
       controller.abort();
