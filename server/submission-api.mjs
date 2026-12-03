@@ -106,6 +106,8 @@ import { captureReviewArtifact, createReviewApi, linkSubmissionReview, registerR
 import { captureArtifactValues, capturedActor, normalizeTrailEvent } from "./value-provenance.mjs";
 import { createBrokerContextApi } from "./broker-context-api.mjs";
 import { BrokerContextCache } from "./broker-context-cache.mjs";
+import { createMarketNewsApi } from "./market-news-api.mjs";
+import { MarketNewsCache } from "./market-news-cache.mjs";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 200 * 1024 * 1024;
@@ -5160,6 +5162,15 @@ const handleBrokerContext = createBrokerContextApi({
   },
 });
 
+const handleMarketNews = createMarketNewsApi({
+  sendJson, authorize: parseActor,
+  async getCache() {
+    return new MarketNewsCache(process.env.DATA_PROVIDER === "cosmos"
+      ? { container: (await getCosmosWorkflow()).container }
+      : { blobs: getBackend().results });
+  },
+});
+
 export async function handleSubmissionApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health/data") {
     try {
@@ -5178,6 +5189,7 @@ export async function handleSubmissionApi(request, response, pathname) {
     return true;
   }
   try {
+    if (await handleMarketNews(request, response, pathname)) return true;
     if (await handleBrokerContext(request, response, pathname)) return true;
     if (await handleReviewApi(request, response, pathname)) return true;
     const sourceMatch = /^\/api\/submissions\/([^/]+)\/files\/([^/]+)\/review-source$/.exec(pathname);

@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Boxes, FileCheck2, FileText, RefreshCw, ShieldCheck, Upload, UserCheck } from "lucide-react";
 import type { DemoUser } from "../domain";
 import { OwnerPicker } from "./OwnerPicker";
+import { MarketNewsPanel } from "./MarketNewsPanel";
 import { useNow } from "../useNow";
 import type { Clock } from "../../server/clock.mjs";
 import "./home.css";
@@ -183,6 +184,7 @@ export function HomeDashboard({
           </footer>
         </>}
       </section>
+      <MarketNewsPanel />
     </div>
   );
 }

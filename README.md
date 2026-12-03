@@ -338,6 +338,73 @@ parameters are not modified. No token exchange runs from intake or a background 
 its current App Service setting, not a Key Vault reference, by explicit request.
 No tenant, consent, billing, Easy Auth or Logic App changes are required.
 
+### HOME market pulse via Web IQ
+
+HOME independently loads **Market pulse: Swiss reinsurance** from
+`GET /api/market-news`, using the same authenticated session as the dashboard.
+It never sends dashboard, submission, cedent, broker or treaty fields to Web IQ.
+The endpoint accepts no query parameters or mutations. Search queries come only
+from `WEBIQ_NEWS_QUERIES`, a JSON array of 1–8 fixed public queries; interpolation
+placeholders are rejected. Defaults are `Swiss reinsurance`,
+`reinsurance renewals January 2027`, `European natural catastrophe insured losses`
+and `FINMA insurance`.
+
+The backend uses the documented News Search REST API directly, with no new SDK
+or Node runtime requirement and no runtime upgrade. Each query requests at most
+five passages with `freshness: "month"`, `language: "en"` and `region: "CH"`.
+Web IQ filters by discovery date, with a documented 12-hour tolerance; displayed
+dates use article update time, falling back to crawl time. Results are
+de-duplicated by canonical URL (ignoring fragments and tracking parameters) and
+the six most recent are retained.
+
+Only sanitized headlines and passages go to the existing
+`AZURE_OPENAI_ANALYSIS_ENDPOINT` / `FOUNDRY_MODEL_DEPLOYMENT_NAME` deployment.
+The model must return three own-words underwriting implications; instruction-like
+source lines are stripped and long quotes/verbatim spans are rejected. News
+requests time out after eight seconds; model requests after twenty seconds.
+Logs contain only the configured query (or null for cache failures), status,
+duration and result count, never credentials, article passages or model input.
+
+The existing Cosmos workflow container stores one summary/metadata record,
+with blob storage as the non-Cosmos alternative. A conditional ETag write
+claims a refresh before searching, enforcing a six-hour interval across
+instances, restarts and failed attempts. It preserves the previous successful
+summary on failure; no passage or article body is persisted. HOME displays the
+retrieval time, or **Market news unavailable** without blocking the queue.
+After correcting configuration following a failed first attempt, the next
+refresh remains subject to that six-hour interval.
+
+**One-time resource/authentication setup:**
+
+1. Connect the existing Web IQ resource in the
+   [Web IQ Developer Portal](https://webiq.microsoft.ai/profiles) to obtain its
+   Web IQ AppID. This is not the Entra application/client ID.
+2. Prefer the App Service managed identity, requesting
+   `https://api.microsoft.ai/.default`. Web IQ requires an authorized Entra
+   client-ID binding on its profile; verify that the resource accepts the
+   managed identity before relying on this mode. If needed, set `WEBIQ_APP_ID`
+   to select the bound Web IQ profile. No app-registration, Easy Auth or
+   delegated Graph permission change is required by this feature.
+3. If managed identity is not supported for the resource, create a Web IQ
+   API key in that portal and store it as a **new** Key Vault secret. Grant
+   the App Service managed identity **Key Vault Secrets User** on the vault
+   (or equivalent secret-get access under its existing permission model).
+   Add only `WEBIQ_API_KEY` as an App Service Key Vault reference:
+   `@Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/<new-secret>/)`.
+   A configured key selects key authentication and omits the Entra-only APPID
+   parameter. Never put the key in source control, the frontend, or CI output.
+   Leave `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET` exactly as it is.
+4. Optionally add `WEBIQ_NEWS_QUERIES` as an App Service setting. The defaults
+   work without it. Redeploy application code through the existing GitHub
+   Actions workflow; this change does not provision resources or modify
+   authentication settings.
+
+Checks: `npx vitest run server/market-news.test.mjs server/market-news.live.test.mjs
+src/home/MarketNewsPanel.test.tsx src/home/dashboard.test.tsx`.
+The live integration test is skipped unless `WEBIQ_LIVE_TEST=1`; it uses the
+configured key or available Azure credential and requires a successful news
+response with at least one article. Do not print or commit an API key to run it.
+
 Focused checks: `npx vitest run server/workiq.test.mjs
 server/broker-context.test.mjs src/submission/BrokerRelationshipPanel.test.tsx`.
 The read-only live suite `server/workiq.live.test.mjs` is skipped unless
