@@ -95,23 +95,33 @@ export function sanitizeGrounding(value) {
     .join("\n").slice(0, 8000).trim();
 }
 
+function sourceType(row) {
+  const facets = row.resourceMetadata ?? {};
+  const entity = text(row.entityType).toLowerCase();
+  return /email|message/.test(entity) && !/teams|chat/.test(entity) && facets.email ? "email"
+    : /teams|chat/.test(entity) || facets.chat ? "teams" : /meeting/.test(entity) || facets.meeting ? "meeting" : null;
+}
+
+function sourceParticipants(metadata) {
+  return [metadata.from, metadata.sender, metadata.senderEmailAddress,
+    ...(Array.isArray(metadata.toRecipients) ? metadata.toRecipients : []),
+    ...(Array.isArray(metadata.ccRecipients) ? metadata.ccRecipients : []),
+    ...(Array.isArray(metadata.attendees) ? metadata.attendees : []),
+    ...(Array.isArray(metadata.participants) ? metadata.participants : [])].map(address)
+    .filter(value => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value));
+}
+
 export function groundingSources(rows, brokerEmail) {
   const found = new Map();
-  const excluded = { protection: 0, type: 0, brokerUnverified: 0, externalParticipant: 0, url: 0, emptyContent: 0 };
+  const excluded = { protection: 0, type: 0, externalParticipant: 0, url: 0, emptyContent: 0 };
   for (const row of rows.slice(0, 100)) {
     if (row.contentProtection !== "allowed") { excluded.protection++; continue; }
     const facets = row.resourceMetadata ?? {};
-    const entity = text(row.entityType).toLowerCase();
-    const type = /email|message/.test(entity) && !/teams|chat/.test(entity) && facets.email ? "email"
-      : /teams|chat/.test(entity) || facets.chat ? "teams" : /meeting/.test(entity) || facets.meeting ? "meeting" : null;
+    const type = sourceType(row);
     if (!type) { excluded.type++; continue; }
     const metadata = facets[type === "teams" ? "chat" : type] ?? {};
-    const participants = [metadata.from, metadata.sender, metadata.senderEmailAddress,
-      ...(Array.isArray(metadata.toRecipients) ? metadata.toRecipients : []),
-      ...(Array.isArray(metadata.ccRecipients) ? metadata.ccRecipients : []),
-      ...(Array.isArray(metadata.attendees) ? metadata.attendees : []),
-      ...(Array.isArray(metadata.participants) ? metadata.participants : [])].map(address).filter(Boolean);
-    if (type === "email" && !participants.includes(brokerEmail)) { excluded.brokerUnverified++; continue; }
+    const participants = sourceParticipants(metadata);
+    // The demo's broker-scoped retrieval supplies relevance; optional participants must not veto email hits.
     if (type !== "email" && participants.includes(brokerEmail)) { excluded.externalParticipant++; continue; }
     const url = safeSourceUrl(row.webUrl);
     const markdown = sanitizeGrounding(row.markdown);

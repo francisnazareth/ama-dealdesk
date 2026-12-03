@@ -21,6 +21,16 @@
   `npm run lint`, `npm run build` and `git diff --check` passed.
   Existing static role verification and the approved Caldova target remain
   unchanged; deploy only through the existing GitHub Actions pipeline.
+- Live evidence after `9e79037`: Work IQ returned 19 allowed email results and
+  Atlas rejected all 19 solely at the broker-participant metadata check.
+- User clarified this is a demo and requested less-strict filtering. Trust the
+  broker/cedent/treaty-scoped email retrieval instead of requiring duplicate
+  participant metadata or adding per-message fetches. Keep content protection,
+  internal source labels, read-only tools and no raw-content logging unchanged.
+- Demo correction validation: 67 focused backend/UI/Graph tests passed.
+  Clean forced TypeScript build, repository lint, production build and
+  whitespace validation passed. No infrastructure, permissions or app settings
+  changed; the same approved GitHub Actions target is reused.
 
 ## Broker relationship panel - 2026-12-03
 

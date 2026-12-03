@@ -305,9 +305,12 @@ broker email and internal Teams messages/meetings.
 The existing Azure OpenAI analysis deployment receives sanitized, untrusted
 grounding and returns at most six cited bullets. Source metadata enforces
 **Broker** versus **Internal** attribution; Teams/meeting sources cannot be
-labelled Broker. Protected, unverified broker-email and known broker-involved
+labelled Broker. Protected sources and known broker-involved
 Teams/meeting sources are excluded. Empty results show
 "No prior correspondence or internal discussion found".
+For this demo, email relevance comes from the broker/cedent/treaty-scoped Work IQ
+query; optional sender/recipient metadata is not an additional email veto.
+No extra per-message verification fetches are required.
 
 The last successful summary and source metadata are persisted in the existing
 Cosmos workflow container (or submission blob store for the non-Cosmos provider).
