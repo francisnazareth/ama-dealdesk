@@ -49,6 +49,15 @@ export function newsUrl(value) {
 const isoDate = value => typeof value === "string" && Number.isFinite(Date.parse(value))
   ? new Date(value).toISOString() : null;
 
+function thumbnailMetadata(value) {
+  if (typeof value !== "string") return {};
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password) return { thumbnailUrl: url.href };
+  } catch { /* Optional, unusable thumbnails are displayed as unavailable. */ }
+  return {};
+}
+
 export function selectNewsArticles(results) {
   const articles = new Map();
   for (const row of results) {
@@ -62,11 +71,15 @@ export function selectNewsArticles(results) {
       source: row.source.slice(0, 200),
       date: isoDate(row.lastUpdatedAt) ?? isoDate(row.crawledAt),
       url, passage: sanitizeNewsText(row.content).slice(0, 3000),
+      ...thumbnailMetadata(row.thumbnail?.url),
     };
     if (!article.title || !article.passage) continue;
     const previous = articles.get(url);
+    if (!article.thumbnailUrl && previous?.thumbnailUrl) article.thumbnailUrl = previous.thumbnailUrl;
     if (!previous || Date.parse(article.date ?? "") > Date.parse(previous.date ?? "") || !previous.date) {
       articles.set(url, article);
+    } else if (!previous.thumbnailUrl && article.thumbnailUrl) {
+      previous.thumbnailUrl = article.thumbnailUrl;
     }
   }
   return [...articles.values()].sort((a, b) =>
@@ -186,7 +199,8 @@ export function cacheableMarketNews(value) {
         typeof article.url !== "string" || (article.date !== null && !isoDate(article.date))) {
       throw new Error("Invalid market-news metadata.");
     }
-    return { title: article.title, source: article.source, date: article.date, url: newsUrl(article.url) };
+    return { title: article.title, source: article.source, date: article.date, url: newsUrl(article.url),
+      ...thumbnailMetadata(article.thumbnailUrl) };
   });
   return { bullets: validateNewsBullets(value.bullets), articles, retrievedAt: value.retrievedAt };
 }

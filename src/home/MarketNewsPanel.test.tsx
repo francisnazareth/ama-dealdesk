@@ -43,7 +43,37 @@ describe("HOME market-news panel", () => {
     expect(container.querySelector("footer")?.textContent)
       .toBe("Public news via Microsoft Web IQ. No submission or client data is sent to the web.");
     expect(fetcher.mock.calls[0][0]).toBe("/api/market-news");
+    expect(container.textContent).toContain("Image unavailable");
+    expect(container.querySelector(".market-news-thumbnail img")).toBeNull();
   });
+
+  it("renders a lazy thumbnail without sending the workbench URL as a referrer, and falls back if it fails", async () => {
+    const thumbnailUrl = "https://images.example.test/renewals.jpg?sig=keep";
+    fetcher.mockResolvedValue(Response.json({
+      ...data, articles: [{ ...data.articles[0], thumbnailUrl }],
+    }));
+    await act(async () => root.render(<MarketNewsPanel />));
+    const image = container.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe(thumbnailUrl);
+    expect(image.getAttribute("loading")).toBe("lazy");
+    expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(image.alt).toBe("");
+    await act(async () => image.dispatchEvent(new Event("error")));
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("Image unavailable");
+    expect(container.textContent).toContain(data.articles[0].title);
+    expect(container.querySelector("a")?.getAttribute("href")).toBe(data.articles[0].url);
+  });
+
+  it.each(["javascript:alert(1)", "http://images.example.test/news.jpg", "https://user:password@images.example.test/news.jpg"])(
+    "does not load unsafe image URLs but retains the article: %s", async thumbnailUrl => {
+      fetcher.mockResolvedValue(Response.json({ ...data, articles: [{ ...data.articles[0], thumbnailUrl }] }));
+      await act(async () => root.render(<MarketNewsPanel />));
+      expect(container.querySelector("img")).toBeNull();
+      expect(container.textContent).toContain("Image unavailable");
+      expect(container.textContent).toContain(data.articles[0].title);
+    },
+  );
 
   it.each([
     () => Promise.reject(new Error("offline")),

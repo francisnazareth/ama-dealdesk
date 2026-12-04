@@ -134,7 +134,7 @@ export function HomeDashboard({
             <select aria-label="Filter by status" value={status} onChange={event => {
               setStatus(event.target.value as DashboardStatus | "all"); setViewAll(false);
             }}>
-              <option value="all">All statuses</option>
+              <option value="all">All</option>
               {(Object.entries(statusLabels) as Array<[DashboardStatus, string]>).map(([value, label]) =>
                 <option key={value} value={value}>{label}</option>)}
             </select>
