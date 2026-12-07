@@ -6,13 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const html = readFileSync(new URL("./atlas-reinsurance-story.html", import.meta.url), "utf8");
 const architectureSvg = readFileSync(new URL("./atlas-azure-solution-architecture.svg", import.meta.url), "utf8");
 const expectedItems = [
-  ["01", "One storm, four companies", "How a hailstorm on a farm becomes a reinsurer's problem"],
-  ["02", "The decision on the table", "€195m of cover, four days to quote, and an offer priced below cost"],
-  ["03", "Atlas Workbench: impact and live demo", "Underwriter hours, pilot targets, and five agents supporting the decision"],
-  ["04", "Who decides what", "What agents may do on their own, and what needs a human"],
-  ["05", "How it's built, and why", "Architecture, the trade-offs, security and Swiss regulation"],
-  ["06", "Does it work, and what does it cost", "Evaluation results, running costs, known gaps"],
-  ["07", "Recommendation and Q&A", "What we're asking you to approve"],
+  ["01", "Business Context", "The reinsurance value chain and the renewal decision"],
+  ["02", "Atlas Workbench: impact and live demo", "Underwriter hours, pilot targets, and five agents supporting the decision"],
+  ["03", "Who decides what", "What agents may do on their own, and what needs a human"],
+  ["04", "How it's built, and why", "Architecture, the trade-offs, security and Swiss regulation"],
+  ["05", "Does it work, and what does it cost", "Evaluation results, running costs, known gaps"],
+  ["06", "Recommendation and Q&A", "What we're asking you to approve"],
 ];
 
 describe("presentation agenda", () => {
@@ -327,7 +326,7 @@ describe("presentation agenda", () => {
   });
   afterEach(() => dom.window.close());
 
-  it("renders the seven exact items as an unhighlighted ordered list without adding slides", () => {
+  it("renders the six exact items as an unhighlighted ordered list without adding slides", () => {
     const slideCount = document.querySelectorAll(".slide").length;
     render();
     const agenda = document.getElementById("agenda");
@@ -342,25 +341,25 @@ describe("presentation agenda", () => {
   });
 
   it("uses the same content to highlight only a configured divider item", () => {
-    const divider = addDivider("4");
+    const divider = addDivider("3");
     render();
-    expect(divider.querySelectorAll("ol > li")).toHaveLength(7);
+    expect(divider.querySelectorAll("ol > li")).toHaveLength(6);
     expect(divider.querySelectorAll(".featured")).toHaveLength(1);
     expect(divider.querySelector(".featured strong").textContent).toBe("How it's built, and why");
     expect(divider.querySelector(".featured").getAttribute("aria-current")).toBe("step");
     expect(document.getElementById("agenda").querySelector(".featured")).toBeNull();
   });
 
-  it.each(["-1", "7", "not-an-index", ""])("rejects an invalid divider index %j", (index) => {
+  it.each(["-1", "6", "7", "not-an-index", ""])("rejects an invalid divider index %j", (index) => {
     addDivider(index);
-    expect(render).toThrow("Agenda active index must be an integer from 0 to 6.");
+    expect(render).toThrow("Agenda active index must be an integer from 0 to 5.");
   });
 
   it("keeps the exact speaker notes in a comment, not visible slide text", () => {
     render();
     const agenda = document.getElementById("agenda");
     const notes = [...agenda.childNodes].find(node => node.nodeType === 8);
-    expect(notes.data.trim()).toBe("Roles: CUO – items 02 to 04. CTO – item 05. CRO – items 04 to 06. CFO – items 06 and 07. Name each person's role as you go through the agenda. Business first: no reinsurance knowledge needed.");
+    expect(notes.data.trim()).toBe("Roles: CUO – items 01 to 03. CTO – item 04. CRO – items 03 to 05. CFO – items 05 and 06. Name each person's role as you go through the agenda. Business first: no reinsurance knowledge needed.");
     expect(agenda.textContent).not.toContain("Roles:");
   });
 });
