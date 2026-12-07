@@ -109,8 +109,11 @@ the Node API and Python services. Service-specific details live in the
 - **Work IQ uses the user's delegated access.** The server obtains its token
   from the signed-in Easy Auth session and calls only the read-only `fetch` and
   `retrieve` tools. Broker email and internal Teams/meeting sources remain
-  separately labelled. Cached summaries are isolated by submission, tenant and
-  user; raw correspondence and tokens are not cached or logged.
+  separately labelled, including colleague email in Internal. Teams chats and
+  channel messages are searched independently of broker email, using any matching
+  cedent, UMR, treaty or largest-account client from the saved submission brief.
+  Cached summaries are isolated by submission, tenant and user; raw correspondence
+  and tokens are not stored in the cache or shared server logs.
 - **Web IQ receives public queries only.** Queries come from configuration,
   never from a submission, broker or cedent. The shared news cache refreshes at
   most every six hours and retains summaries, article metadata and optional
@@ -268,6 +271,15 @@ Atlas**, rather than rebuilding it through CI.
 
 The news cache keeps its six-hour refresh limit across releases. Existing cached
 articles without thumbnails gain pictures on the next normal refresh.
+
+In **Broker relationship**, **Refresh** forces a live request without using the
+stored fallback or an already-running request. The last successful fetch time
+remains visible if that attempt fails. **Inspect Internal response** also forces
+a live request and shows the exact discovered-schema arguments, raw structured
+Internal responses and source-rejection counts in the signed-in browser and its
+console only. Credentials and policy-protected content are redacted; diagnostic
+responses are not persisted. Work IQ searches the Microsoft 365 index, so a newly
+created Teams message might not be retrievable immediately.
 
 ### Local development
 

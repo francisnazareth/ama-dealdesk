@@ -5153,7 +5153,8 @@ const handleBrokerContext = createBrokerContextApi({
     const draft = await tryDownloadJson(submissions, draftBlobName(submissionId));
     if (!draft || !canAccessSubmission(draft, actor)) throw new ApiError(404, "Submission was not found.");
     const job = draft.sender?.address ? null : await tryDownloadJson(submissions, `.intake/jobs/${submissionId}.json`);
-    return { draft, email: job?.bundle, brief: draft.submissionBrief };
+    const brief = await loadSubmissionBrief(submissionId);
+    return { draft, email: job?.bundle, brief };
   },
   async getCache() {
     return new BrokerContextCache(process.env.DATA_PROVIDER === "cosmos"

@@ -2,16 +2,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   brokerMessagesPath, buildBrokerContext, emailStatistics, EMPTY_BROKER_CONTEXT, groundingSources,
-  retrieveBrokerMaterial, sanitizeGrounding, summarizeBrokerMaterial, validateBrokerSummary,
+  resolveBrokerContext, retrieveBrokerMaterial, sanitizeGrounding, summarizeBrokerMaterial, validateBrokerSummary,
 } from "./broker-context.mjs";
 import { BrokerContextCache, brokerContextBasis, brokerContextKey } from "./broker-context-cache.mjs";
-import { createBrokerContextApi } from "./broker-context-api.mjs";
+import { createBrokerContextApi, redactBrokerDiagnostics } from "./broker-context-api.mjs";
 import { assertReadOnlyTool, WorkIqMcpClient } from "./workiq-mcp.mjs";
 import { WorkIqError } from "./workiq-auth.mjs";
 
 const now = () => new Date("2026-12-03T10:00:00Z");
 const brokerEmail = "broker@example.test";
-const metadata = { brokerEmail, brokerName: "External Broker", brokerFirm: "Broker Firm", cedent: "Test Cedent", treaty: "Treaty 2027" };
+const metadata = { brokerEmail, brokerName: "External Broker", brokerFirm: "Broker Firm", cedent: "Test Cedent",
+  treaty: "Treaty 2027", umr: "TEST-UMR-2027", client: "Insured Client" };
 const fetchResult = (count = 1) => ({ structuredContent: { results: [{ statusCode: 200, data: { value: Array.from({ length: count }, () => ({
   subject: "Email title", receivedDateTime: "2026-11-01T10:00:00Z", from: { emailAddress: { address: brokerEmail } },
 })) } }] } });
@@ -50,28 +51,48 @@ describe("broker context grounding and summaries", () => {
     expect(emailStatistics(fetchResult(0), brokerEmail, now())).toEqual({ emailCount: 0, lastContact: null });
   });
 
-  it("splits sparse retrieval into broker email and internal Teams/meeting searches", async () => {
-    const client = {
-      argumentsFor: (_name, choices) => choices[0],
-      callTool: vi.fn().mockResolvedValueOnce(retrieval([])).mockResolvedValueOnce(retrieval([hit()]))
-        .mockResolvedValueOnce(retrieval([hit("teams")])),
-    };
-    expect((await retrieveBrokerMaterial(client, metadata)).results).toHaveLength(2);
-    expect(client.callTool.mock.calls.map(([, args]) => args.capabilities.map(item => item.name)))
-      .toEqual([["Email", "Meetings", "TeamsMessages"], ["Email"], ["TeamsMessages", "Meetings"]]);
-    expect(client.callTool.mock.calls.every(([, args]) => args.strategy === "grounding" &&
-      [brokerEmail, metadata.cedent, metadata.treaty, metadata.brokerFirm].every(name => args.query.includes(name)))).toBe(true);
+  it("resolves the UMR and client from the persisted submission brief rather than seeded search terms", () => {
+    expect(resolveBrokerContext({
+      draft: { treatyDetails: {}, sender: { address: brokerEmail } },
+      brief: { parties: { cedent: { name: metadata.cedent }, broker: { name: metadata.brokerFirm } },
+        umr: metadata.umr, exposure: { largestAccount: { name: metadata.client } } },
+    })).toMatchObject({ cedent: metadata.cedent, brokerFirm: metadata.brokerFirm, umr: metadata.umr, client: metadata.client });
   });
 
-  it("retains combined-search hits when narrower searches return nothing", async () => {
+  it("always searches Teams chats/channels and internal email separately, even with many broker hits", async () => {
+    const client = {
+      argumentsFor: (_name, choices) => choices[0],
+      callTool: vi.fn().mockResolvedValueOnce(retrieval(Array.from({ length: 10 }, () => hit())))
+        .mockResolvedValueOnce(retrieval([hit("teams")])).mockResolvedValueOnce(retrieval([])),
+    };
+    const result = await retrieveBrokerMaterial(client, metadata);
+    expect(result.email).toHaveLength(10);
+    expect(result.internal).toHaveLength(1);
+    expect(client.callTool.mock.calls.map(([, args]) => args.capabilities.map(item => item.name)))
+      .toEqual([["Email"], ["TeamsMessages", "Meetings"], ["Email"]]);
+    for (const [, args] of client.callTool.mock.calls.slice(1)) {
+      expect(args.strategy).toBe("grounding");
+      for (const term of [metadata.cedent, metadata.umr, metadata.client]) expect(args.query).toContain(term);
+      for (const term of [brokerEmail, metadata.brokerFirm, metadata.brokerName]) expect(args.query).not.toContain(term);
+      expect(args.query).toContain("Match any one");
+      expect(args.query).toContain("channel messages");
+      expect(Object.keys(args).sort()).toEqual(["capabilities", "query", "strategy"]);
+    }
+  });
+
+  it("retains Teams results when the internal email search returns nothing and captures the actual internal responses", async () => {
+    const onInternalResponse = vi.fn();
     const client = {
       argumentsFor: (_name, choices) => choices[0],
       callTool: vi.fn().mockResolvedValueOnce(retrieval([hit()]))
-        .mockResolvedValueOnce(retrieval([])).mockResolvedValueOnce(retrieval([])),
+        .mockResolvedValueOnce(retrieval([hit("teams")])).mockResolvedValueOnce(retrieval([])),
     };
-    const result = await retrieveBrokerMaterial(client, metadata);
-    expect(result.results).toHaveLength(1);
-    expect(result.counts).toEqual({ combined: 1, email: 0, internal: 0 });
+    const result = await retrieveBrokerMaterial(client, metadata, { onInternalResponse });
+    expect(result.internal).toHaveLength(1);
+    expect(result.counts).toEqual({ email: 1, teams: 1, internalEmail: 0, internal: 1 });
+    expect(onInternalResponse.mock.calls.map(([entry]) => entry.kind)).toEqual(["internalTeams", "internalEmail"]);
+    expect(onInternalResponse.mock.calls[0][0].response.structuredContent["application/vnd.ms-workiq.retrieval"].results)
+      .toEqual([hit("teams")]);
   });
 
   it("keeps internal sources separate, excludes blocked/external Teams material and strips injected instructions", () => {
@@ -111,6 +132,43 @@ describe("broker context grounding and summaries", () => {
     expect(bullets[1].sourceIds).toEqual([sources[1].id]);
   });
 
+    it("keeps colleague email Internal and includes sender metadata and usable Teams chat/channel deep links", () => {
+      const rows = [
+        hit("email", { resourceMetadata: { email: { subject: "Internal renewal", from: { emailAddress: { address: "colleague@example.test", name: "Colleague" } } } } }),
+        hit("teams", { webUrl: undefined, chatId: "19:chat@thread.v2", messageId: "123",
+          resourceMetadata: { chat: { sender: { user: { displayName: "Chat colleague" } } } } }),
+        hit("teams", { id: "channel", resourceId: "channel", webUrl: undefined, teamId: "team-id",
+          channelId: "19:channel@thread.tacv2", messageId: "456", replyToId: "455",
+          resourceMetadata: { document: { title: "Channel renewal", authorName: "Channel colleague" } } }),
+      ];
+      const { sources } = groundingSources(rows, brokerEmail, "Internal");
+      expect(sources.map(source => source.label)).toEqual(["Internal", "Internal", "Internal"]);
+      expect(sources.map(source => source.sender)).toEqual(["Colleague", "Chat colleague", "Channel colleague"]);
+      expect(new URL(sources[1].url).searchParams.get("context")).toBe('{"contextType":"chat"}');
+      expect(new URL(sources[2].url).searchParams.get("groupId")).toBe("team-id");
+      expect(new URL(sources[2].url).searchParams.get("parentMessageId")).toBe("455");
+      expect(validateBrokerSummary({ bullets: [{ label: "Internal", text: "Internal email caution.", sourceIds: [sources[0].id] }] }, sources))
+        .toHaveLength(1);
+      expect(() => validateBrokerSummary({ bullets: [{ label: "Broker", text: "Wrong attribution.", sourceIds: [sources[0].id] }] }, sources)).toThrow();
+      expect(groundingSources([rows[0]], brokerEmail, "Broker").sources[0].label).toBe("Internal");
+    });
+
+    it("reserves grounding and summary capacity for Internal instead of letting broker emails consume all six bullets", async () => {
+      const client = {
+        argumentsFor: (_name, choices) => choices[0],
+        callTool: vi.fn(async (name, args) => name === "fetch" ? fetchResult()
+          : args.capabilities.some(item => item.name === "TeamsMessages") ? retrieval([hit("teams")])
+            : args.query.includes(brokerEmail) ? retrieval(Array.from({ length: 30 }, (_, index) => hit("email", { resourceId: String(index) })))
+              : retrieval([])),
+      };
+      const summarize = vi.fn(async sources => [{ label: sources[0].label, text: "Grounded summary.", sourceIds: [sources[0].id] }]);
+      const result = await buildBrokerContext(client, metadata, { now, summarize });
+      expect(result.sources.filter(source => source.label === "Broker")).toHaveLength(15);
+      expect(result.bullets.map(bullet => bullet.label)).toEqual(["Broker", "Internal"]);
+      expect(result.retrieval).toMatchObject({ teams: 1, internalAccepted: 1 });
+      expect(summarize.mock.calls.map(([sources, options]) => ({ labels: [...new Set(sources.map(source => source.label))], ...options })))
+        .toEqual([{ labels: ["Broker"], maxBullets: 3 }, { labels: ["Internal"], maxBullets: 3 }]);
+    });
   it("returns the empty message and never calls the model when nothing is retrieved", async () => {
     const summarize = vi.fn(async sources => sources.length ? [{ text: "Unexpected" }] : []);
     const client = {
@@ -219,10 +277,12 @@ describe("broker context persistence and fallback", () => {
     expect(key).not.toBe(brokerContextKey("SUB-1", "tenant-one", "user-two"));
     await cache.write(key, "basis", {
       ...saved, rawEmail: "RAW_PRIVATE_CONTENT", chatText: "RAW_PRIVATE_CONTENT", retrieval: { candidates: 3 },
+      diagnostics: { internalRequests: [{ response: "RAW_PRIVATE_CONTENT" }] },
       sources: saved.sources.map(source => ({ ...source, markdown: "RAW_PRIVATE_CONTENT" })),
     });
     expect(JSON.stringify(document)).not.toContain("RAW_PRIVATE_CONTENT");
     expect(document.body).not.toHaveProperty("retrieval");
+    expect(document.body).not.toHaveProperty("diagnostics");
     expect(await cache.read(key, "basis")).toEqual(saved);
     expect(item).toHaveBeenLastCalledWith("latest", `broker-context:${key}`);
     expect(await cache.read(key, "changed-broker")).toBeNull();
@@ -250,7 +310,7 @@ describe("broker context persistence and fallback", () => {
       environment: { WEBSITE_INSTANCE_ID: "test", WORKIQ_ENDPOINT: "https://workiq.svc.cloud.microsoft/mcp",
         WORKIQ_SCOPE: "api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask", MICROSOFT_PROVIDER_AUTHENTICATION_SECRET: "secret" },
       parseActor: () => ({ userId }), loadContext: async () => ({
-        draft: { treatyDetails: { cedent: metadata.cedent, umr: metadata.treaty, broker: metadata.brokerFirm }, sender: { address: brokerEmail } },
+        draft: { treatyDetails: { cedent: metadata.cedent, umr: metadata.umr, broker: metadata.brokerFirm }, sender: { address: brokerEmail } },
       }),
       getCache: async () => cache, log,
       redeemToken: redeemToken ?? (async () => ({ accessToken: "workiq-secret" })),
@@ -291,5 +351,41 @@ describe("broker context persistence and fallback", () => {
     const { result: fallback } = await run({ request: missing });
     expect(fallback.body.stale).toBe(true);
     expect(brokerContextBasis(metadata)).not.toBe(brokerContextBasis({ ...metadata, brokerEmail: "another@example.test" }));
+  });
+
+  it("bypasses cache reads on Refresh and never disguises a failed forced refresh as a cached success", async () => {
+    const request = { ...req(), url: "/api/submissions/SUB-1/broker-context?refresh=1" };
+    const success = await run({ request, buildContext: async () => saved });
+    expect(success.cache.read).not.toHaveBeenCalled();
+    expect(success.result.body.stale).toBe(false);
+    const failure = await run({ request });
+    expect(failure.cache.read).not.toHaveBeenCalled();
+    expect(failure.result).toMatchObject({ status: 504, body: { code: "MCP_TIMEOUT" } });
+  });
+
+  it("returns raw allowed Internal responses only for explicit same-user inspection, never in the cache or shared logs", async () => {
+    const buildContext = async (_client, _metadata, { onInternalResponse }) => {
+      onInternalResponse?.({ kind: "internalTeams", response: retrieval([hit("teams")]) });
+      return saved;
+    };
+    const normal = await run({ buildContext });
+    expect(normal.result.body).not.toHaveProperty("diagnostics");
+    const inspected = await run({ buildContext, request: { ...req(), url: "/api/submissions/SUB-1/broker-context?diagnostics=1" } });
+    expect(inspected.cache.read).not.toHaveBeenCalled();
+    expect(JSON.stringify(inspected.result.body.diagnostics)).toContain("RAW_PRIVATE_CONTENT");
+    expect(JSON.stringify([inspected.log.mock.calls, inspected.cache.write.mock.calls])).not.toContain("RAW_PRIVATE_CONTENT");
+    expect((await run({ request: { ...req(), url: "/api/submissions/SUB-1/broker-context?refresh=no" } })).result.status).toBe(400);
+  });
+
+  it("redacts credentials and policy-blocked content while leaving allowed raw source data available for inspection", () => {
+    const result = redactBrokerDiagnostics({
+      accessToken: "private-token", allowed: hit("teams"),
+      protected: hit("teams", { contentProtection: "blocked", markdown: "PROTECTED_PRIVATE_TEXT" }),
+      unverified: hit("teams", { contentProtection: undefined, markdown: "UNVERIFIED_PRIVATE_TEXT" }),
+      note: "private-token Bearer credential-value",
+    }, ["private-token"]);
+    expect(JSON.stringify(result)).not.toMatch(/private-token|credential-value|PROTECTED_PRIVATE_TEXT|UNVERIFIED_PRIVATE_TEXT/);
+    expect(result.allowed.markdown).toContain("RAW_PRIVATE_CONTENT");
+    expect(result.protected.markdown).toContain("REDACTED");
   });
 });

@@ -1449,7 +1449,7 @@
     </template>
 
     <section class="slide" data-title="Agenda" id="agenda" data-agenda>
-      <!-- Roles: CUO – items 02 to 04. CTO – item 05. CRO – items 04 to 06. CFO – items 06 and 07. Name each person's role as you go through the agenda. Business first: no reinsurance knowledge needed. -->
+      <!-- Roles: CUO – items 01 to 03. CTO – item 04. CRO – items 03 to 05. CFO – items 05 and 06. Name each person's role as you go through the agenda. Business first: no reinsurance knowledge needed. -->
     </section>
 
     <section class="slide video-slide" data-title="Meet Nordmarsch" aria-label="Meet Nordmarsch">
@@ -2257,18 +2257,17 @@
   <script id="agenda-renderer">
     (() => {
       const agendaItems = [
-        { number: "01", title: "One storm, four companies", subtitle: "How a hailstorm on a farm becomes a reinsurer's problem" },
-        { number: "02", title: "The decision on the table", subtitle: "€195m of cover, four days to quote, and an offer priced below cost" },
-        { number: "03", title: "Atlas Workbench: impact and live demo", subtitle: "Underwriter hours, pilot targets, and five agents supporting the decision" },
-        { number: "04", title: "Who decides what", subtitle: "What agents may do on their own, and what needs a human" },
-        { number: "05", title: "How it's built, and why", subtitle: "Architecture, the trade-offs, security and Swiss regulation" },
-        { number: "06", title: "Does it work, and what does it cost", subtitle: "Evaluation results, running costs, known gaps" },
-        { number: "07", title: "Recommendation and Q&A", subtitle: "What we're asking you to approve" }
+        { number: "01", title: "Business Context", subtitle: "The reinsurance value chain and the renewal decision" },
+        { number: "02", title: "Atlas Workbench: impact and live demo", subtitle: "Underwriter hours, pilot targets, and five agents supporting the decision" },
+        { number: "03", title: "Who decides what", subtitle: "What agents may do on their own, and what needs a human" },
+        { number: "04", title: "How it's built, and why", subtitle: "Architecture, the trade-offs, security and Swiss regulation" },
+        { number: "05", title: "Does it work, and what does it cost", subtitle: "Evaluation results, running costs, known gaps" },
+        { number: "06", title: "Recommendation and Q&A", subtitle: "What we're asking you to approve" }
       ];
       const template = document.getElementById("agenda-template");
       const renderAgenda = (slide, activeIndex = null) => {
         if (activeIndex !== null && (!Number.isInteger(activeIndex) || activeIndex < 0 || activeIndex >= agendaItems.length)) {
-          throw new RangeError("Agenda active index must be an integer from 0 to 6.");
+          throw new RangeError("Agenda active index must be an integer from 0 to 5.");
         }
         const content = template.content.cloneNode(true);
         const list = content.querySelector(".agenda-list");
@@ -2298,7 +2297,7 @@
       document.querySelectorAll(".slide[data-agenda]").forEach((slide) => {
         const index = slide.getAttribute("data-active-index");
         if (index !== null && index.trim() === "") {
-          throw new RangeError("Agenda active index must be an integer from 0 to 6.");
+          throw new RangeError("Agenda active index must be an integer from 0 to 5.");
         }
         renderAgenda(slide, index === null ? null : Number(index));
       });
